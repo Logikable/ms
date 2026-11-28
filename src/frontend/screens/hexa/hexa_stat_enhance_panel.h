@@ -1,6 +1,6 @@
 /* The Enhance HEXA Stat panel: the node's card, the Fragments held and the
  * next level's price, then [Enhance] and [Cancel]. Every [Enhance] asks
- * "Enhance a random stat?" in a prompt below the panel.
+ * "Enhance a random stat?" in a prompt laid over the panel.
  *
  * The stat the last enhance raised is drawn gold for four seconds, or until
  * the next key, as the level-up card's gold is. The panel spends nothing: the
@@ -49,10 +49,11 @@ class HexaStatEnhancePanel {
   }
 
   // Node `index` holding `fragments`, named for a job whose primary stat is
-  // `main_stat`. The prompt's rows are kept below while it is closed, so the
-  // panel never moves when it opens.
+  // `main_stat`.
   ftxui::Element Render(int index, const HexaStatNode& node,
                         StatField main_stat, int64_t fragments) const;
+  // The question and the price, for an Overlay while confirm_open().
+  ftxui::Element RenderPrompt(const HexaStatNode& node) const;
 
  private:
   ConfirmPrompt confirm_;

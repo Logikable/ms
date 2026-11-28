@@ -1397,10 +1397,15 @@ ftxui::Element Tui::RenderScreen() {
       if (index >= state_.character.hexa_stats().nodes_size()) {
         return RenderMain();
       }
-      return Centred(controller_.hexa_enhance_panel().Render(
-          index, state_.character.hexa_stats().nodes(index),
-          PrimaryStatField(state_.character.proto().job()),
+      const HexaStatEnhancePanel& panel = controller_.hexa_enhance_panel();
+      const HexaStatNode& node = state_.character.hexa_stats().nodes(index);
+      ftxui::Element screen = Centred(panel.Render(
+          index, node, PrimaryStatField(state_.character.proto().job()),
           state_.character.sol_erda_fragments()));
+      if (!panel.confirm_open()) {
+        return screen;
+      }
+      return Overlay(std::move(screen), panel.RenderPrompt(node));
     }
     case kHexaStatResetConfirm:
       return Overlay(RenderMain(),

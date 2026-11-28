@@ -7,7 +7,6 @@
 
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
-#include "ftxui/dom/node.hpp"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/frontend/screens/hexa/hexa_stat_card.h"
 #include "src/frontend/widgets/chrome.h"
@@ -22,6 +21,11 @@ namespace {
 
 // The level-up card's four seconds.
 constexpr double kLitSeconds = 4.0;
+
+// A full node has no next level to price.
+std::string CostText(int64_t price) {
+  return price > 0 ? FormatFragments(price) : "—";
+}
 
 }  // namespace
 
@@ -93,30 +97,27 @@ ftxui::Element HexaStatEnhancePanel::Render(int index, const HexaStatNode& node,
   const bool affordable = fragments >= price;
   const bool can_enhance = price > 0 && affordable;
   const bool on_cancel = cancel_focused_ || !can_enhance;
-  // A full node has no next level to price.
-  const std::string cost = price > 0 ? FormatFragments(price) : "—";
   // The purse's column holds still as it is spent.
   constexpr int64_t kWidestQuietPurse = 99'999;
-  ftxui::Element panel = ThemedWindow(
+  return ThemedWindow(
       HexaStatTitle(index),
       ftxui::vbox({
           HexaStatTable(node, main_stat, lit_),
           ThemedSeparator(),
-          PriceBlock(FormatFragments(fragments), cost, affordable,
+          PriceBlock(FormatFragments(fragments), CostText(price), affordable,
                      TextColumns(FormatFragments(kWidestQuietPurse))),
           ThemedSeparator(),
           CenteredRow(ButtonRow("Enhance", "Cancel", !on_cancel, on_cancel,
                                 can_enhance)),
       }));
-  ftxui::Element prompt = DialogWindow(
-      "", {CenteredRow("Enhance a random stat?"), CenteredRow(cost)},
-      confirm_.Render());
-  if (!confirm_.open()) {
-    prompt->ComputeRequirement();
-    prompt = ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
-                                           prompt->requirement().min_y);
-  }
-  return ftxui::vbox({std::move(panel), std::move(prompt)});
+}
+
+ftxui::Element HexaStatEnhancePanel::RenderPrompt(
+    const HexaStatNode& node) const {
+  return DialogWindow("",
+                      {CenteredRow("Enhance a random stat?"),
+                       CenteredRow(CostText(HexaStatEnhancePrice(node)))},
+                      confirm_.Render());
 }
 
 }  // namespace ms

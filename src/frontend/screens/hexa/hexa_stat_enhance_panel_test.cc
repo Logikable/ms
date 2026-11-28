@@ -74,8 +74,16 @@ TEST_F(HexaStatEnhancePanelTest, AShortPurseReddensThePriceAndOnlyCancels) {
 TEST_F(HexaStatEnhancePanelTest, EveryEnhanceAsksFirst) {
   EXPECT_EQ(panel_.OnEvent(ftxui::Event::Return, true), Result::kPending);
   ASSERT_TRUE(panel_.confirm_open());
-  const std::string text = ScreenText(Draw(Node(8, 5, 3), 340));
+  EXPECT_EQ(ScreenText(Draw(Node(8, 5, 3), 340)).find("Enhance a random"),
+            std::string::npos)
+      << "the prompt is an overlay of its own";
+  ftxui::Element prompt = panel_.RenderPrompt(Node(8, 5, 3));
+  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(prompt));
+  ftxui::Render(screen, prompt);
+  const std::string text = ScreenText(screen);
   EXPECT_NE(text.find("Enhance a random stat?"), std::string::npos);
+  EXPECT_EQ(FindOnScreen(screen, " 40").y,
+            FindOnScreen(screen, "Enhance a random stat?").y + 1);
   EXPECT_NE(text.find("[Confirm]"), std::string::npos);
   EXPECT_EQ(panel_.OnEvent(ftxui::Event::Escape, true), Result::kPending);
   EXPECT_FALSE(panel_.confirm_open());
@@ -92,19 +100,6 @@ TEST_F(HexaStatEnhancePanelTest, CancelLeaves) {
   EXPECT_EQ(panel_.OnEvent(ftxui::Event::Return, true), Result::kCancel);
   panel_.Open();
   EXPECT_EQ(panel_.OnEvent(ftxui::Event::Escape, true), Result::kCancel);
-}
-
-// The panel keeps the prompt's rows while it is closed, so it never moves.
-TEST_F(HexaStatEnhancePanelTest, OpeningThePromptMovesNothing) {
-  const int closed = FindOnScreen(Draw(Node(8, 5, 3), 340), "Held").y;
-  ftxui::Element element = panel_.Render(1, Node(8, 5, 3), STAT_FIELD_STR, 340);
-  element->ComputeRequirement();
-  const int height = element->requirement().min_y;
-  panel_.OnEvent(ftxui::Event::Return, true);
-  element = panel_.Render(1, Node(8, 5, 3), STAT_FIELD_STR, 340);
-  element->ComputeRequirement();
-  EXPECT_EQ(element->requirement().min_y, height);
-  EXPECT_EQ(FindOnScreen(Draw(Node(8, 5, 3), 340), "Held").y, closed);
 }
 
 // The raised stat is gold for four seconds, or until a key; the ticker's
