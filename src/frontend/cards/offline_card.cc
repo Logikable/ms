@@ -93,6 +93,18 @@ std::vector<ftxui::Element> PurseRows(const OfflineReport& report,
     purse.push_back(
         CenteredRow(FormatWithCommas(report.rewards.v_points) + " V Points"));
   }
+  // One line for both HEXA currencies, each half only when it earned any.
+  std::string erda;
+  if (report.rewards.sol_erda_energy > 0) {
+    erda = FormatSolErda(report.rewards.sol_erda_energy);
+  }
+  if (report.rewards.sol_erda_fragments > 0) {
+    erda += (erda.empty() ? "" : "  ") +
+            FormatFragments(report.rewards.sol_erda_fragments);
+  }
+  if (!erda.empty()) {
+    purse.push_back(CenteredRow(erda));
+  }
   return purse;
 }
 

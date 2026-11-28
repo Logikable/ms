@@ -195,6 +195,37 @@ TEST_F(OfflineCardTest, ShowsThePotionCostBesideTheMeso) {
   EXPECT_EQ(Render(Report()).find("potions"), std::string::npos);
 }
 
+// Sol Erda and Fragments share a line, each half only when it earned any.
+TEST_F(OfflineCardTest, ShowsTheSolErdaAndFragmentsOnOneLine) {
+  OfflineReport report = Report();
+  report.rewards.sol_erda_energy = 12'340;
+  report.rewards.sol_erda_fragments = 56;
+
+  std::string out = Render(report);
+
+  std::size_t energy = out.find("12.34");
+  ASSERT_NE(energy, std::string::npos);
+  std::size_t fragments = out.find(" 56", energy);
+  ASSERT_NE(fragments, std::string::npos);
+  EXPECT_EQ(out.find('\n', energy), out.find('\n', fragments));
+  EXPECT_NE(out.find("\U0001F506"), std::string::npos);
+  EXPECT_NE(out.find("\U0001F539"), std::string::npos);
+}
+
+TEST_F(OfflineCardTest, ShowsOnlyTheHalfThatEarned) {
+  OfflineReport energy_only = Report();
+  energy_only.rewards.sol_erda_energy = 12'340;
+  OfflineReport fragments_only = Report();
+  fragments_only.rewards.sol_erda_fragments = 56;
+
+  EXPECT_NE(Render(energy_only).find("12.34"), std::string::npos);
+  EXPECT_EQ(Render(energy_only).find("\U0001F539"), std::string::npos);
+  EXPECT_EQ(Render(fragments_only).find("\U0001F506"), std::string::npos);
+  EXPECT_NE(Render(fragments_only).find(" 56"), std::string::npos);
+  EXPECT_EQ(Render(Report()).find("\U0001F506"), std::string::npos);
+  EXPECT_EQ(Render(Report()).find("\U0001F539"), std::string::npos);
+}
+
 TEST_F(OfflineCardTest, ReadsAnAbsenceInItsTwoLargestUnits) {
   EXPECT_EQ(FormatAbsence(38.0), "38s");
   EXPECT_EQ(FormatAbsence(2700.0), "45m");
