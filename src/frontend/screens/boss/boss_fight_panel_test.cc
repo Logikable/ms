@@ -625,9 +625,9 @@ TEST(BossFightPanelTest, AShieldShowsOnTheHeadingAndOnItsBar) {
   EXPECT_GT(rows.size(), 1u);
 }
 
-// A monster that can't be hit is framed in gold until its window closes.
-TEST(BossFightPanelTest, AnInvulnerableMonstersFrameTurnsGold) {
-  auto gold_cells = [](bool invulnerable) {
+// A monster that can't be hit is framed in red until its window closes.
+TEST(BossFightPanelTest, AnInvulnerableMonstersFrameTurnsRed) {
+  auto red_cells = [](bool invulnerable) {
     std::unique_ptr<GameState> state = MakeState(1000000000, 1000000000);
     Boss boss = OneArmBoss();
     if (invulnerable) {
@@ -649,12 +649,12 @@ TEST(BossFightPanelTest, AnInvulnerableMonstersFrameTurnsGold) {
     int cells = 0;
     for (int y = 0; y < 30; ++y) {
       for (int x = 0; x < 120; ++x) {
-        cells += screen.PixelAt(x, y).foreground_color == kGold;
+        cells += screen.PixelAt(x, y).foreground_color == kRed;
       }
     }
     return cells;
   };
-  EXPECT_GT(gold_cells(true), gold_cells(false) + 10);
+  EXPECT_GT(red_cells(true), red_cells(false) + 10);
 }
 
 TEST(BossFightPanelTest, EveryArmIsDrawnAndTheClockIsUnderTheHeading) {

@@ -72,7 +72,7 @@ ftxui::Element MobBar(const BossSlot& slot, int rows, int inside,
                         ShieldWidth(slot.shield_fraction, colours));
     return AccentWindow(
         " " + std::to_string(HpPercent(slot.hp_fraction)) + "% ",
-        std::move(bar), slot.invulnerable ? kGold : kTheme);
+        std::move(bar), slot.invulnerable ? kRed : kTheme);
   }
   int width = slot.giant ? kGiantPanelWidth : kBossPanelWidth;
   std::vector<std::string> lines;
@@ -89,9 +89,9 @@ ftxui::Element MobBar(const BossSlot& slot, int rows, int inside,
   HpShade shade = ShadeHp(slot.hp_fraction, bars);
   ftxui::Element bar = ProgressBar(shade.frac, shade.fill, shade.empty, lines,
                                    {}, ShieldWidth(slot.shield_fraction, bars));
-  // Gold while it can't be hit, so a stall in the damage has a visible cause.
+  // Red while it can't be hit, so a stall in the damage has a visible cause.
   return AccentWindow(" " + std::to_string(HpPercent(slot.hp_fraction)) + "% ",
-                      std::move(bar), slot.invulnerable ? kGold : kTheme) |
+                      std::move(bar), slot.invulnerable ? kRed : kTheme) |
          ftxui::size(ftxui::WIDTH, ftxui::EQUAL, width);
 }
 
