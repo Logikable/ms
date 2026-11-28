@@ -11,7 +11,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/build_config.h"
 #include "src/character/honor.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hyper_stats.h"
@@ -1357,9 +1356,8 @@ TEST(BossRunTest, AClearPaysTheMesoAndTheCertainDrop) {
   EXPECT_EQ(state->character.CountItem(DropItems().at("shard")), 1);
 }
 
-// A clear's Sol Erda Energy is the whole table's for each member, and only with
-// the sixth_job switch on.
-TEST(BossRunTest, AClearPaysItsSolErdaEnergyUnderTheSwitch) {
+// A clear's Sol Erda Energy is the whole table's for each member.
+TEST(BossRunTest, AClearPaysItsSolErdaEnergy) {
   std::unique_ptr<GameState> state = MakeState();
   Boss boss = RewardingBoss(/*mark_chance=*/0.0);
   boss.mutable_difficulties(0)->set_sol_erda_energy(120);
@@ -1367,9 +1365,8 @@ TEST(BossRunTest, AClearPaysItsSolErdaEnergyUnderTheSwitch) {
   RunToEnd(run, *state);
 
   ASSERT_TRUE(run.won());
-  const int64_t paid = kSixthJobEnabled ? 120 : 0;
-  EXPECT_EQ(run.reward().sol_erda_energy, paid);
-  EXPECT_EQ(state->character.sol_erda_energy(), paid);
+  EXPECT_EQ(run.reward().sol_erda_energy, 120);
+  EXPECT_EQ(state->character.sol_erda_energy(), 120);
 }
 
 // A sim claims a clear it has already settled instead of playing it, so a
@@ -2262,9 +2259,6 @@ std::vector<double> AscentMarks(BossRun& run, GameState& state,
 // The three uses go out as the whole fight passes 75, 50 and 25%, each read
 // just under its mark, so the opening pace reads as it always has.
 TEST(BossRunTest, AscentsGoOutAtTheQuarterMarks) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   std::unique_ptr<GameState> state = AscentHolder(0.1);
   Boss boss = TwoPhaseBoss(/*time_limit=*/100000);
   BossRun run("zakum", boss, 0);
@@ -2282,9 +2276,6 @@ TEST(BossRunTest, AscentsGoOutAtTheQuarterMarks) {
 // A phase on its own clock takes every use as it opens, and the first phase
 // spends none, though it passes two marks.
 TEST(BossRunTest, ATimedPhaseTakesEveryAscent) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   std::unique_ptr<GameState> state = AscentHolder(0.1);
   Boss boss = TwoPhaseBoss(/*time_limit=*/100000);
   boss.mutable_difficulties(0)->mutable_phases(1)->set_time_limit_seconds(600);

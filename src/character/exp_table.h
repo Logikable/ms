@@ -3,7 +3,6 @@
 
 #include <cstdint>
 
-#include "src/build_config.h"
 #include "src/protos/character.pb.h"
 
 namespace ms {

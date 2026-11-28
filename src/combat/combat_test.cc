@@ -214,7 +214,7 @@ TEST(AwardCombatRewardsTest, OnlyArcaneRiverPaysVPoints) {
   EXPECT_EQ(state.character.v_points(), tally.v_points);
 }
 
-// Grandis mobs drop the HEXA currencies, and only with the sixth_job switch:
+// Grandis mobs drop the HEXA currencies:
 // Arcane River pays V Points and no Sol Erda. A character banks them before
 // the 6th advancement.
 TEST(AwardCombatRewardsTest, OnlyGrandisPaysSolErda) {
@@ -237,11 +237,6 @@ TEST(AwardCombatRewardsTest, OnlyGrandisPaysSolErda) {
   state.current_map = "grandis";
   RewardTally tally =
       AwardCombatRewards(state, ComputeCombatParams(state), {1000000});
-  if (!kSixthJobEnabled) {
-    EXPECT_EQ(tally.sol_erda_energy, 0);
-    EXPECT_EQ(tally.sol_erda_fragments, 0);
-    return;
-  }
   EXPECT_NEAR(tally.sol_erda_fragments, 1000000 * kFragmentDropChance, 200);
   EXPECT_NEAR(tally.sol_erda_energy, 1000000 * SolErdaEnergyPerKill(0.0), 4000);
   EXPECT_EQ(state.character.sol_erda_fragments(), tally.sol_erda_fragments);

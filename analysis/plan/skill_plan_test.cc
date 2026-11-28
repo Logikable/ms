@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-#include "src/build_config.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -84,9 +83,6 @@ Skill MasteryNode(const std::string& name) {
 // the node that measures, leaves the one that doesn't, and opens and rolls
 // all three HEXA Stat nodes, each on a primary of its own.
 TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   auto state = std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
       std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
@@ -118,9 +114,6 @@ TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
 // later call with the same memo prices and buys it, though another node's
 // score leads it.
 TEST(SpendHexaMatrixTest, ANodeThatMeasuredNothingIsPricedAgain) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   auto state = std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
       std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
@@ -156,9 +149,6 @@ TEST(SpendHexaMatrixTest, ANodeThatMeasuredNothingIsPricedAgain) {
 // A node worth nothing until its last level is still started: the purse buys
 // what it can toward it, and the next top-up finishes it.
 TEST(SpendHexaMatrixTest, ANodeThatPaysOnlyWholeIsBoughtTowardIt) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   auto state = std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
       std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
@@ -189,9 +179,6 @@ TEST(SpendHexaMatrixTest, ANodeThatPaysOnlyWholeIsBoughtTowardIt) {
 // Wherever the rolls land a node's levels, the reselect moves the one stat
 // that measures onto the slot they made worth most.
 TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   auto state = std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
       std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},

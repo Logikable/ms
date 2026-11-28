@@ -20,7 +20,6 @@
 #include <vector>
 
 #include "absl/types/span.h"
-#include "src/build_config.h"
 #include "src/character/account/familiar.h"
 #include "src/character/account/guild.h"
 #include "src/character/account/legion.h"
@@ -75,9 +74,8 @@ int ExpectedTotalAp(int level, int job_stage);
 // when the next one is added.
 inline constexpr int kMaxJobStage = 6;
 
-// The last job stage that has branches. Without the sixth_job switch nothing
-// grants the 6th, so a 5th job levels to the cap.
-inline constexpr int kLastJobStage = kSixthJobEnabled ? 6 : 5;
+// The last job stage that has branches.
+inline constexpr int kLastJobStage = 6;
 
 // The last job stage whose book is bought with SP. 5th job skills cost V
 // Points, so no level pays SP toward that stage and its pool stays empty.

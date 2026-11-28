@@ -5,7 +5,6 @@
 #include <memory>
 #include <string>
 
-#include "src/build_config.h"
 #include "src/character/character_stats.h"
 #include "src/character/consumables.h"
 #include "src/character/force/symbol.h"
@@ -2861,9 +2860,6 @@ TEST(ComputeCombatParamsTest, BuffDurationSkipsAVNode) {
 // GMS marks the HEXA nodes notIncBuffDuration too (HEXA Arcane Overdrive,
 // 500001021), so a node's buff keeps its own length under Buff Duration.
 TEST(ComputeCombatParamsTest, BuffDurationSkipsAHexaNode) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   Skill node;
   node.set_name("HEXA Arcane Overdrive");
   node.set_kind(SKILL_KIND_ACTIVE);
@@ -5113,9 +5109,6 @@ std::unique_ptr<GameState> NodeHolder(Job job, const std::string& v_stem,
 // HEXA Hurricane as shipped, at 30 behind Hurricane Boost at 60: 575% a shot
 // at 120ms, and Shootout Mode's 750% every other shot at 90ms.
 TEST(ComputeCombatParamsTest, HexaHurricaneAlternatesWithShootoutMode) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book = {
       {"hurricane_boost", skills.at("hurricane_boost")},
@@ -5160,9 +5153,6 @@ TEST(ComputeCombatParamsTest, HexaHurricaneAlternatesWithShootoutMode) {
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.
 TEST(ComputeCombatParamsTest, HexaArrowStreamRebuildsArrowBlasterToo) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book;
   for (const char* stem :
@@ -5229,9 +5219,6 @@ TEST(ComputeCombatParamsTest, HexaArrowStreamRebuildsArrowBlasterToo) {
 // 60: Magic Arrows at 442% replacing Enchanted Quiver's, HEXA Phoenix on 6+1
 // enemies, and Extra Quiver Cartridge's 50 Blood Arrows on Hurricane's beat.
 TEST(ComputeCombatParamsTest, HexaQuiverCartridgeRebuildsPhoenixAndLoadsBlood) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book;
   for (const char* stem :
@@ -5312,9 +5299,6 @@ TEST(ComputeCombatParamsTest, HexaQuiverCartridgeRebuildsPhoenixAndLoadsBlood) {
 // Speed Mirage's arrows gain 705%p, and HEXA Gritty Gust replaces Gritty Gust
 // at 570% on 12+1 enemies, still giving Arrow Blaster its 90%p.
 TEST(ComputeCombatParamsTest, HexaSpeedMirageBoostsAndRebuildsGrittyGust) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book;
   for (const char* stem : {"gritty_gust", "gritty_gust_boost",
@@ -5368,9 +5352,6 @@ TEST(ComputeCombatParamsTest, HexaSpeedMirageBoostsAndRebuildsGrittyGust) {
 // cast, then 7 of 8 every 3s, ten times. The level steps' IED and boss damage
 // reach the flurries too, so the two parts keep GMS's 1543:1425 a line.
 TEST(ComputeCombatParamsTest, AscendantShadowCastsThenFlurries) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book = {
       {"ascendant_shadow", skills.at("ascendant_shadow")}};
@@ -5445,9 +5426,6 @@ TEST(ComputeCombatParamsTest, AscendantShadowCastsThenFlurries) {
 // as GMS says an Ascent is: no hat, no ring, no buff, no passive final damage,
 // no Final Attack. Kept out of farming.
 TEST(ComputeCombatParamsTest, FlashpointIgnoresHatsRingsBuffsAndPassiveFd) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   Skill rage;
   rage.set_name("Rage");
@@ -5539,9 +5517,6 @@ TEST(ComputeCombatParamsTest, FlashpointIgnoresHatsRingsBuffsAndPassiveFd) {
 
 // The four lines' 3rd common nodes as shipped, each replacing its V skill.
 TEST(ComputeCombatParamsTest, EachLinesThirdCommonNodeReplacesItsVSkill) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   // The blast goes; the strike runs on its own 1.8-second clock.
   {
     std::unique_ptr<GameState> hero =
@@ -5596,9 +5571,6 @@ TEST(ComputeCombatParamsTest, EachLinesThirdCommonNodeReplacesItsVSkill) {
 // Sol Hecate's 20% IED and boss damage at 10 and 20 reach the summon, Styx and
 // Phlegethon alike (GMS's psdSkill) and nothing else the character does.
 TEST(ComputeCombatParamsTest, SolHecatesDefenseAndBossDamageStayOnItsSkills) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   std::map<std::string, Skill> stripped = HecateBook();
   for (std::pair<const std::string, Skill>& entry : stripped) {
     entry.second.clear_step();
@@ -5660,9 +5632,6 @@ TEST(ComputeCombatParamsTest, SolHecatesDefenseAndBossDamageStayOnItsSkills) {
 // back, so the shadow copies the wave, the bloom and all of Phlegethon, but
 // not the Death Seed or the summon.
 TEST(ComputeCombatParamsTest, TheShadowCopiesSolHecatesSwingsButNotItsSeed) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "no 6th job in this build";
-  }
   Skill partner;
   partner.set_name("Shadow Partner");
   partner.set_kind(SKILL_KIND_PASSIVE);

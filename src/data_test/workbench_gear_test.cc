@@ -346,12 +346,9 @@ TEST_F(WorkbenchGearTest, EachJobStartsAtTheTopOfItsOwnBand) {
             200);
   // The last advancement goes to the cap, since no band above it stops it.
   EXPECT_EQ(Workbench(JOB_ADVANCEMENT_DARK_KNIGHT_V).character.proto().level(),
-            kSixthJobEnabled ? 260 : kTrialLevelCap);
-  if (kSixthJobEnabled) {
-    EXPECT_EQ(
-        Workbench(JOB_ADVANCEMENT_DARK_KNIGHT_VI).character.proto().level(),
-        kTrialLevelCap);
-  }
+            260);
+  EXPECT_EQ(Workbench(JOB_ADVANCEMENT_DARK_KNIGHT_VI).character.proto().level(),
+            kTrialLevelCap);
 }
 
 // Max mode's outfit names catalog keys and set families by hand, so every

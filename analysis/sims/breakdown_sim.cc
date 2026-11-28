@@ -7,7 +7,7 @@
  * skill a player would recognise.
  *
  *   bazelisk run //analysis/sims:breakdown_sim -- --level=230 --fight=lotus
- *   bazelisk run --config=sixth //analysis/sims:breakdown_sim -- --level=300 \
+ *   bazelisk run //analysis/sims:breakdown_sim -- --level=300 \
  *       --hexa=30 --fight=darknell --difficulty=Hard --seconds=340
  */
 #include <algorithm>

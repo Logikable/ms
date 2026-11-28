@@ -44,9 +44,10 @@ std::vector<BisTable> Tables() {
 
 // `tables` empty makes kBis search.
 std::unique_ptr<GameState> NewState(GameMode mode, int level,
-                                    std::vector<BisTable> tables = Tables()) {
+                                    std::vector<BisTable> tables = Tables(),
+                                    JobAdvancement job = JOB_ADVANCEMENT_HERO) {
   TestOptions options;
-  options.job = JOB_ADVANCEMENT_HERO;
+  options.job = job;
   options.level = level;
   options.autoswap_presets = true;
   options.bis_rate = BisFightRate;
@@ -264,12 +265,11 @@ TEST(BisSearchTest, ALevelTheTableMissesIsSearched) {
   EXPECT_GT(BisFightRate(*bis), BisFightRate(*max));
 }
 
+// Bow Master's, the one 6th job offered.
 TEST(BisSixthJobTest, BuysTheHexaMatrixAndOpensEveryStatNode) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   constexpr int kHexaLevel = 280;
-  std::unique_ptr<GameState> state = NewState(GameMode::kBis, kHexaLevel);
+  std::unique_ptr<GameState> state = NewState(
+      GameMode::kBis, kHexaLevel, Tables(), JOB_ADVANCEMENT_BOW_MASTER);
   const CharacterInstance& character = state->character;
   EXPECT_EQ(character.hexa_stats().nodes_size(), HexaStatNodesOpen(kHexaLevel));
   EXPECT_TRUE(HexaStatsAllowed(character.hexa_stats()));

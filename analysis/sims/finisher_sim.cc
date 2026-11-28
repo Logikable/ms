@@ -2,7 +2,7 @@
  * --mode=max ceiling, with the seconds each clear took. For tuning how a fight
  * ends (CombatSim::Finisher): run it before and after a change and compare.
  *
- *   bazelisk run --config=sixth //analysis/sims:finisher_sim --
+ *   bazelisk run //analysis/sims:finisher_sim --
  *       --level=280 --hexa=30
  */
 #include <cstdio>

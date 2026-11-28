@@ -6,11 +6,10 @@
  * search ranks by.
  *
  * --write searches every branch at every checkpoint and rewrites data/bis,
- * which the game then reads instead of searching. Always under
- * --config=sixth (the user's call): one table serves both builds.
+ * which the game then reads instead of searching.
  *
- *   bazelisk run -c opt --config=sixth //analysis/sims:bis_sim -- --branch=HERO
- *   bazelisk run -c opt --config=sixth //analysis/sims:bis_sim -- --write
+ *   bazelisk run -c opt //analysis/sims:bis_sim -- --branch=HERO
+ *   bazelisk run -c opt //analysis/sims:bis_sim -- --write
  */
 #include <cstdio>
 #include <cstdlib>
@@ -27,7 +26,6 @@
 #include "analysis/sim_world.h"
 #include "google/protobuf/text_format.h"
 #include "src/bis_search.h"
-#include "src/build_config.h"
 #include "src/character/character.h"
 #include "src/character/max_character.h"
 #include "src/character/stat_preset.h"
@@ -173,7 +171,6 @@ void Write(const std::vector<Job>& branches) {
 }
 
 void Run() {
-  QCHECK(kSixthJobEnabled) << "bis_sim runs under --config=sixth";
   const int level = absl::GetFlag(FLAGS_level);
   std::vector<Job> branches;
   if (absl::GetFlag(FLAGS_branch).empty()) {

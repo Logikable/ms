@@ -607,7 +607,8 @@ TEST_F(AdvanceJobTest, NothingPendingOnceAdvanced) {
   EXPECT_FALSE(c.CanAdvanceJob());
 }
 
-// Level 260 unlocks the 6th stage, which only the sixth_job switch offers.
+// Level 260 unlocks the 6th stage, offered only to a job whose 6th job book is
+// written: Bow Master's, not Shadower's.
 TEST_F(AdvanceJobTest, NoAdvancementWithNoJobsBehindIt) {
   CharacterInstance c = MakeCharacter(rng_, /*level=*/260);
   c.AdvanceJob(JOB_ROGUE);
@@ -617,7 +618,15 @@ TEST_F(AdvanceJobTest, NoAdvancementWithNoJobsBehindIt) {
   EXPECT_TRUE(c.CanAdvanceJob());
   c.AdvanceJob(JOB_SHADOWER);
   EXPECT_EQ(c.proto().job_stage(), 5);
-  EXPECT_EQ(c.CanAdvanceJob(), kSixthJobEnabled);
+  EXPECT_FALSE(c.CanAdvanceJob());
+
+  CharacterInstance archer = MakeCharacter(rng_, /*level=*/260);
+  for (Job job :
+       {JOB_ARCHER, JOB_HUNTER, JOB_RANGER, JOB_BOW_MASTER, JOB_BOW_MASTER}) {
+    archer.AdvanceJob(job);
+  }
+  ASSERT_EQ(archer.proto().job_stage(), 5);
+  EXPECT_TRUE(archer.CanAdvanceJob());
 }
 
 // A character keeps every book they bought along the way: each page stays on

@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "src/build_config.h"
 #include "src/character/account/legion.h"
 #include "src/character/character.h"
 #include "src/character/consumables.h"
@@ -1285,9 +1284,6 @@ TEST(GameStateTest, MaxModeFillsTheMatrixAsTheSweepDid) {
 // Past 260 the HEXA Matrix and HEXA Stats are the sweep's Bow Master's: a
 // Mastery node at its band's share, and every HEXA Stat node it held.
 TEST(GameStateTest, MaxModeFillsTheHexaMatrixAndStatsAsTheSweepDid) {
-  if (!kSixthJobEnabled) {
-    GTEST_SKIP() << "the 6th job is behind --config=sixth";
-  }
   Skill mastery;
   mastery.set_name("Mastery");
   mastery.set_kind(SKILL_KIND_PASSIVE);

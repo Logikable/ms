@@ -341,7 +341,7 @@ bool SixthJobWritten(Job job) {
 }
 
 int LevelCap(Job job) {
-  return kSixthJobEnabled && SixthJobWritten(job) ? kMaxLevel : kTrialLevelCap;
+  return SixthJobWritten(job) ? kMaxLevel : kTrialLevelCap;
 }
 
 }  // namespace ms

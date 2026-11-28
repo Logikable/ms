@@ -101,7 +101,6 @@
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
 #include "analysis/star_force_curve.h"
-#include "src/build_config.h"
 #include "src/character/account/familiar.h"
 #include "src/character/account/legion.h"
 #include "src/character/account/link.h"
@@ -149,11 +148,6 @@
 ABSL_FLAG(bool, exact, false,
           "Take none of the speed cuts that trade accuracy for time: the "
           "baseline every cut is checked against, within 5%.");
-ABSL_FLAG(bool, uncapped, false,
-          "Lift every job's level cap, as max mode does, and climb to the end "
-          "of the EXP table: where a fight falls is then read as a level. "
-          "Always on with the 6th job, whose jobs past Bow Master would "
-          "otherwise stop at 260.");
 ABSL_FLAG(double, step, 0.5,
           "Seconds the fight is advanced by per tick. Comfortably finer than a "
           "swing (0.66s) or a mob hit (1.5s), which is all the resolution the "
@@ -278,12 +272,6 @@ ABSL_FLAG(std::string, branch, "",
 
 namespace ms {
 namespace {
-
-// The sim climbs past 260 with the 6th job on, though only Bow Master's is
-// written and the game holds the rest there.
-bool Uncapped() {
-  return absl::GetFlag(FLAGS_uncapped) || kSixthJobEnabled;
-}
 
 // How a map's rate is measured; see MeasureYield. `seconds` is in game seconds,
 // stretched by GameSpeedFactor on the way in.
@@ -3497,11 +3485,11 @@ Climb Play(const Catalogs& catalogs, Job branch,
                 absl::GetFlag(FLAGS_measure_seconds)};
   run.rng.seed(seed);
   run.saves = &saves;
-  if (Uncapped()) {
-    state.uncapped = true;
-    state.MirrorAccount();
-    run.stop_level = kMaxLevel;
-  }
+  // Every job climbs past 260, though only Bow Master's 6th job is written
+  // and the game holds the rest there.
+  state.uncapped = true;
+  state.MirrorAccount();
+  run.stop_level = kMaxLevel;
   run.key = ClimbKey(branch, seed);
   run.seed = seed;
   run.ladders = ladders;
@@ -4285,10 +4273,10 @@ int LevelReached(const Climb& climb) {
   return climb.stints.empty() ? 1 : climb.stints.back().level;
 }
 
-// The level the boss tables report clears past by playtime: the run's own
-// cap, 300 when --uncapped lets every branch climb there.
+// The level the boss tables report clears past by playtime: 300, where every
+// branch climbs.
 int ReportCap() {
-  return Uncapped() ? kMaxLevel : kTrialLevelCap;
+  return kMaxLevel;
 }
 
 // Playtime when the climb first reached `level`, or -1 if it never did.

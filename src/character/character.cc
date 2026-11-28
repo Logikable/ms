@@ -826,7 +826,8 @@ std::vector<Job> JobChoicesForStage(Job job, int stage) {
   if (stage == 5 && FifthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
     return {job};
   }
-  if (kSixthJobEnabled && stage == 6 &&
+  // Only a job whose 6th job book is written is offered it.
+  if (stage == 6 && SixthJobWritten(job) &&
       SixthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
     return {job};
   }
