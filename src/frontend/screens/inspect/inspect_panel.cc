@@ -1024,16 +1024,17 @@ std::vector<CardRow> InspectPanel::JobRows(const EquipTabItem& item,
 }
 
 // The star bar, on one row or split over two. An item that can't take star
-// force gets no bar at all, since a row of empty stars would suggest a bar
-// waiting to be filled.
+// force shows only the stars it came with (a Genesis weapon's 22), and none
+// when it has none, since empty stars would suggest a bar waiting to be filled.
 std::vector<CardRow> InspectPanel::StarRows(const EquipTabItem& item,
                                             int fixed) const {
   const EquipPrototype& proto = item.prototype();
-  if (!Supports(proto, UPGRADE_STAR_FORCE)) {
+  const bool takes_stars = Supports(proto, UPGRADE_STAR_FORCE);
+  int stars = item.stars();
+  if (!takes_stars && stars == 0) {
     return {};
   }
-  int stars = item.stars();
-  int max_stars = item.max_stars();
+  int max_stars = takes_stars ? item.max_stars() : stars;
   ftxui::Element one_row = CenteredRow(StarBar(stars, 0, max_stars));
   if (max_stars <= kStarsPerRow || NaturalWidth({one_row}) <= fixed) {
     return {TextRow(one_row)};

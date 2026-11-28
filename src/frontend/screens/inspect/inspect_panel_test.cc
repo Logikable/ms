@@ -626,6 +626,26 @@ TEST_F(InspectPanelTest, FoldsAStarBarIntoFifteenAndTheRest) {
   EXPECT_EQ(RowsWith(panel, "★★☆☆☆"), 1);
 }
 
+// An item that refuses star force shows the stars it came with, all filled,
+// like a Genesis weapon's 22, and no bar when it came with none.
+TEST_F(InspectPanelTest, AnItemThatRefusesStarsShowsTheOnesItCameWith) {
+  sword_.set_required_level(200);  // 25 stars, were it to take them
+  sword_.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
+  Equip state;
+  state.set_stars(22);
+  EquipInstance genesis(sword_, state);
+  InspectPanel panel;
+  panel.SetItem(&genesis);
+  EXPECT_EQ(RowsWith(panel, "★★★★★ ★★★★★ ★★★★★"), 1);
+  EXPECT_EQ(RowsWith(panel, "★★★★★ ★★"), 1);
+  EXPECT_EQ(RowsWith(panel, "☆"), 0);
+
+  EquipInstance bare(sword_);
+  panel.SetItem(&bare);
+  EXPECT_EQ(RowsWith(panel, "★"), 0);
+  EXPECT_EQ(RowsWith(panel, "☆"), 0);
+}
+
 TEST_F(InspectPanelTest, ShowsTheWholeSetBesideOneOfItsPieces) {
   InspectPanel& panel = Card();
   std::string rendered = RenderWide(panel);
