@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/character/boss_reset.h"
+#include "src/character/force/sacred_power.h"
 #include "src/character/force/symbol.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/item/equip_instance.h"
@@ -85,7 +86,7 @@ std::vector<DailyReward> ClaimableSymbols(
     const CharacterInstance& character,
     const std::map<std::string, EquipPrototype>& equips,
     const std::map<std::string, double>& sacred_shares) {
-  const int stage = character.proto().job_stage();
+  const int level = character.proto().level();
   std::vector<DailyReward> claimable;
   struct Kind {
     SymbolKind is;
@@ -93,8 +94,8 @@ std::vector<DailyReward> ClaimableSymbols(
     bool sacred;
   };
   for (const Kind& kind :
-       {Kind{&IsArcaneSymbol, stage >= kFifthJobStage, false},
-        Kind{&IsSacredSymbol, stage >= kSixthJobStage, true}}) {
+       {Kind{&IsArcaneSymbol, level >= kArcaneForceHyperLevel, false},
+        Kind{&IsSacredSymbol, level >= kGrandisLevel, true}}) {
     if (!kind.open) {
       continue;
     }

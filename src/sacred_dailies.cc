@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "src/character/consumables.h"
+#include "src/character/force/sacred_power.h"
 #include "src/character/force/symbol.h"
-#include "src/character/matrix/hyper_stats.h"
 #include "src/character/progression.h"
 #include "src/combat/clear_time.h"
 #include "src/combat/constants.h"
@@ -141,7 +141,7 @@ void SacredDailiesWorker::Collect() {
 
 void SacredDailiesWorker::Start(const GameState& state,
                                 std::chrono::steady_clock::time_point now) {
-  if (state.character.proto().job_stage() < kSixthJobStage) {
+  if (state.character.proto().level() < kGrandisLevel) {
     return;
   }
   if (pending_.valid() &&
@@ -167,7 +167,7 @@ void SacredDailiesWorker::Start(const GameState& state,
 
 std::map<std::string, double> SacredDailiesWorker::Shares(
     const GameState& state, std::chrono::steady_clock::time_point now) {
-  if (state.character.proto().job_stage() < kSixthJobStage) {
+  if (state.character.proto().level() < kGrandisLevel) {
     return {};
   }
   std::string who = WhoIs(state);

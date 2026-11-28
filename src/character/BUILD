@@ -76,6 +76,7 @@ cc_library(
     deps = [
         ":boss_reset",
         ":character",
+        "//src/character/force:sacred_power",
         "//src/character/force:symbol",
         "//src/character/matrix:hyper_stats",
         "//src/item:equip_instance",

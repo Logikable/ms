@@ -76,7 +76,7 @@ TEST(RestoreCopyTest, TheCopyPlaysTheSameCharacter) {
 }
 
 // The worker's answer is the measurement's, taken on a copy on another thread,
-// and only from the 6th advancement.
+// and nothing below level 260.
 TEST(SacredDailiesWorkerTest, TheBackgroundRunMatchesAMeasurementHere) {
   TestOptions test;
   test.job = kTestAdvancement;
@@ -94,10 +94,6 @@ TEST(SacredDailiesWorkerTest, TheBackgroundRunMatchesAMeasurementHere) {
   SacredDailiesWorker worker;
   worker.Start(state, now);
   std::map<std::string, double> shares = worker.Shares(state, now);
-  if (state.character.proto().job_stage() < 6) {
-    EXPECT_TRUE(shares.empty());
-    return;
-  }
   EXPECT_FALSE(shares.empty()) << "a workbench character farms Cernium";
   EXPECT_EQ(shares, SacredShares(MeasureSacredAreas(state)));
 }

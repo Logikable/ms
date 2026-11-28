@@ -1,10 +1,10 @@
 /* The daily claim: what a character can collect each day, and collecting it.
  *
- * Arcane Symbols from the 5th advancement: owning one unlocks every area at or
+ * Arcane Symbols from level 200: owning one unlocks every area at or
  * below it, because characters progress through the areas in order: anyone who
  * reached Lachelein passed through Vanishing Journey and Chu Chu Island,
  * whether or not they kept a symbol from either. Sacred Symbols (Grand ones
- * included) from the 6th, paid by how well the character farms each area
+ * included) from level 260, paid by how well the character farms each area
  * instead, since Grandis's monsters barely hurt and a symbol drop from any of
  * them is within reach of everyone.
  *
@@ -45,9 +45,9 @@ int DailySymbolCopies(const EquipPrototype& proto);
 int SacredCopies(int daily_copies, double share);
 
 // What `character` can claim, Arcane then Sacred, each in area order, leaving
-// out symbols whose copies held already reach the max level. Arcane needs the
-// 5th advancement and pays every area at or below the furthest symbol owned,
-// worn or in the bag. Sacred needs the 6th and pays each area named in
+// out symbols whose copies held already reach the max level. Arcane needs level
+// 200 and pays every area at or below the furthest symbol owned, worn or in
+// the bag. Sacred needs level 260 and pays each area named in
 // `sacred_shares` (symbol name to the share of its copies earned; see
 // //src:sacred_dailies), rounded down, whether or not a symbol of it is owned.
 // Empty if none is left.

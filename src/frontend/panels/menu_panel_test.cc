@@ -32,13 +32,8 @@ void LevelTo(GameState& state, int level) {
   }
 }
 
-// The Symbols row also waits for the 5th advancement.
 void ReachSymbols(GameState& state) {
   LevelTo(state, kSymbolsLevel);
-  for (Job job : {JOB_SWORDMAN, JOB_SPEARMAN, JOB_BERSERKER, JOB_DARK_KNIGHT,
-                  JOB_DARK_KNIGHT}) {
-    state.character.AdvanceJob(job);
-  }
 }
 
 std::string Render(const MenuPanel& panel) {
@@ -458,7 +453,7 @@ TEST(MenuPanelTest, NeitherTheListNorABoxWeldsARowToItsBorder) {
 }
 
 // Dailies arrives with Boss, the first of its rows, and Symbols joins it below
-// at the 5th advancement.
+// at its level, whatever the job.
 TEST(MenuPanelTest, TheDailiesBoxGrowsAsItsRowsUnlock) {
   GameState state = EmptyState();
   LevelTo(state, kBossLevel);
@@ -480,9 +475,9 @@ TEST(MenuPanelTest, TheDailiesBoxGrowsAsItsRowsUnlock) {
   panel.MoveBoxCursor(1);
   EXPECT_EQ(panel.selected_dailies_entry(), DailiesEntry::kBoss);
 
-  LevelTo(state, kSymbolsLevel);
+  LevelTo(state, kSymbolsLevel - 1);
   EXPECT_EQ(render().find("Symbols"), std::string::npos)
-      << "not before the 5th advancement";
+      << "not before its level";
   ReachSymbols(state);
   std::string both = render();
   ASSERT_NE(both.find("Symbols"), std::string::npos);

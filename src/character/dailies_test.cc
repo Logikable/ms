@@ -61,11 +61,11 @@ class DailiesTest : public testing::Test {
     equips_["Sword"] = sword;
   }
 
-  // At the 5th advancement, which Arcane Symbol dailies need.
-  static CharacterInstance MakeCharacter(int job_stage = 5) {
+  // A 5th job at 260, which opens both kinds of symbol dailies.
+  static CharacterInstance MakeCharacter(int job_stage = 5, int level = 260) {
     static std::mt19937 rng(1);
     Character proto;
-    proto.set_level(260);
+    proto.set_level(level);
     proto.set_job(JOB_HERO);
     proto.set_job_stage(job_stage);
     return CharacterInstance(rng, std::move(proto));
@@ -189,19 +189,29 @@ TEST_F(DailiesTest, ABagWithoutRoomForTheLotClaimsNothing) {
       << "nothing was taken, so the day is still there";
 }
 
-TEST_F(DailiesTest, ArcaneSymbolsWaitForTheFifthJob) {
-  CharacterInstance fourth = MakeCharacter(4);
+// Arcane Symbols wait for level 200, not for the 5th advancement.
+TEST_F(DailiesTest, ArcaneSymbolsWaitForLevel200) {
+  CharacterInstance early = MakeCharacter(4, 199);
+  PutInBag(early, EQUIP_SLOT_SYMBOL_LACHELEIN);
+  EXPECT_TRUE(Claimable(early).empty());
+  CharacterInstance fourth = MakeCharacter(4, 200);
   PutInBag(fourth, EQUIP_SLOT_SYMBOL_LACHELEIN);
-  EXPECT_TRUE(Claimable(fourth).empty());
+  EXPECT_FALSE(Claimable(fourth).empty()) << "a 4th job at 200";
 }
 
-// Sacred Symbols wait for the 6th advancement and are paid by the measured
-// shares alone: no symbol need be owned, and owning one opens nothing.
-TEST_F(DailiesTest, SacredSymbolsArePaidByTheirSharesFromTheSixthJob) {
+// Sacred Symbols wait for level 260, as GMS's do, not for the 6th advancement,
+// and are paid by the measured shares alone: no symbol need be owned, and
+// owning one opens nothing.
+TEST_F(DailiesTest, SacredSymbolsArePaidByTheirSharesFromLevel260) {
   std::map<std::string, double> shares = {
       {Name(EQUIP_SLOT_SYMBOL_CERNIUM), 1.0},
       {Name(EQUIP_SLOT_SYMBOL_TALLAHART), 0.5}};
-  EXPECT_TRUE(Claimable(c_, shares).empty()) << "only the 5th advancement";
+  EXPECT_TRUE(Claimable(MakeCharacter(5, 259), shares).empty())
+      << "not below 260";
+  EXPECT_EQ(Claimable(c_, shares),
+            (std::vector<EquipSlot>{EQUIP_SLOT_SYMBOL_CERNIUM,
+                                    EQUIP_SLOT_SYMBOL_TALLAHART}))
+      << "a 5th job at 260";
 
   CharacterInstance sixth = MakeCharacter(6);
   EXPECT_EQ(Claimable(sixth, shares),

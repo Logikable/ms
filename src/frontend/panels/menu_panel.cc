@@ -185,10 +185,7 @@ std::vector<DailiesEntry> MenuPanel::DailiesEntries() const {
   if (Unlocked(Feature::kBoss, state_.character, state_.account)) {
     entries.push_back(DailiesEntry::kBoss);
   }
-  // The claim pays nothing before the 5th advancement, so the row waits for it
-  // though the Symbols tab opens at the level.
-  if (Unlocked(Feature::kSymbols, state_.character, state_.account) &&
-      state_.character.proto().job_stage() >= kFifthJobStage) {
+  if (Unlocked(Feature::kSymbols, state_.character, state_.account)) {
     entries.push_back(DailiesEntry::kSymbols);
   }
   return entries;

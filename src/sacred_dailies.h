@@ -78,7 +78,7 @@ class SacredDailiesWorker {
   void Start(const GameState& state, std::chrono::steady_clock::time_point now);
 
   // The shares for `state`'s character: the run under way when there is one,
-  // else the last, else measured here. None below the 6th advancement.
+  // else the last, else measured here. None below level 260.
   std::map<std::string, double> Shares(
       const GameState& state, std::chrono::steady_clock::time_point now);
 
