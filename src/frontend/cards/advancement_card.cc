@@ -13,16 +13,17 @@ ftxui::Element AdvancementCard(Job from_job, Job to_job, int to_stage) {
   // same minimum width, but no divider, since that card has one to separate two
   // kinds of information. It uses short job names so the card stays one size;
   // the full name was already shown twice.
-  return AccentWindow(" Advancement ",
-                      ftxui::vbox({
-                          ftxui::text(""),
-                          CenteredRow(ShortJobName(from_job)),
-                          CenteredRow("↓"),
-                          CenteredRow(ShortAdvancementName(to_job, to_stage)),
-                          ftxui::text(""),
-                      }) | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN,
-                                       kCelebrationContentWidth),
-                      kYellow);
+  return AccentWindow(
+      " Advancement ",
+      ftxui::vbox({
+          ftxui::text(""),
+          CenteredRow(ShortAdvancementName(from_job, to_stage - 1)),
+          CenteredRow("↓"),
+          CenteredRow(ShortAdvancementName(to_job, to_stage)),
+          ftxui::text(""),
+      }) | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN,
+                       kCelebrationContentWidth),
+      kYellow);
 }
 
 }  // namespace ms

@@ -53,6 +53,14 @@ TEST(AdvancementCardTest, TheFifthAdvancementTakesAV) {
   EXPECT_NE(ScreenRow(screen, 4).find("Night Lord V"), std::string::npos);
 }
 
+// The 6th starts from the 5th, so its old job carries the V.
+TEST(AdvancementCardTest, TheSixthAdvancementStartsFromTheFifth) {
+  ftxui::Screen screen = RenderCard(JOB_BOW_MASTER, JOB_BOW_MASTER, 6);
+  EXPECT_NE(ScreenRow(screen, 2).find("Bow Master V"), std::string::npos);
+  EXPECT_EQ(ScreenRow(screen, 2).find("Bow Master VI"), std::string::npos);
+  EXPECT_NE(ScreenRow(screen, 4).find("Bow Master VI"), std::string::npos);
+}
+
 // Both cards appear in the same place and gold, seconds apart at level 10, so
 // they must match in size: compared against the level-up card directly.
 TEST(AdvancementCardTest, IsTheSameSizeAsTheLevelUpCard) {

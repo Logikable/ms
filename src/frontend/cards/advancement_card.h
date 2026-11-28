@@ -15,8 +15,9 @@ namespace ms {
 
 // The card as a bordered window: the old job, a down arrow, and the new job,
 // read top to bottom. It is the same size as the level-up card, which appears a
-// few seconds before it. `to_stage` names the 5th advancement, which would
-// otherwise read "Night Lord" twice.
+// few seconds before it. `to_stage` names the 5th and 6th advancements, which
+// would otherwise read "Night Lord" twice: the 6th reads "Night Lord V" above
+// "Night Lord VI".
 ftxui::Element AdvancementCard(Job from_job, Job to_job, int to_stage);
 
 }  // namespace ms
