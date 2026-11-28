@@ -36,6 +36,7 @@
 #include "src/frontend/screens/boss/boss_analysis_panel.h"
 #include "src/frontend/screens/boss/boss_select_panel.h"
 #include "src/frontend/screens/hexa/hexa_stat_activate_panel.h"
+#include "src/frontend/screens/hexa/hexa_stat_enhance_panel.h"
 #include "src/frontend/screens/inspect/buff_info_panel.h"
 #include "src/frontend/screens/inspect/inspect_panel.h"
 #include "src/frontend/screens/inspect/job_inspect_panel.h"
@@ -227,6 +228,16 @@ class TuiController {
   }
   const ConfirmPrompt& hexa_confirm_prompt() const {
     return hexa_confirm_prompt_;
+  }
+  const HexaStatEnhancePanel& hexa_enhance_panel() const {
+    return hexa_enhance_panel_;
+  }
+  const ConfirmPrompt& hexa_reset_prompt() const {
+    return hexa_reset_prompt_;
+  }
+  // Runs the Enhance panel's gold down, once a tick.
+  void AdvanceHexaEnhance(double seconds) {
+    hexa_enhance_panel_.Advance(seconds);
   }
   // The node the menu and card are about, and whose it is.
   int hexa_node() const {
@@ -821,6 +832,11 @@ class TuiController {
   bool OnHexaStatActivateEvent(ftxui::Event event);
   bool OnHexaStatConfirmEvent(ftxui::Event event);
   bool OnHexaStatInspectEvent(ftxui::Event event);
+  bool OnHexaStatEnhanceEvent(ftxui::Event event);
+  bool OnHexaStatResetEvent(ftxui::Event event);
+  // Whether the player's own node `hexa_node_` has room for a level and the
+  // Fragments to pay for it.
+  bool HexaStatCanEnhance() const;
   // Where the HEXA Stat menu goes back to: the main view, or the Inspect
   // screen it was opened from.
   Screen HexaStatReturn() const;
@@ -1188,9 +1204,12 @@ class TuiController {
   ConfirmPrompt buff_buy_prompt_;
   int hexa_node_ = 0;
   bool hexa_from_inspect_ = false;
-  ItemMenu hexa_menu_{{"Inspect", "Activate", "Close"}};
+  ItemMenu hexa_menu_{
+      {"Inspect", "Activate", "Change Stats", "Reset", "Close"}};
   HexaStatActivatePanel hexa_activate_panel_;
   ConfirmPrompt hexa_confirm_prompt_;
+  HexaStatEnhancePanel hexa_enhance_panel_;
+  ConfirmPrompt hexa_reset_prompt_;
   DailiesPanel dailies_panel_;
   // Measures the Sacred Symbol dailies while the player is still on the way
   // to the claim; see OpenMenuEntry.

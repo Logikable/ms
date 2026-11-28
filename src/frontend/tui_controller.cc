@@ -6,6 +6,7 @@
 #include <ctime>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -398,6 +399,10 @@ void TuiController::OpenHexaStatMenu(int index, bool from_inspect) {
   hexa_menu_.Reset();
   const CharacterInstance& character = hexa_character();
   const bool opened = index < character.hexa_stats().nodes_size();
+  if (from_inspect || !opened) {
+    hexa_menu_.Hide(kHexaStatMenuChange);
+    hexa_menu_.Hide(kHexaStatMenuReset);
+  }
   if (from_inspect) {
     hexa_menu_.Hide(kHexaStatMenuAction);
     if (!opened) {
@@ -405,6 +410,13 @@ void TuiController::OpenHexaStatMenu(int index, bool from_inspect) {
     }
   } else if (opened) {
     hexa_menu_.SetLabel(kHexaStatMenuAction, "Enhance");
+    if (!HexaStatCanEnhance()) {
+      hexa_menu_.Disable(kHexaStatMenuAction);
+    }
+    if (HexaStatNodeLevels(character.hexa_stats().nodes(index)) <
+        kHexaStatResetLevel) {
+      hexa_menu_.Disable(kHexaStatMenuReset);
+    }
   } else {
     // Nothing to read before it opens.
     hexa_menu_.Hide(kHexaStatMenuInspect);
@@ -416,6 +428,15 @@ void TuiController::OpenHexaStatMenu(int index, bool from_inspect) {
     }
   }
   screen_ = kHexaStatMenu;
+}
+
+bool TuiController::HexaStatCanEnhance() const {
+  const HexaStats& stats = state_.character.hexa_stats();
+  if (hexa_node_ >= stats.nodes_size()) {
+    return false;
+  }
+  const int64_t price = HexaStatEnhancePrice(stats.nodes(hexa_node_));
+  return price > 0 && state_.character.sol_erda_fragments() >= price;
 }
 
 const CharacterInstance& TuiController::hexa_character() const {
@@ -445,6 +466,7 @@ bool TuiController::OnHexaStatMenuEvent(ftxui::Event event) {
   }
   const CharacterInstance& character = hexa_character();
   const bool opened = hexa_node_ < character.hexa_stats().nodes_size();
+  const StatField main_stat = PrimaryStatField(character.proto().job());
   switch (hexa_menu_.selected()) {
     case kHexaStatMenuInspect:
       if (opened) {
@@ -452,26 +474,44 @@ bool TuiController::OnHexaStatMenuEvent(ftxui::Event event) {
       }
       return true;
     case kHexaStatMenuAction:
-      break;
+      if (!opened) {
+        hexa_activate_panel_.Open(character.hexa_stats(), main_stat);
+        screen_ = kHexaStatActivate;
+      } else if (HexaStatCanEnhance()) {
+        hexa_enhance_panel_.Open();
+        screen_ = kHexaStatEnhance;
+      }
+      return true;
+    case kHexaStatMenuChange:
+      hexa_activate_panel_.OpenChange(character.hexa_stats(), hexa_node_,
+                                      main_stat);
+      screen_ = kHexaStatActivate;
+      return true;
+    case kHexaStatMenuReset:
+      // Starts on Cancel: the levels it clears are not paid back.
+      hexa_reset_prompt_.Open(/*cancel_selected=*/true);
+      screen_ = kHexaStatResetConfirm;
+      return true;
     default:
       screen_ = HexaStatReturn();
       return true;
   }
-  // Enhance waits for its screen.
-  if (opened) {
-    return true;
-  }
-  hexa_activate_panel_.Open(character.hexa_stats(),
-                            PrimaryStatField(character.proto().job()));
-  screen_ = kHexaStatActivate;
-  return true;
 }
 
 bool TuiController::OnHexaStatActivateEvent(ftxui::Event event) {
   switch (hexa_activate_panel_.OnEvent(event)) {
-    case HexaStatActivatePanel::Result::kActivate:
-      hexa_confirm_prompt_.Open();
-      screen_ = kHexaStatConfirm;
+    case HexaStatActivatePanel::Result::kAccept:
+      if (!hexa_activate_panel_.changing()) {
+        hexa_confirm_prompt_.Open();
+        screen_ = kHexaStatConfirm;
+        break;
+      }
+      {
+        const HexaStatNode& draft = hexa_activate_panel_.draft();
+        state_.character.ReselectHexaStatNode(hexa_node_, draft.primary(),
+                                              draft.first(), draft.second());
+      }
+      screen_ = kMain;
       break;
     case HexaStatActivatePanel::Result::kCancel:
       screen_ = kMain;
@@ -505,6 +545,43 @@ bool TuiController::OnHexaStatConfirmEvent(ftxui::Event event) {
 bool TuiController::OnHexaStatInspectEvent(ftxui::Event event) {
   if (IsBack(event) || IsForward(event)) {
     screen_ = kHexaStatMenu;
+  }
+  return true;
+}
+
+bool TuiController::OnHexaStatEnhanceEvent(ftxui::Event event) {
+  switch (hexa_enhance_panel_.OnEvent(event, HexaStatCanEnhance())) {
+    case HexaStatEnhancePanel::Result::kEnhance: {
+      const HexaStatNode before =
+          state_.character.hexa_stats().nodes(hexa_node_);
+      if (state_.character.EnhanceHexaStatNode(hexa_node_)) {
+        if (const std::optional<HexaStatSlot> raised = HexaStatRaised(
+                before, state_.character.hexa_stats().nodes(hexa_node_))) {
+          hexa_enhance_panel_.Light(*raised);
+        }
+      }
+      break;
+    }
+    case HexaStatEnhancePanel::Result::kCancel:
+      screen_ = kMain;
+      break;
+    case HexaStatEnhancePanel::Result::kPending:
+      break;
+  }
+  return true;
+}
+
+bool TuiController::OnHexaStatResetEvent(ftxui::Event event) {
+  switch (hexa_reset_prompt_.OnEvent(event)) {
+    case ConfirmChoice::kConfirmed:
+      state_.character.ResetHexaStatNode(hexa_node_);
+      screen_ = kMain;
+      break;
+    case ConfirmChoice::kCancelled:
+      screen_ = kHexaStatMenu;
+      break;
+    case ConfirmChoice::kPending:
+      break;
   }
   return true;
 }
@@ -1234,6 +1311,10 @@ bool TuiController::OnScreenEvent(ftxui::Event event) {
       return OnHexaStatConfirmEvent(event);
     case kHexaStatInspect:
       return OnHexaStatInspectEvent(event);
+    case kHexaStatEnhance:
+      return OnHexaStatEnhanceEvent(event);
+    case kHexaStatResetConfirm:
+      return OnHexaStatResetEvent(event);
     case kJobInspect:
       return OnJobInspectEvent(event);
     case kJobAdvance:

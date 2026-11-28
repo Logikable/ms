@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,23 +68,56 @@ ftxui::Element Columns(ftxui::Element stat, int stat_width,
   });
 }
 
-ftxui::Element StatRow(bool primary, HexaStat stat, int level, double chance,
-                       bool node_full, StatField main_stat, int stat_width) {
+// The whole width of a row: the stat, then the chance and level columns.
+int RowWidth(int stat_width) {
+  return stat_width + kGap + kChanceWidth + kGap + kLevelWidth + 1;
+}
+
+// GMS's thin gauge under each stat: the row's width less a column each side,
+// rounded down to whole levels, in the stat's own M or A colour.
+ftxui::Element LevelBar(int level, ftxui::Color colour, int row_width) {
+  const int per_level = (row_width - 2) / kHexaStatMaxLevel;
+  const int margin = (row_width - per_level * kHexaStatMaxLevel) / 2;
+  std::string filled;
+  std::string empty;
+  for (int i = 0; i < per_level * level; ++i) {
+    filled += "━";
+  }
+  for (int i = 0; i < per_level * (kHexaStatMaxLevel - level); ++i) {
+    empty += "─";
+  }
+  return ftxui::hbox({
+      ftxui::text(std::string(margin, ' ')),
+      ftxui::text(filled) | ftxui::color(colour),
+      ftxui::text(empty) | ftxui::dim,
+      ftxui::filler(),
+  });
+}
+
+void AddStat(std::vector<ftxui::Element>& rows, bool primary, HexaStat stat,
+             int level, double chance, bool node_full, bool lit,
+             StatField main_stat, int stat_width) {
+  const ftxui::Color tag = primary ? kGold : kGreen;
   ftxui::Element name = ftxui::hbox({
       ftxui::text(" "),
-      ftxui::text(primary ? "M: " : "A: ") |
-          ftxui::color(primary ? kGold : kGreen),
+      ftxui::text(primary ? "M: " : "A: ") | ftxui::color(tag),
       ftxui::text(StatText(stat, level, primary, main_stat)),
   });
-  return Columns(
-      std::move(name), stat_width, ChanceText(chance, node_full),
-      std::to_string(level) + "/" + std::to_string(kHexaStatMaxLevel));
+  ftxui::Element row =
+      Columns(std::move(name), stat_width, ChanceText(chance, node_full),
+              std::to_string(level) + "/" + std::to_string(kHexaStatMaxLevel));
+  rows.push_back(lit ? std::move(row) | ftxui::color(kGold) : std::move(row));
+  rows.push_back(LevelBar(level, tag, RowWidth(stat_width)));
 }
 
 }  // namespace
 
-ftxui::Element HexaStatCard(int index, const HexaStatNode& node,
-                            StatField main_stat) {
+std::string HexaStatTitle(int index) {
+  return " HEXA Stat " + HexaStatNodeNumeral(index) + " ";
+}
+
+ftxui::Element HexaStatTable(const HexaStatNode& node, StatField main_stat,
+                             std::optional<HexaStatSlot> lit) {
   // " M: " before the widest stat.
   const int stat_width = 4 + StatWidth(main_stat);
   const bool full = HexaStatNodeLevels(node) >= kHexaStatNodeLevels;
@@ -93,17 +127,24 @@ ftxui::Element HexaStatCard(int index, const HexaStatNode& node,
               kLevelHeading) |
           ftxui::color(kTheme),
       ThemedSeparator(),
-      StatRow(true, node.primary(), node.primary_level(), chances.primary, full,
-              main_stat, stat_width),
-      StatRow(false, node.first(), node.first_level(), chances.first, full,
-              main_stat, stat_width),
-      StatRow(false, node.second(), node.second_level(), chances.second, full,
-              main_stat, stat_width),
-      ThemedSeparator(),
-      CenteredRow(ContinueButton("Close")),
   };
-  return ThemedWindow(" HEXA Stat " + HexaStatNodeNumeral(index) + " ",
-                      ftxui::vbox(std::move(rows)));
+  AddStat(rows, true, node.primary(), node.primary_level(), chances.primary,
+          full, lit == HexaStatSlot::kPrimary, main_stat, stat_width);
+  AddStat(rows, false, node.first(), node.first_level(), chances.first, full,
+          lit == HexaStatSlot::kFirst, main_stat, stat_width);
+  AddStat(rows, false, node.second(), node.second_level(), chances.second, full,
+          lit == HexaStatSlot::kSecond, main_stat, stat_width);
+  return ftxui::vbox(std::move(rows));
+}
+
+ftxui::Element HexaStatCard(int index, const HexaStatNode& node,
+                            StatField main_stat) {
+  return ThemedWindow(HexaStatTitle(index),
+                      ftxui::vbox({
+                          HexaStatTable(node, main_stat),
+                          ThemedSeparator(),
+                          CenteredRow(ContinueButton("Close")),
+                      }));
 }
 
 }  // namespace ms

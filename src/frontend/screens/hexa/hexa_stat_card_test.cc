@@ -27,7 +27,7 @@ HexaStatNode Node(int primary, int first, int second) {
 
 ftxui::Screen Render(const HexaStatNode& node) {
   ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(70),
-                                               ftxui::Dimension::Fixed(12));
+                                               ftxui::Dimension::Fixed(15));
   ftxui::Render(screen, HexaStatCard(1, node, STAT_FIELD_INT));
   return screen;
 }
@@ -56,6 +56,23 @@ TEST(HexaStatCardTest, ShowsEachStatItsAmountChanceAndLevel) {
   const ScreenPos zero = FindOnScreen(screen, "0/10");
   EXPECT_EQ(eight.x, nine.x);
   EXPECT_EQ(eight.x, zero.x);
+}
+
+// Under each stat a bar filled to its level, in that stat's M or A colour.
+TEST(HexaStatCardTest, EachStatHasABarFilledToItsLevel) {
+  const ftxui::Screen screen = Render(Node(8, 9, 0));
+  const std::string text = ScreenText(screen);
+  int filled = 0;
+  for (size_t at = text.find("━"); at != std::string::npos;
+       at = text.find("━", at + 1)) {
+    ++filled;
+  }
+  // Seventeen levels, each the same number of columns.
+  ASSERT_GT(filled, 0);
+  EXPECT_EQ(filled % 17, 0);
+  EXPECT_EQ(ColorOf(screen, "━"), kGold);
+  // The bar sits under its own stat's row.
+  EXPECT_EQ(FindOnScreen(screen, "━").y, FindOnScreen(screen, "M:").y + 1);
 }
 
 TEST(HexaStatCardTest, AStatAtTenReadsNoChance) {

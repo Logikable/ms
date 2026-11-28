@@ -1392,6 +1392,22 @@ ftxui::Element Tui::RenderScreen() {
       return Centred(HexaStatCard(index, character.hexa_stats().nodes(index),
                                   PrimaryStatField(character.proto().job())));
     }
+    case kHexaStatEnhance: {
+      const int index = controller_.hexa_node();
+      if (index >= state_.character.hexa_stats().nodes_size()) {
+        return RenderMain();
+      }
+      return Centred(controller_.hexa_enhance_panel().Render(
+          index, state_.character.hexa_stats().nodes(index),
+          PrimaryStatField(state_.character.proto().job()),
+          state_.character.sol_erda_fragments()));
+    }
+    case kHexaStatResetConfirm:
+      return Overlay(RenderMain(),
+                     DialogWindow("",
+                                  {CenteredRow("Reset this node's stats?"),
+                                   CenteredRow("This action is irreversible.")},
+                                  controller_.hexa_reset_prompt().Render()));
     case kStatInspect:
       stat_inspect_panel_.SetStat(controller_.stat_inspect_stat(),
                                   controller_.stat_inspect_breakdown());
@@ -1611,6 +1627,7 @@ void Tui::Tick() {
   // gets its full four seconds rather than one tick less.
   celebration_.Advance(elapsed.count());
   controller_.AdvanceNotification(elapsed.count());
+  controller_.AdvanceHexaEnhance(elapsed.count());
   celebration_.Visit(FocusedPanel());
   NoticeProgress();
   // Last, so dying takes priority over anything else found this tick. A level

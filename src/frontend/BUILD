@@ -101,6 +101,7 @@ cc_library(
         "//src/frontend/screens/boss:boss_fight_panel",
         "//src/frontend/screens/boss:boss_select_panel",
         "//src/frontend/screens/hexa:hexa_stat_activate_panel",
+        "//src/frontend/screens/hexa:hexa_stat_enhance_panel",
         "//src/frontend/screens/inspect:buff_info_panel",
         "//src/frontend/screens/inspect:inspect_panel",
         "//src/frontend/screens/inspect:job_inspect_panel",

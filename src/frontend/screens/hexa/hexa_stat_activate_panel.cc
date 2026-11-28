@@ -37,9 +37,26 @@ void HexaStatActivatePanel::Open(const HexaStats& stats, StatField main_stat) {
   stats_ = stats;
   main_stat_ = main_stat;
   draft_ = HexaStatNode();
+  original_ = HexaStatNode();
+  changing_ = false;
   row_ = 0;
   cancel_focused_ = false;
   dropdown_open_ = false;
+}
+
+void HexaStatActivatePanel::OpenChange(const HexaStats& stats, int index,
+                                       StatField main_stat) {
+  Open(stats, main_stat);
+  stats_.mutable_nodes()->DeleteSubrange(index, 1);
+  draft_ = stats.nodes(index);
+  original_ = draft_;
+  changing_ = true;
+}
+
+bool HexaStatActivatePanel::Ready() const {
+  return Complete() && (!changing_ || draft_.primary() != original_.primary() ||
+                        draft_.first() != original_.first() ||
+                        draft_.second() != original_.second());
 }
 
 bool HexaStatActivatePanel::Complete() const {
@@ -58,6 +75,12 @@ HexaStat HexaStatActivatePanel::PickAt(int row) const {
   return row == 0   ? draft_.primary()
          : row == 1 ? draft_.first()
                     : draft_.second();
+}
+
+int HexaStatActivatePanel::LevelAt(int row) const {
+  return row == 0   ? draft_.primary_level()
+         : row == 1 ? draft_.first_level()
+                    : draft_.second_level();
 }
 
 void HexaStatActivatePanel::SetPick(int row, HexaStat stat) {
@@ -133,7 +156,7 @@ HexaStatActivatePanel::Result HexaStatActivatePanel::OnEvent(
   if (cancel_focused_) {
     return Result::kCancel;
   }
-  return Complete() ? Result::kActivate : Result::kPending;
+  return Ready() ? Result::kAccept : Result::kPending;
 }
 
 ftxui::Element HexaStatActivatePanel::RenderRow(int row) const {
@@ -153,6 +176,9 @@ ftxui::Element HexaStatActivatePanel::RenderRow(int row) const {
           ftxui::color(primary ? kGold : kGreen),
       std::move(name),
       ftxui::filler(),
+      ftxui::text(changing_ ? " " + std::to_string(LevelAt(row)) + "/" +
+                                  std::to_string(kHexaStatMaxLevel) + " "
+                            : ""),
   });
   if (row_ == row) {
     line = std::move(line) | ftxui::reflect(row_box_);
@@ -170,9 +196,11 @@ ftxui::Element HexaStatActivatePanel::Render() const {
   }
   const bool on_buttons = row_ == kButtonsRow;
   return DialogWindow(
-      " Activate HEXA Stat ", std::move(body),
-      ButtonRow("Activate", "Cancel", on_buttons && !cancel_focused_,
-                on_buttons && cancel_focused_, Complete()));
+      changing_ ? " Change HEXA Stats " : " Activate HEXA Stat ",
+      std::move(body),
+      ButtonRow(changing_ ? "Change" : "Activate", "Cancel",
+                on_buttons && !cancel_focused_, on_buttons && cancel_focused_,
+                Ready()));
 }
 
 ftxui::Element HexaStatActivatePanel::RenderDropdown() const {

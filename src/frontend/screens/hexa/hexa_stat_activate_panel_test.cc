@@ -121,7 +121,7 @@ TEST_F(HexaStatActivatePanelTest, ThreePicksActivateAndCancelLeaves) {
   Press(ftxui::Event::ArrowRight);
   EXPECT_EQ(Press(ftxui::Event::Return), Result::kCancel);
   Press(ftxui::Event::ArrowLeft);
-  EXPECT_EQ(Press(ftxui::Event::Return), Result::kActivate);
+  EXPECT_EQ(Press(ftxui::Event::Return), Result::kAccept);
 }
 
 TEST_F(HexaStatActivatePanelTest, ReopeningARowStartsOnItsPick) {
@@ -131,6 +131,50 @@ TEST_F(HexaStatActivatePanelTest, ReopeningARowStartsOnItsPick) {
   ASSERT_EQ(panel_.draft().primary(), HEXA_STAT_DAMAGE);
   Press(ftxui::Event::Return);
   EXPECT_NE(FindOnScreen(Draw(), "> Damage").y, -1);
+}
+
+// Change Stats starts on the node's own stats with each slot's level beside
+// it, and [Change] waits for a pick that differs.
+TEST_F(HexaStatActivatePanelTest, ChangeStartsOnTheNodeAndWaitsForADifference) {
+  HexaStatNode& node = *stats_.mutable_nodes(1);
+  node.set_primary_level(8);
+  node.set_first_level(5);
+  node.set_second_level(3);
+  panel_.OpenChange(stats_, 1, STAT_FIELD_LUK);
+  ftxui::Screen screen = Draw();
+  const std::string text = ScreenText(screen);
+  EXPECT_NE(text.find("Change HEXA Stats"), std::string::npos);
+  EXPECT_NE(text.find("M: Crit Damage"), std::string::npos);
+  EXPECT_NE(text.find("A: LUK"), std::string::npos);
+  EXPECT_TRUE(PixelOf(screen, "[Change]").dim);
+  // The levels end in one column, right of the names.
+  EXPECT_EQ(FindOnScreen(screen, "8/10").x, FindOnScreen(screen, "5/10").x);
+  EXPECT_EQ(FindOnScreen(screen, "8/10").x, FindOnScreen(screen, "3/10").x);
+  EXPECT_GT(FindOnScreen(screen, "8/10").x,
+            FindOnScreen(screen, "M: Crit Damage").x + 14);
+  EXPECT_EQ(Press(ftxui::Event::ArrowDown, 3), Result::kPending);
+  EXPECT_EQ(Press(ftxui::Event::Return), Result::kPending) << "nothing changed";
+
+  // Ignore DEF as the main stat, then back: the node's own Crit Damage
+  // doesn't block it.
+  Press(ftxui::Event::ArrowUp, 3);
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::ArrowDown);  // past Boss Damage, the other node's
+  Press(ftxui::Event::Return);
+  ASSERT_EQ(panel_.draft().primary(), HEXA_STAT_IGNORE_DEFENSE);
+  EXPECT_EQ(panel_.draft().primary_level(), 8) << "the level stays";
+  EXPECT_FALSE(PixelOf(Draw(), "[Change]").dim);
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::ArrowUp);
+  Press(ftxui::Event::Return);
+  EXPECT_EQ(panel_.draft().primary(), HEXA_STAT_CRIT_DAMAGE);
+  EXPECT_TRUE(PixelOf(Draw(), "[Change]").dim);
+
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::ArrowDown);
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::ArrowDown, 3);
+  EXPECT_EQ(Press(ftxui::Event::Return), Result::kAccept);
 }
 
 }  // namespace

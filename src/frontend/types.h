@@ -55,14 +55,17 @@ enum Screen : int {
   kBuffMenu,
   kBuffInfo,
   kBuffBuy,
-  // Enter on a node in the Character panel's HEXA tab: Activate or Enhance on
-  // the player's own, Inspect on a party member's, and Close. Activate opens
-  // the stat picker, Inspect the node's card.
+  // Enter on a node in the Character panel's HEXA tab: Activate on the
+  // player's own unopened node; Inspect, Enhance, Change Stats and Reset on an
+  // open one; Inspect alone on a party member's. Activate and Change Stats
+  // open the stat picker, Inspect the node's card.
   kHexaStatMenu,
   kHexaStatActivate,
   // [Activate]'s question, over the picker it returns to on Cancel.
   kHexaStatConfirm,
   kHexaStatInspect,
+  kHexaStatEnhance,
+  kHexaStatResetConfirm,
   // Enter on a job in the Character panel's Advance tab: read it, take it, or
   // close. The screen it opens shows the job's book without taking the job.
   kJobMenu,
@@ -352,12 +355,14 @@ enum BuffMenuItem : int {
   kBuffMenuClose = 3,
 };
 // Entries of the HEXA Stat menu. Inspect reads an open node; the action is
-// named for what the player's own node offers, Activate or Enhance, and is
-// hidden on someone else's.
+// named for what the player's own node offers, Activate or Enhance. Only
+// Inspect and Close show on someone else's.
 enum HexaStatMenuItem : int {
   kHexaStatMenuInspect = 0,
   kHexaStatMenuAction = 1,
-  kHexaStatMenuClose = 2,
+  kHexaStatMenuChange = 2,
+  kHexaStatMenuReset = 3,
+  kHexaStatMenuClose = 4,
 };
 // Entries of the Etc stackable context menu.
 enum StackMenuItem : int {

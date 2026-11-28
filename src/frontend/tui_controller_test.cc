@@ -1032,8 +1032,10 @@ class HexaStatMenuTest : public TuiControllerTest {
     return ScreenText(screen);
   }
 
-  void Press(const ftxui::Event& event) {
-    controller_->OnEvent(event);
+  void Press(const ftxui::Event& event, int times = 1) {
+    for (int i = 0; i < times; ++i) {
+      controller_->OnEvent(event);
+    }
   }
 };
 
@@ -1088,8 +1090,7 @@ TEST_F(HexaStatMenuTest, CancelLeavesWithoutPaying) {
   EXPECT_EQ(state_->character.sol_erda_fragments(), 25);
 }
 
-// An open node reads first, then offers Enhance, which waits for its own
-// screen: pressing it leaves the menu open.
+// An open node reads first, then offers Enhance, Change Stats and Reset.
 TEST_F(HexaStatMenuTest, AnOpenNodeOffersInspectThenEnhance) {
   state_->character.AddSolErdaEnergy(6'000);
   state_->character.AddSolErdaFragments(25);
@@ -1099,7 +1100,11 @@ TEST_F(HexaStatMenuTest, AnOpenNodeOffersInspectThenEnhance) {
   const std::string menu = RenderHexaMenu();
   ASSERT_NE(menu.find("Inspect"), std::string::npos);
   ASSERT_NE(menu.find("Enhance"), std::string::npos);
+  ASSERT_NE(menu.find("Change Stats"), std::string::npos);
+  ASSERT_NE(menu.find("Reset"), std::string::npos);
   EXPECT_LT(menu.find("Inspect"), menu.find("Enhance"));
+  EXPECT_LT(menu.find("Enhance"), menu.find("Change Stats"));
+  EXPECT_LT(menu.find("Change Stats"), menu.find("Reset"));
   EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuInspect);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kHexaStatInspect);
@@ -1107,9 +1112,105 @@ TEST_F(HexaStatMenuTest, AnOpenNodeOffersInspectThenEnhance) {
   ASSERT_EQ(controller_->screen(), kHexaStatMenu);
   Press(ftxui::Event::ArrowDown);
   Press(ftxui::Event::Return);
-  EXPECT_EQ(controller_->screen(), kHexaStatMenu);
+  EXPECT_EQ(controller_->screen(), kHexaStatEnhance);
   Press(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
+}
+
+// Each Enhance asks, pays the level's price, raises one stat and lights it.
+TEST_F(HexaStatMenuTest, EnhanceAsksPaysAndLightsTheRaisedStat) {
+  state_->character.AddSolErdaEnergy(6'000);
+  state_->character.AddSolErdaFragments(30);
+  ASSERT_TRUE(state_->character.OpenHexaStatNode(
+      HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
+  controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
+  Press(ftxui::Event::ArrowDown);
+  Press(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kHexaStatEnhance);
+  Press(ftxui::Event::Return);
+  ASSERT_TRUE(controller_->hexa_enhance_panel().confirm_open());
+  EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 0);
+  Press(ftxui::Event::Return);  // [Confirm]
+  EXPECT_EQ(controller_->screen(), kHexaStatEnhance);
+  EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 1);
+  EXPECT_EQ(state_->character.sol_erda_fragments(), 10);
+  EXPECT_TRUE(controller_->hexa_enhance_panel().lit().has_value());
+  controller_->AdvanceHexaEnhance(4.1);
+  EXPECT_FALSE(controller_->hexa_enhance_panel().lit().has_value());
+  // 10 left covers one more; then the purse is spent and Enter leaves.
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::Return);
+  EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 2);
+  Press(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_EQ(state_->character.sol_erda_fragments(), 0);
+}
+
+TEST_F(HexaStatMenuTest, EnhanceIsGreyWithoutThePrice) {
+  state_->character.AddSolErdaEnergy(6'000);
+  state_->character.AddSolErdaFragments(19);
+  ASSERT_TRUE(state_->character.OpenHexaStatNode(
+      HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
+  controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
+  Press(ftxui::Event::ArrowDown);
+  EXPECT_NE(controller_->hexa_menu().selected(), kHexaStatMenuAction);
+}
+
+// Reset is grey below ten levels; past them it asks, on Cancel, and clears
+// the levels without paying them back.
+TEST_F(HexaStatMenuTest, ResetWaitsForTenLevelsAndAsks) {
+  state_->character.AddSolErdaEnergy(6'000);
+  state_->character.AddSolErdaFragments(10);
+  ASSERT_TRUE(state_->character.OpenHexaStatNode(
+      HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
+  controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
+  Press(ftxui::Event::ArrowDown, 2);
+  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+
+  HexaStats stats = state_->character.hexa_stats();
+  stats.mutable_nodes(0)->set_primary_level(4);
+  stats.mutable_nodes(0)->set_first_level(3);
+  stats.mutable_nodes(0)->set_second_level(3);
+  ASSERT_TRUE(state_->character.SetHexaStats(stats));
+  controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
+  Press(ftxui::Event::ArrowDown, 2);
+  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuReset);
+  Press(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kHexaStatResetConfirm);
+  Press(ftxui::Event::Return);  // [Cancel], where it starts
+  EXPECT_EQ(controller_->screen(), kHexaStatMenu);
+  EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 10);
+  Press(ftxui::Event::Return);
+  Press(ftxui::Event::ArrowLeft);
+  Press(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 0);
+}
+
+// Change Stats asks nothing and keeps each slot's levels.
+TEST_F(HexaStatMenuTest, ChangeStatsKeepsTheLevels) {
+  state_->character.AddSolErdaEnergy(6'000);
+  state_->character.AddSolErdaFragments(10);
+  ASSERT_TRUE(state_->character.OpenHexaStatNode(
+      HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
+  HexaStats stats = state_->character.hexa_stats();
+  stats.mutable_nodes(0)->set_primary_level(4);
+  ASSERT_TRUE(state_->character.SetHexaStats(stats));
+  controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
+  Press(ftxui::Event::ArrowDown);  // past Enhance, grey with no Fragments
+  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuChange);
+  Press(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kHexaStatActivate);
+  ASSERT_TRUE(controller_->hexa_activate_panel().changing());
+  Press(ftxui::Event::Return);  // the main stat's dropdown, on Boss Damage
+  Press(ftxui::Event::ArrowUp);
+  Press(ftxui::Event::Return);  // Crit Damage
+  Press(ftxui::Event::ArrowDown, 3);
+  Press(ftxui::Event::Return);  // [Change]
+  EXPECT_EQ(controller_->screen(), kMain);
+  const HexaStatNode& node = state_->character.hexa_stats().nodes(0);
+  EXPECT_EQ(node.primary(), HEXA_STAT_CRIT_DAMAGE);
+  EXPECT_EQ(node.primary_level(), 4);
 }
 
 // A node not yet opened has nothing to read.
