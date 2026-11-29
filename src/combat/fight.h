@@ -635,6 +635,10 @@ class CombatSim {
   // The aimed attack's in-cast strikes (AttackOption::strike_seconds) due by
   // `phase` seconds into its swing.
   void LandCastStrikes(const CombatParams& params, double phase);
+  // Spends the cooldown (or Ascent use) of the attack at `cut` when it is
+  // dropped after its in-cast strikes began: the press happened, so choosing
+  // it again must not land its opening strikes twice.
+  void SpendCutCast(const CombatParams& params, int cut);
   // The side strike and stored attack a press triggers. Both use the aimed
   // attack rather than any form that replaced it, since they belong to the
   // skill. They hit whatever the attack left alive.

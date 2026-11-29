@@ -2288,5 +2288,74 @@ TEST(BossRunTest, ATimedPhaseTakesEveryAscent) {
   EXPECT_EQ(AscentsLanded(run), 3);
 }
 
+// A phase that dies mid-cast hands the rest of the cast to the next one: the
+// Origin is pressed once in the fight and each strike lands once. Restarted
+// as the body appeared, a 360s Origin went out again every phase.
+TEST(BossRunTest, ACastCutByAPhaseEndCarriesOn) {
+  Skill origin;
+  origin.set_name("Origin");
+  origin.set_kind(SKILL_KIND_ATTACK);
+  PlaceIn(origin, JOB_ADVANCEMENT_ARCHER);
+  origin.set_max_level(1);
+  origin.set_base_delay_ms(4000);
+  origin.set_fixed_delay(true);
+  origin.set_cooldown_seconds(360.0);
+  origin.set_max_enemies(2);
+  origin.set_lines(10);
+  origin.set_casts(4);
+  for (int ms : {1000, 2000, 3000, 3900}) {
+    origin.add_strike_ms(ms);
+  }
+  origin.mutable_base()->set_skill_pct(10.0);
+  std::unique_ptr<GameState> state = std::make_unique<GameState>(
+      DropEquips(), std::map<std::string, Scroll>{}, DropItems(),
+      std::map<std::string, Mob>{{"arm", MakeMob("Zakum's Arm", 1, 0)},
+                                 {"body", MakeMob("Zakum", 1, 0)}},
+      std::map<std::string, MapData>{},
+      std::map<std::string, Skill>{{"origin", origin}});
+  state->character.AdvanceJob(JOB_ARCHER);
+  while (state->character.sp(1) < 1) {
+    state->character.LevelUp();
+  }
+  ASSERT_TRUE(state->character.LearnSkill(origin, 1));
+  EquipPrototype bow;
+  bow.set_name("Bow");
+  bow.set_equip_type(EQUIP_TYPE_BOW);
+  bow.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  bow.mutable_base_stats()->set_attack(100);
+  state->character.PickUp(std::make_unique<EquipInstance>(bow));
+  state->character.Equip(0);
+  for (const char* mob : {"arm", "body"}) {
+    state->mobs[mob].set_level(state->character.proto().level());
+  }
+  Boss boss = TwoPhaseBoss(/*time_limit=*/30);
+  CombatParams params =
+      ComputeBossParams(*state, "zakum", boss.difficulties(0), 0);
+  double strike = 0.0;
+  for (const AttackOption& attack : params.attacks) {
+    if (attack.name == "Origin") {
+      strike = attack.damage_per_hit[0] / 4.0;
+    }
+  }
+  ASSERT_GT(strike, 0.0);
+  // Each strike fells an arm, so the phase ends on the second; the body
+  // outlasts the fight.
+  state->mobs["arm"].set_max_hp(static_cast<int64_t>(strike * 0.9));
+  state->mobs["body"].set_max_hp(static_cast<int64_t>(strike * 1000.0));
+
+  BossRun run("zakum", boss, 0);
+  for (int step = 0; step < 100000 && !run.done(); ++step) {
+    run.Advance(*state, 0.05);
+  }
+  ASSERT_GE(run.phase(), 2);
+  int64_t strikes = 0;
+  for (const BreakdownRow& row : run.breakdown().Rows()) {
+    if (row.skill == "Origin") {
+      strikes = row.casts;
+    }
+  }
+  EXPECT_EQ(strikes, 4);
+}
+
 }  // namespace
 }  // namespace ms

@@ -2131,6 +2131,38 @@ TEST(CombatSimTest, AnInCastStrikeRecordsOnlyItsOwnLines) {
   EXPECT_NEAR(lines[0].damage, 100.0, 1e-6);
 }
 
+// A boss phase that dies mid-cast doesn't restart the cast: the rest of its
+// strikes land on the next phase and the cooldown is spent once. Restarted, a
+// 360s Origin went out again every phase and its first strikes landed twice.
+TEST(CombatSimTest, ACastCarriesOnIntoTheNextPhase) {
+  Mob arm = MakeMob("Arm", 150);
+  Mob boss = MakeMob("Boss", 1000);
+  CombatParams first =
+      MakeParams(1.0, 0.0, {MakeType(&arm, 1.0, 1)}, 1, "phase 1");
+  AttackOption origin = MakeSkill("Origin", 400.0, 360.0);
+  origin.swing_seconds = 4.0;
+  origin.strike_seconds = {1.0, 2.0, 2.5, 3.0};
+  origin.strike_shares = {0.25, 0.25, 0.25, 0.25};
+  first.attacks.push_back(origin);
+  CombatParams second =
+      MakeParams(1.0, 0.0, {MakeType(&boss, 1.0, 1)}, 1, "phase 2");
+  second.attacks.push_back(origin);
+
+  CombatSim sim;
+  // The second strike, at 2s, kills the arm.
+  for (int step = 0; step < 4; ++step) {
+    sim.Advance(first, 0.5);
+  }
+  ASSERT_TRUE(sim.view().roster.empty());
+  // A step on the empty map before the next phase opens.
+  sim.Advance(first, 0.1);
+  for (int step = 0; step < 12; ++step) {
+    sim.Advance(second, 0.5);
+  }
+  // The last two strikes, then only the basic attack.
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.8, 0.01);
+}
+
 // A sequenced attack is valued at what one press really lands: the strikes that
 // fit before the same skill can be cast again and restart the wall.
 TEST(CombatSimTest, ASequencedSwingIsPricedAtTheStrikesThePressBuys) {

@@ -861,8 +861,11 @@ int CombatSim::Finisher(const CombatParams& params) const {
 
 int CombatSim::ChooseAttack(const CombatParams& params) const {
   // Index 0 is the basic attack, which is never committed to; see fight.h.
+  // A cast whose strikes have begun outlasts the kill too: the press is spent,
+  // and the rest lands on whatever comes next (see BeginMapIfChanged).
   if (aimed_ > 0 && aimed_ < static_cast<int>(Attacks(params).size()) &&
-      Attacks(params)[aimed_].swing_seconds > 0.0 && !queue_.empty()) {
+      Attacks(params)[aimed_].swing_seconds > 0.0 &&
+      (!queue_.empty() || cast_strikes_ > 0)) {
     return aimed_;
   }
   // Checked after the commitment: the heal replaces the next attack rather than
@@ -2114,7 +2117,15 @@ void CombatSim::BeginMapIfChanged(const CombatParams& params) {
   encounter_ = params.encounter;
   respawn_phase_ = 0.0;
   respawn_interval_ = params.respawn_seconds;
-  attack_phase_ = 0.0;
+  // A cast whose strikes have begun carries on into the next map from where
+  // it was, so its cooldown or Ascent use is spent once and no strike lands
+  // twice.
+  const bool mid_cast = initialized_ && aimed_ > 0 &&
+                        aimed_ < static_cast<int>(Attacks(params).size()) &&
+                        cast_strikes_ > 0;
+  if (!mid_cast) {
+    attack_phase_ = 0.0;
+  }
   owed_casts_.clear();
   hit_phase_ = 0.0;
   // A barrage belongs to the fight it was fired in; bolts in the air don't
@@ -2133,7 +2144,9 @@ void CombatSim::BeginMapIfChanged(const CombatParams& params) {
   // Timers the character carries (cooldowns, casts, buffs, regen) are kept,
   // since they belong to the character, not the mobs. A boss phase is also a
   // new encounter and must not restart with everything ready.
-  aimed_ = -1;
+  if (!mid_cast) {
+    aimed_ = -1;
+  }
   player_hp_ = params.max_player_hp;
   queue_.clear();
   TopUp(params);
@@ -2821,6 +2834,7 @@ const AttackOption* CombatSim::AimSwing(const CombatParams& params) {
     // Decided once, when the attack is first aimed: a hold in progress is the
     // player's key held down, and re-deciding it every step would flicker.
     if (aimed_ != previous) {
+      SpendCutCast(params, previous);
       cast_strikes_ = 0;
       held_pulses_ =
           ChannelPulses(*attack, std::min(std::max(1, attack->max_enemies),
@@ -3105,6 +3119,19 @@ void CombatSim::SpendSwingClocks(const AttackOption& attack, int swung) {
         std::ceil(static_cast<double>(held_pulses_) / hold.pulses_per_charge);
     attack_clocks_[swung].hold_charges =
         std::max(0.0, attack_clocks_[swung].hold_charges - spent);
+  }
+}
+
+void CombatSim::SpendCutCast(const CombatParams& params, int cut) {
+  if (cut < 0 || cut >= static_cast<int>(Attacks(params).size()) ||
+      cast_strikes_ <= 0) {
+    return;
+  }
+  const AttackOption& attack = Attacks(params)[cut];
+  SpendSwingClocks(attack, cut);
+  if (attack.held) {
+    released_ = std::max(0, released_ - 1);
+    release_at_once_ = release_at_once_ && released_ > 0;
   }
 }
 
