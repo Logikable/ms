@@ -412,8 +412,9 @@ TEST(BossSelectPanelTest, TheTabRowTurnsThePage) {
   panel.ChangeDifficulty(1);
   EXPECT_EQ(panel.page(), 2);
 
+  // Opening the screen again stays on the page, on its first fight.
   panel.Reset();
-  EXPECT_EQ(panel.page(), 0);
+  EXPECT_EQ(panel.page(), 2);
   EXPECT_FALSE(panel.on_tabs());
 }
 

@@ -202,7 +202,6 @@ bool BossSelectPanel::selected_liberation() const {
 }
 
 void BossSelectPanel::Reset() {
-  page_ = 0;
   on_tabs_ = false;
   selected_ = 0;
   column_ = 0;

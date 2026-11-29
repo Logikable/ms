@@ -79,7 +79,7 @@ class BossSelectPanel {
   explicit BossSelectPanel(const GameState& state);
 
   // Puts the cursor back on the first fight's easiest difficulty, on the grid.
-  // Call when the screen opens.
+  // Call when the screen opens. The page is kept for the session, not saved.
   void Reset();
   // Moves focus `delta` windows around the ring.
   void SwitchPanel(int delta);
