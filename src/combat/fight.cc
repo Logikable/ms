@@ -967,19 +967,27 @@ double CombatSim::Strike(const AttackOption& attack, DamageSource source,
     double freeze =
         StateBoost(attack, queue_[j]) * SpendMark(attack, queue_[j]);
     double share = (shares.empty() ? 1.0 : shares[j]) * strike_share_;
+    // An in-cast strike rolls only its own group, whole, so its lines read as
+    // the ones GMS shows rather than every line of the press scaled down.
+    const int group = strike_group_ < static_cast<int>(attack.groups.size())
+                          ? strike_group_
+                          : -1;
+    double own = group >= 0 ? (shares.empty() ? 1.0 : shares[j]) : share;
     double damage =
         held > 0
-            ? ChannelDamage(attack, queue_[j].type, held, LandingAt(j, freeze))
-            : DamageToMob(attack, j, LandingAt(j, gain * freeze * share)) *
-                  gain;
+            ? ChannelDamage(attack, queue_[j].type, held,
+                            LandingAt(j, freeze)) *
+                  share
+            : DamageToMob(attack, j, LandingAt(j, gain * freeze * own), group) *
+                  gain * own;
     // Each rolls separately: the same arrow landing more times, not one
     // stronger arrow.
     for (int line = 0; line < extra; ++line) {
       damage += RolledDamage(*attack.extra_line, queue_[j].type,
                              LandingAt(j, gain * freeze * share)) *
-                gain;
+                gain * share;
     }
-    Hurt(queue_[j], damage * freeze * share);
+    Hurt(queue_[j], damage * freeze);
   }
   double recovered = 0.0;
   if (strike_riders_) {
@@ -1948,14 +1956,18 @@ double CombatSim::Chance(double chance) {
 }
 
 double CombatSim::RolledDamage(const AttackOption& attack, int type,
-                               const Landing& landing) {
+                               const Landing& landing, int only_group) {
   if (attack.groups.empty()) {
     ledger_.RecordLine(landing, attack.damage_per_hit[type] * landing.scale,
                        false);
     return attack.damage_per_hit[type];
   }
   double total = 0.0;
-  for (const HitGroup& group : attack.groups) {
+  for (int g = 0; g < static_cast<int>(attack.groups.size()); ++g) {
+    const HitGroup& group = attack.groups[g];
+    if (only_group >= 0 && g != only_group) {
+      continue;
+    }
     if (type < static_cast<int>(group.damage.size())) {
       total += group.damage[type] * Roll(group.rolls);
       ledger_.RecordRolls(landing, group.damage[type] * landing.scale);
@@ -2014,9 +2026,9 @@ double CombatSim::RolledFinalAttack(const std::vector<FinalAttackRoll>& sources,
 }
 
 double CombatSim::DamageToMob(const AttackOption& attack, int index,
-                              const Landing& landing) {
+                              const Landing& landing, int only_group) {
   int type = queue_[index].type;
-  double ordinary = RolledDamage(attack, type, landing);
+  double ordinary = RolledDamage(attack, type, landing, only_group);
   if (!attack.brands_enemies || attack.empowered == nullptr ||
       attack.empowered_every <= 0) {
     return ordinary;
@@ -2922,9 +2934,11 @@ void CombatSim::LandCastStrikes(const CombatParams& params, double phase) {
     }
     attributing_ = swung;
     strike_share_ = landed.strike_shares[cast_strikes_];
+    strike_group_ = cast_strikes_;
     strike_riders_ = cast_strikes_ == 0;
     RecoverHp(params, Strike(landed, {DamageOrigin::kSwing, 0}));
     strike_share_ = 1.0;
+    strike_group_ = -1;
     strike_riders_ = true;
     CreditFreeze(params, landed);
     CreditBuffs(params, 0.0,

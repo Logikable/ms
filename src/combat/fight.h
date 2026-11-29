@@ -439,8 +439,10 @@ class CombatSim {
   // Damage `attack` deals to the mob at `index`: its rolled damage, plus its
   // empowered form when that mob's mark count triggers. Advances the mark, so
   // call it exactly once per mob per landed attack.
+  // `only_group` limits the attack's own roll to that hit group (an in-cast
+  // strike); -1 rolls them all.
   double DamageToMob(const AttackOption& attack, int index,
-                     const Landing& landing);
+                     const Landing& landing, int only_group = -1);
   // The random multiplier for this hit: rolled in a played fight, exactly 1
   // when measuring. The roll averages 1, so measurement compares builds without
   // dice noise.
@@ -451,7 +453,7 @@ class CombatSim {
   // Damage `attack` deals to one mob of `type`: each hit group with its own
   // roll, or the plain expected damage for an attack with no groups.
   double RolledDamage(const AttackOption& attack, int type,
-                      const Landing& landing);
+                      const Landing& landing, int only_group = -1);
   // Damage a set of Final Attack sources deals to one mob: one roll per source,
   // per line for per-line sources. `expected` is used when there is nothing to
   // roll.
@@ -844,6 +846,8 @@ class CombatSim {
   // whether its Final Attacks, procs and states come too. Set around each
   // in-cast strike.
   double strike_share_ = 1.0;
+  // The hit group an in-cast strike rolls, or -1 for the whole attack.
+  int strike_group_ = -1;
   bool strike_riders_ = true;
   // The level at the last step, to detect level-ups.
   int player_level_ = 0;

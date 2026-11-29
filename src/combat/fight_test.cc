@@ -2098,6 +2098,39 @@ TEST(CombatSimTest, ALongStepLandsEveryStrikeOfACastOnce) {
   EXPECT_NEAR(sim.view().target_hp_fraction, 1.0 - 800.0 / 100000.0, 1e-9);
 }
 
+// Each in-cast strike rolls its own hit group and no other, so the breakdown
+// counts the lines GMS shows at their full size, not every line of the press
+// at a fraction of it.
+TEST(CombatSimTest, AnInCastStrikeRecordsOnlyItsOwnLines) {
+  Mob boss = MakeMob("Boss", 1000000);
+  CombatParams params = MakeParams(4.0, 1e9, {MakeType(&boss, 400.0, 1)});
+  params.record_damage_lines = true;
+  params.attacks[0].strike_seconds = {1.0, 2.0};
+  params.attacks[0].strike_shares = {0.75, 0.25};
+  for (const std::pair<double, int> spec :
+       {std::pair<double, int>{300.0, 3}, {100.0, 1}}) {
+    HitGroup group;
+    group.damage = {spec.first};
+    group.rolls.lines = spec.second;
+    group.rolls.mastery = 1.0;
+    params.attacks[0].groups.push_back(group);
+  }
+  CombatSim sim;
+  sim.Advance(params, 0.5);
+  sim.Advance(params, 0.6);
+  std::vector<DamageLine> lines = sim.damage_lines_this_step();
+  ASSERT_EQ(lines.size(), 3u);
+  double total = 0.0;
+  for (const DamageLine& line : lines) {
+    total += line.damage;
+  }
+  EXPECT_NEAR(total, 300.0, 1e-6);
+  sim.Advance(params, 1.0);
+  lines = sim.damage_lines_this_step();
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_NEAR(lines[0].damage, 100.0, 1e-6);
+}
+
 // A sequenced attack is valued at what one press really lands: the strikes that
 // fit before the same skill can be cast again and restart the wall.
 TEST(CombatSimTest, ASequencedSwingIsPricedAtTheStrikesThePressBuys) {
