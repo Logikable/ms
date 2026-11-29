@@ -402,3 +402,17 @@ sim_binary(
         "@abseil-cpp//absl/flags:parse",
     ],
 )
+
+sim_binary(
+    name = "star_force_sim",
+    srcs = ["star_force_sim.cc"],
+    deps = [
+        "//analysis:sim_world",
+        "//src:game_state",
+        "//src/item:equip_instance",
+        "//src/item/upgrade:star_force_cost",
+        "//src/save",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+    ],
+)
