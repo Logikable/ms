@@ -11,6 +11,7 @@
 #include "ftxui/dom/elements.hpp"
 #include "src/character/force/arcane_force.h"
 #include "src/character/honor.h"
+#include "src/character/matrix/sol_erda.h"
 #include "src/character/matrix/v_matrix.h"
 #include "src/combat/loot.h"
 #include "src/frontend/widgets/chrome.h"
@@ -217,7 +218,14 @@ ftxui::Element MobInspectPanel::RenderDrops(const Mob& mob) const {
   // currency comes from.
   std::map<std::string, MapData>::const_iterator it = state_.maps.find(map_);
   if (it != state_.maps.end() && AsksForForce(it->second)) {
-    rows.push_back(DropRow("V Points", DropChance(kVPointDropChance)));
+    rows.push_back(DropRow("V Point", DropChance(kVPointDropChance)));
+  }
+  // Sol Erda drops only in Grandis, the maps that ask Sacred Power. A drop of
+  // energy shows what it holds, since that is not one Sol Erda.
+  if (it != state_.maps.end() && it->second.sacred_power() > 0) {
+    rows.push_back(DropRow("Sol Erda " + FormatSolErda(kEnergyPerDrop),
+                           DropChance(kEnergyDropChance)));
+    rows.push_back(DropRow("Fragment", DropChance(kFragmentDropChance)));
   }
   for (const MobDrop& drop : mob.drops()) {
     std::string name;

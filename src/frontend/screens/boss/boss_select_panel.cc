@@ -686,6 +686,11 @@ void BossSelectPanel::RenderRewards(
     rows.push_back(DetailRow("EXP", FormatWithCommas(difficulty.exp())));
     ++named;
   }
+  if (difficulty.sol_erda_energy() > 0) {
+    rows.push_back(
+        DetailRow("Sol Erda", FormatSolErda(difficulty.sol_erda_energy())));
+    ++named;
+  }
   // Honor is shown only to a player who has something to spend it on.
   if (HonorVisible(state_.character.proto().level(),
                    state_.account.max_level())) {

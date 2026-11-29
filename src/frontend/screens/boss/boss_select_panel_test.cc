@@ -239,6 +239,28 @@ TEST(BossSelectPanelTest, TheRewardsListNamesTheHonorAClearPays) {
   EXPECT_NE(rows[RowOf(rows, "Honor")].find("1,500"), std::string::npos);
 }
 
+// A fight that pays Sol Erda Energy lists it with what every clear pays, in
+// Sol Erda; one that pays none has no row.
+TEST(BossSelectPanelTest, TheRewardsListNamesTheSolErdaAClearPays) {
+  std::unique_ptr<GameState> owner = WithBosses();
+  GameState& state = *owner;
+  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
+  normal->set_meso(3062500);
+  {
+    BossSelectPanel panel(state);
+    EXPECT_EQ(RowOf(RenderRows(panel), "Sol Erda"), -1);
+  }
+  normal->set_sol_erda_energy(50);
+  BossSelectPanel panel(state);
+  std::vector<std::string> rows = RenderRows(panel);
+  ASSERT_NE(RowOf(rows, "Sol Erda"), -1);
+  EXPECT_LT(RowOf(rows, "Meso"), RowOf(rows, "Sol Erda"));
+  // The sun is two columns wide, so the rows read it back with a blank after.
+  EXPECT_NE(rows[RowOf(rows, "Sol Erda")].find("🔆  0.05"), std::string::npos)
+      << rows[RowOf(rows, "Sol Erda")];
+  EXPECT_EQ(Render(panel).find("Fragment"), std::string::npos);
+}
+
 // The gear is separated by a rule from what every clear pays and the shard, and
 // listed below it most common first, so the rarest drop is the last line.
 TEST(BossSelectPanelTest, TheGearIsRuledOffAndOrderedByChance) {

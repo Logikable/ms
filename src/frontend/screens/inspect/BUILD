@@ -277,6 +277,7 @@ cc_library(
         "//src:spawn",
         "//src/character:honor",
         "//src/character/force:arcane_force",
+        "//src/character/matrix:sol_erda",
         "//src/character/matrix:v_matrix",
         "//src/combat:loot",
         "//src/frontend/widgets:chrome",

@@ -279,18 +279,18 @@ TEST(MobInspectPanelTest, NoArcaneRowsOutsideArcaneRiver) {
   EXPECT_EQ(Render(panel).find("Arcane Force"), std::string::npos);
 }
 
-// V Points are the one currency that depends on the map, so the drop table
+// V Point is the one currency that depends on the map, so the drop table
 // lists them where they drop and leaves the row off elsewhere.
 TEST(MobInspectPanelTest, VPointsDropOnlyWhereAForceIsAsked) {
   GameState arcane = ArcaneMap();
   MobInspectPanel river(arcane);
   river.SetMap("rage");
-  EXPECT_NE(Render(river).find("V Points"), std::string::npos);
+  EXPECT_NE(Render(river).find("V Point "), std::string::npos);
 
   GameState plain = OneMap();
   MobInspectPanel field(plain);
   field.SetMap("green_field");
-  EXPECT_EQ(Render(field).find("V Points"), std::string::npos);
+  EXPECT_EQ(Render(field).find("V Point "), std::string::npos);
 }
 
 // Grandis shows its own force in the penalty rows, on its own table, and drops
@@ -313,7 +313,22 @@ TEST(MobInspectPanelTest, GrandisSpellsOutSacredPower) {
   EXPECT_NE(rendered.find(" / 30"), std::string::npos) << rendered;
   EXPECT_NE(rendered.find("Damage 70%"), std::string::npos) << rendered;
   EXPECT_NE(rendered.find("Taken 1.5x"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("V Points"), std::string::npos) << rendered;
+  EXPECT_NE(rendered.find("V Point "), std::string::npos) << rendered;
+  // One drop of energy holds a hundredth of a Sol Erda; a Fragment is one.
+  EXPECT_NE(rendered.find("Sol Erda 🔆 0.01"), std::string::npos) << rendered;
+  EXPECT_NE(rendered.find("0.15%"), std::string::npos) << rendered;
+  EXPECT_NE(rendered.find("Fragment"), std::string::npos) << rendered;
+  EXPECT_NE(rendered.find("0.05%"), std::string::npos) << rendered;
+}
+
+// Sol Erda drops only in Grandis: Arcane River asks a force too, but pays V
+// Points alone.
+TEST(MobInspectPanelTest, SolErdaDropsOnlyInGrandis) {
+  GameState arcane = ArcaneMap();
+  MobInspectPanel river(arcane);
+  river.SetMap("rage");
+  EXPECT_EQ(Render(river).find("Sol Erda"), std::string::npos);
+  EXPECT_EQ(Render(river).find("Fragment"), std::string::npos);
 }
 
 // RowsTouchingTheRightBorder only sees the panel's outer edge, so the mob
