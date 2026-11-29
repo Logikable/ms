@@ -165,15 +165,31 @@ void BossRun::StandPlayerAtStart() {
 }
 
 void BossRun::MovePlayer(int dx, int dy) {
-  if (done() || player_at_ < 0) {
-    return;
-  }
-  const BossPhase* phase = current_phase();
-  if (phase == nullptr) {
+  int to = move_target(dx, dy);
+  if (to < 0) {
     return;
   }
   // Move locally first and tell the server later, rather than waiting for it,
   // so movement never stutters.
+  std::vector<ArenaSpot> spots = AllPlayerSpots(*current_phase());
+  const int step_x = spots[to].x() - spots[player_at_].x();
+  const int step_y = spots[to].y() - spots[player_at_].y();
+  lean_x_ = step_x == 0 ? lean_x_ : (step_x > 0 ? 1 : -1);
+  lean_y_ = step_y == 0 ? lean_y_ : (step_y > 0 ? 1 : -1);
+  MoveSelf(to);
+  if (!members_.empty()) {
+    members_[0].spot = player_at_;
+  }
+}
+
+int BossRun::move_target(int dx, int dy) const {
+  if (done() || player_at_ < 0) {
+    return -1;
+  }
+  const BossPhase* phase = current_phase();
+  if (phase == nullptr) {
+    return -1;
+  }
   std::vector<int> taken = TakenSpots();
   std::vector<int> closed =
       ClosedSpots(*phase, FightSeconds(), GuardOpenedAt());
@@ -189,10 +205,8 @@ void BossRun::MovePlayer(int dx, int dy) {
       }
     }
   }
-  MoveSelf(NextPlayerSpot(*phase, player_at_, dx, dy, taken));
-  if (!members_.empty()) {
-    members_[0].spot = player_at_;
-  }
+  int to = NextPlayerSpot(*phase, player_at_, dx, dy, taken, lean_x_, lean_y_);
+  return to == player_at_ ? -1 : to;
 }
 
 std::vector<int> BossRun::TakenSpots() const {

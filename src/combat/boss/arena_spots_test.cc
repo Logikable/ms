@@ -94,8 +94,10 @@ TEST(ArenaSpotsTest, MovementReachesTimedSpotsUnlessTheyAreTaken) {
   BossPhase phase = XArena();
   EXPECT_EQ(NextPlayerSpot(phase, kFloorLeft, 0, -1), kLowLeft);
   EXPECT_EQ(NextPlayerSpot(phase, kLowLeft, 0, -1), kKneeLeft);
-  // Up from the middle is a tie between the two knees.
-  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1), kFloorMiddle);
+  // Up from the middle ties the two knees; the lean settles it.
+  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1), kKneeLeft);
+  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1, {}, 1, 1),
+            kKneeLeft + 1);
   EXPECT_EQ(
       NextPlayerSpot(phase, kFloorLeft, 0, -1, ClosedSpots(phase, 0.0, -1.0)),
       kFloorLeft);

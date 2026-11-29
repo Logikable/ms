@@ -269,6 +269,9 @@ class BossRun {
   // Moves the player one spot in the pressed direction. Does nothing once the
   // fight is over, or if the phase has nowhere else to stand.
   void MovePlayer(int dx, int dy);
+  // The spot that press would move the player to, or -1 if it would do
+  // nothing. The arena marks these, so the player sees where each arrow goes.
+  int move_target(int dx, int dy) const;
 
   BossRunState state() const {
     return state_;
@@ -622,6 +625,10 @@ class BossRun {
   // Which of the phase's player spots the player is on. -1 if the phase has
   // none; the player then stands at the origin and can't move.
   int player_at_ = -1;
+  // Which way the player last moved across and up or down, which settles a
+  // press with two spots equally near. Left and down until they move.
+  int lean_x_ = -1;
+  int lean_y_ = 1;
   // The spots a fall or a teleport can aim at: every present player's, as the
   // server last reported them in a party, so each client aims at the same one.
   std::vector<int> hunt_targets_;

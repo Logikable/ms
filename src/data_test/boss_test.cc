@@ -983,9 +983,7 @@ TEST_F(BossDataTest, GiantsAndTimedSpotsLeaveTheirArenasDrawable) {
   EXPECT_EQ(timed, 2) << "Gloom's tentacles are the only timed spots";
 }
 
-// The arrows reach every spot from where the player starts. A press with two
-// spots equally near goes nowhere, so a layout can strand a ledge without
-// anything else noticing.
+// The arrows reach every spot from where the player starts.
 TEST_F(BossDataTest, TheArrowsReachEverySpot) {
   const int kSteps[][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
   for (const std::pair<const std::string, Boss>& entry : bosses_) {
@@ -1006,6 +1004,34 @@ TEST_F(BossDataTest, TheArrowsReachEverySpot) {
         }
         EXPECT_EQ(seen.size(), AllPlayerSpots(phase).size())
             << entry.first << " " << difficulty.name() << " phase " << i + 1;
+      }
+    }
+  }
+}
+
+// An arrow does nothing only when no spot lies that way at all, in every
+// phase of every fight.
+TEST_F(BossDataTest, NoArrowIsDeadWhileASpotLiesThatWay) {
+  const int kSteps[][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+  for (const std::pair<const std::string, Boss>& entry : bosses_) {
+    for (const BossDifficulty& difficulty : entry.second.difficulties()) {
+      for (int i = 0; i < difficulty.phases_size(); ++i) {
+        const BossPhase& phase = difficulty.phases(i);
+        std::vector<ArenaSpot> spots = AllPlayerSpots(phase);
+        for (int from = 0; from < static_cast<int>(spots.size()); ++from) {
+          for (const auto& step : kSteps) {
+            bool ahead = false;
+            for (const ArenaSpot& spot : spots) {
+              ahead = ahead || (spot.x() - spots[from].x()) * step[0] +
+                                       (spot.y() - spots[from].y()) * step[1] >
+                                   0;
+            }
+            EXPECT_EQ(NextPlayerSpot(phase, from, step[0], step[1]) != from,
+                      ahead)
+                << entry.first << " " << difficulty.name() << " phase " << i + 1
+                << " spot " << from << " step " << step[0] << "," << step[1];
+          }
+        }
       }
     }
   }

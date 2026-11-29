@@ -48,14 +48,15 @@ std::vector<int> DropFromClosedSpots(const BossPhase& phase,
                                      double guard_opened_at,
                                      std::vector<int> standing);
 
-// Which spot a key press moves to. Picks the nearest spot in the pressed
-// direction, measured along that direction and then across it; a spot further
-// across than along doesn't count as that direction. Returns `from` when no
-// spot lies that way or two spots tie. Spots in `taken` are skipped, and the
-// search continues past them.
+// Which spot a key press moves to: of the spots ahead, the one whose `along +
+// 2 * across` is least, a spot in line with the press (same row for Left/Right,
+// same column for Up/Down) winning a tie. A tie after that goes to the side of
+// `lean_x` (for Up/Down) or `lean_y` (for Left/Right), the way the player last
+// moved. Returns `from` only when nothing free lies ahead at all. Spots in
+// `taken` are skipped.
 int NextPlayerSpot(const BossPhase& phase, int from, int dx, int dy,
-                   const std::vector<int>& taken);
-int NextPlayerSpot(const BossPhase& phase, int from, int dx, int dy);
+                   const std::vector<int>& taken = {}, int lean_x = -1,
+                   int lean_y = 1);
 
 }  // namespace ms
 

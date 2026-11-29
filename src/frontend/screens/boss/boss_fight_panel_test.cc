@@ -830,12 +830,51 @@ TEST(BossFightPanelTest, ALongPartNameWrapsOverTwoRows) {
 
 // How many standing spots are drawn empty. The player is on one of them, so a
 // five-spot phase marks four.
-int MarkedSpots(const BossRun& run) {
-  std::string out = Render(run);
+// The arena's text with every cell kept whole, for finding the spot marks.
+std::string PlainText(const BossRun& run) {
+  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
+                                               ftxui::Dimension::Fixed(30));
+  ftxui::Render(screen, BossFightPanel(run, true));
+  std::string out;
+  for (int y = 0; y < screen.dimy(); ++y) {
+    for (int x = 0; x < screen.dimx(); ++x) {
+      out += screen.PixelAt(x, y).character;
+    }
+    out += "\n";
+  }
+  return out;
+}
+
+int Count(const std::string& out, const std::string& needle) {
   int found = 0;
-  for (std::size_t at = out.find("· · ·"); at != std::string::npos;
-       at = out.find("· · ·", at + 1)) {
+  for (std::size_t at = out.find(needle); at != std::string::npos;
+       at = out.find(needle, at + 1)) {
     ++found;
+  }
+  return found;
+}
+
+// The cell `glyph` is drawn in, at Render's size, or {-1, -1}.
+std::pair<int, int> CellOf(const BossRun& run, const std::string& glyph) {
+  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
+                                               ftxui::Dimension::Fixed(30));
+  ftxui::Render(screen, BossFightPanel(run, true));
+  for (int y = 0; y < screen.dimy(); ++y) {
+    for (int x = 0; x < screen.dimx(); ++x) {
+      if (screen.PixelAt(x, y).character == glyph) {
+        return {x, y};
+      }
+    }
+  }
+  return {-1, -1};
+}
+
+int MarkedSpots(const BossRun& run) {
+  std::string out = PlainText(run);
+  int found = Count(out, "· · ·");
+  for (const char* arrows : {"←", "↑", "↓", "→", "←↑", "←↓", "↑↓", "↓→", "↑→",
+                             "←→", "←↑↓", "↑↓→", "←↑→", "←↓→", "←↑↓→"}) {
+    found += Count(out, std::string("· ") + arrows + " ·");
   }
   return found;
 }
@@ -859,6 +898,32 @@ TEST(BossFightPanelTest, TheSpotsThePlayerIsNotOnAreMarked) {
   int floor = RowOf(Rows(run), "You");
   run.MovePlayer(0, -1);
   EXPECT_LT(RowOf(Rows(run), "You"), floor);
+}
+
+// The spots an arrow would move the player to show that arrow, so the player
+// sees where each key goes. Up from the middle ties the ledges and leans left
+// until the player has moved right.
+TEST(BossFightPanelTest, EachArrowsSpotShowsTheArrow) {
+  std::unique_ptr<GameState> state = MakeState(1000000000, 1000000000);
+  Boss boss = Zakum();
+  BossRun run("zakum", boss, 0);
+  run.Advance(*state, kBossCountdownSeconds);
+  const std::pair<int, int> you = CellOf(run, "Y");
+  const std::pair<int, int> left = CellOf(run, "←");
+  const std::pair<int, int> right = CellOf(run, "→");
+  const std::pair<int, int> up = CellOf(run, "↑");
+  EXPECT_GE(left.first, 0);
+  EXPECT_LT(left.first, you.first);
+  EXPECT_GT(right.first, you.first);
+  EXPECT_LT(up.second, left.second) << "a ledge, above the floor";
+  EXPECT_LT(up.first, you.first) << "the left ledge";
+  EXPECT_EQ(CellOf(run, "↓").first, -1) << "nothing under the floor";
+  EXPECT_EQ(Count(PlainText(run), "· · ·"), 1) << "the right ledge: no key";
+
+  run.MovePlayer(-1, 0);
+  run.MovePlayer(1, 0);
+  EXPECT_GT(CellOf(run, "↑").first, CellOf(run, "Y").first)
+      << "having moved right, Up leans right";
 }
 
 // A duration in the units the run counts in.

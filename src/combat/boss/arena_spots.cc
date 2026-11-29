@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <tuple>
 #include <vector>
 
 namespace ms {
@@ -106,48 +107,36 @@ std::vector<int> DropFromClosedSpots(const BossPhase& phase,
   return standing;
 }
 
-int NextPlayerSpot(const BossPhase& phase, int from, int dx, int dy) {
-  return NextPlayerSpot(phase, from, dx, dy, {});
-}
-
 int NextPlayerSpot(const BossPhase& phase, int from, int dx, int dy,
-                   const std::vector<int>& taken) {
+                   const std::vector<int>& taken, int lean_x, int lean_y) {
   std::vector<ArenaSpot> spots = AllPlayerSpots(phase);
   if (from < 0 || from >= static_cast<int>(spots.size())) {
     return from;
   }
   const ArenaSpot& at = spots[from];
-  int best = from;
-  int best_along = 0;
-  int best_across = 0;
-  bool tied = false;
-  for (int i = 0; i < static_cast<int>(spots.size()); ++i) {
-    if (std::find(taken.begin(), taken.end(), i) != taken.end()) {
-      continue;
-    }
-    const ArenaSpot& spot = spots[i];
-    int step_x = spot.x() - at.x();
-    int step_y = spot.y() - at.y();
-    // How far the spot is in the pressed direction, and how far off to the
-    // side. Only one of dx and dy is ever nonzero, so each is a single term.
+  // Lower is better: the cheapest by `along + 2 * across`, a spot in line on a
+  // tie, then the one on the side the player leans to. Scored rather than
+  // in-line-first so a staircase (Gloom's tentacle) climbs a step at a time.
+  auto rank = [&](int i) {
+    int step_x = spots[i].x() - at.x();
+    int step_y = spots[i].y() - at.y();
     int along = step_x * dx + step_y * dy;
     int across = std::abs(step_x * dy) + std::abs(step_y * dx);
-    // Skip spots further to the side than ahead. Otherwise pressing Right in
-    // Horntail's top corner would jump to the spot under his tail.
-    if (along <= 0 || across > along) {
+    int side = dx == 0 ? step_x * lean_x : step_y * lean_y;
+    return std::make_tuple(along + 2 * across, across == 0 ? 0 : 1,
+                           side > 0 ? 0 : 1);
+  };
+  int best = from;
+  for (int i = 0; i < static_cast<int>(spots.size()); ++i) {
+    int along = (spots[i].x() - at.x()) * dx + (spots[i].y() - at.y()) * dy;
+    if (along <= 0 || std::find(taken.begin(), taken.end(), i) != taken.end()) {
       continue;
     }
-    if (best == from || along < best_along ||
-        (along == best_along && across < best_across)) {
+    if (best == from || rank(i) < rank(best)) {
       best = i;
-      best_along = along;
-      best_across = across;
-      tied = false;
-      continue;
     }
-    tied = tied || (along == best_along && across == best_across);
   }
-  return tied ? from : best;
+  return best;
 }
 
 double CutToPhaseClock(const BossPhase& phase, double& seconds_left) {

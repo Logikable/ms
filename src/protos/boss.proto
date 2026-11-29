@@ -9,10 +9,9 @@ import "src/protos/mob.proto";
 message BossPhase {
   // The mobs this phase spawns, each spawn saying where its monsters stand.
   repeated Spawn spawns = 1;
-  // Every place the player can stand; the first is where they start. An arrow
-  // key moves to the nearest spot strictly in that direction, so the layout of
-  // the list decides where each arrow leads. See NextPlayerSpot in
-  // src/combat/boss/boss_run.h. Only the first entry's position in the list
+  // Every place the player can stand; the first is where they start. Where each
+  // arrow leads is worked out from their positions: see NextPlayerSpot in
+  // src/combat/boss/arena_spots.h. Only the first entry's position in the list
   // matters.
   repeated ArenaSpot player_spots = 2;
   // How many cells wide the arena is. Leftover room is spread across the gaps,

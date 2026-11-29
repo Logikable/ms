@@ -197,13 +197,25 @@ TEST(BossRunTest, TheLedgesAreUpFromTheFloorTheyStandOver) {
       << "nothing over the ledge";
 }
 
-// Stepping sideways off a ledge toward the centre lands in the middle of the
-// floor. It is nearer than the far ledge, which is across the arms.
-TEST(BossRunTest, LeavingALedgeSidewaysLandsInTheMiddle) {
+// Sideways from a ledge goes to the other ledge, in line with it: the floor's
+// middle is nearer but two rows down, which costs more.
+TEST(BossRunTest, SidewaysFromALedgePrefersTheSpotInLine) {
   BossPhase phase = ZakumArenaPhase();
-  EXPECT_EQ(NextPlayerSpot(phase, kLedgeLeft, 1, 0), kFloorMiddle);
-  EXPECT_EQ(NextPlayerSpot(phase, kLedgeRight, -1, 0), kFloorMiddle);
+  EXPECT_EQ(NextPlayerSpot(phase, kLedgeLeft, 1, 0), kLedgeRight);
+  EXPECT_EQ(NextPlayerSpot(phase, kLedgeRight, -1, 0), kLedgeLeft);
   EXPECT_EQ(NextPlayerSpot(phase, kLedgeLeft, -1, 0), kLedgeLeft);
+  EXPECT_EQ(NextPlayerSpot(phase, kLedgeLeft, 0, 1), kFloorLeft);
+}
+
+// With nothing in line, the press takes the nearest spot that way, however
+// far to the side: a key does nothing only when nothing lies that way.
+TEST(BossRunTest, WithNothingInLineAPressTakesTheNearestSpotThatWay) {
+  BossPhase phase = ZakumArenaPhase();
+  phase.mutable_player_spots()->DeleteSubrange(kLedgeRight, 1);
+  // Indices after the ledge shift down by one.
+  EXPECT_EQ(NextPlayerSpot(phase, kLedgeLeft, 1, 0), kFloorMiddle);
+  // Across by three and down by two: further across than along still counts.
+  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1), kLedgeLeft);
 }
 
 // Horntail's arena: six spots down the two edges, around a dragon filling the
@@ -222,9 +234,9 @@ BossPhase HorntailArenaPhase() {
   return phase;
 }
 
-// From a corner, pressing across goes to the far corner, not the spot under the
-// tail. That spot is nearer, but not in the direction pressed.
-TEST(BossRunTest, APressIgnoresWhatIsFurtherAcrossThanAlong) {
+// From a corner, pressing across goes to the far corner, in line with it, not
+// the nearer spot under the tail.
+TEST(BossRunTest, APressPrefersTheSpotInLine) {
   BossPhase phase = HorntailArenaPhase();
   constexpr int kBottomLeft = 0;
   constexpr int kTopLeft = 1;
@@ -238,11 +250,12 @@ TEST(BossRunTest, APressIgnoresWhatIsFurtherAcrossThanAlong) {
   EXPECT_EQ(NextPlayerSpot(phase, kMiddleLeft, 0, 1), kBottomLeft);
 }
 
-// The two ledges are the same distance from the middle of the floor, so a press
-// that could mean either moves nobody.
-TEST(BossRunTest, APressWithTwoAnswersMovesNobody) {
-  EXPECT_EQ(NextPlayerSpot(ZakumArenaPhase(), kFloorMiddle, 0, -1),
-            kFloorMiddle);
+// The two ledges are the same distance from the middle of the floor, so Up
+// goes to the side the player last moved toward: left before they have moved.
+TEST(BossRunTest, ATieGoesToTheSideThePlayerLeans) {
+  BossPhase phase = ZakumArenaPhase();
+  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1), kLedgeLeft);
+  EXPECT_EQ(NextPlayerSpot(phase, kFloorMiddle, 0, -1, {}, 1, 1), kLedgeRight);
 }
 
 // Walking is remembered within a phase. Each new phase starts the player where
@@ -263,6 +276,20 @@ TEST(BossRunTest, WalkingIsRememberedWithinAPhaseAndResetByTheNext) {
   // Phase 2 put them back in the middle of its own floor.
   EXPECT_EQ(run.player_spot().x(), 3);
   EXPECT_EQ(run.player_spot().y(), 5);
+}
+
+// The run remembers which way the player last moved, and a tie leans that
+// way. move_target says where a press would go without moving anyone.
+TEST(BossRunTest, ATieInAFightLeansTheWayThePlayerLastMoved) {
+  Boss boss = WalkableBoss();
+  BossRun run("zakum", boss, 0);
+  EXPECT_EQ(run.move_target(0, -1), kLedgeLeft);
+  EXPECT_EQ(run.move_target(0, 1), -1) << "nothing under the floor";
+  run.MovePlayer(-1, 0);
+  run.MovePlayer(1, 0);
+  EXPECT_EQ(run.move_target(0, -1), kLedgeRight);
+  run.MovePlayer(0, -1);
+  EXPECT_EQ(run.player_spot().x(), 6);
 }
 
 // The arena's size covers every spot the player can stand on as well as the
@@ -2059,8 +2086,9 @@ TEST(BossRunTest, AWalkPassesOverSomebodyElsesSpot) {
   // ledge above instead of stopping short or standing on someone.
   run.MovePlayer(1, 0);
   EXPECT_EQ(run.members()[0].spot, kLedgeRight);
-  run.MovePlayer(-1, 0);
-  EXPECT_EQ(run.members()[0].spot, kFloorMiddle);
+  run.MovePlayer(0, 1);
+  EXPECT_EQ(run.members()[0].spot, kFloorMiddle)
+      << "someone is under the ledge, so Down lands beside them";
 }
 
 TEST(BossRunTest, APlayerWhoLeavesGoesFromTheArena) {
