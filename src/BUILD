@@ -346,6 +346,21 @@ genrule(
     tools = ["@llvm_mingw//:windres"],
 )
 
+# The version for the game to show, read from the resource so a release bumps
+# it in one place.
+genrule(
+    name = "version_h",
+    srcs = ["ms.rc"],
+    outs = ["version.h"],
+    cmd = "$(execpath version_h.sh) $< $@",
+    tools = ["version_h.sh"],
+)
+
+cc_library(
+    name = "version",
+    hdrs = [":version_h"],
+)
+
 # The same game, named for Windows. It needs its own target because the name
 # has to carry .exe: the mingw driver appends that to any output without an
 # extension, and Bazel would then go looking for a file nothing wrote.

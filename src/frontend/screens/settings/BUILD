@@ -60,6 +60,7 @@ cc_library(
     deps = [
         "//src:account",
         "//src:build_config",
+        "//src:version",
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:keys",
@@ -93,6 +94,7 @@ cc_test(
         ":options_panel",
         "//src:account",
         "//src:build_config",
+        "//src:version",
         "//src/frontend/testing:screen_text",
         "@ftxui//:dom",
         "@ftxui//:screen",

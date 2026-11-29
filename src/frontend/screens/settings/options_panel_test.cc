@@ -9,6 +9,7 @@
 #include "src/account.h"
 #include "src/build_config.h"
 #include "src/frontend/testing/screen_text.h"
+#include "src/version.h"
 
 namespace ms {
 namespace {
@@ -132,6 +133,35 @@ TEST_F(OptionsPanelTest, KeepsItsHeight) {
   ftxui::Render(screen, card);
   // Two borders, ten list rows, the rule above the bottom row, and Close.
   EXPECT_EQ(screen.dimy(), 14);
+}
+
+// The version sits in the bottom right corner, on Close's row, one blank cell
+// inside the border, and Close stays centred.
+TEST_F(OptionsPanelTest, TheVersionIsInTheCornerOnClosesRow) {
+  ftxui::Element card = panel_.Render();
+  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(card));
+  ftxui::Render(screen, card);
+  std::string version = std::string("v") + kGameVersion;
+  const int y = screen.dimy() - 2;
+  // The column `text` starts in on that row, or -1.
+  auto column = [&screen, y](const std::string& text) {
+    for (int x = 0; x + static_cast<int>(text.size()) <= screen.dimx(); ++x) {
+      bool match = true;
+      for (int i = 0; i < static_cast<int>(text.size()) && match; ++i) {
+        match = screen.PixelAt(x + i, y).character == text.substr(i, 1);
+      }
+      if (match) {
+        return x;
+      }
+    }
+    return -1;
+  };
+  const int close = column("Close");
+  const int at = column(version);
+  ASSERT_GE(close, 0);
+  ASSERT_GE(at, 0);
+  EXPECT_EQ(at + static_cast<int>(version.size()), screen.dimx() - 2);
+  EXPECT_NEAR(close + 2.5, screen.dimx() / 2.0, 1.5) << "Close stays centred";
 }
 
 // A rule follows Autoswap Presets, and another follows the display settings

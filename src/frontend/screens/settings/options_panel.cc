@@ -8,6 +8,7 @@
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/text/colors.h"
 #include "src/frontend/widgets/text/keys.h"
+#include "src/version.h"
 
 namespace ms {
 namespace {
@@ -203,7 +204,16 @@ ftxui::Element OptionsPanel::Render() const {
     rows.push_back(ftxui::text(""));
   }
   rows.push_back(ThemedSeparator());
-  rows.push_back(CenteredRow(ActionButton("Close", on_close())));
+  // The version sits in the corner, on Close's row, without pushing it off
+  // centre.
+  rows.push_back(ftxui::dbox({
+      CenteredRow(ActionButton("Close", on_close())),
+      ftxui::hbox({ftxui::filler(),
+                   ftxui::vbox({ftxui::filler(),
+                                ftxui::text(std::string("v") + kGameVersion) |
+                                    ftxui::dim}),
+                   ftxui::text(" ")}),
+  }));
   return ThemedWindow(" Options ", ftxui::vbox(std::move(rows)));
 }
 
