@@ -5,6 +5,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -131,13 +132,11 @@ ftxui::Element MemberPanel(const BossRun& run, const FightMember& member,
 
 // A spot the player could stand on but doesn't. Dim, unframed and the size of a
 // bar so the arena's cells stay even. It shows how far movement goes, not that
-// anything is there. `arrows` are the keys that move the player here.
-ftxui::Element EmptySpot(int rows, const std::string& arrows) {
-  ftxui::Element mark = arrows.empty()
-                            ? ftxui::text("· · ·") | ftxui::dim
-                            : ftxui::hbox({ftxui::text("· ") | ftxui::dim,
-                                           ftxui::text(arrows) | ftxui::bold,
-                                           ftxui::text(" ·") | ftxui::dim});
+// anything is there. White when an arrow key moves the player here.
+ftxui::Element EmptySpot(int rows, bool reachable) {
+  ftxui::Element mark = ftxui::text("· · ·");
+  mark =
+      reachable ? mark | ftxui::color(ftxui::Color::White) : mark | ftxui::dim;
   return ftxui::vbox({
              ftxui::filler(),
              mark | ftxui::center,
@@ -147,21 +146,16 @@ ftxui::Element EmptySpot(int rows, const std::string& arrows) {
          ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, rows);
 }
 
-// The arrows leading to each spot from where the player stands, by spot index.
-std::map<int, std::string> MoveArrows(const BossRun& run) {
-  struct Key {
-    int dx, dy;
-    const char* glyph;
-  };
-  const Key kKeys[] = {{-1, 0, "←"}, {0, -1, "↑"}, {0, 1, "↓"}, {1, 0, "→"}};
-  std::map<int, std::string> arrows;
-  for (const Key& key : kKeys) {
-    int to = run.move_target(key.dx, key.dy);
+// The spots an arrow key would move the player to from where they stand.
+std::set<int> Reachable(const BossRun& run) {
+  std::set<int> reachable;
+  for (const auto& [dx, dy] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+    int to = run.move_target(dx, dy);
     if (to >= 0) {
-      arrows[to] += key.glyph;
+      reachable.insert(to);
     }
   }
-  return arrows;
+  return reachable;
 }
 
 // Whether someone is standing on the spot at `index`, which makes it not empty.
@@ -705,15 +699,13 @@ ftxui::Element Arena(const BossRun& run, bool buff_dots) {
   std::size_t mobs = panels.size();
   std::vector<ArenaSpot> spots = run.player_spots();
   const std::vector<FightMember>& members = run.members();
-  const std::map<int, std::string> arrows = MoveArrows(run);
+  const std::set<int> reachable = Reachable(run);
   for (int i = 0; i < static_cast<int>(spots.size()); ++i) {
     if (Stood(members, i) || !run.spot_open(i) || spots[i].y() < 0 ||
         spots[i].y() >= height || !seen(spots[i].x())) {
       continue;
     }
-    auto arrow = arrows.find(i);
-    panels.push_back(
-        EmptySpot(rows, arrow == arrows.end() ? "" : arrow->second));
+    panels.push_back(EmptySpot(rows, reachable.count(i) > 0));
     cells.push_back({spots[i].x() - left, spots[i].y()});
   }
   // The player at this screen is first in the list and drawn last, so a panel
