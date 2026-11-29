@@ -18,6 +18,7 @@
 #include "src/frontend/widgets/text/format.h"
 #include "src/frontend/widgets/text/game_names.h"
 #include "src/frontend/widgets/text/text_columns.h"
+#include "src/item/equip_instance.h"
 #include "src/item/item.h"
 #include "src/item/upgrade/flame.h"
 #include "src/protos/equip.pb.h"
@@ -1024,8 +1025,8 @@ std::vector<CardRow> InspectPanel::JobRows(const EquipTabItem& item,
 }
 
 // The star bar, on one row or split over two. An item that can't take star
-// force shows only the stars it came with (a Genesis weapon's 22), and none
-// when it has none, since empty stars would suggest a bar waiting to be filled.
+// force but came with stars (a Genesis weapon's 22) shows them on the full
+// 30-star scale, and one that came with none shows no bar at all.
 std::vector<CardRow> InspectPanel::StarRows(const EquipTabItem& item,
                                             int fixed) const {
   const EquipPrototype& proto = item.prototype();
@@ -1034,7 +1035,7 @@ std::vector<CardRow> InspectPanel::StarRows(const EquipTabItem& item,
   if (!takes_stars && stars == 0) {
     return {};
   }
-  int max_stars = takes_stars ? item.max_stars() : stars;
+  int max_stars = takes_stars ? item.max_stars() : kMaxStarForce;
   ftxui::Element one_row = CenteredRow(StarBar(stars, 0, max_stars));
   if (max_stars <= kStarsPerRow || NaturalWidth({one_row}) <= fixed) {
     return {TextRow(one_row)};
