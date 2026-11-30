@@ -438,6 +438,7 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   into.final_dmg_pct =
       (1.0 + into.final_dmg_pct) * (1.0 + aimed.final_dmg_pct()) - 1.0;
   into.final_attack_chance += aimed.final_attack_chance();
+  into.final_attack_extra_pct += aimed.final_attack_extra_pct();
   into.buff_effect = EffectAt(
       into.buff_effect,
       EffectAt(boost.buff_effect(), boost.buff_effect_per_level(), level), 2);
@@ -665,6 +666,7 @@ void FoldFinalAttackBoosts(PassiveTotals& totals) {
     // points already apply to that swing.
     if (!source.owner_swings) {
       source.damage_pct += boost->second.skill_pct;
+      source.extra_pct += boost->second.final_attack_extra_pct;
     }
   }
 }

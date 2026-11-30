@@ -1562,6 +1562,10 @@ message SkillBoost {
   // this one. GMS's client lists by id who a bonus reaches (psdSkill), and
   // Death Star's mark points name only Night Lord's Mark.
   bool skips_heirs = 26;
+  // Labels of the named skill's auto modes that stop firing: the granting
+  // skill replaces them. HEXA Evil Eye Shock replaces Shock III and the Dark
+  // Auras, which ride on HEXA Revenge of the Evil Eye beside its Final Attack.
+  repeated string drops_auto_mode = 28;
   // Stops at the named skill's swing: its buff's pulse doesn't get this. GMS
   // gives Life and Death's slashes 20% final damage under Throwing Star
   // Barrage, not its stars. Only final_dmg_pct is read this way.

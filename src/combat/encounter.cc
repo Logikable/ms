@@ -1215,6 +1215,9 @@ struct SkillBoosts {
   double buff_duration_seconds = 0.0;
   double shield_hits = 0.0;
   double shield_boss_damage_taken_pct = 0.0;
+  // Auto modes, by label, that another skill replaces. See
+  // SkillBoost.drops_auto_mode.
+  std::set<std::string> dropped_auto_modes;
 };
 
 // The part of the book no buff changes, read once for all of a fight's attack
@@ -1294,6 +1297,8 @@ std::map<std::string, SkillBoosts> BoostsByTarget(
         into.shield_hits += boost.shield_hits();
         into.shield_boss_damage_taken_pct +=
             boost.shield_boss_damage_taken_pct();
+        into.dropped_auto_modes.insert(boost.drops_auto_mode().begin(),
+                                       boost.drops_auto_mode().end());
         // Trigger rates replace rather than add, so the faster one wins.
         if (boost.attacks_per_cast() > 0 &&
             (into.attacks_per_cast == 0 ||
@@ -1372,6 +1377,14 @@ const Skill& Boosted(const Skill& skill, int level,
   }
   if (it->second.attacks_per_cast > 0) {
     scratch.set_attacks_per_cast(it->second.attacks_per_cast);
+  }
+  if (!it->second.dropped_auto_modes.empty()) {
+    scratch.clear_auto_mode();
+    for (const AutoMode& mode : skill.auto_mode()) {
+      if (it->second.dropped_auto_modes.count(mode.label()) == 0) {
+        *scratch.add_auto_mode() = mode;
+      }
+    }
   }
   if (it->second.casts > 0) {
     scratch.set_casts(SkillCasts(skill) + it->second.casts);

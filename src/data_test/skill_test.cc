@@ -2085,9 +2085,15 @@ TEST(SkillDataTest, EveryEmpoweredTargetIsHoldable) {
 // The levers read from SkillBoost::effect. Anything else written there is never
 // applied; see SkillBoost::effect.
 bool BoostEffectIsSupported(const SkillEffect& effect, std::string& unread) {
-  static const std::set<std::string> kRead = {
-      "skill_pct", "damage_pct", "boss_pct",      "normal_pct",
-      "ied_pct",   "crit_rate",  "final_dmg_pct", "final_attack_chance"};
+  static const std::set<std::string> kRead = {"skill_pct",
+                                              "damage_pct",
+                                              "boss_pct",
+                                              "normal_pct",
+                                              "ied_pct",
+                                              "crit_rate",
+                                              "final_dmg_pct",
+                                              "final_attack_chance",
+                                              "final_attack_extra_pct"};
   std::vector<const google::protobuf::FieldDescriptor*> set;
   effect.GetReflection()->ListFields(effect, &set);
   for (const google::protobuf::FieldDescriptor* field : set) {

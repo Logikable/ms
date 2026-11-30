@@ -248,6 +248,9 @@ struct SkillBonus {
   // Chance added to the named skill's Final Attack. It applies to the extra
   // hit, so it is added to that source rather than to the attack.
   double final_attack_chance = 0.0;
+  // Points on the Final Attack's every-Nth strike (Skill.final_attack_extra),
+  // as skill_pct is on the Final Attack itself.
+  double final_attack_extra_pct = 0.0;
   // Multiplier on that chance after all additive sources.
   double final_attack_chance_mult = 1.0;
   // Percentage points on the named skill's burn. The burn has its own
