@@ -1,0 +1,39 @@
+# GMS (1341502, 1341503) at v272: one press of 2220ms (6thDarkHalidom's
+# frames; ndTime is that plus 1000). 12 pierces of 12 lines, then 16 sweeps of
+# 15, at multiAttackInfo's times; the last five, due up to 150ms past the
+# cast, land at its end. Fixed whatever the attack speed, like every Ascent.
+# namu's KMS figures (2905%, 3955%) are a later version's.
+#
+# 3 uses a boss fight and no cooldown (6thCount); kept out of farming, where
+# GMS's 240s cooldown applies. ignoreMobpdpR and bdR are Flashpoint's: 100
+# and 60 at 30.
+name: "Dark Halidom"
+description:
+  "Launches a spear imbued with the power of your dark contract, bringing "
+  "utter destruction to your enemies."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 2 }
+hexa_node: HEXA_NODE_KIND_ASCENT
+max_level: 30
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base_delay_ms: 2220
+fixed_delay: true
+max_enemies: 15
+lines: 12
+casts: 12
+strike_ms: [960, 1020, 1080, 1140, 1200, 1260, 1320, 1380, 1440, 1500, 1560,
+  1620, 1920, 1950, 1980, 2010, 2040, 2070, 2100, 2130, 2160, 2190, 2220,
+  2250, 2280, 2310, 2340, 2370]
+base { skill_pct: 5.03 crit_rate: 1.0 ied_pct: 0.60 boss_pct: 0.40 }
+per_level { skill_pct: 0.82 }
+step { from_level: 10 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 20 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 30 base { ied_pct: 0.20 } }
+extra_hit {
+  label: "Dark Halidom Sweep"
+  casts: 16
+  lines: 15
+  base { skill_pct: 6.84 }
+  per_level { skill_pct: 1.10 }
+}

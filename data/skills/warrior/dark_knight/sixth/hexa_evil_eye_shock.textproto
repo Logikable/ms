@@ -9,7 +9,7 @@ description:
   "releases spectral shadows which deal additional damage. Unaffected by "
   "attack reflection."
 kind: SKILL_KIND_AUTO_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 7 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 8 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
 required_skill { skill_name: "Evil Eye Boost" level: 60 }

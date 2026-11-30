@@ -11,7 +11,7 @@ description:
   "underworld flow out to burn enemies. After the rift closes, the remaining "
   "energy blooms."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 15 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 16 }
 placement { job_advancement: JOB_ADVANCEMENT_PALADIN_VI skill_order: 8 }
 placement { job_advancement: JOB_ADVANCEMENT_HERO_VI skill_order: 8 }
 placement { job_advancement: JOB_ADVANCEMENT_BOW_MASTER_VI skill_order: 18 }

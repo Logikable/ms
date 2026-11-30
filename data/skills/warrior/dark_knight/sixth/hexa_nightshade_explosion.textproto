@@ -7,7 +7,7 @@ description:
   "without casting motion while using Spear of Darkness. Additionally, "
   "permanently enhances HEXA Gungnir's Descent."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 4 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 5 }
 hexa_core: "HEXA Dark Impale"
 max_level: 30
 required_skill { skill_name: "Dark Impale Boost" level: 60 }
