@@ -5188,6 +5188,53 @@ TEST(ComputeCombatParamsTest, HexaQuadStarEnhancesEveryFourthSwing) {
               890.0 / 670.0, 1e-9);
 }
 
+// HEXA Assassin's Mark as shipped, behind Night Lord's Mark Boost 60: a flat
+// 65% for 310+7x% a star, and Death Star's +100%p still reaches it.
+TEST(ComputeCombatParamsTest, HexaAssassinsMarkKeepsDeathStarsPoints) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem : {"quad_star_boost", "hexa_quad_star", "death_star",
+                           "night_lords_mark_boost", "hexa_assassins_mark"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_NIGHT_LORD);
+  }
+  while (state.character.proto().level() <
+             book.at("death_star").required_level() ||
+         state.character.hyper_sp() < 1) {
+    state.character.LevelUp();
+  }
+  EquipClaw(state);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("death_star"), 1));
+  state.character.AddVPoints(2 * VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("quad_star_boost"), 60));
+  ASSERT_TRUE(
+      state.character.LearnSkill(book.at("night_lords_mark_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(3 * price.energy);
+  state.character.AddSolErdaFragments(3 * price.fragments);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_quad_star"), 30));
+
+  auto mark = [&state]() {
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* quad = FindAttack(params, "HEXA Quad Star");
+    EXPECT_NE(quad, nullptr);
+    EXPECT_EQ(quad->final_attack_rolls.size(), 1u);
+    EXPECT_NEAR(quad->final_attack_rolls[0].chance, 0.65, 1e-9);
+    return quad->final_attack_rolls[0].damage[0];
+  };
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_assassins_mark"), 1));
+  const double at_one = mark();
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_assassins_mark"), 29));
+  EXPECT_NEAR(mark() / at_one, (520.0 + 100.0) / (317.0 + 100.0), 1e-9);
+}
+
 // HEXA Arrow Stream as shipped at 30, one node behind Arrow Blaster Boost 60:
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.

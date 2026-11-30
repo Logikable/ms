@@ -1,0 +1,24 @@
+# GMS (4141003): a flat 65% and 3 stars at 310+7x%, behind Night Lord's Mark
+# 10; here behind its V Boost at 60, like every Mastery. Keeps Night Lord's
+# Mark's boosts, Death Star's +100%p among them.
+name: "HEXA Assassin's Mark"
+description:
+  "While attacking with this skill, you have a chance to leave an assassin's "
+  "mark on your target. The next attack on a marked enemy will cause throwing "
+  "stars to form on that enemy and attack other enemies nearby. Throwing stars "
+  "target the enemy with the highest Max HP first and are unaffected by "
+  "attack reflection."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 2 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Night Lord's Mark Boost" level: 60 }
+supersedes_skill_name: "Night Lord's Mark"
+inherits_boosts: true
+final_attack_label: "Mark"
+base {
+  final_attack_chance: 0.65
+  final_attack_pct: 3.17
+  final_attack_lines: 3
+}
+per_level { final_attack_pct: 0.07 }
