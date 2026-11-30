@@ -132,6 +132,13 @@ struct FinalAttackRoll {
   int max_enemies = 0;
   // The skill its damage is credited to in the breakdown.
   std::string credit;
+  // The strike every `extra_every`th landing also sets off, on its own reach;
+  // 0 for none. See Skill.final_attack_extra.
+  int extra_every = 0;
+  int extra_max_enemies = 1;
+  std::vector<double> extra_damage;  // per target type, one strike's worth
+  SwingRolls extra_rolls;
+  std::string extra_credit;
 };
 
 // A chance for an attack to deal extra damage to one enemy, and what it heals

@@ -73,6 +73,13 @@ struct FinalAttackSource {
   // Whether an attack on its own clock triggers this as often as a swing does.
   // See Skill.follows_own_clock.
   bool follows_own_clock = false;
+  // The strike every `extra_every`th landing also sets off, 0 for none. See
+  // Skill.final_attack_extra.
+  int extra_every = 0;
+  double extra_pct = 0.0;
+  int extra_lines = 1;
+  int extra_max_enemies = 1;
+  std::string extra_credit;
 };
 
 // A burn the character leaves on everything they hit, from a passive skill

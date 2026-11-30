@@ -166,6 +166,17 @@ double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack,
       }
     }
     total += each * roll.chance * roll.count;
+    if (roll.extra_every <= 0) {
+      continue;
+    }
+    double strike = 0.0;
+    for (int j = 0; j < ReachTargets(roll.extra_max_enemies); ++j) {
+      int type = queue_[j].type;
+      if (type < static_cast<int>(roll.extra_damage.size())) {
+        strike += roll.extra_damage[type];
+      }
+    }
+    total += strike * roll.chance * roll.count / roll.extra_every;
   }
   return total;
 }
@@ -191,9 +202,20 @@ void CombatSim::LandPerSwingFinalAttacks(const AttackOption& attack, int hit) {
     int certain = static_cast<int>(roll.chance);
     for (int i = 0; i < roll.count; ++i) {
       double hits = certain + Chance(roll.chance - certain);
-      if (hits > 0.0) {
-        LandFinalAttackHits(attack, roll.damage, roll.rolls, roll.credit,
-                            roll.max_enemies, hits);
+      if (hits <= 0.0) {
+        continue;
+      }
+      LandFinalAttackHits(attack, roll.damage, roll.rolls, roll.credit,
+                          roll.max_enemies, hits);
+      if (roll.extra_every <= 0) {
+        continue;
+      }
+      int& landed = final_attack_landings_[roll.credit];
+      landed += static_cast<int>(hits);
+      while (landed >= roll.extra_every) {
+        landed -= roll.extra_every;
+        LandFinalAttackHits(attack, roll.extra_damage, roll.extra_rolls,
+                            roll.extra_credit, roll.extra_max_enemies, 1.0);
       }
     }
   }

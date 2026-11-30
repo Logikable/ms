@@ -584,6 +584,17 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
     roll.max_enemies = source.max_enemies;
     roll.credit = source.credit;
     roll.rolls = RollsFor(follow);
+    OffenseStats extra;
+    if (source.extra_every > 0) {
+      FinalAttackSource struck = source;
+      struck.damage_pct = source.extra_pct;
+      struck.lines = source.extra_lines;
+      extra = FollowFor(carried, struck);
+      roll.extra_every = source.extra_every;
+      roll.extra_max_enemies = source.extra_max_enemies;
+      roll.extra_credit = source.extra_credit;
+      roll.extra_rolls = RollsFor(extra);
+    }
     // A source with its own reach is totaled separately, since its value is
     // added over its own reach rather than the attack's.
     std::vector<double>& bank = source.max_enemies > 0
@@ -591,6 +602,9 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
                                     : attack.final_attack_damage;
     for (std::size_t i = 0; i < types.size(); ++i) {
       roll.damage.push_back(ExpectedAttackDamage(follow, *types[i].mob));
+      if (roll.extra_every > 0) {
+        roll.extra_damage.push_back(ExpectedAttackDamage(extra, *types[i].mob));
+      }
       bank[i] += roll.damage.back() * roll.chance * roll.count;
     }
     if (source.max_enemies > 0) {

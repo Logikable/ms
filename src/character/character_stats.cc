@@ -332,6 +332,14 @@ void AddFinalAttack(const Skill& skill, const SkillEffect& granted,
   source.skill_name = skill.name();
   source.credit = skill.name();
   source.owner_swings = DealsDamage(skill.kind());
+  const FinalAttackExtra& extra = skill.final_attack_extra();
+  if (extra.every() > 0 && granted.final_attack_extra_pct() > 0.0) {
+    source.extra_every = extra.every();
+    source.extra_pct = granted.final_attack_extra_pct();
+    source.extra_lines = std::max(1, extra.lines());
+    source.extra_max_enemies = std::max(1, extra.max_enemies());
+    source.extra_credit = extra.label().empty() ? skill.name() : extra.label();
+  }
   totals.final_attacks.push_back(source);
 }
 

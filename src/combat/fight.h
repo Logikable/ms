@@ -399,6 +399,9 @@ class CombatSim {
   // Rolls those once for the attack and lands each that comes up on its own
   // reach.
   void LandPerSwingFinalAttacks(const AttackOption& attack, int hit);
+  // Landings of each per-attack Final Attack with an every-Nth strike since
+  // its last, by credit. See Skill.final_attack_extra.
+  std::map<std::string, int> final_attack_landings_;
   // One landing of a per-attack Final Attack: `hits` times `damage` on the
   // first `reach` enemies, credited to `credit`.
   void LandFinalAttackHits(const AttackOption& attack,

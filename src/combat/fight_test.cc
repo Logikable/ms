@@ -3544,6 +3544,28 @@ TEST(CombatSimTest, PerAttackFinalAttacksKeepTheirOwnReach) {
   EXPECT_DOUBLE_EQ(DamageOver(sim, params, 10.0), 10 * (100.0 + 10 * 1.0));
 }
 
+// Evil Eye's Punishment's shape: every third landing of the Final Attack also
+// fires a strike of its own, counted exactly.
+TEST(CombatSimTest, AFinalAttackFiresItsExtraOnEveryNthLanding) {
+  Mob mob = MakeMob("Snail", 1000000);
+  CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 1)});
+  FinalAttackRoll revenge;
+  revenge.chance = 1.0;
+  revenge.max_enemies = 10;
+  revenge.credit = "Revenge";
+  revenge.damage.assign(params.types.size(), 10.0);
+  revenge.extra_every = 3;
+  revenge.extra_credit = "Punishment";
+  revenge.extra_damage.assign(params.types.size(), 100.0);
+  params.attacks[0].per_swing_final_attack_rolls = {revenge};
+  params.attacks[0].per_swing_final_attack_damage.assign(params.types.size(),
+                                                         10.0);
+
+  CombatSim sim;
+  // Nine swings: nine landings and three strikes.
+  EXPECT_DOUBLE_EQ(DamageOver(sim, params, 9.0), 9 * 10.0 + 3 * 100.0);
+}
+
 // Split Shot's shape: a buff whose levers include a split on every press,
 // paid for only so many presses a cast. Once they're spent the press lands
 // without the split for the rest of the window.

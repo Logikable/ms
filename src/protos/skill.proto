@@ -164,6 +164,9 @@ message SkillEffect {
   // part of the character, and a non-attack skill that sets it affects nothing.
   // meso_drop_cut works the same way for coins.
   double final_attack_chance_cut = 55;
+  // What Skill.final_attack_extra's strike deals per line, like
+  // final_attack_pct. On the effect so it climbs with the skill's level.
+  double final_attack_extra_pct = 127;
 
   double def = 20;                // flat weapon DEF
   double damage_taken_pct = 21;  // share of incoming damage cancelled
@@ -1354,6 +1357,21 @@ message EmpoweredForm {
   double cooldown_seconds = 11;
 }
 
+// A strike this skill's Final Attack sets off on every Nth landing, on top of
+// that landing. It exists for HEXA Revenge of the Evil Eye: every two hits
+// leave a brand, and three brands fire Evil Eye's Punishment, so every sixth.
+// Counted per character, not per enemy, and exactly, not as a chance. Only for
+// a Final Attack that rolls once per attack (final_attack_max_enemies set).
+// Its damage is SkillEffect.final_attack_extra_pct.
+message FinalAttackExtra {
+  int32 every = 1;
+  int32 lines = 2;
+  // Enemies it hits, from the front: Punishment hits one.
+  int32 max_enemies = 3;
+  // What the breakdown lists it under.
+  string label = 4;
+}
+
 // An extra bonus that applies only with certain weapons equipped, on top of
 // what the skill gives with any weapon it accepts. It exists for Weapon
 // Mastery: a Spearman's mastery applies equally to spears and polearms, but
@@ -2030,6 +2048,7 @@ message Skill {
   // reduces another skill's Final Attack names the skill, not the hit, since
   // the card can't tell which skill the character actually has.
   string final_attack_label = 63;
+  FinalAttackExtra final_attack_extra = 111;
   // Whether the shadow skips this swing. It exists for Slash Shadow Formation:
   // GMS's "Also unaffected by the effects of Shadow Partner" is said of the
   // whole skill, not one hit in it.
