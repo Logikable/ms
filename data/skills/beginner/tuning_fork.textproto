@@ -1,12 +1,20 @@
-# The user's per-job balance lever: each line's level is its Final Damage in
-# percent, tuned against a level 290 BiS character (bench_sim --bis).
+# The user's per-job balance lever, tuned against a level 290 BiS character
+# (bench_sim --bis): each line's Final Damage is its own.
 name: "Tuning Fork"
 description: "Permanently increases Final Damage."
 kind: SKILL_KIND_PASSIVE
 placement { job_advancement: JOB_ADVANCEMENT_BEGINNER skill_order: 3 }
-max_level: 99
-base { final_dmg_pct: 0.01 }
-per_level { final_dmg_pct: 0.01 }
-line_levels { line: JOB_SPEARMAN level: 0 }
-line_levels { line: JOB_HUNTER level: 0 }
-line_levels { line: JOB_ASSASSIN level: 0 }
+max_level: 1
+line_held: true
+line_overrides {
+  line: JOB_SPEARMAN
+  skill { base { final_dmg_pct: 0.0 } }
+}
+line_overrides {
+  line: JOB_HUNTER
+  skill { base { final_dmg_pct: 0.0 } }
+}
+line_overrides {
+  line: JOB_ASSASSIN
+  skill { base { final_dmg_pct: 0.0 } }
+}

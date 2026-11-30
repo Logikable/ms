@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -814,6 +815,8 @@ std::vector<AllyGrant> PartyGrants(const CharacterInstance& character,
 struct PayingSkill {
   const Skill* skill = nullptr;
   int level = 0;
+  // The character's line's own copy, when the skill has one; see ForJob.
+  std::shared_ptr<const Skill> for_job;
 };
 
 std::vector<PayingSkill> PayingSkills(
@@ -854,6 +857,14 @@ std::vector<PayingSkill> PayingSkills(
     }
     paying.push_back(
         PayingSkill{&skill, EffectiveSkillLevel(character, skill, bonus)});
+  }
+  for (PayingSkill& entry : paying) {
+    Skill scratch;
+    const Skill& own = ForJob(*entry.skill, character.proto().job(), scratch);
+    if (&own == &scratch) {
+      entry.for_job = std::make_shared<const Skill>(std::move(scratch));
+      entry.skill = entry.for_job.get();
+    }
   }
   return paying;
 }

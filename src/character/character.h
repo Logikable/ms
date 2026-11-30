@@ -630,8 +630,8 @@ class CharacterInstance {
   // screen offering it shows this. The character's own line's skill is at least
   // 1 from level 1, and another line's waits for its first rung.
   int LinkSkillLevelOffered(const Skill& skill) const;
-  // A line-levelled skill's level for this character's line, 0 for a line
-  // not listed or before the 2nd job. See Skill.line_levels.
+  // A line-held skill's level: 1 for a line it overrides, 0 for any other
+  // or before the 2nd job. See Skill.line_held.
   int LineSkillLevel(const Skill& skill) const;
   // The level of an equipment skill: the level the item `gear` wears that
   // grants it says, or 0 if none does. See Skill.granted_by_equip.
@@ -765,7 +765,7 @@ class CharacterInstance {
     if (skill.granted_by_equip()) {
       return EquipmentSkillLevel(skill, SlotFor(PresetKind::kEquip, activity));
     }
-    if (skill.line_levels_size() > 0) {
+    if (skill.line_held()) {
       return LineSkillLevel(skill);
     }
     const std::string& key = !skill.hexa_core().empty() ? skill.hexa_core()

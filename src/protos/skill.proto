@@ -1715,14 +1715,6 @@ message LineOverride {
   Skill skill = 2;
 }
 
-// The level one job line holds a line-levelled skill at; see
-// Skill.line_levels.
-message LineLevel {
-  // Named by its 2nd job, as LineOf names it.
-  Job line = 1;
-  int32 level = 2;
-}
-
 // The definition of a skill, loaded from data/skills at startup and keyed by
 // file stem. The Character's skill_levels map refers to the skill by its
 // display `name`. The effect at learned level L is base + per_level * (L - 1),
@@ -1790,11 +1782,10 @@ message Skill {
   // decides which item counts. It costs no SP and gets no granted levels, and
   // the beginner's page lists it only while it is worn.
   bool granted_by_equip = 72;
-  // A skill nobody buys, held at a level set per job line: a line absent
-  // here holds it at 0, and so does a character before the 2nd job. The
-  // user's balance lever (Tuning Fork); the beginner's page lists it only
-  // where held.
-  repeated LineLevel line_levels = 76;
+  // A skill nobody buys, held at level 1 by a line with a line_overrides
+  // entry from its 2nd job on, and by nobody else. The user's per-job balance
+  // lever (Tuning Fork); the beginner's page lists it only where held.
+  bool line_held = 76;
   // Which kind of HEXA Matrix node this is, if any. Nodes are bought with Sol
   // Erda and Fragments; see LearnSkill. A node's required_skill (a Mastery's V
   // boost at 60, an Enhancement's V skill at 30, both their max) must stay met
