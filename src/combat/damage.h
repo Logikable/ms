@@ -242,6 +242,9 @@ struct SkillBonus {
   double crit_rate = 0.0;
   // Final damage, multiplied with the target's own.
   double final_dmg_pct = 0.0;
+  // Final damage only the swing gets, not its buff's pulse: the boosts with
+  // SkillBoost.skips_pulse. A pulse is built with this cleared.
+  double swing_final_dmg_pct = 0.0;
   // Chance added to the named skill's Final Attack. It applies to the extra
   // hit, so it is added to that source rather than to the attack.
   double final_attack_chance = 0.0;

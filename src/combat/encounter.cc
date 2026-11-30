@@ -1016,20 +1016,41 @@ Skill FinalStrikeSkill(const Skill& bleed, const SwingHit& burst) {
 void AddBuffPulse(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill,
                   const BuffPulse& pulse, int stance, int level,
-                  const DerivedStats& derived, const SkillFinder& skills,
-                  int attack_speed, double speed_factor,
-                  const std::vector<CombatType>& types, double start_delay,
-                  AttackSet& set) {
+                  const DerivedStats& derived, double mirror_line_pct,
+                  const SkillFinder& skills, int attack_speed,
+                  double speed_factor, const std::vector<CombatType>& types,
+                  double start_delay, AttackSet& set) {
   double interval =
       PulseIntervalSeconds(pulse, skills, attack_speed, speed_factor);
   if (interval <= 0.0) {
     return;
   }
+  // The swing's own final damage stays off the pulse, and a mirrored pulse
+  // gets the shadow back. Copied only then: a copy per pulse is slow.
+  std::map<std::string, SkillBonus>::const_iterator aimed =
+      derived.skill_bonus.find(skill.name());
+  bool swing_only = aimed != derived.skill_bonus.end() &&
+                    aimed->second.swing_final_dmg_pct != 0.0;
+  const DerivedStats* stats = &derived;
+  DerivedStats adjusted;
+  if (swing_only || pulse.mirrored()) {
+    adjusted = derived;
+    if (swing_only) {
+      adjusted.skill_bonus[skill.name()].swing_final_dmg_pct = 0.0;
+    }
+    if (pulse.mirrored()) {
+      adjusted.mirror_line_pct = mirror_line_pct;
+    }
+    stats = &adjusted;
+  }
+  if (pulse.fires_on_raise()) {
+    start_delay -= interval;
+  }
   // Everything here fires on the buff's timer rather than being an attack, so
   // nothing that triggers on attacks applies.
   auto own_clock = [&](const Skill& built) {
     AttackOption attack =
-        AttackFor(proto, equipped, weapon_type, &built, level, types, derived,
+        AttackFor(proto, equipped, weapon_type, &built, level, types, *stats,
                   kUnscaledAttackSpeedStage, speed_factor);
     attack.swing_seconds = 0.0;
     ClearSwingRiders(attack);
@@ -1102,9 +1123,10 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
 // skills have none.
 void AddAutoModes(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill, int level,
-                  const DerivedStats& derived, const SkillFinder& skills,
-                  int attack_speed, double speed_factor,
-                  const std::vector<CombatType>& types, AttackSet& set) {
+                  const DerivedStats& derived, double mirror_line_pct,
+                  const SkillFinder& skills, int attack_speed,
+                  double speed_factor, const std::vector<CombatType>& types,
+                  AttackSet& set) {
   for (const AutoMode& mode : skill.auto_mode()) {
     if (mode.cast_interval_seconds() <= 0.0 && mode.attacks_per_cast() <= 0) {
       continue;
@@ -1135,19 +1157,21 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
   double opened = 0.0;
   if (Pulses(opening) && opening.max_pulses() > 0) {
     AddBuffPulse(proto, equipped, weapon_type, skill, opening, -1, level,
-                 derived, skills, attack_speed, speed_factor, types, 0.0, set);
+                 derived, mirror_line_pct, skills, attack_speed, speed_factor,
+                 types, 0.0, set);
     opened = opening.max_pulses() *
              PulseIntervalSeconds(opening, skills, attack_speed, speed_factor);
   }
   AddBuffPulse(proto, equipped, weapon_type, skill, skill.buff().pulse(), -1,
-               level, derived, skills, attack_speed, speed_factor, types,
-               opened, set);
+               level, derived, mirror_line_pct, skills, attack_speed,
+               speed_factor, types, opened, set);
   // A buff with forms has one pulse per form. All are listed, and only the form
   // the cast raised fires, which needs_buff_stance controls.
   for (int i = 0; i < skill.buff().stance_size(); ++i) {
     AddBuffPulse(proto, equipped, weapon_type, skill,
-                 skill.buff().stance(i).pulse(), i, level, derived, skills,
-                 attack_speed, speed_factor, types, 0.0, set);
+                 skill.buff().stance(i).pulse(), i, level, derived,
+                 mirror_line_pct, skills, attack_speed, speed_factor, types,
+                 0.0, set);
   }
 }
 
@@ -1661,7 +1685,8 @@ void AddAttacks(const GameState& state, const LearnedBook& book,
     // anything, so everything below sees one skill.
     const Skill& swung = *entry.swung;
     AddAutoModes(proto, total_stats, weapon_type, swung, learned, off_clock,
-                 book.finder, attack_speed, speed_factor, types, set);
+                 derived.mirror_line_pct, book.finder, attack_speed,
+                 speed_factor, types, set);
     // Skills that can't be used as an attack stop here. Their auto-firing parts
     // were already added, which is all an aura does.
     if (!Castable(swung)) {

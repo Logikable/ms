@@ -663,6 +663,13 @@ message BuffPulse {
   // pulse's own.
   double lone_skill_pct = 18;
   double lone_skill_pct_per_level = 19;
+  // Ticks the moment the buff goes up, then every interval: one more tick than
+  // the interval alone gives. Life and Death's five stars strike at 0, 2, ...,
+  // 60s, which is the 31 a star the KMS battle analysis counts.
+  bool fires_on_raise = 20;
+  // Shadow Partner copies it, as it does the character's swings. GMS's shadow
+  // copies Life and Death's stars: KMS counts 14 hits for each 7-line strike.
+  bool mirrored = 21;
 }
 
 // A shield that blocks whole hits instead of reducing each one, and lasts until
@@ -1537,6 +1544,10 @@ message SkillBoost {
   // this one. GMS's client lists by id who a bonus reaches (psdSkill), and
   // Death Star's mark points name only Night Lord's Mark.
   bool skips_heirs = 26;
+  // Stops at the named skill's swing: its buff's pulse doesn't get this. GMS
+  // gives Life and Death's slashes 20% final damage under Throwing Star
+  // Barrage, not its stars. Only final_dmg_pct is read this way.
+  bool skips_pulse = 27;
 }
 
 // One of SkillBoost.step.

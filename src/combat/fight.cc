@@ -2683,7 +2683,7 @@ bool CombatSim::AutoCastHeld(const CombatParams& params, int i) {
   // too, since it's per raise, and so does a wait for an opening.
   if (cast.needs_buff >= 0 && (buff_mask_ & (1 << cast.needs_buff)) == 0) {
     clock.pulses = 0;
-    if (cast.start_delay_seconds > 0.0) {
+    if (cast.start_delay_seconds != 0.0) {
       clock.phase = -cast.start_delay_seconds;
     }
     return true;

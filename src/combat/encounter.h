@@ -376,7 +376,8 @@ struct AttackOption {
   // raised again. See BuffPulse.max_pulses.
   int max_pulses = 0;
   // Seconds after the required buff goes up before this timer starts, while
-  // the buff's opening pulse fires. See Buff.opening_pulse.
+  // the buff's opening pulse fires. See Buff.opening_pulse. Minus one interval
+  // for a timer that ticks as the buff goes up (BuffPulse.fires_on_raise).
   double start_delay_seconds = 0.0;
   // Stronger forms this timer steps through as it repeats: the first is used on
   // its second firing, and the last is used from then on. Shared for the same

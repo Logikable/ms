@@ -630,8 +630,10 @@ void AddNamedBoost(const Skill& attack_skill, const PassiveOffense& passives,
   offense.normal_pct += bonus.normal_pct;
   offense.ied = CombineIgnoredDefense(offense.ied, bonus.ied);
   offense.crit_rate += bonus.crit_rate;
-  offense.final_dmg_pct =
-      (1.0 + offense.final_dmg_pct) * (1.0 + bonus.final_dmg_pct) - 1.0;
+  offense.final_dmg_pct = (1.0 + offense.final_dmg_pct) *
+                              (1.0 + bonus.final_dmg_pct) *
+                              (1.0 + bonus.swing_final_dmg_pct) -
+                          1.0;
 }
 
 // Ignore defense, boss damage, damage, crit chance and final damage listed on

@@ -754,6 +754,71 @@ TEST(ComputeCombatParamsTest, TheShadowCopiesTheSwingAndItsOpeningHit) {
   EXPECT_NEAR(shadowed[2], bare[2], 1e-9);
 }
 
+// Life and Death's shape: the shadow copies a mirrored pulse, and a boost
+// that skips pulses lifts the swing alone. See BuffPulse.mirrored and
+// SkillBoost.skips_pulse.
+TEST(ComputeCombatParamsTest,
+     AMirroredPulseTakesTheShadowButNotTheSwingsBonus) {
+  Skill partner;
+  partner.set_name("Shadow Partner");
+  partner.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(partner, JOB_ADVANCEMENT_SWORDMAN);
+  partner.set_max_level(20);
+  partner.mutable_base()->set_mirror_line_pct(0.70);
+  Skill barrage;
+  barrage.set_name("Barrage");
+  barrage.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(barrage, JOB_ADVANCEMENT_SWORDMAN);
+  barrage.set_max_level(1);
+  SkillBoost* slashes = barrage.add_boost();
+  slashes->set_skill_name("Origin");
+  slashes->set_skips_pulse(true);
+  slashes->mutable_effect()->set_final_dmg_pct(0.20);
+
+  double swing[3] = {0.0, 0.0, 0.0};
+  double stars[3] = {0.0, 0.0, 0.0};
+  for (int pass = 0; pass < 3; ++pass) {
+    Skill origin;
+    origin.set_name("Origin");
+    origin.set_kind(SKILL_KIND_ATTACK);
+    PlaceIn(origin, JOB_ADVANCEMENT_SWORDMAN);
+    origin.set_max_level(1);
+    origin.set_lines(7);
+    origin.mutable_base()->set_skill_pct(5.0);
+    origin.mutable_buff()->set_duration_seconds(60.0);
+    BuffPulse* star = origin.mutable_buff()->mutable_pulse();
+    star->set_label("Star");
+    star->set_cast_interval_seconds(2.0);
+    star->set_lines(7);
+    star->set_mirrored(pass > 0);
+    star->mutable_base()->set_skill_pct(6.0);
+
+    GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                    {{"field", TwoSnailMap()}},
+                    {{"origin", origin},
+                     {"shadow_partner", partner},
+                     {"barrage", barrage}});
+    state.current_map = "field";
+    EquipSword(state);
+    GrantFirstJobSp(state, 3);
+    ASSERT_TRUE(state.character.LearnSkill(origin, 1));
+    ASSERT_TRUE(state.character.LearnSkill(partner, 1));
+    if (pass == 2) {
+      ASSERT_TRUE(state.character.LearnSkill(barrage, 1));
+    }
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* attack = FindAttack(params, "Origin");
+    ASSERT_NE(attack, nullptr);
+    ASSERT_EQ(params.auto_attacks.size(), 1u);
+    swing[pass] = attack->damage_per_hit[0];
+    stars[pass] = params.auto_attacks[0].damage_per_hit[0];
+  }
+  EXPECT_NEAR(stars[1] / stars[0], 1.70, 1e-9);
+  EXPECT_NEAR(swing[2] / swing[1], 1.20, 1e-9);
+  EXPECT_NEAR(stars[2], stars[1], 1e-9)
+      << "the swing's bonus reached the pulse";
+}
+
 // An attack GMS keeps the shadow off gets no shadow anywhere: not on its own
 // lines, its opening hit, or the extra hit it triggers. See Skill.skips_mirror.
 TEST(ComputeCombatParamsTest, ASwingTheShadowSkipsTakesNoneOfItAnywhere) {

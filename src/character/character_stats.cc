@@ -415,6 +415,11 @@ void AddMesoExplosion(const Skill& skill, const SkillEffect& granted, int level,
 void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
                    SkillBonus& into) {
   SkillEffect aimed = BoostEffectAt(boost, level);
+  if (boost.skips_pulse()) {
+    into.swing_final_dmg_pct =
+        (1.0 + into.swing_final_dmg_pct) * (1.0 + aimed.final_dmg_pct()) - 1.0;
+    return;
+  }
   into.skill_pct += aimed.skill_pct();
   into.damage_pct += aimed.damage_pct();
   into.boss_pct += aimed.boss_pct();

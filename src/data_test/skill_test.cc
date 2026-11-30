@@ -2246,6 +2246,29 @@ TEST(SkillDataTest, EverySkillBoostNamesAHoldableSkill) {
             << entry.first << " steps " << boost.skill_name()
             << " at a level it never reaches";
       }
+      // A swing-only boost carries final damage alone: AddSkillBonus drops
+      // the rest.
+      if (boost.skips_pulse()) {
+        SkillBoost rest = boost;
+        rest.clear_skill_name();
+        rest.clear_skips_pulse();
+        rest.clear_min_level();
+        rest.mutable_effect()->clear_final_dmg_pct();
+        if (rest.effect().ByteSizeLong() == 0) {
+          rest.clear_effect();
+        }
+        EXPECT_EQ(rest.ByteSizeLong(), 0u)
+            << entry.first << " gives " << boost.skill_name()
+            << "'s swing more than final damage: " << rest.ShortDebugString();
+        bool pulses = false;
+        for (const std::pair<const std::string, Skill>& other : skills) {
+          pulses |= other.second.name() == boost.skill_name() &&
+                    other.second.buff().has_pulse();
+        }
+        EXPECT_TRUE(pulses)
+            << entry.first << " keeps a bonus off " << boost.skill_name()
+            << "'s pulse, which it has none of";
+      }
       ++checked;
       EXPECT_TRUE(
           SameCharacterCanHold(skills, entry.second, boost.skill_name()))
