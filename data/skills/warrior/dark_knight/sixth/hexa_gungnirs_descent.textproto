@@ -1,0 +1,27 @@
+# GMS (1341000): 233+4x% x 12 on 4, x = 120% of Max HP per attack flat, and
+# 30+ceil(x/3)% IED, straightened to a third of a percent a level.
+name: "HEXA Gungnir's Descent"
+description:
+  "Throws a mythical spear to deal fatal damage. You deal higher damage with "
+  "greater Max HP."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Gungnir's Descent Boost" level: 60 }
+supersedes_skill_name: "Gungnir's Descent"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base_delay_ms: 660
+max_enemies: 4
+lines: 12
+base {
+  skill_pct: 2.37
+  ied_pct: 0.303333
+  max_hp_damage_pct: 1.20
+}
+per_level {
+  skill_pct: 0.04
+  ied_pct: 0.003333
+}

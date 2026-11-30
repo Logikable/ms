@@ -1493,6 +1493,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
       // The Dark Knight's V book also has both, like the Hero's: Spear of
       // Darkness is the line's own, Blitz Shield every warrior's.
       {JOB_ADVANCEMENT_DARK_KNIGHT_V, {kSpears, every_warrior}},
+      {JOB_ADVANCEMENT_DARK_KNIGHT_VI, {kSpears}},
       {JOB_ADVANCEMENT_ARCHER, {{EQUIP_TYPE_BOW, EQUIP_TYPE_CROSSBOW}}},
       {JOB_ADVANCEMENT_HUNTER, {{EQUIP_TYPE_BOW}}},
       {JOB_ADVANCEMENT_RANGER, {{EQUIP_TYPE_BOW}}},

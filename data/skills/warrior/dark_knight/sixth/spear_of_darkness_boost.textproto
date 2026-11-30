@@ -2,7 +2,7 @@
 name: "Spear of Darkness Boost"
 description: "Boosts Spear of Darkness."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 1 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 2 }
 hexa_node: HEXA_NODE_KIND_ENHANCEMENT
 max_level: 30
 required_skill { skill_name: "Spear of Darkness" level: 30 }
