@@ -1,0 +1,29 @@
+# GMS (4141000): 490+6x% on 4 enemies, and after three landed swings the
+# fourth is Enhanced HEXA Quad Star, 620+9x% on 6. Every swing lands on a boss,
+# so the count is strict.
+name: "HEXA Quad Star"
+description:
+  "Masterfully unleashes four throwing stars. Throwing stars target the enemy "
+  "with the highest Max HP first. When used after hitting a certain number of "
+  "times, a sharp shuriken containing the power of lightning is thrown."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Quad Star Boost" level: 60 }
+supersedes_skill_name: "Quad Star"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 660
+max_enemies: 4
+lines: 4
+base { skill_pct: 4.96 }
+per_level { skill_pct: 0.06 }
+empowered_form {
+  label: "Enhanced HEXA Quad Star"
+  casts_per_trigger: 4
+  max_enemies: 6
+  lines: 4
+  base { skill_pct: 6.29 }
+  per_level { skill_pct: 0.09 }
+}

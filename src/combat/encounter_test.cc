@@ -5149,6 +5149,45 @@ TEST(ComputeCombatParamsTest, HexaHurricaneAlternatesWithShootoutMode) {
       750.0 / 575.0, 1e-9);
 }
 
+// HEXA Quad Star as shipped, at 30 behind Quad Star Boost at 60: 670% on 4
+// enemies, and every 4th swing Enhanced HEXA Quad Star's 890% on 6.
+TEST(ComputeCombatParamsTest, HexaQuadStarEnhancesEveryFourthSwing) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem : {"quad_star_boost", "hexa_quad_star"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_NIGHT_LORD);
+  }
+  EquipClaw(state);
+  state.character.AddVPoints(VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("quad_star_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(price.energy);
+  state.character.AddSolErdaFragments(price.fragments);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_quad_star"), 30));
+
+  CombatParams params = ComputeCombatParams(state);
+  const AttackOption* quad = FindAttack(params, "HEXA Quad Star");
+  ASSERT_NE(quad, nullptr);
+  ASSERT_NE(quad->empowered, nullptr);
+  EXPECT_EQ(quad->empowered_every, 4);
+  EXPECT_EQ(quad->empowered->name, "Enhanced HEXA Quad Star");
+  EXPECT_EQ(quad->max_enemies, 4);
+  EXPECT_EQ(quad->empowered->max_enemies, 6);
+  EXPECT_EQ(quad->lines, 4);
+  EXPECT_EQ(quad->empowered->lines, 4);
+  EXPECT_DOUBLE_EQ(quad->empowered->swing_seconds, quad->swing_seconds);
+  EXPECT_NEAR(quad->empowered->damage_per_hit[0] / quad->damage_per_hit[0],
+              890.0 / 670.0, 1e-9);
+}
+
 // HEXA Arrow Stream as shipped at 30, one node behind Arrow Blaster Boost 60:
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.
