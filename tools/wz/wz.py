@@ -206,7 +206,7 @@ class ImgReader(Reader):
             return self.i16()
         if kind == 0x03 or kind == 0x13:
             return self.cint()
-        if kind == 0x04 or kind == 0x14:
+        if kind == 0x04:
             return self.cfloat()
         if kind == 0x05:
             return self.f64()
@@ -218,7 +218,7 @@ class ImgReader(Reader):
             v = self.extended(end)
             self.p = end
             return v
-        if kind == 0x10:
+        if kind == 0x10 or kind == 0x14:
             return self.clong()
         raise ValueError('type %#x at %#x' % (kind, self.p - 1))
 
