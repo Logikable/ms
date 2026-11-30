@@ -237,6 +237,11 @@ struct AttackOption {
   std::vector<double> wide_hit_damage;
   std::vector<HitGroup> wide_hit_groups;
   int wide_hit_enemies = 0;
+  // Attacks of its own that land right after this one, `follow_ups` times:
+  // each rolls its own Final Attacks and procs. See
+  // SwingHit.separate_attacks.
+  std::shared_ptr<const AttackOption> follow_up;
+  int follow_ups = 0;
   // Burns this attack applies to the enemies it hits.
   std::vector<DotApplication> dots;
   // An Ascent skill: offered only while the boss run has released a use, and

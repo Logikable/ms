@@ -643,6 +643,10 @@ class CombatSim {
   // attack rather than any form that replaced it, since they belong to the
   // skill. They hit whatever the attack left alive.
   void StrikeExtras(const AttackOption& cast, int swung);
+  // An attack's follow-ups, each landing as an attack of its own and spending
+  // the press's stored charges. See AttackOption::follow_up.
+  void LandFollowUps(const AttackOption& landed, const AttackOption& cast);
+  void SpendLoad(const AttackOption& cast);
   // Counts a press against each capped buff whose Final Attack it carried, and
   // switches the buff's levers off once a raise's presses are spent.
   void SpendTriggers(const CombatParams& params, const AttackOption& landed);

@@ -3346,6 +3346,36 @@ TEST(CombatSimTest, APressSpendsSeveralChargesAndTheLastTakesWhatIsLeft) {
   EXPECT_DOUBLE_EQ(DamageOver(sim, params, 4.0), 800.0);
 }
 
+// HEXA Death Star's Annihilate: each follow-up is an attack of its own, so it
+// takes its own charms and deals its own Final Attack. One press with two
+// follow-ups is three presses' charms, eight of the bank's eight, plus two
+// Final Attacks.
+TEST(CombatSimTest, EachFollowUpSpendsChargesAndRollsItsOwnFinalAttack) {
+  Mob boss = MakeMob("Zakum", 1000000);
+  CombatSim sim;
+  CombatParams params =
+      MakeParams(1.0, 0.0, {MakeType(&boss, 0.0, 1)}, 1, "zakum");
+  params.attacks[0].damage_per_hit.assign(params.types.size(), 0.0);
+  GiveMagazine(params, /*duration=*/30.0, /*cooldown=*/120.0, /*charges=*/8,
+               /*damage=*/100.0);
+  int loaded = static_cast<int>(params.attacks.size()) - 1;
+  params.attacks[loaded].charges_per_swing = 3;
+  params.attacks[loaded].spent_by_attack = 0;
+  params.attacks[0].loaded =
+      std::make_shared<AttackOption>(params.attacks[loaded]);
+  params.attacks[0].loaded_attack = loaded;
+  AttackOption annihilate;
+  annihilate.name = "Annihilate";
+  annihilate.max_enemies = 1;
+  annihilate.damage_per_hit.assign(params.types.size(), 0.0);
+  annihilate.final_attack_damage.assign(params.types.size(), 5.0);
+  params.attacks[0].follow_up = std::make_shared<AttackOption>(annihilate);
+  params.attacks[0].follow_ups = 2;
+  params.buffed[1].attacks = params.attacks;
+
+  EXPECT_DOUBLE_EQ(DamageOver(sim, params, 1.0), 800.0 + 2 * 5.0);
+}
+
 // Throw Blasting's passive half: the bank refills on its own clock, not while a
 // cast of the buff is active, and resumes as soon as those charges are gone.
 TEST(CombatSimTest, ABankFillsItselfOnlyOnceTheLoadIsSpent) {

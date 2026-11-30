@@ -282,6 +282,11 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
       total += attack.per_swing_final_attack_damage[type];
     }
   }
+  // Each follow-up is an attack of its own, so it carries its own riders.
+  if (attack.follow_up != nullptr && attack.follow_ups > 0) {
+    total += attack.follow_ups *
+             StrikeDamage(*attack.follow_up, Reached(*attack.follow_up));
+  }
   // The attack chooser must count the wide part, or an attack whose current is
   // most of its value would look like the orb alone.
   for (int j = 0; j < WideHitTargets(attack, hit); ++j) {
@@ -365,8 +370,9 @@ double CombatSim::LoadedDamage(const AttackOption& attack) const {
   const AttackOption& load = *attack.loaded;
   int left = attack_clocks_[attack.loaded_attack].charges_left;
   int hit = Reached(load);
+  const int presses = 1 + attack.follow_ups;
   double worth = (StrikeDamage(load, hit) + BurnDamage(load, hit)) *
-                 std::min(load.charges_per_swing, left);
+                 std::min(load.charges_per_swing * presses, left);
   // A self-recharged charge is worth its share of the time to the next press,
   // like a side strike on a cooldown. Charges from raising the buff count in
   // full, since those go out as fast as the player can press.
@@ -3008,6 +3014,7 @@ void CombatSim::LandSwing(const CombatParams& params,
       attack_clocks_[swung].next_strike_seconds = landed.cast_interval_seconds;
     }
     StrikeExtras(*cast, swung);
+    LandFollowUps(landed, *cast);
     SpendTriggers(params, landed);
     RecoverHp(params, SwingRecovery(params, landed, proc_recovered));
     // The attack is over; anything it triggers runs on its own timer.
@@ -3018,7 +3025,7 @@ void CombatSim::LandSwing(const CombatParams& params,
       release_at_once_ = release_at_once_ && released_ > 0;
     } else {
       // After the strike, so triggered skills hit what the attack left alive.
-      CreditSwing(params, cast->count_weight);
+      CreditSwing(params, cast->count_weight * (1 + landed.follow_ups));
       // Only the first strike's lines (the rest of a barrage credits its own
       // as they land), but the whole press's weight, since thirty bolts are
       // one key press.
@@ -3072,6 +3079,21 @@ void CombatSim::StrikeExtras(const AttackOption& cast, int swung) {
     Strike(*cast.side, {DamageOrigin::kSideStrike, swung});
     attack_clocks_[swung].side_cooldown_left = cast.side->cooldown_seconds;
   }
+  SpendLoad(cast);
+}
+
+void CombatSim::LandFollowUps(const AttackOption& landed,
+                              const AttackOption& cast) {
+  if (landed.follow_up == nullptr) {
+    return;
+  }
+  for (int i = 0; i < landed.follow_ups && !queue_.empty(); ++i) {
+    Strike(*landed.follow_up, {DamageOrigin::kSwing, 0});
+    SpendLoad(cast);
+  }
+}
+
+void CombatSim::SpendLoad(const AttackOption& cast) {
   // Spent here rather than on the stored attack's own timer, since the press is
   // what uses it.
   if (cast.loaded != nullptr && cast.loaded_attack >= 0 &&

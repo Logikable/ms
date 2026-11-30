@@ -5363,15 +5363,21 @@ TEST(ComputeCombatParamsTest, HexaSuddenRaidNodeBuildsBothAndFeedsTheMark) {
   EXPECT_DOUBLE_EQ(star->cooldown_seconds, 14.0 * factor);
   // Death Star Boost's extra enemy reaches the star.
   EXPECT_EQ(star->max_enemies, 9);
-  // Annihilate keeps its own eight while the boost widens the star.
+  // Annihilate keeps its own eight while the boost widens the star, and each
+  // of the six is an attack of its own, rolling the mark.
   const AttackOption& rampant = *star->empowered;
   EXPECT_EQ(rampant.max_enemies, 9);
-  EXPECT_EQ(rampant.wide_hit_enemies, 8);
   EXPECT_NEAR(rampant.damage_per_hit[0] / star->damage_per_hit[0],
               838.0 / 940.0, 1e-9);
-  ASSERT_EQ(rampant.wide_hit_damage.size(), 1u);
-  EXPECT_NEAR(rampant.wide_hit_damage[0] / star->damage_per_hit[0],
-              6 * 709.0 / 940.0, 1e-9);
+  EXPECT_TRUE(rampant.wide_hit_damage.empty());
+  ASSERT_NE(rampant.follow_up, nullptr);
+  EXPECT_EQ(rampant.follow_ups, 6);
+  EXPECT_EQ(rampant.follow_up->name, "Annihilate");
+  EXPECT_EQ(rampant.follow_up->max_enemies, 8);
+  EXPECT_EQ(rampant.follow_up->lines, 7);
+  EXPECT_NEAR(rampant.follow_up->damage_per_hit[0] / star->damage_per_hit[0],
+              709.0 / 940.0, 1e-9);
+  EXPECT_EQ(rampant.follow_up->final_attack_rolls.size(), 1u);
 }
 
 // Hurricane's +50%p names only Arrow Stream in GMS's psdSkill, so learning

@@ -1,6 +1,7 @@
 # GMS (4141009/10/13): after one cast lands the next is Rampant, so every
 # other cast. Annihilate has the star's own hitbox and reach, so its six land
-# on the enemies the star hit, all at once with the cast (the user's call).
+# on the enemies the star hit, all at once with the cast (the user's call),
+# each an attack of its own (namu: it sets off charms many at once).
 #
 # GMS keeps Death Star learned, so its +100%p to Night Lord's Mark is restated;
 # like Death Star's it stops short of HEXA Assassin's Mark.
@@ -32,6 +33,7 @@ empowered_form {
   per_level { skill_pct: 0.11 }
   extra_hit {
     label: "Annihilate"
+    separate_attacks: true
     casts: 6
     lines: 7
     max_enemies: 8

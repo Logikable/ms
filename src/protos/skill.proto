@@ -1110,6 +1110,11 @@ message SwingHit {
   // else the Night Lord throws. False everywhere else, since a shadow copies
   // the whole swing including its hits.
   bool skips_mirror = 7;
+  // Each cast lands as an attack of its own right after the swing: it rolls
+  // the swing's Final Attacks and procs, spends Throw Blasting's charms and
+  // counts toward every-so-many-attacks triggers. HEXA Death Star's
+  // Annihilate; namu: Rampant "receives multi-attack judgment".
+  bool separate_attacks = 8;
 }
 
 // A swing made of single-target strikes spread across the enemies in reach,

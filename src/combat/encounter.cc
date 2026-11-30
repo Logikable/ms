@@ -743,6 +743,35 @@ void AddStrikeTimes(const Skill& skill, double speed_factor,
 // One attack's damage against every mob type. `skill` is null for the basic
 // attack, a plain 100% hit on one target. `equipped` is the character's gear
 // plus what passives grant; the formula can't tell them apart.
+// A SwingHit that lands as attacks of its own: its damage, and the swing's
+// Final Attacks and procs on each. One per skill; see
+// SwingHit.separate_attacks.
+void AddFollowUps(const Skill& skill, const DerivedStats& derived,
+                  const OffenseStats& offense, const OffenseStats& follow,
+                  int level, const std::vector<CombatType>& types,
+                  AttackOption& attack) {
+  for (const SwingHit& hit : skill.extra_hit()) {
+    if (!hit.separate_attacks()) {
+      continue;
+    }
+    AttackOption one;
+    one.name = hit.label().empty() ? attack.name : hit.label();
+    one.credit = attack.credit;
+    int lines = 0;
+    HitGroup group = SwingHitGroup(hit, offense, level, types, lines);
+    one.damage_per_hit = group.damage;
+    one.groups.push_back(group);
+    one.lines = lines;
+    one.max_enemies =
+        hit.max_enemies() > 0 ? hit.max_enemies() : attack.max_enemies;
+    one.procs = attack.procs;
+    AddFinalAttacks(&skill, derived, follow, level, lines, types, one);
+    attack.follow_up = std::make_shared<AttackOption>(std::move(one));
+    attack.follow_ups = SwingHitCasts(hit);
+    return;
+  }
+}
+
 AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
                        EquipType weapon, const Skill* skill, int level,
                        const std::vector<CombatType>& types,
@@ -771,7 +800,9 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
     // Two hits at once (like the hammer and its brand exploding), differing
     // only in multiplier, so each is priced separately and summed.
     for (const SwingHit& hit : skill->extra_hit()) {
-      AddSwingHit(hit, offense, level, types, attack);
+      if (!hit.separate_attacks()) {
+        AddSwingHit(hit, offense, level, types, attack);
+      }
     }
     // Hits another skill adds to this one by name, priced separately and
     // already evaluated at the granting skill's level. See
@@ -804,6 +835,9 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
   }
   AddFinalAttacks(skill, derived, follow, level,
                   skill != nullptr ? attack.lines : 1, types, attack);
+  if (skill != nullptr) {
+    AddFollowUps(*skill, derived, offense, follow, level, types, attack);
+  }
   if (skill != nullptr && skill->has_side_strike()) {
     AddSideStrike(proto, equipped, weapon, *skill, level, types, derived,
                   speed_factor, attack);
