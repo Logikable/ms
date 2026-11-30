@@ -1,0 +1,42 @@
+# GMS (1341500, gates 1341501): 6 slashes of 6 lines, then 58 Gates of
+# Darkness of 14, all inside the 6180ms cast (6thDeadSpace's frames; ndTime is
+# that plus 1000) at multiAttackInfo's times: 883,620% at 30, namu's figure.
+# Both ids list Final Attack, so every slash and gate rolls it. Invincibility
+# during the cast is left out.
+#
+# KMS's 2023 battle analyses (12 uses, 152 hits) predate the current skill.
+# ignoreMobpdpR and bdR are Ascendant Shadow's: 50 each at 30.
+name: "Dead Space"
+description:
+  "Throws a spear charged with dark energy to steal the life of all in its "
+  "way."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_ORIGIN
+max_level: 30
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base_delay_ms: 6180
+fixed_delay: true
+cooldown_seconds: 360.0
+max_enemies: 15
+lines: 6
+casts: 6
+final_attack_per_cast: true
+strike_ms: [60, 120, 180, 240, 300, 360, 1500, 1530, 1560, 1590, 1620, 1650,
+  1680, 1710, 1740, 1770, 1800, 1830, 1860, 1890, 1920, 4170, 4200, 4230, 4260,
+  4290, 4320, 4350, 4380, 4410, 4440, 4470, 4500, 4530, 4560, 4590, 4620, 4650,
+  4680, 4710, 4740, 4770, 4800, 4830, 4860, 4890, 4920, 4950, 4980, 5010, 5040,
+  5070, 5100, 5130, 5160, 5190, 5220, 5250, 5280, 5310, 5340, 5370, 5400, 5430]
+base { skill_pct: 6.20 }
+per_level { skill_pct: 0.20 }
+step { from_level: 10 base { ied_pct: 0.20 } }
+step { from_level: 20 base { boss_pct: 0.20 } }
+step { from_level: 30 base { ied_pct: 0.30 boss_pct: 0.30 } }
+extra_hit {
+  label: "Gate of Darkness"
+  casts: 58
+  lines: 14
+  base { skill_pct: 5.42 }
+  per_level { skill_pct: 0.17 }
+}

@@ -1046,7 +1046,8 @@ TEST(ComputeCombatParamsTest, ASwingCanSetOffFewerFinalAttacks) {
 }
 
 // Life and Death's slashes: a swing whose casts each roll the Final Attack
-// rolls it once a cast. See Skill.final_attack_per_cast.
+// rolls it once a cast, its extra hits' casts too (Dead Space's gates). See
+// Skill.final_attack_per_cast.
 TEST(ComputeCombatParamsTest, EachCastCanRollTheFinalAttack) {
   Skill mark;
   mark.set_name("Assassin's Mark");
@@ -1055,8 +1056,8 @@ TEST(ComputeCombatParamsTest, EachCastCanRollTheFinalAttack) {
   mark.set_max_level(1);
   mark.mutable_base()->set_final_attack_chance(0.65);
   mark.mutable_base()->set_final_attack_pct(5.0);
-  double value[2] = {0.0, 0.0};
-  for (int pass = 0; pass < 2; ++pass) {
+  double value[3] = {0.0, 0.0, 0.0};
+  for (int pass = 0; pass < 3; ++pass) {
     Skill origin;
     origin.set_name("Origin");
     origin.set_kind(SKILL_KIND_ATTACK);
@@ -1064,7 +1065,13 @@ TEST(ComputeCombatParamsTest, EachCastCanRollTheFinalAttack) {
     origin.set_max_level(1);
     origin.set_lines(7);
     origin.set_casts(33);
-    origin.set_final_attack_per_cast(pass == 1);
+    origin.set_final_attack_per_cast(pass >= 1);
+    if (pass == 2) {
+      SwingHit* gate = origin.add_extra_hit();
+      gate->set_casts(58);
+      gate->set_lines(14);
+      gate->mutable_base()->set_skill_pct(5.0);
+    }
     origin.mutable_base()->set_skill_pct(5.0);
     GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
                     {{"field", TwoSnailMap()}},
@@ -1078,10 +1085,13 @@ TEST(ComputeCombatParamsTest, EachCastCanRollTheFinalAttack) {
     const AttackOption* swing = FindAttack(params, "Origin");
     ASSERT_NE(swing, nullptr);
     ASSERT_EQ(swing->final_attack_rolls.size(), 1u);
-    EXPECT_EQ(swing->final_attack_rolls[0].count, pass == 1 ? 33 : 1);
+    EXPECT_EQ(swing->final_attack_rolls[0].count, pass == 2   ? 33 + 58
+                                                  : pass == 1 ? 33
+                                                              : 1);
     value[pass] = swing->final_attack_damage[0];
   }
   EXPECT_NEAR(value[1] / value[0], 33.0, 1e-9);
+  EXPECT_NEAR(value[2] / value[0], 91.0, 1e-9);
 }
 
 // A Reinforce aimed at a Final Attack's passive boosts only the extra hits. The

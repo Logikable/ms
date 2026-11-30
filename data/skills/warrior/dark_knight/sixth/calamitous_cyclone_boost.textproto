@@ -2,7 +2,7 @@
 name: "Calamitous Cyclone Boost"
 description: "Boosts Calamitous Cyclone."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 9 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 10 }
 hexa_node: HEXA_NODE_KIND_ENHANCEMENT
 max_level: 30
 required_skill { skill_name: "Calamitous Cyclone" level: 30 }

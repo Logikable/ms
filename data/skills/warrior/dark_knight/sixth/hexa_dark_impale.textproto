@@ -7,7 +7,7 @@ description:
   "darkness in the spear at set intervals to unleash Dark Bident, sweeping "
   "through enemies with great force."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 2 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 3 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
 required_skill { skill_name: "Dark Impale Boost" level: 60 }

@@ -2,7 +2,7 @@
 name: "Darkness Aura Boost"
 description: "Boosts Darkness Aura."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 10 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 11 }
 hexa_node: HEXA_NODE_KIND_ENHANCEMENT
 max_level: 30
 required_skill { skill_name: "Darkness Aura" level: 30 }

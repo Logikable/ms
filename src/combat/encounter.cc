@@ -532,6 +532,18 @@ OffenseStats FollowFor(const OffenseStats& carried,
   return follow;
 }
 
+// Every cast of a swing, its extra hits' included: Dead Space's gates roll
+// Final Attack like its slashes. Separate attacks roll their own.
+int CastsWithExtraHits(const Skill& skill) {
+  int casts = std::max(1, skill.casts());
+  for (const SwingHit& hit : skill.extra_hit()) {
+    if (!hit.separate_attacks()) {
+      casts += SwingHitCasts(hit);
+    }
+  }
+  return casts;
+}
+
 // Final Attacks come from the attack, not the skill: a plain hit at its own
 // percent, priced from the plain `follow` stats without the skill's
 // multiplier or lines. A source that names a tag follows only attacks with
@@ -578,7 +590,7 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
     follow = FollowFor(carried, source);
     roll.count = source.per_line ? swing_lines
                  : skill != nullptr && skill->final_attack_per_cast()
-                     ? std::max(1, skill->casts())
+                     ? CastsWithExtraHits(*skill)
                      : 1;
     roll.follows_own_clock = source.follows_own_clock;
     roll.max_enemies = source.max_enemies;

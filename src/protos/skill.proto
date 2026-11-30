@@ -1827,6 +1827,7 @@ message Skill {
   bool follows_own_clock = 58;
   // Each of the swing's casts rolls its Final Attack, not the swing once:
   // Life and Death's 33 slashes, which KMS counts as 33 uses for the mark.
+  // Extra hits' casts roll too (Dead Space's 58 gates).
   bool final_attack_per_cast = 110;
 
   SkillEffect base = 11;
