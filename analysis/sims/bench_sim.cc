@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <set>
@@ -75,6 +76,12 @@ ABSL_FLAG(int, enemies, 1,
           "How many mobs stand together. 1 compares weapons, which is what "
           "the table is for; a larger crowd asks a different question -- what "
           "a wide skill is worth once there is something to be wide against.");
+ABSL_FLAG(std::string, clear_mob, "",
+          "A catalog mob (its key, e.g. ash_devouring_soul) to clear instead "
+          "of measuring the never-dying dummy: --enemies of it at their real "
+          "HP, average rolls, no respawn, timed to the last kill. DPS is then "
+          "the crowd's HP over that time, so overkill is wasted. --seconds "
+          "caps the clear.");
 ABSL_FLAG(bool, boss, false,
           "Fight a boss instead of an ordinary monster: boss damage counts, "
           "a swing's bonus against normal monsters does not, and elemental "
@@ -291,7 +298,12 @@ Catalogs LoadCatalogsWithDummy(int level) {
   MapData map;
   map.set_name("Dummy");
   Spawn* spawn = map.add_spawns();
-  spawn->set_mob(kDummyMob);
+  const std::string clear = absl::GetFlag(FLAGS_clear_mob);
+  if (!clear.empty() && c.mobs.count(clear) == 0) {
+    std::fprintf(stderr, "no mob %s\n", clear.c_str());
+    std::exit(1);
+  }
+  spawn->set_mob(clear.empty() ? kDummyMob : clear);
   spawn->set_count(1);
   c.maps[kDummyMap] = map;
   return c;
@@ -845,6 +857,13 @@ Result Measure(const Catalogs& catalogs, int level, const Build& build,
   // Total damage over the run's length: attacks, summons and the burns they
   // left. Scaled back to 1x so two levels compare directly.
   result.dps = played.damage * speed / played.seconds;
+  if (!absl::GetFlag(FLAGS_clear_mob).empty()) {
+    double cleared =
+        MeasureClear(params, enemies, absl::GetFlag(FLAGS_seconds) * speed);
+    result.dps = enemies * static_cast<double>(params.types[0].mob->max_hp()) *
+                 speed / cleared;
+    result.clear_seconds = cleared / speed;
+  }
   result.dps_low = result.dps;
   result.dps_high = result.dps;
   RecordShares(params, played, &result);

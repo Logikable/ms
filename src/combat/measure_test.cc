@@ -192,6 +192,24 @@ TEST(MeasureFightTest, AHoldRunsItsFullLengthAgainstAMeasurementDummy) {
   EXPECT_NEAR(measure(1), 100 * 50.0, 1e-6);               // 0.96s a hold
 }
 
+// Three swings kill three mobs one at a time; the dead stay dead.
+TEST(MeasureClearTest, TheClearEndsWithTheLastKill) {
+  Mob mob = MakeMob("Snail", 100);
+  CombatParams params = MakeParams(&mob, 2.0, 100.0);
+
+  EXPECT_NEAR(MeasureClear(params, 3, 100.0), 6.0, 1e-6);
+  // A swing wide enough for the crowd kills it at once.
+  params.attacks[0].max_enemies = 3;
+  EXPECT_NEAR(MeasureClear(params, 3, 100.0), 2.0, 1e-6);
+}
+
+TEST(MeasureClearTest, AClearPastTheLimitStopsThere) {
+  Mob mob = MakeMob("Snail", 1000);
+  CombatParams params = MakeParams(&mob, 2.0, 100.0);
+
+  EXPECT_NEAR(MeasureClear(params, 2, 10.0), 10.0, 1e-6);
+}
+
 TEST(MeasureFightTest, NothingToFightMeasuresNothing) {
   CombatParams params;
   Sequence played = MeasureFight(params, 100.0);

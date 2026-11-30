@@ -133,6 +133,28 @@ Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
   return played;
 }
 
+double MeasureClear(const CombatParams& params, int enemies, double limit) {
+  if (!params.active || params.types.empty() || params.attacks.empty() ||
+      limit <= 0.0) {
+    return limit;
+  }
+  CombatParams measured = AsMeasurement(params, enemies);
+  measured.measured_mobs_die = true;
+  measured.respawn_seconds = 0.0;
+  measured.respawn_on_clear = false;
+  CombatSim sim;
+  sim.Advance(measured, 0.0);
+  double elapsed = 0.0;
+  while (elapsed < limit && !sim.respawning()) {
+    double step =
+        std::min(std::max(sim.SecondsToNextEvent(measured), kLeastStep),
+                 limit - elapsed);
+    sim.Advance(measured, step);
+    elapsed += step;
+  }
+  return elapsed;
+}
+
 void ToCycleShare(const CombatParams& params, Sequence* played) {
   const double seconds = played->seconds;
   if (seconds <= 0.0) {

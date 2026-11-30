@@ -698,6 +698,8 @@ class CombatSim {
   bool respawning_ = false;
   // Measured rather than played. See CombatParams::measuring.
   bool measuring_ = false;
+  // CombatParams::measured_mobs_die, read once a step.
+  bool mobs_die_ = false;
   // The encounter the queue was filled from. Type indices are only valid for
   // that encounter, so a change invalidates them.
   std::string encounter_;

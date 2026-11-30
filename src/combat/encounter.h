@@ -609,6 +609,9 @@ struct CombatParams {
   // Whether the fight is measured rather than played: monsters never die, every
   // roll is average, and it runs indefinitely. See MeasureFight.
   bool measuring = false;
+  // With `measuring`, monsters do lose HP and die, so a measurement can time
+  // a clear with average rolls. See MeasureClear.
+  bool measured_mobs_die = false;
   // Whether the map refills the moment it is emptied instead of on its timer,
   // so a clear's length is the character's alone. See ClearTimes.
   bool respawn_on_clear = false;

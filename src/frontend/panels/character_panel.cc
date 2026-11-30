@@ -1128,12 +1128,14 @@ std::vector<const Skill*> CharacterPanel::SkillsForPage(int page) const {
   std::vector<const Skill*> listed =
       SkillsForAdvancement(skills_, book, /*hyper=*/false, toggles_on);
   // Locked guild skills are hidden, as every locked feature is, and a ring's
-  // skill shows only while the ring is worn.
+  // skill shows only while the ring is worn, a line-levelled one only where
+  // its line holds it.
   listed.erase(
       std::remove_if(listed.begin(), listed.end(),
                      [this](const Skill* skill) {
                        return GuildSkillHidden(*skill) ||
-                              (skill->granted_by_equip() &&
+                              ((skill->granted_by_equip() ||
+                                skill->line_levels_size() > 0) &&
                                character_.ListedSkillLevel(*skill) == 0);
                      }),
       listed.end());

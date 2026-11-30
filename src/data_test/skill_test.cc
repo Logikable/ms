@@ -404,7 +404,7 @@ TEST(SkillDataTest, EveryBookCostsExactlyWhatItsLevelsPayOut) {
     if (entry.second.hyper() || entry.second.granted_by_equip() ||
         entry.second.v_node() != V_NODE_KIND_UNSPECIFIED ||
         entry.second.account_levels_per_level() > 0 ||
-        entry.second.familiar_levels() ||
+        entry.second.familiar_levels() || entry.second.line_levels_size() > 0 ||
         entry.second.link_line() != JOB_UNSPECIFIED ||
         entry.second.guild() != GUILD_SKILL_UNSPECIFIED ||
         !entry.second.replaces_skill_name().empty()) {

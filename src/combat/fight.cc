@@ -1617,7 +1617,7 @@ void CombatSim::Hurt(QueuedMob& mob, double damage) {
   damage *= mob.damage_taken;
   // Measured monsters never die: measurement wants the damage rate, and an
   // empty map would measure the respawn timer instead.
-  if (!measuring_) {
+  if (!measuring_ || mobs_die_) {
     const double soaked = std::min(mob.shield, damage);
     mob.shield -= soaked;
     double floor = std::min(mob.hp, mob.hp_floor);
@@ -3351,6 +3351,7 @@ bool CombatSim::PublishCast() {
 void CombatSim::OpenStep(const CombatParams& params) {
   active_ = params.active;
   measuring_ = params.measuring;
+  mobs_die_ = params.measured_mobs_die;
   view_.kills_this_step.assign(params.types.size(), 0);
   view_.damage_this_step = 0.0;
   view_.respawned_this_step = false;

@@ -1238,6 +1238,30 @@ TEST_F(ToggleSkillTest, AFormReadsTheLevelOfWhatItReplaces) {
   EXPECT_EQ(c.sp(2), 6);
 }
 
+// A line-levelled skill is held at its line's level from the 2nd job on,
+// by nobody else, and points can't buy it.
+TEST_F(CharacterTest, ALineLevelledSkillFollowsTheLine) {
+  Skill skill;
+  skill.set_name("Fork");
+  skill.set_max_level(99);
+  PlaceIn(skill, JOB_ADVANCEMENT_BEGINNER);
+  LineLevel* held = skill.add_line_levels();
+  held->set_line(JOB_SPEARMAN);
+  held->set_level(7);
+  auto level_as = [&](Job job) {
+    Character proto;
+    proto.set_level(200);
+    proto.set_job(job);
+    return CharacterInstance(rng_, std::move(proto)).skill_level(skill);
+  };
+  EXPECT_EQ(level_as(JOB_SPEARMAN), 7);
+  EXPECT_EQ(level_as(JOB_DARK_KNIGHT), 7);
+  EXPECT_EQ(level_as(JOB_SWORDMAN), 0) << "before the 2nd job";
+  EXPECT_EQ(level_as(JOB_HERO), 0) << "another line";
+  CharacterInstance c = MakeSpearman(rng_, 20);
+  EXPECT_FALSE(c.LearnSkill(skill));
+}
+
 // --- ResetStatsForJob ---
 
 // A level-10 Beginner's stats, straight from the starting proto.

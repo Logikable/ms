@@ -4,7 +4,7 @@ name: "Tanadian Ruin"
 description:
   "Call upon the power of Tanadian Ruin, which the Black Mage created with his "
   "powers as a Transcendent."
-placement { job_advancement: JOB_ADVANCEMENT_BEGINNER skill_order: 11 }
+placement { job_advancement: JOB_ADVANCEMENT_BEGINNER skill_order: 12 }
 kind: SKILL_KIND_PASSIVE
 granted_by_equip: true
 max_level: 1

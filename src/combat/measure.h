@@ -60,6 +60,11 @@ struct Sequence {
 Sequence MeasureFight(const CombatParams& params, double horizon,
                       int enemies = 1);
 
+// Seconds `params` takes to kill `enemies` monsters of its first type, at
+// their real HP, with average rolls and no respawn; `limit` if they still
+// stand then. Stretched clock, as MeasureFight's horizon.
+double MeasureClear(const CombatParams& params, int enemies, double limit);
+
 // Scales `played` to what a long fight would see of every attack whose
 // cooldown outlasts the run: a fresh run casts each once, a long fight once a
 // cooldown. The swings a scaled-down cast displaced are given back at the rate
