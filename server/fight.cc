@@ -524,4 +524,12 @@ void PartyFight::Advance(double elapsed_seconds) {
   }
 }
 
+std::vector<double> PartyFight::guard_next_at() const {
+  const BossPhase* current = current_phase();
+  if (current == nullptr) {
+    return std::vector<double>(guards_.size(), -1.0);
+  }
+  return GuardNextStrikes(*current, spawn_of_slot_, guards_);
+}
+
 }  // namespace ms

@@ -169,41 +169,66 @@ TEST(PhaseRulesTest, AGuardCutsHitsUntilItsIntervalOpensIt) {
   EXPECT_DOUBLE_EQ(guards[0].opened_at, 220.0) << "every 55s after";
 }
 
-TEST(PhaseRulesTest, AGuardOpensAtItsHpMarksAndRestartsItsInterval) {
+TEST(PhaseRulesTest, AGuardsHpAndIntervalStrikesHoldEachOtherBack) {
   BossPhase phase = GuardedPhase();
   std::vector<GuardState> guards;
   AdvanceGuards(phase, {0}, {0.69}, 40.0, guards);
   EXPECT_DOUBLE_EQ(guards[0].opened_at, 40.0);
   EXPECT_EQ(guards[0].hp_opens_spent, 1);
-  AdvanceGuards(phase, {0}, {0.69}, 94.0, guards);
-  EXPECT_DOUBLE_EQ(guards[0].opened_at, 40.0) << "55s from the strike, not 0";
-  AdvanceGuards(phase, {0}, {0.69}, 95.0, guards);
-  EXPECT_DOUBLE_EQ(guards[0].opened_at, 95.0);
-  // Already open at 40%: the mark is spent and changes nothing.
-  AdvanceGuards(phase, {0}, {0.39}, 100.0, guards);
-  EXPECT_DOUBLE_EQ(guards[0].opened_at, 95.0);
+  // The 55s strike falls inside the 70% window: 5s after it ends.
+  AdvanceGuards(phase, {0}, {0.69}, 74.9, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 40.0);
+  AdvanceGuards(phase, {0}, {0.69}, 75.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 75.0);
+  // 40% inside that window waits for it too, and the next interval strike,
+  // 55s from 75, waits for the 40% one.
+  AdvanceGuards(phase, {0}, {0.39}, 80.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 75.0);
   EXPECT_EQ(guards[0].hp_opens_spent, 2);
+  EXPECT_DOUBLE_EQ(NextGuardStrike(phase.spawns(0).guard(), guards[0]), 110.0);
+  AdvanceGuards(phase, {0}, {0.39}, 144.9, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 110.0);
+  AdvanceGuards(phase, {0}, {0.39}, 145.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 145.0);
+  AdvanceGuards(phase, {0}, {0.39}, 200.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 200.0) << "55s from the last";
+}
+
+// Two marks passed at once strike one after the other.
+TEST(PhaseRulesTest, AGuardOwesOneStrikePerHpMark) {
+  BossPhase phase = GuardedPhase();
+  std::vector<GuardState> guards;
+  AdvanceGuards(phase, {0}, {0.30}, 10.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 10.0);
+  EXPECT_EQ(guards[0].hp_opens_spent, 2);
+  AdvanceGuards(phase, {0}, {0.30}, 45.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 45.0);
+  // The 55s strike waits for both: 45 + 30 + 5.
+  AdvanceGuards(phase, {0}, {0.30}, 80.0, guards);
+  EXPECT_DOUBLE_EQ(guards[0].opened_at, 80.0);
 }
 
 // What the fight is told so a burst can wait: before the first opening, while
 // open, and after.
 TEST(PhaseRulesTest, AGuardSaysWhenItNextOpens) {
   const SpawnGuard& guard = GuardedPhase().spawns(0).guard();
-  GuardTimes before = GuardTimesAt(guard, -1.0, 40.0);
+  GuardTimes before = GuardTimesAt(guard, GuardState(), 40.0);
   EXPECT_DOUBLE_EQ(before.cut, 0.1);
   EXPECT_DOUBLE_EQ(before.open_left, 0.0);
   EXPECT_DOUBLE_EQ(before.opens_in, 15.0);
   EXPECT_DOUBLE_EQ(before.open_seconds, 30.0);
   EXPECT_DOUBLE_EQ(before.interval_seconds, 55.0);
-  GuardTimes open = GuardTimesAt(guard, 55.0, 60.0);
+  GuardState struck;
+  struck.opened_at = 55.0;
+  struck.interval_due = 110.0;
+  GuardTimes open = GuardTimesAt(guard, struck, 60.0);
   EXPECT_DOUBLE_EQ(open.open_left, 25.0);
   EXPECT_DOUBLE_EQ(open.opens_in, 50.0);
-  GuardTimes shut = GuardTimesAt(guard, 55.0, 100.0);
+  GuardTimes shut = GuardTimesAt(guard, struck, 100.0);
   EXPECT_DOUBLE_EQ(shut.open_left, 0.0);
   EXPECT_DOUBLE_EQ(shut.opens_in, 10.0);
   BossPhase phase = GuardedPhase();
-  std::vector<GuardState> guards(1);
-  guards[0].opened_at = 55.0;
+  std::vector<GuardState> guards = {struck};
   EXPECT_DOUBLE_EQ(
       SlotRules(phase, {0}, {true}, guards, {}, 100.0, 0.0, -1, {})[0]
           .guard.opens_in,

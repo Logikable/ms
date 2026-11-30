@@ -99,6 +99,8 @@ void PartyFightAuthority::TakeState(const FightState& state,
                              state.shields_left().end());
   fight_.guard_opened_at.assign(state.guard_opened_at().begin(),
                                 state.guard_opened_at().end());
+  fight_.guard_next_at.assign(state.guard_next_at().begin(),
+                              state.guard_next_at().end());
   fight_.placements = state.placements();
   // Everyone who started the fight is here, whether or not they left, and a
   // clear's rewards are split by that count. FightEnded repeats the number at

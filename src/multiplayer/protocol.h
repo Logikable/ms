@@ -32,7 +32,7 @@ namespace ms {
 // It is one above the live server's until the next deploy, however many changes
 // land in between: check the server's log (journalctl, "protocol version")
 // before raising it.
-inline constexpr int kMultiplayerVersion = 5;
+inline constexpr int kMultiplayerVersion = 6;
 
 // The server's address. The client's --server flag overrides both. A build
 // without multiplayer includes no address at all: nothing in it would connect,

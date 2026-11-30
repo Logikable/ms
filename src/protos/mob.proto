@@ -225,15 +225,16 @@ message SpawnWindow {
 // A guard over a monster: hits deal `damage_pct` percent while it is up. GMS's
 // Gloom covers its eye with tentacles (1/10) except for the ~30s after each
 // strike, which comes every 55s and at once when its HP falls to 70% and 40%.
+// A strike due while it is open waits until 5s after it shuts (the user's
+// rule; kGuardStrikeGapSeconds).
 message SpawnGuard {
   int32 damage_pct = 1;
-  // It opens every `interval_ms` after its last opening, the first one interval
-  // after the countdown, and stays open for `open_ms`.
+  // It opens every `interval_ms` after its last interval strike, the first one
+  // interval after the countdown, and stays open for `open_ms`.
   int32 interval_ms = 2;
   int32 open_ms = 3;
-  // It also opens at once when its HP falls to each of these percents of max,
-  // highest first, and the next opening is one interval after that. One
-  // reached while it is already open is spent.
+  // It also opens when its HP falls to each of these percents of max, highest
+  // first, one strike each, on a clock apart from the interval's.
   repeated int32 hp_opens = 4;
 }
 

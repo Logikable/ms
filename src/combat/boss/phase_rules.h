@@ -49,10 +49,27 @@ struct GuardState {
   // Negative before the first opening.
   double opened_at = -1.0;
   int hp_opens_spent = 0;
+  // When the interval's next strike is due; negative before the first is set.
+  // Its clock runs apart from the HP strikes.
+  double interval_due = -1.0;
+  // When the next HP strike is due, negative for none, and how many are owed:
+  // a mark passed while open waits for the window to end.
+  double hp_due = -1.0;
+  int hp_owed = 0;
 };
 
+// The time between one opening's end and a strike it held back (the user's
+// rule): Gloom's 70% strike falling inside its every-55s window opens 5s after
+// that window ends, and the other way round.
+inline constexpr double kGuardStrikeGapSeconds = 5.0;
+
+// When `guard`'s next strike opens it, held back past a window open then;
+// negative for never.
+double NextGuardStrike(const SpawnGuard& guard, const GuardState& state);
+
 // Moves `guards` (one per slot) up to `fight_seconds`, given each slot's HP
-// fraction now: the openings its interval has brought, then one its HP has.
+// fraction now: the strikes its interval and HP marks have brought. A strike
+// due while a window is open opens kGuardStrikeGapSeconds after it ends.
 void AdvanceGuards(const BossPhase& phase, const std::vector<int>& slot_spawns,
                    const std::vector<double>& hp_fractions,
                    double fight_seconds, std::vector<GuardState>& guards);
@@ -62,8 +79,13 @@ bool GuardOpen(const SpawnGuard& guard, double opened_at, double fight_seconds);
 
 // When a guard that last opened at `opened_at` next opens and how long it
 // holds, from `fight_seconds`, for the fight to save a burst for it.
-GuardTimes GuardTimesAt(const SpawnGuard& guard, double opened_at,
+GuardTimes GuardTimesAt(const SpawnGuard& guard, const GuardState& state,
                         double fight_seconds);
+
+// Each slot's NextGuardStrike, negative for a slot with no guard.
+std::vector<double> GuardNextStrikes(const BossPhase& phase,
+                                     const std::vector<int>& slot_spawns,
+                                     const std::vector<GuardState>& guards);
 
 // When the phase's first guarded slot last opened, for the timed spots that
 // follow it; negative when none has.

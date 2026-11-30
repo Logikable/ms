@@ -284,6 +284,9 @@ message FightState {
   // negative before its first opening. The server opens them, since an
   // opening can follow the HP only it holds.
   repeated double guard_opened_at = 14;
+  // When each slot's guard next opens (NextGuardStrike), negative for never:
+  // a strike due while open is held back, which only the server can see.
+  repeated double guard_next_at = 15;
 }
 
 // One item a clear gave this player.

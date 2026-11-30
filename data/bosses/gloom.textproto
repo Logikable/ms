@@ -11,7 +11,8 @@ difficulties {
       giant: true
       # Its tentacles cover the eye, cutting hits to 1/10, but for the ~30s from
       # each strike to the end of the laser after it. A strike comes 55s after
-      # the last, and at once at 70% and 40% HP (namu).
+      # the last interval one and at 70% and 40% HP (namu); one due while
+      # open waits until 5s after it shuts (the user's rule).
       guard {
         damage_pct: 10
         interval_ms: 55000
@@ -71,7 +72,8 @@ difficulties {
       giant: true
       # Its tentacles cover the eye, cutting hits to 1/10, but for the ~30s from
       # each strike to the end of the laser after it. A strike comes 55s after
-      # the last, and at once at 70%, 40% and 15% HP (namu).
+      # the last interval one and at 70%, 40% and 15% HP (namu); one due while
+      # open waits until 5s after it shuts (the user's rule).
       guard {
         damage_pct: 10
         interval_ms: 55000

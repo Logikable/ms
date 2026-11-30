@@ -72,6 +72,62 @@ bool Invulnerable(const Spawn& spawn, double fight_seconds,
   return since >= interval && into < window.open_ms() / 1000.0;
 }
 
+namespace {
+
+// When the interval's next strike is due, before any holding back.
+double IntervalDue(const SpawnGuard& guard, const GuardState& state) {
+  const double interval = guard.interval_ms() / 1000.0;
+  if (interval <= 0.0) {
+    return -1.0;
+  }
+  return state.interval_due >= 0.0 ? state.interval_due : interval;
+}
+
+// `due`, or past the window open at `due` when one is.
+double HeldBack(const SpawnGuard& guard, const GuardState& state, double due) {
+  if (due >= 0.0 && GuardOpen(guard, state.opened_at, due)) {
+    return state.opened_at + guard.open_ms() / 1000.0 + kGuardStrikeGapSeconds;
+  }
+  return due;
+}
+
+// Opens `state` at each strike due by `fight_seconds`, in order.
+void RunGuardStrikes(const SpawnGuard& guard, double fight_seconds,
+                     GuardState& state) {
+  const double interval = guard.interval_ms() / 1000.0;
+  for (;;) {
+    const double by_interval = IntervalDue(guard, state);
+    const double by_hp = state.hp_owed > 0 ? state.hp_due : -1.0;
+    const bool interval_first =
+        by_interval >= 0.0 && (by_hp < 0.0 || by_interval <= by_hp);
+    const double due = interval_first ? by_interval : by_hp;
+    if (due < 0.0 || due > fight_seconds) {
+      return;
+    }
+    const double held = HeldBack(guard, state, due);
+    if (held != due) {
+      (interval_first ? state.interval_due : state.hp_due) = held;
+      continue;
+    }
+    state.opened_at = due;
+    if (interval_first) {
+      state.interval_due = due + interval;
+    } else if (--state.hp_owed == 0) {
+      state.hp_due = -1.0;
+    }
+  }
+}
+
+}  // namespace
+
+double NextGuardStrike(const SpawnGuard& guard, const GuardState& state) {
+  double next = IntervalDue(guard, state);
+  if (state.hp_owed > 0 && (next < 0.0 || state.hp_due < next)) {
+    next = state.hp_due;
+  }
+  return HeldBack(guard, state, next);
+}
+
 void AdvanceGuards(const BossPhase& phase, const std::vector<int>& slot_spawns,
                    const std::vector<double>& hp_fractions,
                    double fight_seconds, std::vector<GuardState>& guards) {
@@ -83,25 +139,18 @@ void AdvanceGuards(const BossPhase& phase, const std::vector<int>& slot_spawns,
     }
     const SpawnGuard& guard = spawn->guard();
     GuardState& state = guards[slot];
-    const double interval = guard.interval_ms() / 1000.0;
-    if (interval > 0.0) {
-      double next =
-          state.opened_at < 0.0 ? interval : state.opened_at + interval;
-      while (next <= fight_seconds) {
-        state.opened_at = next;
-        next += interval;
-      }
-    }
+    RunGuardStrikes(guard, fight_seconds, state);
     if (slot >= static_cast<int>(hp_fractions.size())) {
       continue;
     }
     while (state.hp_opens_spent < guard.hp_opens_size() &&
            hp_fractions[slot] * 100.0 <= guard.hp_opens(state.hp_opens_spent)) {
-      if (!GuardOpen(guard, state.opened_at, fight_seconds)) {
-        state.opened_at = fight_seconds;
+      if (state.hp_owed++ == 0) {
+        state.hp_due = fight_seconds;
       }
       ++state.hp_opens_spent;
     }
+    RunGuardStrikes(guard, fight_seconds, state);
   }
 }
 
@@ -111,23 +160,33 @@ bool GuardOpen(const SpawnGuard& guard, double opened_at,
          fight_seconds - opened_at < guard.open_ms() / 1000.0;
 }
 
-GuardTimes GuardTimesAt(const SpawnGuard& guard, double opened_at,
+GuardTimes GuardTimesAt(const SpawnGuard& guard, const GuardState& state,
                         double fight_seconds) {
   GuardTimes times;
   times.cut = guard.damage_pct() / 100.0;
   times.open_seconds = guard.open_ms() / 1000.0;
   times.interval_seconds = guard.interval_ms() / 1000.0;
-  if (GuardOpen(guard, opened_at, fight_seconds)) {
-    times.open_left = opened_at + times.open_seconds - fight_seconds;
+  if (GuardOpen(guard, state.opened_at, fight_seconds)) {
+    times.open_left = state.opened_at + times.open_seconds - fight_seconds;
   }
-  if (times.interval_seconds > 0.0) {
-    double next = times.interval_seconds;
-    if (opened_at >= 0.0) {
-      next = opened_at + times.interval_seconds;
-    }
+  const double next = NextGuardStrike(guard, state);
+  if (next >= 0.0) {
     times.opens_in = std::max(0.0, next - fight_seconds);
   }
   return times;
+}
+
+std::vector<double> GuardNextStrikes(const BossPhase& phase,
+                                     const std::vector<int>& slot_spawns,
+                                     const std::vector<GuardState>& guards) {
+  std::vector<double> next(guards.size(), -1.0);
+  for (int slot = 0; slot < static_cast<int>(guards.size()); ++slot) {
+    const Spawn* spawn = SpawnOf(phase, slot_spawns, slot);
+    if (spawn != nullptr && spawn->has_guard()) {
+      next[slot] = NextGuardStrike(spawn->guard(), guards[slot]);
+    }
+  }
+  return next;
 }
 
 double PhaseGuardOpenedAt(const BossPhase& phase,
@@ -259,11 +318,11 @@ std::vector<SlotRule> SlotRules(const BossPhase& phase,
     if (crowded && spawn->zone() != 0) {
       rule.damage_taken = crowding.damage_pct() / 100.0;
     }
-    const double opened_at =
-        slot < static_cast<int>(guards.size()) ? guards[slot].opened_at : -1.0;
+    const GuardState state =
+        slot < static_cast<int>(guards.size()) ? guards[slot] : GuardState();
     if (spawn->has_guard()) {
-      rule.guard = GuardTimesAt(spawn->guard(), opened_at, fight_seconds);
-      if (!GuardOpen(spawn->guard(), opened_at, fight_seconds)) {
+      rule.guard = GuardTimesAt(spawn->guard(), state, fight_seconds);
+      if (!GuardOpen(spawn->guard(), state.opened_at, fight_seconds)) {
         rule.damage_taken *= rule.guard.cut;
       }
     }

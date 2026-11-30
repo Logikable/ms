@@ -132,6 +132,8 @@ class PartyFight {
   const std::vector<GuardState>& guards() const {
     return guards_;
   }
+  // When each slot's guard next opens; see FightState.guard_next_at.
+  std::vector<double> guard_next_at() const;
   // How many times everyone has been placed in the phase's zones.
   int placements() const {
     return placements_;

@@ -351,6 +351,9 @@ void Server::PublishFight(PartyFight& fight) {
   for (const GuardState& guard : fight.guards()) {
     state->add_guard_opened_at(guard.opened_at);
   }
+  for (double next : fight.guard_next_at()) {
+    state->add_guard_next_at(next);
+  }
   state->set_placements(fight.placements());
   for (const FightPlayer& player : fight.players()) {
     FightPlayerState* drawn = state->add_players();

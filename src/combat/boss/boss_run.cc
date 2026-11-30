@@ -1444,6 +1444,10 @@ void BossRun::TakeShared(const SharedFight& shared) {
   for (std::size_t slot = 0;
        slot < shared.guard_opened_at.size() && slot < guards_.size(); ++slot) {
     guards_[slot].opened_at = shared.guard_opened_at[slot];
+    // The server's next strike stands in for both clocks it keeps.
+    guards_[slot].interval_due =
+        slot < shared.guard_next_at.size() ? shared.guard_next_at[slot] : -1.0;
+    guards_[slot].hp_owed = 0;
   }
   if (state_ != shared.state) {
     state_ = shared.state;
