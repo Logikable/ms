@@ -87,10 +87,13 @@ ftxui::Element RenderEquipRow(const InventoryRowState& row, bool on_cursor,
 // The Token tab's header and one row. The tab shows two lists side by side, the
 // shop's currencies and the bosses' soul shards, so a row holds one of each,
 // and either may be null once its list runs out. Nothing is selectable there,
-// so neither takes a cursor.
+// so neither takes a cursor. A token name too long for its column scrolls by
+// `elapsed`, all of them together, since there is no row to pick one.
 ftxui::Element CurrencyHeader();
-ftxui::Element RenderCurrencyRow(const CurrencyAmount* token,
-                                 const CurrencyAmount* shard);
+ftxui::Element RenderCurrencyRow(
+    const CurrencyAmount* token, const CurrencyAmount* shard,
+    std::chrono::steady_clock::duration elapsed =
+        std::chrono::steady_clock::duration::zero());
 
 // The minimum gap between the balances and the last tab chip. Without it a
 // count reads as part of the tab beside it.

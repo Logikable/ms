@@ -562,7 +562,8 @@ ftxui::Element InventoryPanel::RenderCurrencySheet() {
   for (int i = 0; i < count; ++i) {
     ftxui::Element row = RenderCurrencyRow(
         i < static_cast<int>(tokens.size()) ? &held[tokens[i]] : nullptr,
-        i < static_cast<int>(shards.size()) ? &held[shards[i]] : nullptr);
+        i < static_cast<int>(shards.size()) ? &held[shards[i]] : nullptr,
+        name_clock_.Elapsed());
     std::vector<ftxui::Element>& part =
         i < currency_scroll_ ? above
                              : (i < currency_scroll_ + height ? window : below);

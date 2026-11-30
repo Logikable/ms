@@ -22,6 +22,7 @@
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/damage_breakdown.h"
 #include "src/frontend/keybinds.h"
+#include "src/frontend/panel_widths.h"
 #include "src/frontend/placement.h"
 #include "src/frontend/screens/account/character_select_panel.h"
 #include "src/frontend/screens/account/link_skill_panel.h"
@@ -465,11 +466,15 @@ TEST_F(ScreenFitTest, TokenTab) {
   }
   ASSERT_FALSE(tokens.empty());
   ASSERT_FALSE(shards.empty());
-  ExpectFits(CurrencyHeader(), "the Token tab's header");
+  // Inside the unexpanded Inventory panel's border, where the tab is drawn, so
+  // the shards' counts aren't cut off its right edge.
+  const int kRoom = kRightColumnMin - 2;
+  EXPECT_LE(Measure(CurrencyHeader()).columns, kRoom)
+      << "the Token tab's header";
   for (const CurrencyAmount& token : tokens) {
     for (const CurrencyAmount& shard : shards) {
-      ExpectFits(RenderCurrencyRow(&token, &shard),
-                 token.name() + " beside " + shard.name());
+      EXPECT_LE(Measure(RenderCurrencyRow(&token, &shard)).columns, kRoom)
+          << token.name() << " beside " << shard.name();
     }
   }
 }

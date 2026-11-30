@@ -1,6 +1,7 @@
 #include "src/frontend/widgets/lists/inventory_list.h"
 
 #include <algorithm>
+#include <chrono>
 #include <numeric>
 #include <string>
 #include <utility>
@@ -48,13 +49,13 @@ ftxui::Element Row(ftxui::Element lead, std::vector<ftxui::Element> cells,
   return ftxui::hbox(std::move(row));
 }
 
-// The Token tab's four columns. The name widths are the longest names in the
-// game ("Ferocious Beast Entanglement Ring" and "Guardian Angel Slime") plus
-// one or two, so a name never runs into its count; screen_fit_test fails on a
-// longer one.
+// The Token tab's four columns, sized so a row fits the Inventory panel
+// unexpanded. A shard's name is its boss's, the longest ("Guardian Angel
+// Slime") plus two; a longer token name scrolls ("Ferocious Beast Entanglement
+// Ring"), since a column sized for it pushed the shards' counts off the panel.
 // The mark cell holds one glyph and a space.
 constexpr int kCurrencyMarkWidth = 2;
-constexpr int kTokenNameWidth = 34;
+constexpr int kTokenNameWidth = 24;
 constexpr int kShardNameWidth = 22;
 // "Tier" and its gap; the widest tier is SS.
 constexpr int kShardTierWidth = 6;
@@ -73,9 +74,13 @@ ftxui::Element BlankCurrencyCell(int mark_width, int name_width) {
 // A name, a shard's tier, and the count. A token's mark keeps its own colour,
 // which shows which piece the currency buys.
 ftxui::Element CurrencyCell(const CurrencyAmount& held, bool marked,
-                            int name_width) {
+                            int name_width,
+                            std::chrono::steady_clock::duration elapsed) {
   const ItemPrototype& proto = held.prototype();
-  std::string body = PadRight(ShortName(proto), name_width);
+  // One column of the width is kept as the gap, so a scrolling name never
+  // touches its count.
+  std::string body =
+      ScrollingWindow(ShortName(proto), name_width - 1, elapsed) + " ";
   if (proto.kind() == ITEM_KIND_SOUL_SHARD) {
     body += PadRight(SoulTierName(proto.soul_tier()), kShardTierWidth);
   }
@@ -110,15 +115,18 @@ ftxui::Element CurrencyHeader() {
 }
 
 ftxui::Element RenderCurrencyRow(const CurrencyAmount* token,
-                                 const CurrencyAmount* shard) {
+                                 const CurrencyAmount* shard,
+                                 std::chrono::steady_clock::duration elapsed) {
   return ftxui::hbox({
       ftxui::text("  "),
-      token == nullptr ? BlankCurrencyCell(kCurrencyMarkWidth, kTokenNameWidth)
-                       : CurrencyCell(*token, /*marked=*/true, kTokenNameWidth),
+      token == nullptr
+          ? BlankCurrencyCell(kCurrencyMarkWidth, kTokenNameWidth)
+          : CurrencyCell(*token, /*marked=*/true, kTokenNameWidth, elapsed),
       ftxui::text(kCurrencyGap),
       shard == nullptr
           ? BlankCurrencyCell(0, kShardNameWidth + kShardTierWidth)
-          : CurrencyCell(*shard, /*marked=*/false, kShardNameWidth),
+          : CurrencyCell(*shard, /*marked=*/false, kShardNameWidth,
+                         std::chrono::steady_clock::duration::zero()),
   });
 }
 

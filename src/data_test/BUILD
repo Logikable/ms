@@ -263,6 +263,7 @@ cc_test(
         "//src/combat:damage_breakdown",
         "//src/combat/boss:boss_run",
         "//src/frontend:keybinds",
+        "//src/frontend:panel_widths",
         "//src/frontend:placement",
         "//src/frontend/screens:map_select_panel",
         "//src/frontend/screens/account:character_select_panel",
