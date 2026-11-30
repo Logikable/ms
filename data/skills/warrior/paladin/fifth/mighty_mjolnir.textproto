@@ -8,8 +8,7 @@
 # The shockwave hits six of its own, so it is a side strike, not an extra hit,
 # which always shares the swing's reach.
 #
-# 570ms is the data's own q, the only leftover value that looks like a cast
-# time. GMS publishes no frame data for this one.
+# 720ms is the client's 5thMightyMjolnir frames.
 name: "Mighty Mjolnir"
 description:
   "Summon the hammer of an ancient god, then hurl it straight toward your "
@@ -24,7 +23,7 @@ required_equip_type: EQUIP_TYPE_ONE_HANDED_SWORD
 required_equip_type: EQUIP_TYPE_TWO_HANDED_SWORD
 required_equip_type: EQUIP_TYPE_ONE_HANDED_BLUNT
 required_equip_type: EQUIP_TYPE_TWO_HANDED_BLUNT
-base_delay_ms: 570
+base_delay_ms: 720
 cooldown_seconds: 36.0
 max_enemies: 4
 lines: 6

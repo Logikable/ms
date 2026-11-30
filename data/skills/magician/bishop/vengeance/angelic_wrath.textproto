@@ -1,5 +1,7 @@
 # GMS climbs 250+5x over twenty levels; here ten end where GMS does. Its DEF
 # reduction is dropped: nothing here keeps a condition on a monster.
+#
+# 720ms is the client's angelicTouch frames, all scaled.
 name: "Angelic Wrath"
 description:
   "Calls down an avenging angel to strike the enemy. Enemies struck will be "
@@ -11,7 +13,7 @@ max_level: 10
 replaces_skill_name: "Heal"
 toggle_skill_name: "Righteously Indignant"
 required_equip_type: EQUIP_TYPE_STAFF
-base_delay_ms: 660
+base_delay_ms: 720
 max_enemies: 6
 lines: 5
 base { skill_pct: 2.60 }

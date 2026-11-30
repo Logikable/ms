@@ -1,7 +1,7 @@
 # All GMS's own numbers; the flames scatter (see Skill.scatter).
 #
-# The delay is ours: GMS states none, and 660ms is what every other cast in this
-# book takes.
+# 900ms is the client's HY212megiddoFlame frames (-630, 90, 90, 90), all
+# scaled, as for every mixed action here.
 name: "Megiddo Flame"
 description:
   "Fires a blue flame that burns the enemy to the very soul. After burning an "
@@ -13,7 +13,7 @@ hyper: true
 required_level: 160
 max_level: 1
 required_equip_type: EQUIP_TYPE_STAFF
-base_delay_ms: 660
+base_delay_ms: 900
 max_enemies: 11
 lines: 4
 cooldown_seconds: 50.0

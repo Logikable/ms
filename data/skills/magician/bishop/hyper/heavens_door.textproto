@@ -1,4 +1,5 @@
-# The delay is ours, like Megiddo Flame's: GMS states none.
+# 360ms is the client's HY232heavensDoor frames (-180, 180); the fixed half
+# is scaled like the rest, as for every mixed action here.
 #
 # GMS's party buff that saves them from one killing blow is dropped: no boss
 # here kills the player outright.
@@ -10,7 +11,7 @@ hyper: true
 required_level: 160
 max_level: 1
 required_equip_type: EQUIP_TYPE_STAFF
-base_delay_ms: 660
+base_delay_ms: 360
 max_enemies: 15
 lines: 8
 cooldown_seconds: 60.0

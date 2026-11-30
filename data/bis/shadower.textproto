@@ -110,15 +110,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_LUK_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_LUK_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_LUK_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -639,10 +639,6 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_2
-    item: "ring_of_restraint_6"
-  }
-  pieces {
-    slot: EQUIP_SLOT_RING_3
     item: "guardian_angel_ring"
     scroll: "premium_scroll_for_accessory"
     main_potential {
@@ -675,6 +671,10 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
+  }
+  pieces {
+    slot: EQUIP_SLOT_RING_3
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -2043,11 +2043,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -2111,7 +2111,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
+        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -2954,11 +2954,11 @@ builds {
       tier: 7
     }
     flame {
-      stat: FLAME_STAT_DEX_LUK
+      stat: FLAME_STAT_ALL_STAT
       tier: 7
     }
     flame {
-      stat: FLAME_STAT_ALL_STAT
+      stat: FLAME_STAT_DEX_LUK
       tier: 7
     }
     flame {
@@ -2976,7 +2976,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
+        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {

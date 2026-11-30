@@ -6,6 +6,9 @@
 #
 # GMS's tooltip gives no bonus per stack: the wound only unlocks the stronger
 # form.
+#
+# 570ms is the press's own action (5thEviscerate), not the 660 of the attack
+# it fires (the user's call).
 name: "Trickblade"
 description:
   "Summon your hidden friends to strike the enemies around you. Against an "
@@ -15,7 +18,7 @@ placement { job_advancement: JOB_ADVANCEMENT_SHADOWER_V skill_order: 3 }
 v_node: V_NODE_KIND_JOB
 max_level: 30
 required_equip_type: EQUIP_TYPE_DAGGER
-base_delay_ms: 480
+base_delay_ms: 570
 cooldown_seconds: 14.0
 max_enemies: 10
 lines: 5
