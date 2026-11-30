@@ -482,6 +482,9 @@ BoostHeirs BoostHeirsIn(const std::map<std::string, Skill>& skills) {
 std::vector<std::string> BoostTargetNames(const SkillBoost& boost,
                                           const BoostHeirs& heirs) {
   std::vector<std::string> names = BoostTargetNames(boost);
+  if (boost.skips_heirs()) {
+    return names;
+  }
   const size_t own = names.size();
   for (size_t i = 0; i < own; ++i) {
     BoostHeirs::const_iterator it = heirs.find(names[i]);

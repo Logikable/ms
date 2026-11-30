@@ -1528,6 +1528,10 @@ message SkillBoost {
   // the granting skill, rounded up: the Shadow Assault Enhancement's
   // 60-ceil(x/3). Taken off before any share.
   int32 cooldown_levels_per_second = 25;
+  // Stops at the named skill: a HEXA skill inheriting its boosts doesn't get
+  // this one. GMS's client lists by id who a bonus reaches (psdSkill), and
+  // Death Star's mark points name only Night Lord's Mark.
+  bool skips_heirs = 26;
 }
 
 // One of SkillBoost.step.

@@ -5189,8 +5189,8 @@ TEST(ComputeCombatParamsTest, HexaQuadStarEnhancesEveryFourthSwing) {
 }
 
 // HEXA Assassin's Mark as shipped, behind Night Lord's Mark Boost 60: a flat
-// 65% for 310+7x% a star, and Death Star's +100%p still reaches it.
-TEST(ComputeCombatParamsTest, HexaAssassinsMarkKeepsDeathStarsPoints) {
+// 65% for 310+7x% a star. Death Star's +100%p stops at Night Lord's Mark.
+TEST(ComputeCombatParamsTest, HexaAssassinsMarkGoesWithoutDeathStarsPoints) {
   const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
   std::map<std::string, Skill> book;
   for (const char* stem : {"quad_star_boost", "hexa_quad_star", "death_star",
@@ -5232,7 +5232,7 @@ TEST(ComputeCombatParamsTest, HexaAssassinsMarkKeepsDeathStarsPoints) {
   ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_assassins_mark"), 1));
   const double at_one = mark();
   ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_assassins_mark"), 29));
-  EXPECT_NEAR(mark() / at_one, (520.0 + 100.0) / (317.0 + 100.0), 1e-9);
+  EXPECT_NEAR(mark() / at_one, 520.0 / 317.0, 1e-9);
 }
 
 // The HEXA Dark Flare node as shipped at 30, behind Showdown Boost 60: Dark

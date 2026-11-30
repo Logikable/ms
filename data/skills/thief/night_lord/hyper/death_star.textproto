@@ -1,5 +1,6 @@
 # GMS's "[Passive Effect - Night Lord's Mark Damage: +100% points]" is points on
-# the strike's own multiplier, not a share of the character's damage.
+# the strike's own multiplier, not a share of the character's damage. Its
+# psdSkill names only Night Lord's Mark, so HEXA Assassin's Mark goes without.
 name: "Death Star"
 description: "Summons 4 shurikens that combine into one giant shuriken."
 kind: SKILL_KIND_ATTACK
@@ -16,4 +17,5 @@ base { skill_pct: 3.58 }
 boost {
   skill_name: "Night Lord's Mark"
   effect { skill_pct: 1.00 }
+  skips_heirs: true
 }

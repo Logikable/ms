@@ -1324,6 +1324,32 @@ TEST_F(DerivedStatsTest, ABoostReachesTheHeirOfTheSkillItNames) {
   }
 }
 
+// A boost marked skips_heirs stops at the skill it names, as Death Star's mark
+// points do: GMS lists only Night Lord's Mark.
+TEST_F(DerivedStatsTest, ABoostThatSkipsHeirsStopsAtTheSkillItNames) {
+  CharacterInstance c = MakeCharacter(rng_, 140, 50);
+  Skill hyper;
+  hyper.set_name("Death Star");
+  hyper.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(hyper, JOB_ADVANCEMENT_SWORDMAN);
+  hyper.set_max_level(1);
+  SkillBoost* boost = hyper.add_boost();
+  boost->set_skill_name("Night Lord's Mark");
+  boost->mutable_effect()->set_damage_pct(0.20);
+  boost->set_skips_heirs(true);
+  Skill heir;
+  heir.set_name("HEXA Assassin's Mark");
+  heir.set_kind(SKILL_KIND_PASSIVE);
+  heir.set_supersedes_skill_name("Night Lord's Mark");
+  heir.set_inherits_boosts(true);
+  ASSERT_TRUE(c.LearnSkill(hyper, 1));
+
+  DerivedStats stats = DerivedStatsFor(c, {{"hyper", hyper}, {"heir", heir}});
+  EXPECT_EQ(stats.skill_bonus.find("HEXA Assassin's Mark"),
+            stats.skill_bonus.end());
+  EXPECT_NEAR(stats.skill_bonus.at("Night Lord's Mark").damage_pct, 0.20, 1e-9);
+}
+
 // A boost naming a skill the character doesn't have does nothing, and a Final
 // Attack no boost names keeps its original values.
 TEST_F(DerivedStatsTest, AFinalAttackKeepsItsOwnChanceWhenNobodyNamesIt) {

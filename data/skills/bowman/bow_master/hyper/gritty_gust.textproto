@@ -1,5 +1,6 @@
 # The 90 points go on skill_pct, not damage_pct: GMS writes "%p", points on the
-# skill's own multiplier.
+# skill's own multiplier. Its psdSkill names only Arrow Blaster (and the
+# turret), so HEXA Arrow Blaster goes without.
 name: "Gritty Gust"
 description:
   "Tear nearby enemies apart with a gust of wind. Also boosts Arrow Blaster "
@@ -18,4 +19,5 @@ base { skill_pct: 3.35 }
 boost {
   skill_name: "Arrow Blaster"
   effect { skill_pct: 0.90 }
+  skips_heirs: true
 }

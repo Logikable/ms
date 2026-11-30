@@ -1,5 +1,6 @@
 # GMS (3141015) leaves Gritty Gust learned, so its Arrow Blaster points carry
-# on here though the HEXA text drops them. The slow on enemies is left out.
+# on here though the HEXA text drops them. Gritty Gust's psdSkill names only
+# Arrow Blaster, so HEXA Arrow Blaster goes without. The slow on enemies is left out.
 name: "HEXA Gritty Gust"
 description:
   "Blast nearby enemies with a gust of wind to tear them apart. Also boosts "
@@ -21,4 +22,5 @@ per_level { skill_pct: 0.07 }
 boost {
   skill_name: "Arrow Blaster"
   effect { skill_pct: 0.90 }
+  skips_heirs: true
 }
