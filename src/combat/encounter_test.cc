@@ -5303,6 +5303,77 @@ TEST(ComputeCombatParamsTest, HexaDarkFlareNodeBuildsAllThree) {
             1.0 + 0.03 * 60);
 }
 
+// The HEXA Sudden Raid node as shipped, behind Death Star Boost 60: Sudden
+// Raid at 820% on a flat 14s, its points on HEXA Assassin's Mark, and HEXA
+// Death Star's Rampant every other cast with six Annihilates.
+TEST(ComputeCombatParamsTest, HexaSuddenRaidNodeBuildsBothAndFeedsTheMark) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem :
+       {"quad_star_boost", "hexa_quad_star", "night_lords_mark_boost",
+        "hexa_assassins_mark", "death_star_boost", "hexa_sudden_raid",
+        "hexa_death_star"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_NIGHT_LORD);
+  }
+  EquipClaw(state);
+  state.character.AddVPoints(3 * VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  for (const char* boost :
+       {"quad_star_boost", "night_lords_mark_boost", "death_star_boost"}) {
+    ASSERT_TRUE(state.character.LearnSkill(book.at(boost), 60));
+  }
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(4 * price.energy);
+  state.character.AddSolErdaFragments(4 * price.fragments);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_quad_star"), 30));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_assassins_mark"), 30));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_sudden_raid"), 1));
+
+  auto mark = [&state]() {
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* quad = FindAttack(params, "HEXA Quad Star");
+    EXPECT_NE(quad, nullptr);
+    EXPECT_EQ(quad->final_attack_rolls.size(), 1u);
+    return quad->final_attack_rolls[0].damage[0];
+  };
+  const double at_one = mark();
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_sudden_raid"), 29));
+  EXPECT_NEAR(mark() / at_one, (520.0 + 60.0) / (520.0 + 2.0), 1e-9);
+
+  CombatParams params = ComputeCombatParams(state);
+  const double factor = GameSpeedFactor(state.character.proto().level());
+  const AttackOption* raid = FindAttack(params, "HEXA Sudden Raid");
+  ASSERT_NE(raid, nullptr);
+  EXPECT_DOUBLE_EQ(raid->cooldown_seconds, 14.0 * factor);
+  EXPECT_EQ(raid->max_enemies, 15);
+  EXPECT_EQ(raid->lines, 7);
+
+  const AttackOption* star = FindAttack(params, "HEXA Death Star");
+  ASSERT_NE(star, nullptr);
+  ASSERT_NE(star->empowered, nullptr);
+  EXPECT_EQ(star->empowered_every, 2);
+  EXPECT_EQ(star->empowered->name, "HEXA Death Star: Rampant");
+  EXPECT_DOUBLE_EQ(star->cooldown_seconds, 14.0 * factor);
+  // Death Star Boost's extra enemy reaches the star.
+  EXPECT_EQ(star->max_enemies, 9);
+  // Annihilate keeps its own eight while the boost widens the star.
+  const AttackOption& rampant = *star->empowered;
+  EXPECT_EQ(rampant.max_enemies, 9);
+  EXPECT_EQ(rampant.wide_hit_enemies, 8);
+  EXPECT_NEAR(rampant.damage_per_hit[0] / star->damage_per_hit[0],
+              838.0 / 940.0, 1e-9);
+  ASSERT_EQ(rampant.wide_hit_damage.size(), 1u);
+  EXPECT_NEAR(rampant.wide_hit_damage[0] / star->damage_per_hit[0],
+              6 * 709.0 / 940.0, 1e-9);
+}
+
 // HEXA Arrow Stream as shipped at 30, one node behind Arrow Blaster Boost 60:
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.

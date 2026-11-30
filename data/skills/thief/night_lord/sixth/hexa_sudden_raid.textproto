@@ -1,0 +1,32 @@
+# GMS (4141008): the burn is 10s at every level and the cooldown a flat 14s.
+# Its points name HEXA Assassin's Mark (psdSkill 4141004) and nothing else.
+name: "HEXA Sudden Raid"
+description:
+  "Call in a horde of friends to attack enemies. Unaffected by attack "
+  "reflection. Permanently increases HEXA Assassin's Mark damage."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 6 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Death Star Boost" level: 60 }
+supersedes_skill_name: "Sudden Raid"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 720
+max_enemies: 15
+lines: 7
+cooldown_seconds: 14.0
+base { skill_pct: 5.59 }
+per_level { skill_pct: 0.09 }
+dot {
+  interval_seconds: 1.0
+  duration_seconds: 10.0
+  lines: 1
+  base { skill_pct: 2.39 }
+  per_level { skill_pct: 0.04 }
+}
+boost {
+  skill_name: "HEXA Assassin's Mark"
+  effect { skill_pct: 0.02 }
+  effect_per_level { skill_pct: 0.02 }
+}

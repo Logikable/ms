@@ -1,0 +1,46 @@
+# GMS (4141009/10/13): after one cast lands the next is Rampant, so every
+# other cast. Annihilate has the star's own hitbox and reach, so its six land
+# on the enemies the star hit, all at once with the cast (the user's call).
+#
+# GMS keeps Death Star learned, so its +100%p to Night Lord's Mark is restated;
+# like Death Star's it stops short of HEXA Assassin's Mark.
+name: "HEXA Death Star"
+description:
+  "Summons 4 throwing stars all around to form one giant throwing star. When "
+  "the skill lands a certain number of times, a thick dark energy permeates "
+  "and enhances to HEXA Death Star: Rampant."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 7 }
+hexa_core: "HEXA Sudden Raid"
+max_level: 30
+required_skill { skill_name: "Death Star Boost" level: 60 }
+supersedes_skill_name: "Death Star"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 660
+max_enemies: 8
+lines: 7
+cooldown_seconds: 14.0
+base { skill_pct: 4.47 }
+per_level { skill_pct: 0.17 }
+empowered_form {
+  label: "HEXA Death Star: Rampant"
+  casts_per_trigger: 2
+  max_enemies: 8
+  lines: 7
+  base { skill_pct: 5.19 }
+  per_level { skill_pct: 0.11 }
+  extra_hit {
+    label: "Annihilate"
+    casts: 6
+    lines: 7
+    max_enemies: 8
+    base { skill_pct: 3.03 }
+    per_level { skill_pct: 0.14 }
+  }
+}
+boost {
+  skill_name: "Night Lord's Mark"
+  effect { skill_pct: 1.00 }
+  skips_heirs: true
+}

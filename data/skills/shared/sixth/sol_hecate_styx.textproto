@@ -28,7 +28,7 @@ placement {
   skill_order: 7
 }
 placement { job_advancement: JOB_ADVANCEMENT_BISHOP_VI skill_order: 7 }
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 12 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 14 }
 placement { job_advancement: JOB_ADVANCEMENT_SHADOWER_VI skill_order: 7 }
 hexa_core: "Sol Hecate"
 max_level: 30
