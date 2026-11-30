@@ -316,7 +316,7 @@ TEST(SkillDataTest, EverySwingsNameFitsTheBossFightPanel) {
     // swing being fired.
     std::vector<std::string> names;
     if (SpendsASwing(skill)) {
-      names.push_back(skill.name());
+      names.push_back(ArenaSwingName(skill.name()));
     }
     if (skill.buff().magazine().charges() > 0) {
       names.push_back(skill.buff().magazine().label());

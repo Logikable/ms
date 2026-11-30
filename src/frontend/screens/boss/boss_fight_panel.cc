@@ -7,6 +7,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,22 @@
 #include "src/protos/boss.pb.h"
 
 namespace ms {
+
+std::string ArenaSwingName(const std::string& name) {
+  constexpr std::string_view kHexa = "HEXA ";
+  std::string shown = name;
+  for (size_t at = shown.find(kHexa); at != std::string::npos;
+       at = shown.find(kHexa, at)) {
+    // A whole word only, so a name merely containing the letters is left be.
+    if (at == 0 || shown[at - 1] == ' ') {
+      shown.erase(at, kHexa.size());
+    } else {
+      at += kHexa.size();
+    }
+  }
+  return shown;
+}
+
 namespace {
 
 // The border and the blank column inside it, on both sides: the space a name
@@ -108,7 +125,7 @@ std::chrono::steady_clock::duration Since(double seconds) {
 // panel is bright and shows the countdown.
 ftxui::Element MemberPanel(const BossRun& run, const FightMember& member,
                            bool self, bool buff_dots) {
-  std::string label = member.attack_name;
+  std::string label = ArenaSwingName(member.attack_name);
   if (self && run.state() == BossRunState::kCountdown) {
     // The countdown sits where the attack name will be: it is the one thing on
     // screen about to change, so it belongs where the eye already is.

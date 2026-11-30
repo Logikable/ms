@@ -1581,5 +1581,12 @@ TEST(BossFightPanelTest, ACardOverTheWhiteArenaFlipsWithIt) {
   EXPECT_TRUE(screen.PixelAt(0, 1).inverted);
 }
 
+TEST(BossFightPanelTest, AHexaSwingWearsTheNameOfTheSkillItReplaces) {
+  EXPECT_EQ(ArenaSwingName("HEXA Gungnir's Descent"), "Gungnir's Descent");
+  EXPECT_EQ(ArenaSwingName("Enhanced HEXA Quad Star"), "Enhanced Quad Star");
+  EXPECT_EQ(ArenaSwingName("HEXA Death Star: Rampant"), "Death Star: Rampant");
+  EXPECT_EQ(ArenaSwingName("Life and Death"), "Life and Death");
+}
+
 }  // namespace
 }  // namespace ms

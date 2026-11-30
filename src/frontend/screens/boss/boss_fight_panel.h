@@ -33,6 +33,12 @@ inline constexpr int kGiantPanelWidth = 25;
 // mid-fight would move everything around it.
 inline constexpr int kPlayerBarRows = 2;
 
+// A swing's name as the player's bar shows it: a HEXA skill under the name of
+// the skill it replaces, so "HEXA Gungnir's Descent" fits two rows. Nothing
+// else is renamed; the books keep the full name, since both pages list the
+// skill.
+std::string ArenaSwingName(const std::string& name);
+
 // The most rows a monster's bar uses. If a phase's longest name needs both,
 // every bar in it gets both, so the arena's rows stay even.
 inline constexpr int kMaxMobBarRows = 2;
