@@ -7,7 +7,7 @@ description:
   "shuriken, which then pursues and attacks nearby enemies. Unaffected by "
   "attack reflection."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 4 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 5 }
 hexa_core: "HEXA Dark Flare"
 max_level: 30
 required_skill { skill_name: "Showdown Boost" level: 60 }

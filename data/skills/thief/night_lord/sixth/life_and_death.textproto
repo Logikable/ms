@@ -1,0 +1,50 @@
+# GMS (4141500): 33 slashes of 7 lines land inside the 3300ms cast (the
+# action's frames; ndTime is that plus 1000) at multiAttackInfo's times, then
+# five Large Throwing Stars strike for 60s. The client states no star rate:
+# KMS's battle analysis counts 188 uses and 2632 hits, which is 33 slashes and
+# 155 star strikes of 7 lines each, doubled by Shadow Partner. 155 is five
+# stars at 0, 2, ..., 60s. Invincibility during the cast is left out.
+#
+# ignoreMobpdpR and bdR are Ascendant Shadow's: 50 each at 30.
+name: "Life and Death"
+description:
+  "Traps enemies within a prison of frozen time, wielding the power of life "
+  "and death over all living beings. Attacks with enhanced power while "
+  "Throwing Star Barrage is active. Throwing Stars created in the frozen time "
+  "target the boss with the highest Max HP first, and are unaffected by "
+  "attack reflection."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_ORIGIN
+max_level: 30
+required_skill { skill_name: "Throwing Star Barrage" level: 1 }
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 3300
+fixed_delay: true
+cooldown_seconds: 360.0
+max_enemies: 15
+lines: 7
+casts: 33
+strike_ms: [1440, 1470, 1500, 1530, 1560, 1590, 1620, 1650, 1680, 1710, 1740,
+  1770, 1800, 1830, 1860, 1890, 1920, 1950, 1980, 2310, 2340, 2370, 2400, 2430,
+  2460, 2490, 2520, 2580, 2610, 2640, 2760, 2880, 3000]
+base { skill_pct: 5.02 }
+per_level { skill_pct: 0.18 }
+step { from_level: 10 base { ied_pct: 0.20 } }
+step { from_level: 20 base { boss_pct: 0.20 } }
+step { from_level: 30 base { ied_pct: 0.30 boss_pct: 0.30 } }
+buff {
+  duration_seconds: 60.0
+  pulse {
+    label: "Large Throwing Star"
+    cast_interval_seconds: 2.0
+    casts: 5
+    max_enemies: 15
+    lines: 7
+    max_pulses: 31
+    fires_on_raise: true
+    mirrored: true
+    base { skill_pct: 6.07 }
+    per_level { skill_pct: 0.19 }
+  }
+}

@@ -1,6 +1,7 @@
 # The client states bulletCount 4 and 3 on the two spread entries.
 #
-# The shadow doesn't copy the spread, as GMS's description says.
+# The shadow doesn't copy the spread, as GMS's description says. Life and
+# Death's 20% (client skillSpecialValue) reaches its slashes, not its stars.
 name: "Throwing Star Barrage"
 description:
   "Temporarily grants your throwing skills extra spread. Does not apply to "
@@ -35,5 +36,10 @@ buff {
       skips_mirror: true
       base { skill_pct: 2.90 }
     }
+  }
+  boost {
+    skill_name: "Life and Death"
+    skips_pulse: true
+    effect { final_dmg_pct: 0.20 }
   }
 }

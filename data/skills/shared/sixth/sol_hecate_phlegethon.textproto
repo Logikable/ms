@@ -25,7 +25,7 @@ placement {
   skill_order: 8
 }
 placement { job_advancement: JOB_ADVANCEMENT_BISHOP_VI skill_order: 8 }
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 15 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 16 }
 placement { job_advancement: JOB_ADVANCEMENT_SHADOWER_VI skill_order: 8 }
 hexa_core: "Sol Hecate"
 required_skill { skill_name: "Sol Hecate" level: 30 }
