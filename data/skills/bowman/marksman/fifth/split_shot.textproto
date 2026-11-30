@@ -18,12 +18,13 @@ cooldown_seconds: 120.0
 follows_skill_tag: SKILL_TAG_MARKSMANSHIP
 final_attack_max_enemies: 10
 buff {
-  duration_seconds: 72.0
+  duration_seconds: 75.0
+  final_attack_triggers: 140
   base {
     final_attack_chance: 1.0
-    final_attack_pct: 6.06
+    final_attack_pct: 7.61
     final_attack_lines: 5
     ied_pct: 0.25
   }
-  per_level { final_attack_pct: 0.24 }
+  per_level { final_attack_pct: 0.30 }
 }
