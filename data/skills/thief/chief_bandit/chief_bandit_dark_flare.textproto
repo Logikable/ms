@@ -6,6 +6,6 @@ kind: SKILL_KIND_AUTO_ATTACK
 placement { job_advancement: JOB_ADVANCEMENT_CHIEF_BANDIT skill_order: 3 }
 max_level: 20
 max_enemies: 3
-cast_interval_seconds: 0.9
+cast_interval_seconds: 0.93
 base { skill_pct: 2.08 }
 per_level { skill_pct: 0.08 }
