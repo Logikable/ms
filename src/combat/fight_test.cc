@@ -4143,30 +4143,30 @@ TEST(CombatSimTest, ACappedPulseFallsSilentBeforeTheBuffLapses) {
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.988, 1e-9);
 }
 
-// Life and Death's stars: a pulse that ticks as its buff goes up strikes at
-// 0, 2, ..., 60s, 31 in a 60-second buff. See BuffPulse.fires_on_raise.
-TEST(CombatSimTest, APulseFiringOnRaiseTicksAtBothEndsOfItsBuff) {
+// Life and Death's stars: a pulse that ticks as its buff goes up strikes 31
+// times every 1.98s in a 60-second buff. See BuffPulse.fires_on_raise.
+TEST(CombatSimTest, APulseFiringOnRaiseTicksAsItsBuffGoesUp) {
   Mob snail = MakeMob("Snail", 100000);
   CombatSim sim;
   CombatParams params = MakeParams(1000.0, 1000.0, {MakeType(&snail, 10.0, 1)});
-  AddAutoAttack(params, /*interval=*/2.0, /*damage=*/100.0);
+  AddAutoAttack(params, /*interval=*/1.98, /*damage=*/100.0);
   params.auto_attacks[0].name = "Life and Death";
   params.auto_attacks[0].max_pulses = 31;
-  params.auto_attacks[0].start_delay_seconds = -2.0;
+  params.auto_attacks[0].start_delay_seconds = -1.98;
   GiveBuff(params, /*duration=*/60.0, /*cooldown=*/100.0, /*factor=*/1.0);
   params.auto_attacks[0].needs_buff = 0;
   params.buffed[1].auto_attacks = params.auto_attacks;
 
-  sim.Advance(params, 0.05);
+  sim.Advance(params, 0.02);
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.999, 1e-9)
       << "the first star waited an interval";
-  for (int step = 0; step < 1600; ++step) {
-    sim.Advance(params, 0.05);
+  for (int step = 0; step < 4000; ++step) {
+    sim.Advance(params, 0.02);
   }
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.969, 1e-9);
   // The second raise, at 100s, ticks at once too.
-  for (int step = 0; step < 2400; ++step) {
-    sim.Advance(params, 0.05);
+  for (int step = 0; step < 5000; ++step) {
+    sim.Advance(params, 0.02);
   }
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.938, 1e-9);
 }

@@ -3,7 +3,8 @@
 # five Large Throwing Stars strike for 60s. The client states no star rate:
 # KMS's battle analysis counts 188 uses and 2632 hits, which is 33 slashes and
 # 155 star strikes of 7 lines each, doubled by Shadow Partner. 155 is five
-# stars at 0, 2, ..., 60s. Invincibility during the cast is left out.
+# stars 31 times; at 1.98s, not 2s, the last lands inside the 60s buff rather
+# than on its end. Invincibility during the cast is left out.
 #
 # ignoreMobpdpR and bdR are Ascendant Shadow's: 50 each at 30.
 name: "Life and Death"
@@ -37,7 +38,7 @@ buff {
   duration_seconds: 60.0
   pulse {
     label: "Large Throwing Star"
-    cast_interval_seconds: 2.0
+    cast_interval_seconds: 1.98
     casts: 5
     max_enemies: 15
     lines: 7
