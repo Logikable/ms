@@ -137,6 +137,86 @@ int CombatSim::PerSwingFinalAttackTargets(const AttackOption& attack,
                   static_cast<int>(queue_.size()));
 }
 
+int CombatSim::ReachTargets(int reach) const {
+  return std::min(std::max(1, reach), static_cast<int>(queue_.size()));
+}
+
+double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack,
+                                           int hit) const {
+  double total = 0.0;
+  if (attack.per_swing_final_attack_rolls.empty()) {
+    for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
+      int type = queue_[j].type;
+      if (type <
+          static_cast<int>(attack.per_swing_final_attack_damage.size())) {
+        total += attack.per_swing_final_attack_damage[type];
+      }
+    }
+    return total;
+  }
+  if (hit <= 0) {
+    return 0.0;
+  }
+  for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
+    double each = 0.0;
+    for (int j = 0; j < ReachTargets(roll.max_enemies); ++j) {
+      int type = queue_[j].type;
+      if (type < static_cast<int>(roll.damage.size())) {
+        each += roll.damage[type];
+      }
+    }
+    total += each * roll.chance * roll.count;
+  }
+  return total;
+}
+
+void CombatSim::LandPerSwingFinalAttacks(const AttackOption& attack, int hit) {
+  if (hit <= 0) {
+    return;
+  }
+  // The front of the queue works as well as any.
+  if (attack.per_swing_final_attack_rolls.empty()) {
+    for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
+      double freeze = StateBoost(attack, queue_[j]);
+      Hurt(queue_[j],
+           RolledFinalAttack({}, attack.per_swing_final_attack_damage,
+                             queue_[j].type, LandingAt(j, freeze)) *
+               freeze);
+    }
+    return;
+  }
+  for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
+    // A chance above 1 means that many guaranteed landings plus a roll for the
+    // remainder.
+    int certain = static_cast<int>(roll.chance);
+    for (int i = 0; i < roll.count; ++i) {
+      double hits = certain + Chance(roll.chance - certain);
+      if (hits > 0.0) {
+        LandFinalAttackHits(attack, roll.damage, roll.rolls, roll.credit,
+                            roll.max_enemies, hits);
+      }
+    }
+  }
+}
+
+void CombatSim::LandFinalAttackHits(const AttackOption& attack,
+                                    const std::vector<double>& damage,
+                                    const SwingRolls& rolls,
+                                    const std::string& credit, int reach,
+                                    double hits) {
+  for (int j = 0; j < ReachTargets(reach); ++j) {
+    int type = queue_[j].type;
+    if (type >= static_cast<int>(damage.size())) {
+      continue;
+    }
+    double freeze = StateBoost(attack, queue_[j]);
+    Landing filed = LandingAt(j, freeze);
+    filed.credit = ledger_.Credit(credit);
+    Hurt(queue_[j], damage[type] * hits * Roll(rolls) * freeze);
+    ledger_.RecordRolls(filed, damage[type] * hits * filed.scale);
+  }
+}
+
 int CombatSim::WideHitTargets(const AttackOption& attack, int hit) const {
   if (hit <= 0 || attack.wide_hit_damage.empty()) {
     return 0;
@@ -274,14 +354,7 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
       total += attack.final_attack_damage[type];
     }
   }
-  // Rolled once per attack rather than per enemy (the difference between the
-  // two types), but hits its own set of enemies.
-  for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
-    int type = queue_[j].type;
-    if (type < static_cast<int>(attack.per_swing_final_attack_damage.size())) {
-      total += attack.per_swing_final_attack_damage[type];
-    }
-  }
+  total += PerSwingFinalAttackValue(attack, hit);
   // Each follow-up is an attack of its own, so it carries its own riders.
   if (attack.follow_up != nullptr && attack.follow_ups > 0) {
     total += attack.follow_ups *
@@ -1030,15 +1103,7 @@ void CombatSim::StrikeRiders(const AttackOption& attack, int hit,
                           freeze);
     }
   }
-  // Rolled once per attack and hitting its own set of enemies: one for
-  // Blizzard, ten for Split Shot. The front of the queue works as well as any.
-  for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
-    double freeze = StateBoost(attack, queue_[j]);
-    Hurt(queue_[j], RolledFinalAttack(attack.per_swing_final_attack_rolls,
-                                      attack.per_swing_final_attack_damage,
-                                      queue_[j].type, LandingAt(j, freeze)) *
-                        freeze);
-  }
+  LandPerSwingFinalAttacks(attack, hit);
   riding_ = Rider::kItself;
   // Jupiter Thunder's current arcs to two enemies while the orb hits one. Only
   // if the attack landed: the current arcs off a shock.

@@ -3521,6 +3521,29 @@ TEST(CombatSimTest, ADutyCycledBuffGrantsInBursts) {
   EXPECT_DOUBLE_EQ(DamageOver(sim, params, 10.0), 180.0);
 }
 
+// Each Final Attack that rolls once per attack keeps its own reach: a
+// one-enemy one beside a ten-enemy one still hits one (HEXA Final Attack beside
+// HEXA Revenge of the Evil Eye).
+TEST(CombatSimTest, PerAttackFinalAttacksKeepTheirOwnReach) {
+  Mob mob = MakeMob("Snail", 1000000);
+  CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 10)}, 10);
+  FinalAttackRoll narrow;
+  narrow.chance = 1.0;
+  narrow.max_enemies = 1;
+  narrow.damage.assign(params.types.size(), 100.0);
+  FinalAttackRoll wide = narrow;
+  wide.max_enemies = 10;
+  wide.damage.assign(params.types.size(), 1.0);
+  AttackOption& attack = params.attacks[0];
+  attack.per_swing_final_attack_rolls = {narrow, wide};
+  attack.per_swing_final_attack_damage.assign(params.types.size(), 101.0);
+  attack.per_swing_final_attack_enemies = 10;
+
+  CombatSim sim;
+  // Ten swings: 100 on one enemy and 1 on each of ten.
+  EXPECT_DOUBLE_EQ(DamageOver(sim, params, 10.0), 10 * (100.0 + 10 * 1.0));
+}
+
 // Split Shot's shape: a buff whose levers include a split on every press,
 // paid for only so many presses a cast. Once they're spent the press lands
 // without the split for the rest of the window.

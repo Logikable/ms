@@ -388,10 +388,23 @@ class CombatSim {
   double RolledGroups(const std::vector<HitGroup>& groups,
                       const std::vector<double>& expected, int type,
                       const Landing& landing);
-  // Enemies the per-attack Final Attack sources hit: their own reach, limited
-  // to the mobs present (e.g. Split Shot's ten after a Snipe that hit one). 0
-  // without such a source.
+  // Enemies the per-attack Final Attack total hits when it has no sources to
+  // roll: the widest reach, limited to the mobs present. 0 without one.
   int PerSwingFinalAttackTargets(const AttackOption& attack, int hit) const;
+  // Enemies `reach` covers among the mobs present.
+  int ReachTargets(int reach) const;
+  // Expected value of the Final Attacks that roll once per attack, each over
+  // its own reach (Split Shot's ten after a Snipe that hit one).
+  double PerSwingFinalAttackValue(const AttackOption& attack, int hit) const;
+  // Rolls those once for the attack and lands each that comes up on its own
+  // reach.
+  void LandPerSwingFinalAttacks(const AttackOption& attack, int hit);
+  // One landing of a per-attack Final Attack: `hits` times `damage` on the
+  // first `reach` enemies, credited to `credit`.
+  void LandFinalAttackHits(const AttackOption& attack,
+                           const std::vector<double>& damage,
+                           const SwingRolls& rolls, const std::string& credit,
+                           int reach, double hits);
   // Lines added when the character's attack hits a crowd: lines_per_extra_enemy
   // per enemy past the first, up to max_extra_lines.
   int ExtraLines(const AttackOption& attack) const;
