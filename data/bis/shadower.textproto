@@ -3251,7 +3251,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -3795,10 +3795,6 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_2
-    item: "ring_of_restraint_6"
-  }
-  pieces {
-    slot: EQUIP_SLOT_RING_3
     item: "guardian_angel_ring"
     scroll: "premium_scroll_for_accessory"
     main_potential {
@@ -3831,6 +3827,10 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
+  }
+  pieces {
+    slot: EQUIP_SLOT_RING_3
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -4165,13 +4165,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -4312,7 +4305,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5194,7 +5187,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -5226,27 +5219,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -5387,7 +5359,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -6269,7 +6241,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -6301,27 +6273,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -6462,7 +6413,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -6689,7 +6640,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_LUK_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_LUK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -6791,7 +6742,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_LUK_PCT
+        type: POTENTIAL_LINE_TYPE_LUK_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -7344,7 +7295,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -7376,27 +7327,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -7537,7 +7467,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -8419,7 +8349,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -8451,27 +8381,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN

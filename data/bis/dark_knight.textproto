@@ -4200,13 +4200,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -5229,7 +5222,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -5261,27 +5254,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -6304,7 +6276,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -6336,27 +6308,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -7379,7 +7330,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -7411,27 +7362,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN
@@ -8454,7 +8384,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -8486,27 +8416,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_HERO
   legion: JOB_PALADIN

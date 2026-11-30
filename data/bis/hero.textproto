@@ -3161,7 +3161,7 @@ builds {
   level: 260
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "genesis_two_handed_axe"
+    item: "genesis_saber"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
@@ -3795,10 +3795,6 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_2
-    item: "ring_of_restraint_6"
-  }
-  pieces {
-    slot: EQUIP_SLOT_RING_3
     item: "guardian_angel_ring"
     scroll: "premium_scroll_for_accessory"
     main_potential {
@@ -3831,6 +3827,10 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
+  }
+  pieces {
+    slot: EQUIP_SLOT_RING_3
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -4152,11 +4152,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -4165,13 +4165,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_PALADIN
   legion: JOB_DARK_KNIGHT
@@ -4222,11 +4215,11 @@ builds {
   level: 270
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "genesis_two_handed_axe"
+    item: "genesis_saber"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
+        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -4269,7 +4262,7 @@ builds {
       stat: FLAME_STAT_STR
       tier: 7
     }
-    soul: SOUL_LINE_CRIT_RATE
+    soul: SOUL_LINE_ATTACK
   }
   pieces {
     slot: EQUIP_SLOT_SECONDARY
@@ -5213,11 +5206,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -5226,27 +5219,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_PALADIN
   legion: JOB_DARK_KNIGHT
@@ -5297,11 +5269,11 @@ builds {
   level: 280
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "genesis_two_handed_axe"
+    item: "genesis_saber"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
+        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5344,7 +5316,7 @@ builds {
       stat: FLAME_STAT_STR
       tier: 7
     }
-    soul: SOUL_LINE_CRIT_RATE
+    soul: SOUL_LINE_ATTACK
   }
   pieces {
     slot: EQUIP_SLOT_SECONDARY
@@ -6288,11 +6260,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -6301,27 +6273,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_PALADIN
   legion: JOB_DARK_KNIGHT
@@ -6372,11 +6323,11 @@ builds {
   level: 290
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "genesis_two_handed_axe"
+    item: "genesis_saber"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
+        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -6419,7 +6370,7 @@ builds {
       stat: FLAME_STAT_STR
       tier: 7
     }
-    soul: SOUL_LINE_CRIT_RATE
+    soul: SOUL_LINE_ATTACK
   }
   pieces {
     slot: EQUIP_SLOT_SECONDARY
@@ -7363,11 +7314,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -7376,27 +7327,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_PALADIN
   legion: JOB_DARK_KNIGHT
@@ -7447,11 +7377,11 @@ builds {
   level: 300
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "genesis_two_handed_axe"
+    item: "genesis_saber"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
+        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -7494,7 +7424,7 @@ builds {
       stat: FLAME_STAT_STR
       tier: 7
     }
-    soul: SOUL_LINE_CRIT_RATE
+    soul: SOUL_LINE_ATTACK
   }
   pieces {
     slot: EQUIP_SLOT_SECONDARY
@@ -8438,11 +8368,11 @@ builds {
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
-      type: ABILITY_LINE_TYPE_BUFF_DURATION
+      type: ABILITY_LINE_TYPE_BOSS_DAMAGE
       rank: ABILITY_RANK_UNIQUE
     }
     lines {
@@ -8451,27 +8381,6 @@ builds {
     }
   }
   hexa_stats {
-    nodes {
-      primary: HEXA_STAT_BOSS_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_DAMAGE
-      first: HEXA_STAT_CRIT_DAMAGE
-      second: HEXA_STAT_BOSS_DAMAGE
-      primary_level: 10
-      first_level: 10
-    }
-    nodes {
-      primary: HEXA_STAT_CRIT_DAMAGE
-      first: HEXA_STAT_BOSS_DAMAGE
-      second: HEXA_STAT_IGNORE_DEFENSE
-      primary_level: 10
-      first_level: 10
-    }
   }
   legion: JOB_PALADIN
   legion: JOB_DARK_KNIGHT
