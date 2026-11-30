@@ -31,8 +31,8 @@
 
 ABSL_FLAG(int, level, 230, "Character level of every branch's ceiling.");
 ABSL_FLAG(int, hexa, 0,
-          "Learn every HEXA node the branch reaches to this level (6th job "
-          "builds only); max mode buys none.");
+          "Raise every HEXA node the branch reaches to this level (6th job "
+          "builds only). Max mode has already bought some; none go down.");
 ABSL_FLAG(std::string, fight, "lotus", "Boss key, as data/bosses names it.");
 ABSL_FLAG(std::string, difficulty, "Normal", "Difficulty name.");
 ABSL_FLAG(std::string, job, "", "One branch (\"dark_knight\"), or all.");
