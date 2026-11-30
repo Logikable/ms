@@ -1124,7 +1124,7 @@ TEST(SkillDataTest, EveryScatteredSwingReachesNoFurtherThanItsStrikes) {
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     const Skill& skill = entry.second;
     if (skill.has_scatter()) {
-      // A timed attack scatters the same way: Sol Hecate's four particles.
+      // A timed attack scatters the same way: Triumph Feather's feathers.
       EXPECT_TRUE(skill.kind() == SKILL_KIND_ATTACK ||
                   skill.kind() == SKILL_KIND_AUTO_ATTACK)
           << entry.first << " scatters strikes but never attacks";
