@@ -10,12 +10,13 @@ kind: SKILL_KIND_AUTO_ATTACK
 placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 5 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
+final_attack_label: "Mark"
 required_skill { skill_name: "Showdown Boost" level: 60 }
 supersedes_skill_name: "Dark Flare"
 inherits_boosts: true
 max_enemies: 5
 cast_interval_seconds: 0.93
-base { skill_pct: 4.09 }
+base { final_attack_chance_cut: 1.0 skill_pct: 4.09 }
 per_level { skill_pct: 0.14 }
 boost {
   skill_name: "HEXA Quad Star"

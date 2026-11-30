@@ -1,5 +1,6 @@
 # 930ms is the v272 client's `subTime` (4111007); a KMS battle analysis has
 # Dark Flare VI at 347 strikes in 341s, and dpm_calc counted 62 over 60s.
+# It leaves no mark: KMS's mark count fits every other attack, not it.
 name: "Dark Flare"
 description:
   "Release dark energy to summon a large shuriken that attacks enemies "
@@ -7,7 +8,8 @@ description:
 kind: SKILL_KIND_AUTO_ATTACK
 placement { job_advancement: JOB_ADVANCEMENT_HERMIT skill_order: 3 }
 max_level: 20
+final_attack_label: "Mark"
 max_enemies: 3
 cast_interval_seconds: 0.93
-base { skill_pct: 2.08 }
+base { final_attack_chance_cut: 1.0 skill_pct: 2.08 }
 per_level { skill_pct: 0.08 }

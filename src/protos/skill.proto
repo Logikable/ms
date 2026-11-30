@@ -1800,7 +1800,8 @@ message Skill {
   //
   // It exists for Frost Ark. In GMS the ark is struck by lightning whatever
   // cast it, and one of the three skills the client lists is Thunder Sphere, an
-  // orb the character leaves in place and never swings again.
+  // orb the character leaves in place and never swings again. Assassin's Mark
+  // too: KMS's mark count needs Dark Lord's Omen and Sol Hecate to roll it.
   bool follows_own_clock = 58;
 
   SkillEffect base = 11;

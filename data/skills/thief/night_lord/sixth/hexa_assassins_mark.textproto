@@ -1,6 +1,10 @@
 # GMS (4141003): a flat 65% and 3 stars at 310+7x%, behind Night Lord's Mark
 # 10; here behind its V Boost at 60, like every Mastery. Keeps Night Lord's
 # Mark Boost; Death Star's +100%p stops at Night Lord's Mark.
+#
+# Attacks on their own clock roll it too, each strike once: KMS's 4971 stars
+# in 341s are 65% of every attack's uses but Dark Flare's and Shadow
+# Partner's copies (1663 marks against 1657).
 name: "HEXA Assassin's Mark"
 description:
   "While attacking with this skill, you have a chance to leave an assassin's "
@@ -16,6 +20,7 @@ required_skill { skill_name: "Night Lord's Mark Boost" level: 60 }
 supersedes_skill_name: "Night Lord's Mark"
 inherits_boosts: true
 final_attack_label: "Mark"
+follows_own_clock: true
 base {
   final_attack_chance: 0.65
   final_attack_pct: 3.17
