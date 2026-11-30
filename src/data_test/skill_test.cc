@@ -674,47 +674,6 @@ TEST(SkillDataTest, EveryVNodeMatchesItsKind) {
   EXPECT_GT(archetypes, 0) << "the line's shared folders stopped being read";
 }
 
-// A job's own HEXA nodes, as GMS gives every job: one Origin, one Ascent, four
-// Masteries and four Enhancements. LevelCap opens 261-300 to a job once all
-// but the Ascent are written (the user: Night Lord's waits on balance), and
-// SixthJobWritten must say which jobs those are.
-TEST(SkillDataTest, SixthJobWrittenMatchesTheHexaBooks) {
-  const std::map<HexaNodeKind, int> full = {{HEXA_NODE_KIND_ORIGIN, 1},
-                                            {HEXA_NODE_KIND_ASCENT, 1},
-                                            {HEXA_NODE_KIND_MASTERY, 4},
-                                            {HEXA_NODE_KIND_ENHANCEMENT, 4}};
-  const std::map<std::string, Skill> skills = LoadSkills();
-  int written = 0;
-  for (Job job : EveryValueOf<Job>(Job_descriptor())) {
-    const JobAdvancement book = AdvancementForJobStage(job, kSixthJobStage);
-    if (book == JOB_ADVANCEMENT_UNSPECIFIED) {
-      continue;
-    }
-    std::map<HexaNodeKind, int> held;
-    for (const std::pair<const std::string, Skill>& entry : skills) {
-      for (const SkillPlacement& placement : entry.second.placement()) {
-        if (placement.job_advancement() == book &&
-            full.count(entry.second.hexa_node()) > 0) {
-          ++held[entry.second.hexa_node()];
-        }
-      }
-    }
-    for (const std::pair<const HexaNodeKind, int>& kind : held) {
-      EXPECT_LE(kind.second, full.at(kind.first))
-          << JobAdvancement_Name(book) << " has too many "
-          << HexaNodeKind_Name(kind.first);
-    }
-    std::map<HexaNodeKind, int> without_ascent = held;
-    without_ascent.erase(HEXA_NODE_KIND_ASCENT);
-    std::map<HexaNodeKind, int> needed = full;
-    needed.erase(HEXA_NODE_KIND_ASCENT);
-    bool done = without_ascent == needed;
-    EXPECT_EQ(done, SixthJobWritten(job)) << JobAdvancement_Name(book);
-    written += done ? 1 : 0;
-  }
-  EXPECT_GT(written, 0) << "no 6th job book was read";
-}
-
 // A HEXA node goes to its kind's level, in a 6th job's book, and a skill its
 // core levels names a node of that book and carries the same requirement,
 // since it stops with the core. Holds trivially until the HEXA skills exist.

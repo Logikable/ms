@@ -21,8 +21,8 @@ constexpr int kTrialLevelCap = 260;
 // job's cap, whatever the build: past it, a job's own 6th job sets the pace.
 constexpr int kBurningLevel = 260;
 
-// Whether every HEXA node of `job`'s 6th job has its skill written. A data test
-// holds this to the skill files.
+// Whether `job` is offered the 6th job: the user's call, job by job, not
+// whether its HEXA skills are all written.
 bool SixthJobWritten(Job job);
 
 // The level `job` stops gaining EXP at: kMaxLevel once the 6th job is in the
