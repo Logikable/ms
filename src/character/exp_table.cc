@@ -337,7 +337,7 @@ int64_t ExpToNextLevel(int level) {
 }
 
 bool SixthJobWritten(Job job) {
-  return job == JOB_BOW_MASTER;
+  return job == JOB_BOW_MASTER || job == JOB_NIGHT_LORD;
 }
 
 int LevelCap(Job job) {

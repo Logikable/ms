@@ -675,8 +675,9 @@ TEST(SkillDataTest, EveryVNodeMatchesItsKind) {
 }
 
 // A job's own HEXA nodes, as GMS gives every job: one Origin, one Ascent, four
-// Masteries and four Enhancements. LevelCap opens 261-300 to a job only once
-// all ten are written, and SixthJobWritten must say which jobs those are.
+// Masteries and four Enhancements. LevelCap opens 261-300 to a job once all
+// but the Ascent are written (the user: Night Lord's waits on balance), and
+// SixthJobWritten must say which jobs those are.
 TEST(SkillDataTest, SixthJobWrittenMatchesTheHexaBooks) {
   const std::map<HexaNodeKind, int> full = {{HEXA_NODE_KIND_ORIGIN, 1},
                                             {HEXA_NODE_KIND_ASCENT, 1},
@@ -703,8 +704,13 @@ TEST(SkillDataTest, SixthJobWrittenMatchesTheHexaBooks) {
           << JobAdvancement_Name(book) << " has too many "
           << HexaNodeKind_Name(kind.first);
     }
-    EXPECT_EQ(held == full, SixthJobWritten(job)) << JobAdvancement_Name(book);
-    written += held == full ? 1 : 0;
+    std::map<HexaNodeKind, int> without_ascent = held;
+    without_ascent.erase(HEXA_NODE_KIND_ASCENT);
+    std::map<HexaNodeKind, int> needed = full;
+    needed.erase(HEXA_NODE_KIND_ASCENT);
+    bool done = without_ascent == needed;
+    EXPECT_EQ(done, SixthJobWritten(job)) << JobAdvancement_Name(book);
+    written += done ? 1 : 0;
   }
   EXPECT_GT(written, 0) << "no 6th job book was read";
 }
