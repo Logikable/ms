@@ -358,6 +358,31 @@ TEST(CombatSimTest, ASideStrikeGoesOutOnItsOwnWait) {
   EXPECT_NEAR(taken, 10.0 * 1000.0, 1000.0);
 }
 
+// An attack just behind the best is pressed whenever its side strike is
+// ready: that press collects the whole strike. Spread over every press, it
+// looked a little worse each time and the strike never went off.
+TEST(CombatSimTest, ASideStrikeIsCollectedWhenReady) {
+  Mob mob = MakeMob("Snail", 1000000);
+  CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 100.0, 1)});
+  AttackOption impale = params.attacks[0];
+  impale.damage_per_hit.assign(1, 90.0);
+  AttackOption bident;
+  bident.max_enemies = 1;
+  bident.damage_per_hit.assign(1, 50.0);
+  bident.cooldown_seconds = 10.0;
+  impale.side = std::make_shared<const AttackOption>(bident);
+  params.attacks.push_back(impale);
+
+  CombatSim sim;
+  for (int step = 0; step < 100; ++step) {
+    sim.Advance(params, 0.5);
+  }
+  // Fifty one-second attacks: five collect the strike (90 + 50), the rest
+  // swing the best (100). Never pressing it would be 5000.
+  double taken = (1.0 - sim.view().target_hp_fraction) * 1000000.0;
+  EXPECT_NEAR(taken, 5 * 140.0 + 45 * 100.0, 100.0);
+}
+
 // A poison stacks up to its limit and no further, each stack ticking for full
 // damage. Three are worth three times one, and attacks after the third only
 // refresh the duration.

@@ -343,18 +343,17 @@ double CombatSim::BurnDamage(const AttackOption& attack, int hit) const {
   return total;
 }
 
-// With a five-second cooldown and a one-second attack, a fifth of the side
-// strike counts toward each attack; otherwise the attack would be valued as if
-// it triggered the strike every time.
-double CombatSim::SideStrikeDamage(const AttackOption& attack) const {
-  if (attack.side == nullptr) {
+// All of the strike while it's ready and nothing while it's cooling down: one
+// press a cooldown collects it. Spread over every press, a skill tied with
+// another was never pressed and its strike never went off (Dark Bident).
+double CombatSim::SideStrikeDamage(const AttackOption& attack,
+                                   int index) const {
+  if (attack.side == nullptr || index < 0 ||
+      index >= static_cast<int>(attack_clocks_.size()) ||
+      attack_clocks_[index].side_cooldown_left > 0.0) {
     return 0.0;
   }
-  double every = std::max(attack.side->cooldown_seconds, attack.swing_seconds);
-  if (every <= 0.0) {
-    return 0.0;
-  }
-  return SwingDamage(*attack.side) * attack.swing_seconds / every;
+  return SwingDamage(*attack.side, -1);
 }
 
 // A stored attack is used all at once on one press rather than spread across
@@ -396,22 +395,22 @@ double CombatSim::BarrageStrikes(const AttackOption& attack) const {
   return std::min<double>(strikes, 1.0 + again / attack.cast_interval_seconds);
 }
 
-double CombatSim::SwingDamage(const AttackOption& attack) const {
+double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
   // A wound form isn't averaged like an empowered form: it's what this press
   // does if a wound is present, so the rate reflects the current queue.
   if (WoundFull(attack)) {
-    return SwingDamage(*attack.wound_form);
+    return SwingDamage(*attack.wound_form, index);
   }
   int hit = Reached(attack);
   double total = StrikeDamage(attack, hit) * BarrageStrikes(attack) +
                  BurnDamage(attack, hit);
   // Kept separate because these apply whichever form is used, and the averaging
   // below is between the two forms.
-  double side = SideStrikeDamage(attack) + LoadedDamage(attack);
+  double side = SideStrikeDamage(attack, index) + LoadedDamage(attack);
   // An empowered form lands once every N attacks, so the attack is worth the
   // average of the two. The form has no form of its own, so this recurses once.
   if (ReplacingForm(attack)) {
-    total += (SwingDamage(*attack.empowered) - total) * FormShare(attack);
+    total += (SwingDamage(*attack.empowered, -1) - total) * FormShare(attack);
     return total + side;
   }
   if (attack.empowered != nullptr && attack.empowered_every > 0) {
@@ -433,8 +432,8 @@ double CombatSim::SwingDamage(const AttackOption& attack) const {
 // long is worse. Ice attacks also count the stacks and freeze they leave, or
 // the chooser would always pick lightning. See FreezeCredit and FrozenCredit.
 double CombatSim::SwingRate(const CombatParams& params,
-                            const AttackOption& attack) const {
-  return (SwingDamage(attack) * StateBoost(attack, FrontMob()) +
+                            const AttackOption& attack, int index) const {
+  return (SwingDamage(attack, index) * StateBoost(attack, FrontMob()) +
           FreezeCredit(params, attack) + FrozenCredit(params, attack) +
           BurnStateCredit(params, attack)) /
          SwingSecondsAgainst(attack);
@@ -504,7 +503,7 @@ int CombatSim::TopAttack(const CombatParams& params,
     if (!OnOffer(params, i)) {
       continue;
     }
-    double rate = SwingRate(params, attack);
+    double rate = SwingRate(params, attack, i);
     if (rate > best_rate) {
       best_rate = rate;
       best = i;
@@ -607,12 +606,12 @@ bool CombatSim::HoldPays(const CombatParams& params, int index, int filler,
   // What one use of this attack gains over the filler in the same time. A
   // difference of rates, so what both share cancels out.
   double seconds = SwingSecondsAgainst(now[index]);
-  double press_now =
-      (SwingRate(params, now[index]) - SwingRate(params, now[filler])) *
-      seconds;
-  double press_then =
-      (SwingRate(params, then[index]) - SwingRate(params, then[filler])) *
-      seconds;
+  double press_now = (SwingRate(params, now[index], index) -
+                      SwingRate(params, now[filler], filler)) *
+                     seconds;
+  double press_then = (SwingRate(params, then[index], index) -
+                       SwingRate(params, then[filler], filler)) *
+                      seconds;
   double gain = press_then - press_now;
   if (gain <= 0.0) {
     return false;  // the window helps the filler as much, so don't wait
@@ -685,7 +684,8 @@ bool CombatSim::GuardHoldPays(const CombatParams& params, int index, int filler,
       filler >= static_cast<int>(options.size())) {
     return false;  // nothing else to use, and the fight never idles
   }
-  if (SwingRate(params, options[index]) <= SwingRate(params, options[filler])) {
+  if (SwingRate(params, options[index], index) <=
+      SwingRate(params, options[filler], filler)) {
     return false;
   }
   if (options[index].channel.charge_seconds > 0.0) {
@@ -824,7 +824,8 @@ int CombatSim::Finisher(const CombatParams& params) const {
       continue;
     }
     // At what the target takes: a guard's cut is ten times as many swings.
-    const double damage = SwingDamage(attack) * StateBoost(attack, FrontMob()) *
+    const double damage = SwingDamage(attack, i) *
+                          StateBoost(attack, FrontMob()) *
                           FrontMob().damage_taken;
     tries.push_back({i, damage, seconds, attack.cooldown_seconds});
     biggest = std::max(biggest, damage);
@@ -1389,7 +1390,7 @@ double CombatSim::FreezeCredit(const CombatParams& params,
     double gain = (BoostForStacks(other, deeper, front.type, frozen) -
                    BoostForStacks(other, freeze_stacks_, front.type, frozen)) *
                   ConditionBoost(other, front);
-    best = std::max(best, SwingDamage(other) * gain);
+    best = std::max(best, SwingDamage(other, i) * gain);
   }
   return best;
 }

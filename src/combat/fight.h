@@ -413,9 +413,9 @@ class CombatSim {
   // Value of `attack`'s burns, each counted at what reapplying gains rather
   // than its full damage.
   double BurnDamage(const AttackOption& attack, int hit) const;
-  // Value per attack of the strike `attack` triggers, spread over the attacks
-  // made while it's on cooldown.
-  double SideStrikeDamage(const AttackOption& attack) const;
+  // Value per attack of the strike `attack` triggers: whole while option
+  // `index`'s side clock is ready, nothing while it cools down.
+  double SideStrikeDamage(const AttackOption& attack, int index) const;
   // Value of the stored attack `attack` fires this time: all of it while a
   // charge is available, nothing once spent, since one press uses them all.
   double LoadedDamage(const AttackOption& attack) const;
@@ -424,8 +424,10 @@ class CombatSim {
   // none). 1 for attacks whose strikes land together.
   double BarrageStrikes(const AttackOption& attack) const;
   // Damage one attack would deal to the current queue. An empowered form is
-  // averaged over the attacks it replaces one of.
-  double SwingDamage(const AttackOption& attack) const;
+  // averaged over the attacks it replaces one of. `index` is the option's place
+  // in the attack list, whose clocks say whether its side strike is ready; -1
+  // for an attack without one.
+  double SwingDamage(const AttackOption& attack, int index) const;
   // The form `attack` actually uses this time: its empowered form when `count`
   // reaches the trigger. Advances `count`, so call it exactly once per landed
   // attack.
@@ -486,8 +488,8 @@ class CombatSim {
   // statuses it leaves, divided by the time it takes. Every choice in here uses
   // this measure. Takes the attack by reference, so it can be valued under
   // buffs that aren't active yet.
-  double SwingRate(const CombatParams& params,
-                   const AttackOption& attack) const;
+  double SwingRate(const CombatParams& params, const AttackOption& attack,
+                   int index) const;
 
   // A buff window the fight can see coming. `seconds` is infinite when none is
   // coming, and `mask` is then the current mask.
