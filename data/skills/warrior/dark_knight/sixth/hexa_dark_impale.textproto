@@ -1,0 +1,30 @@
+# GMS (1341001/2): 298+9x% x 6 on 8. Dark Bident is its own client skill with
+# its own 660ms action; it goes off with an Impale swing at most every 6s and
+# costs no swing of its own (the user's call).
+name: "HEXA Dark Impale"
+description:
+  "Launches rapid spear thrusts at multiple enemies, harnessing the power of "
+  "darkness in the spear at set intervals to unleash Dark Bident, sweeping "
+  "through enemies with great force."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 2 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Dark Impale Boost" level: 60 }
+supersedes_skill_name: "Dark Impale"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base_delay_ms: 660
+max_enemies: 8
+lines: 6
+base { skill_pct: 3.07 }
+per_level { skill_pct: 0.09 }
+side_strike {
+  label: "Dark Bident"
+  max_enemies: 12
+  lines: 7
+  cooldown_seconds: 6.0
+  base { skill_pct: 3.54 }
+  per_level { skill_pct: 0.08 }
+}

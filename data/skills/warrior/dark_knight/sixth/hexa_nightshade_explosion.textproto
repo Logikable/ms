@@ -1,0 +1,33 @@
+# GMS (1341003): 415+12x% x 12 on 12, 60% IED, +30% boss, 10s. Pressed during
+# Spear of Darkness it plays no motion, and both run on 10s, so the press is
+# free (the user's call). psdSkill names HEXA Gungnir's Descent: +30+3x%p.
+name: "HEXA Nightshade Explosion"
+description:
+  "Releases your inner power to lay waste to nearby enemies. Can be used "
+  "without casting motion while using Spear of Darkness. Additionally, "
+  "permanently enhances HEXA Gungnir's Descent."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 3 }
+hexa_core: "HEXA Dark Impale"
+max_level: 30
+required_skill { skill_name: "Dark Impale Boost" level: 60 }
+supersedes_skill_name: "Nightshade Explosion"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base_delay_ms: 660
+waives_cast: true
+cooldown_seconds: 10.0
+max_enemies: 12
+lines: 12
+base {
+  skill_pct: 4.27
+  ied_pct: 0.60
+  boss_pct: 0.30
+}
+per_level { skill_pct: 0.12 }
+boost {
+  skill_name: "HEXA Gungnir's Descent"
+  effect { skill_pct: 0.33 }
+  effect_per_level { skill_pct: 0.03 }
+}
