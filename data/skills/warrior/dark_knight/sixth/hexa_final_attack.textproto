@@ -1,0 +1,25 @@
+# GMS (1340007): floor(40+25x/30)% for 87+x% x 2, straightened to the
+# unfloored chance. One enemy, as every Final Attack (see Final Attack).
+name: "HEXA Final Attack"
+description:
+  "Grants a chance to deliver an additional hit after a direct skill attack. "
+  "Must have a spear or a polearm equipped."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 5 }
+hexa_core: "HEXA Revenge of the Evil Eye"
+max_level: 30
+required_skill { skill_name: "Evil Eye Boost" level: 60 }
+supersedes_skill_name: "Final Attack"
+inherits_boosts: true
+final_attack_max_enemies: 1
+required_equip_type: EQUIP_TYPE_SPEAR
+required_equip_type: EQUIP_TYPE_POLEARM
+base {
+  final_attack_chance: 0.40833333
+  final_attack_pct: 0.88
+  final_attack_lines: 2
+}
+per_level {
+  final_attack_chance: 0.00833333
+  final_attack_pct: 0.01
+}

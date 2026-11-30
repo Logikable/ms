@@ -1,0 +1,55 @@
+# GMS (1340004/1341005/1341006): on a landed direct skill attack, 60% for
+# 88+2x% x 5 on 10; every 2 landings leave a brand and 3 brands fire Evil
+# Eye's Punishment, 133+3x% x 5 on 1, so every sixth (namu). Evil Eye -
+# Reinforce's psdSkill names both hits.
+#
+# This replaces the 5-second counterattack, so Shock III, the Dark Auras and
+# the aura heal are restated at Revenge of the Evil Eye's level 30.
+name: "HEXA Revenge of the Evil Eye"
+description:
+  "An Evil Eye counterattacks the enemy, dealing damage to enemies struck by "
+  "your attacks. The Evil Eye marks enemies with a vengeful brand for a set "
+  "number of attacks. When the vengeful brands are completely full, Enhanced "
+  "Revenge of the Evil Eye activates. Your Evil Eye's attacks are not "
+  "affected by attack reflection."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 4 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Evil Eye Boost" level: 60 }
+supersedes_skill_name: "Revenge of the Evil Eye"
+inherits_boosts: true
+final_attack_max_enemies: 10
+final_attack_label: "Revenge"
+final_attack_extra {
+  every: 6
+  lines: 5
+  max_enemies: 1
+  label: "Evil Eye's Punishment"
+}
+base {
+  final_attack_chance: 0.60
+  final_attack_pct: 0.90
+  final_attack_lines: 5
+  final_attack_extra_pct: 1.36
+  regen_hp: 24
+  regen_interval_seconds: 24.0
+}
+per_level {
+  final_attack_pct: 0.02
+  final_attack_extra_pct: 0.03
+}
+auto_mode {
+  label: "Shock III"
+  cast_interval_seconds: 10.0
+  max_enemies: 10
+  lines: 7
+  base { skill_pct: 6.30 }
+}
+auto_mode {
+  label: "Dark Auras"
+  cast_interval_seconds: 10.0
+  max_enemies: 3
+  lines: 20
+  base { skill_pct: 4.23 }
+}

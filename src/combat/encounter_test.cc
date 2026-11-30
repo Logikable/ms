@@ -5407,6 +5407,79 @@ TEST(ComputeCombatParamsTest, HexaDarkFlareNodeBuildsAllThree) {
             1.0 + 0.03 * 60);
 }
 
+// The HEXA Revenge of the Evil Eye node as shipped at 30, behind Evil Eye Boost
+// 60: Revenge at 60% for 148% x5 on 10 with Punishment's 223% x5 on one every
+// sixth landing, and HEXA Final Attack at 65% on one. Evil Eye - Reinforce
+// reaches Revenge and Punishment both.
+TEST(ComputeCombatParamsTest, HexaRevengeNodeRollsBothFinalAttacks) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem :
+       {"revenge_of_the_evil_eye", "evil_eye_boost", "evil_eye_reinforce",
+        "hexa_revenge_of_the_evil_eye", "hexa_final_attack"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_DARK_KNIGHT);
+  }
+  while (state.character.proto().level() <
+             book.at("evil_eye_reinforce").required_level() ||
+         state.character.hyper_sp() < 1) {
+    state.character.LevelUp();
+  }
+  EquipPrototype spear;
+  spear.set_name("Spear");
+  spear.set_equip_type(EQUIP_TYPE_SPEAR);
+  spear.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  spear.set_attack_speed(ATTACK_SPEED_AVERAGE);
+  spear.mutable_base_stats()->set_attack(100);
+  state.character.PickUp(std::make_unique<EquipInstance>(spear));
+  state.character.Equip(0);
+  state.character.AddVPoints(VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("evil_eye_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(price.energy);
+  state.character.AddSolErdaFragments(price.fragments);
+  ASSERT_TRUE(
+      state.character.LearnSkill(book.at("hexa_revenge_of_the_evil_eye"), 30));
+  // The rider comes with the node.
+  EXPECT_FALSE(state.character.LearnSkill(book.at("hexa_final_attack"), 1));
+
+  auto rolls = [&state]() {
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* swing = FindAttack(params, "Attack");
+    EXPECT_NE(swing, nullptr);
+    std::vector<FinalAttackRoll> found = swing->per_swing_final_attack_rolls;
+    std::sort(found.begin(), found.end(),
+              [](const FinalAttackRoll& a, const FinalAttackRoll& b) {
+                return a.max_enemies > b.max_enemies;
+              });
+    return found;
+  };
+  std::vector<FinalAttackRoll> bare = rolls();
+  ASSERT_EQ(bare.size(), 2u);
+  const FinalAttackRoll& revenge = bare[0];
+  EXPECT_DOUBLE_EQ(revenge.chance, 0.60);
+  EXPECT_EQ(revenge.max_enemies, 10);
+  EXPECT_EQ(revenge.extra_every, 6);
+  EXPECT_EQ(revenge.extra_max_enemies, 1);
+  EXPECT_NEAR(revenge.extra_damage[0] / revenge.damage[0], 223.0 / 148.0, 1e-9);
+  EXPECT_NEAR(bare[1].chance, 0.65, 1e-6);
+  EXPECT_EQ(bare[1].max_enemies, 1);
+
+  ASSERT_TRUE(state.character.LearnSkill(book.at("evil_eye_reinforce"), 1));
+  std::vector<FinalAttackRoll> reinforced = rolls();
+  ASSERT_EQ(reinforced.size(), 2u);
+  EXPECT_GT(reinforced[0].damage[0], 1.1 * revenge.damage[0]);
+  EXPECT_GT(reinforced[0].extra_damage[0], 1.1 * revenge.extra_damage[0]);
+  EXPECT_DOUBLE_EQ(reinforced[1].damage[0], bare[1].damage[0]);
+}
+
 // The HEXA Sudden Raid node as shipped, behind Death Star Boost 60: Sudden
 // Raid at 820% on a flat 14s, its points on HEXA Assassin's Mark, and HEXA
 // Death Star's Rampant every other cast with six Annihilates.
