@@ -8,6 +8,7 @@
 #include "ftxui/dom/elements.hpp"
 #include "ftxui/dom/node.hpp"
 #include "ftxui/screen/screen.hpp"
+#include "src/character/matrix/sol_erda.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/frontend/testing/screen_text.h"
 #include "src/frontend/widgets/text/colors.h"
@@ -57,6 +58,17 @@ TEST(BossClearPanelTest, NamesTheFightThePurseTheExpTheHonorAndEveryDrop) {
   EXPECT_TRUE(AnyRowHas(screen, "150 Honor"));
   EXPECT_TRUE(AnyRowHas(screen, "Condensed Power Crystal"));
   EXPECT_TRUE(AnyRowHas(screen, "[ Continue ]"));
+}
+
+// Sol Erda Energy sits with the meso and EXP, in the VI page's hundredths.
+TEST(BossClearPanelTest, ShowsTheSolErdaTheClearPaid) {
+  BossReward reward = FullReward();
+  EXPECT_FALSE(AnyRowHas(RenderCard(reward), "Sol Erda"));
+  reward.sol_erda_energy = 50 * (kEnergyPerSolErda / 100);
+  ftxui::Screen screen = RenderCard(reward);
+  EXPECT_TRUE(AnyRowHas(screen, "0.50 Sol Erda"));
+  EXPECT_LT(RowOf(screen, "EXP"), RowOf(screen, "Sol Erda"));
+  EXPECT_LT(RowOf(screen, "Sol Erda"), RowOf(screen, "Honor"));
 }
 
 // A single item is shown without a count. A count appears only when there is

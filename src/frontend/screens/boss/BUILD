@@ -97,6 +97,7 @@ cc_test(
     srcs = ["boss_clear_panel_test.cc"],
     deps = [
         ":boss_clear_panel",
+        "//src/character/matrix:sol_erda",
         "//src/combat/boss:boss_run",
         "//src/frontend/testing:screen_text",
         "//src/frontend/widgets:chrome",

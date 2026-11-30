@@ -57,6 +57,10 @@ ftxui::Element BossClearPanel(const std::string& title, double seconds,
   if (reward.exp > 0) {
     rows.push_back(CenteredRow(FormatWithCommas(reward.exp) + " EXP"));
   }
+  if (reward.sol_erda_energy > 0) {
+    rows.push_back(
+        CenteredRow(FormatSolErda(reward.sol_erda_energy) + " Sol Erda"));
+  }
   if (reward.honor > 0 && show_honor) {
     rows.push_back(CenteredRow(FormatWithCommas(reward.honor) + " Honor"));
   }
