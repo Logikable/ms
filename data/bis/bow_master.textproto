@@ -3275,18 +3275,18 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -4336,22 +4336,22 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -4633,7 +4633,38 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING
-    item: "ring_of_restraint_3"
+    item: "endless_terror"
+    scroll: "premium_scroll_for_accessory"
+    main_potential {
+      rank: POTENTIAL_RANK_LEGENDARY
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+    }
+    bonus_potential {
+      rank: POTENTIAL_RANK_LEGENDARY
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+    }
   }
   pieces {
     slot: EQUIP_SLOT_PENDANT
@@ -4657,7 +4688,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -4880,38 +4911,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_3
-    item: "endless_terror"
-    scroll: "premium_scroll_for_accessory"
-    main_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
-    bonus_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -5115,11 +5115,11 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
+        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
+        type: POTENTIAL_LINE_TYPE_ATTACK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -5214,7 +5214,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -5226,14 +5226,14 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
@@ -5254,7 +5254,7 @@ builds {
       first_level: 10
     }
     nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
+      primary: HEXA_STAT_DAMAGE
       first: HEXA_STAT_CRIT_DAMAGE
       second: HEXA_STAT_BOSS_DAMAGE
       primary_level: 10
@@ -5317,8 +5317,7 @@ builds {
   level: 280
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "arcane_umbra_bow"
-    scroll: "magical_scroll_for_weapon_att"
+    item: "genesis_bow"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
@@ -5365,7 +5364,7 @@ builds {
       stat: FLAME_STAT_DEX
       tier: 7
     }
-    soul: SOUL_LINE_ATTACK
+    soul: SOUL_LINE_CRIT_RATE
   }
   pieces {
     slot: EQUIP_SLOT_PROJECTILE
@@ -5412,26 +5411,26 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5639,7 +5638,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -5682,11 +5681,11 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5741,7 +5740,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -5768,7 +5767,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5991,38 +5990,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_3
-    item: "meister_ring"
-    scroll: "premium_scroll_for_accessory"
-    main_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
-    bonus_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -6325,7 +6293,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -6337,14 +6305,14 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
@@ -6365,7 +6333,7 @@ builds {
       first_level: 10
     }
     nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
+      primary: HEXA_STAT_DAMAGE
       first: HEXA_STAT_CRIT_DAMAGE
       second: HEXA_STAT_BOSS_DAMAGE
       primary_level: 10
@@ -6428,8 +6396,7 @@ builds {
   level: 290
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "arcane_umbra_bow"
-    scroll: "magical_scroll_for_weapon_att"
+    item: "genesis_bow"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
@@ -6476,7 +6443,7 @@ builds {
       stat: FLAME_STAT_DEX
       tier: 7
     }
-    soul: SOUL_LINE_ATTACK
+    soul: SOUL_LINE_CRIT_RATE
   }
   pieces {
     slot: EQUIP_SLOT_PROJECTILE
@@ -6523,26 +6490,26 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -6746,7 +6713,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -6844,15 +6811,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
         type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -6879,7 +6846,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -7102,38 +7069,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_3
-    item: "meister_ring"
-    scroll: "premium_scroll_for_accessory"
-    main_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
-    bonus_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -7436,7 +7372,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -7448,14 +7384,14 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
@@ -7476,7 +7412,7 @@ builds {
       first_level: 10
     }
     nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
+      primary: HEXA_STAT_DAMAGE
       first: HEXA_STAT_CRIT_DAMAGE
       second: HEXA_STAT_BOSS_DAMAGE
       primary_level: 10
@@ -7539,8 +7475,7 @@ builds {
   level: 300
   pieces {
     slot: EQUIP_SLOT_PRIMARY_WEAPON
-    item: "arcane_umbra_bow"
-    scroll: "magical_scroll_for_weapon_att"
+    item: "genesis_bow"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
@@ -7587,7 +7522,7 @@ builds {
       stat: FLAME_STAT_DEX
       tier: 7
     }
-    soul: SOUL_LINE_ATTACK
+    soul: SOUL_LINE_CRIT_RATE
   }
   pieces {
     slot: EQUIP_SLOT_PROJECTILE
@@ -7634,26 +7569,26 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_2
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
+        type: POTENTIAL_LINE_TYPE_COOLDOWN_1
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -7853,7 +7788,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -7955,15 +7890,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
         type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -7990,7 +7925,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -8213,38 +8148,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_3
-    item: "meister_ring"
-    scroll: "premium_scroll_for_accessory"
-    main_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
-    bonus_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_DEX_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_4
@@ -8547,7 +8451,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -8559,14 +8463,14 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
+      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
   ability {
     rank: ABILITY_RANK_LEGENDARY
     lines {
-      type: ABILITY_LINE_TYPE_ATTACK_SPEED
+      type: ABILITY_LINE_TYPE_BUFF_DURATION
       rank: ABILITY_RANK_LEGENDARY
     }
     lines {
@@ -8587,7 +8491,7 @@ builds {
       first_level: 10
     }
     nodes {
-      primary: HEXA_STAT_IGNORE_DEFENSE
+      primary: HEXA_STAT_DAMAGE
       first: HEXA_STAT_CRIT_DAMAGE
       second: HEXA_STAT_BOSS_DAMAGE
       primary_level: 10
