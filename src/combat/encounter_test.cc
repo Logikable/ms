@@ -5374,6 +5374,50 @@ TEST(ComputeCombatParamsTest, HexaSuddenRaidNodeBuildsBothAndFeedsTheMark) {
               6 * 709.0 / 940.0, 1e-9);
 }
 
+// Hurricane's +50%p names only Arrow Stream in GMS's psdSkill, so learning
+// HEXA Hurricane leaves HEXA Arrow Stream where it was.
+TEST(ComputeCombatParamsTest, HexaArrowStreamGoesWithoutHurricanesPoints) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem : {"arrow_blaster_boost", "hexa_arrow_stream",
+                           "hurricane_boost", "hexa_hurricane"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_BOW_MASTER);
+  }
+  EquipPrototype bow;
+  bow.set_name("Bow");
+  bow.set_equip_type(EQUIP_TYPE_BOW);
+  bow.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  bow.set_attack_speed(ATTACK_SPEED_AVERAGE);
+  bow.mutable_base_stats()->set_attack(100);
+  state.character.PickUp(std::make_unique<EquipInstance>(bow));
+  ASSERT_TRUE(state.character.Equip(0));
+  state.character.AddVPoints(2 * VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("arrow_blaster_boost"), 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hurricane_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(2 * price.energy);
+  state.character.AddSolErdaFragments(2 * price.fragments);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_arrow_stream"), 30));
+
+  auto stream = [&state]() {
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* attack = FindAttack(params, "HEXA Arrow Stream");
+    EXPECT_NE(attack, nullptr);
+    return attack->damage_per_hit[0];
+  };
+  const double before = stream();
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_hurricane"), 30));
+  EXPECT_DOUBLE_EQ(stream(), before);
+}
+
 // HEXA Arrow Stream as shipped at 30, one node behind Arrow Blaster Boost 60:
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.

@@ -18,4 +18,5 @@ per_level { skill_pct: 0.03 }
 boost {
   skill_name: "Arrow Stream"
   effect { skill_pct: 0.50 }
+  skips_heirs: true
 }

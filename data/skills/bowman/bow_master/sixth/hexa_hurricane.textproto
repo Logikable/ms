@@ -4,7 +4,8 @@
 # into a burst, worth under 1% (the user's call to leave it out).
 #
 # Keeps Hurricane's passive for Arrow Stream, so learning it never lowers
-# Arrow Stream (the user's call).
+# Arrow Stream (the user's call). Hurricane's psdSkill names only Arrow
+# Stream, so HEXA Arrow Stream goes without.
 name: "HEXA Hurricane"
 description:
   "Launches a catastrophic swarm of arrows at tremendous speed. Targets the "
@@ -33,4 +34,5 @@ empowered_form {
 boost {
   skill_name: "Arrow Stream"
   effect { skill_pct: 0.50 }
+  skips_heirs: true
 }
