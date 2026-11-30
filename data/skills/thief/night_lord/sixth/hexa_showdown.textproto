@@ -1,0 +1,40 @@
+# GMS (4141005/6). The client's hidden nbdR 220+3x is left off the talisman,
+# as Showdown's 200 is (the user's call); the shuriken keeps its stated 200%.
+name: "HEXA Showdown"
+description:
+  "Attacks up to 6 enemies with Shurikens and provokes them. Provoked enemies "
+  "grant more EXP and items. When the talisman explodes, it creates a dark "
+  "shuriken, which then pursues and attacks nearby enemies. Unaffected by "
+  "attack reflection."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 4 }
+hexa_core: "HEXA Dark Flare"
+max_level: 30
+required_skill { skill_name: "Showdown Boost" level: 60 }
+supersedes_skill_name: "Showdown"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 660
+max_enemies: 6
+lines: 2
+base {
+  skill_pct: 6.61
+  exp_pct: 0.06
+  item_drop_pct: 0.06
+}
+per_level { skill_pct: 0.11 }
+side_strike {
+  label: "Shuriken"
+  max_enemies: 6
+  lines: 6
+  cooldown_seconds: 5.0
+  base {
+    skill_pct: 0.28
+    normal_pct: 2.00
+  }
+  per_level { skill_pct: 0.01 }
+  scatter {
+    hits: 6
+    repeat_final_dmg_pct: -0.50
+  }
+}

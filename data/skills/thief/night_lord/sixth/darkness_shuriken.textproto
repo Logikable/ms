@@ -1,0 +1,18 @@
+# GMS (4140011): made on a landed direct attack, 30 strikes, kept alive while
+# attacking, 60s cooldown. A KMS battle analysis counts 180 strikes in 341s,
+# all 30 every cooldown, so a strike every 2s (the client's q 2000).
+name: "Darkness Shuriken"
+description:
+  "Throwing stars with a will of their own appear from the darkness. They "
+  "chase down and attack enemies. Unaffected by attack reflection. Targets "
+  "the boss with the highest HP first."
+kind: SKILL_KIND_AUTO_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 5 }
+hexa_core: "HEXA Dark Flare"
+max_level: 30
+required_skill { skill_name: "Showdown Boost" level: 60 }
+max_enemies: 1
+lines: 6
+cast_interval_seconds: 2.0
+base { skill_pct: 6.95 }
+per_level { skill_pct: 0.25 }

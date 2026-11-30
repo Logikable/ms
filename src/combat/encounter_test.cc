@@ -5235,6 +5235,74 @@ TEST(ComputeCombatParamsTest, HexaAssassinsMarkKeepsDeathStarsPoints) {
   EXPECT_NEAR(mark() / at_one, (520.0 + 100.0) / (317.0 + 100.0), 1e-9);
 }
 
+// The HEXA Dark Flare node as shipped at 30, behind Showdown Boost 60: Dark
+// Flare's 815% every 930ms, +60%p on both HEXA Quad Star throws, HEXA
+// Showdown's 980% and Darkness Shuriken's 1420% x6 every 2s. Showdown Boost
+// carries to both heirs.
+TEST(ComputeCombatParamsTest, HexaDarkFlareNodeBuildsAllThree) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem :
+       {"quad_star_boost", "hexa_quad_star", "showdown_boost",
+        "hexa_dark_flare", "hexa_showdown", "darkness_shuriken"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_NIGHT_LORD);
+  }
+  EquipClaw(state);
+  state.character.AddVPoints(2 * VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("quad_star_boost"), 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("showdown_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(2 * price.energy);
+  state.character.AddSolErdaFragments(2 * price.fragments);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_quad_star"), 30));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_dark_flare"), 30));
+  EXPECT_FALSE(state.character.LearnSkill(book.at("darkness_shuriken"), 1));
+
+  CombatParams params = ComputeCombatParams(state);
+  const double factor = GameSpeedFactor(state.character.proto().level());
+  const AttackOption* quad = FindAttack(params, "HEXA Quad Star");
+  ASSERT_NE(quad, nullptr);
+  ASSERT_NE(quad->empowered, nullptr);
+  EXPECT_NEAR(quad->empowered->damage_per_hit[0] / quad->damage_per_hit[0],
+              (890.0 + 60.0) / (670.0 + 60.0), 1e-9);
+
+  const AttackOption* showdown = FindAttack(params, "HEXA Showdown");
+  ASSERT_NE(showdown, nullptr);
+  EXPECT_EQ(showdown->max_enemies, 7);
+  EXPECT_EQ(showdown->lines, 2);
+
+  const AttackOption* flare = nullptr;
+  const AttackOption* shuriken = nullptr;
+  for (const AttackOption& pulse : params.auto_attacks) {
+    if (pulse.name == "HEXA Dark Flare") {
+      flare = &pulse;
+    }
+    if (pulse.name == "Darkness Shuriken") {
+      shuriken = &pulse;
+    }
+  }
+  ASSERT_NE(flare, nullptr);
+  ASSERT_NE(shuriken, nullptr);
+  EXPECT_DOUBLE_EQ(flare->interval_seconds, 0.93 * factor);
+  EXPECT_EQ(flare->max_enemies, 6);
+  EXPECT_DOUBLE_EQ(shuriken->interval_seconds, 2.0 * factor);
+  EXPECT_EQ(shuriken->max_enemies, 1);
+  EXPECT_EQ(shuriken->lines, 6);
+  // Showdown Boost's 180% final damage (and its IED) reach HEXA Dark Flare,
+  // and nothing reaches the shuriken.
+  const double raw = (1420.0 * 6) / 815.0;
+  EXPECT_GT(flare->damage_per_hit[0] / shuriken->damage_per_hit[0] * raw,
+            1.0 + 0.03 * 60);
+}
+
 // HEXA Arrow Stream as shipped at 30, one node behind Arrow Blaster Boost 60:
 // 610% with Enhanced Arrow Stream's 650% on a 6-second clock, HEXA Arrow
 // Blaster at the node's level, and Advanced Final Attack +378%p.
