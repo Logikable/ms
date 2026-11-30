@@ -9,25 +9,18 @@ namespace ms {
 
 constexpr int kMaxLevel = 300;
 
-// The level where this release stops giving EXP; higher levels are in the table
-// but can't be reached. It matches the top of the map ladder, so move it with
-// the content. It went from 30 to 60 with the 2nd jobs, 200 to 230 with Esfera,
-// and 230 to 260 with Limina and Grandis. A job whose 6th job is written goes
-// on to kMaxLevel; see LevelCap.
-constexpr int kTrialLevelCap = 260;
+// Where the 6th advancement opens and the 5th job's band ends. Every job levels
+// on past it to kMaxLevel, with or without a 6th job; the sims' standard climb
+// stops here.
+constexpr int kSixthJobLevel = 260;
 
 // Where Burning stops: a character behind the rest of the account gains several
-// levels at a time up to here, and one at a time above it. Fixed at the 5th
-// job's cap, whatever the build: past it, a job's own 6th job sets the pace.
-constexpr int kBurningLevel = 260;
+// levels at a time up to here, and one at a time above it.
+constexpr int kBurningLevel = kSixthJobLevel;
 
 // Whether `job` is offered the 6th job: the user's call, job by job, not
 // whether its HEXA skills are all written.
 bool SixthJobWritten(Job job);
-
-// The level `job` stops gaining EXP at: kMaxLevel once the 6th job is in the
-// game and the job's is written, kTrialLevelCap otherwise.
-int LevelCap(Job job);
 
 // EXP required to advance from `level` to `level + 1`. Returns 0 for level < 1
 // or level >= kMaxLevel.

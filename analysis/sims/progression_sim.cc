@@ -281,10 +281,10 @@ struct ProbeWindow {
 };
 
 // Levels the table reports running totals at: every tenth up to 140, where the
-// SP schedule ends, then every twentieth, and the cap last.
+// SP schedule ends, then every twentieth, and the 6th job's level last.
 constexpr int kMilestones[] = {
     10,  20,  30,  40,  50,  60,  70,  80,  90,  100,
-    110, 120, 130, 140, 160, 180, 200, 220, 240, kTrialLevelCap};
+    110, 120, 130, 140, 160, 180, 200, 220, 240, kSixthJobLevel};
 constexpr int kNumMilestones = sizeof(kMilestones) / sizeof(kMilestones[0]);
 
 // The rank a character rerolls the ability up to before locking anything.
@@ -1879,7 +1879,7 @@ struct Session {
   double alt_debt = 0.0;
   double next_alt_look = 0.0;
   // Where the climb stops: the cap, or the last link rung for an alt.
-  int stop_level = kTrialLevelCap;
+  int stop_level = kMaxLevel;
   // The Special Skill Rings last weighed; see WearSkillRings.
   std::string ring_memo;
 };
@@ -3485,11 +3485,7 @@ Climb Play(const Catalogs& catalogs, Job branch,
                 absl::GetFlag(FLAGS_measure_seconds)};
   run.rng.seed(seed);
   run.saves = &saves;
-  // Every job climbs past 260, though only Bow Master's 6th job is written
-  // and the game holds the rest there.
-  state.uncapped = true;
   state.MirrorAccount();
-  run.stop_level = kMaxLevel;
   run.key = ClimbKey(branch, seed);
   run.seed = seed;
   run.ladders = ladders;
@@ -3499,7 +3495,7 @@ Climb Play(const Catalogs& catalogs, Job branch,
   const std::chrono::steady_clock::time_point capped =
       std::chrono::steady_clock::now();
   if (absl::GetFlag(FLAGS_endgame) &&
-      state.character.proto().level() >= kTrialLevelCap) {
+      state.character.proto().level() >= kSixthJobLevel) {
     FarmAtCap(run);
   }
   if (absl::GetFlag(FLAGS_wall_times)) {

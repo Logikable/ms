@@ -19,6 +19,7 @@
 #include "analysis/star_force_curve.h"
 #include "analysis/yardstick.h"
 #include "src/character/character_stats.h"
+#include "src/character/exp_table.h"
 #include "src/character/force/arcane_force.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
@@ -296,7 +297,7 @@ bool LastTier(const GameState& state, const EquipPrototype& proto) {
         (slot != EQUIP_SLOT_PRIMARY_WEAPON ||
          other.equip_type() == proto.equip_type()) &&
         state.character.MeetsJob(other) && OwnedFromLevel(other) > owned &&
-        OwnedFromLevel(other) <= state.character.level_cap()) {
+        OwnedFromLevel(other) <= kMaxLevel) {
       return false;
     }
   }

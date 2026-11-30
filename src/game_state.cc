@@ -734,17 +734,14 @@ void GrowTo(GameState& state, int level, const std::vector<Job>& path,
 }
 
 // The level a character stops at when none is given: the top of the job's level
-// band, capped at the EXP table's maximum. The last advancement written has no
-// band above it (the 6th job's level is only a number in the table), so it
-// levels to the cap instead.
+// band. The last advancement written has no band above it, so it levels to
+// kMaxLevel instead.
 int LevelForJob(JobAdvancement advancement, int level) {
   if (level > 0) {
     return level;
   }
   int stage = StageForAdvancement(advancement);
-  int cap = LevelCap(JobForAdvancement(advancement));
-  return stage >= kLastJobStage ? cap
-                                : std::min(NextAdvancementLevel(stage), cap);
+  return stage >= kLastJobStage ? kMaxLevel : NextAdvancementLevel(stage);
 }
 
 // The highest advancement `level` unlocks in the same line: --job names the
@@ -1510,7 +1507,7 @@ void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
   // them paid nothing (2026-10-26, progression_sim --hold_dropped_scrolls).
   if (bis) {
     equips = BisSetup();
-  } else if (level >= kTrialLevelCap) {
+  } else if (level >= kSixthJobLevel) {
     equips.dropped_scrolls_from = kGuardianAngelSlimeLevel;
     equips.dropped_weapon_scrolls = false;
   } else {
@@ -1655,7 +1652,6 @@ void SeedMax(GameState& state, const TestOptions& options) {
                                     ? options.job
                                     : kTestAdvancement;
   const int level = LevelForJob(chosen, options.level);
-  state.character.set_uncapped(true);
   // --job names the line, not where to stop in it: a max character at a level
   // has taken every advancement that level allows.
   const JobAdvancement advancement = HighestAdvancementAt(chosen, level);
@@ -1713,7 +1709,6 @@ void SeedBis(GameState& state, const TestOptions& options) {
                                     ? options.job
                                     : kTestAdvancement;
   const int level = LevelForJob(chosen, options.level);
-  state.character.set_uncapped(true);
   const JobAdvancement advancement = HighestAdvancementAt(chosen, level);
   const Job own = FourthJobOf(LineOf(JobForAdvancement(advancement)));
 
@@ -1784,7 +1779,6 @@ GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
   // Before seeding: a max character's allocations are measured by playing the
   // fight, and the fight reads this setting.
   account.SetAutoswapPresets(test.autoswap_presets);
-  uncapped = mode == GameMode::kMax || mode == GameMode::kBis;
   // Before seeding too: max mode measures its allocations on the character,
   // and a full set measured without its bonus buys the wrong stats.
   character.UseEquipSets(equip_sets);
@@ -1821,7 +1815,6 @@ void GameState::MirrorAccountOnto(CharacterInstance& into,
                                   const std::vector<CharacterSave>& roster,
                                   int theirs) const {
   into.set_autoswap_presets(account.autoswap_presets());
-  into.set_uncapped(uncapped);
   into.set_account_max_level(account.max_level());
   into.set_noblesse_sp_earned(NoblesseSpEarned(account.solo_clears(), bosses));
   // Only the others: a character provides their own line's link skill

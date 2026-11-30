@@ -489,7 +489,7 @@ TEST_F(ScreenFitTest, EveryBox) {
     }
     Character sheet;
     sheet.set_job(static_cast<Job>(i));
-    sheet.set_level(kTrialLevelCap);
+    sheet.set_level(kSixthJobLevel);
     CharacterInstance character(rng, sheet);
     BoxPanel panel(character, state_.equips, state_.items);
     for (const std::pair<const std::string, ItemPrototype>& entry :

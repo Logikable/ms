@@ -520,29 +520,19 @@ TEST_F(AddExpTest, LevelsUpMultipleTimes) {
 }
 
 TEST_F(AddExpTest, StopsAtTheLevelCapAndZeroesExp) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/kTrialLevelCap - 1);
+  CharacterInstance c = MakeCharacter(rng_, /*level=*/kMaxLevel - 1);
   // Twice what the last level needs. The rest is thrown away at the cap.
-  c.AddExp(2 * ExpToNextLevel(kTrialLevelCap - 1));
-  EXPECT_EQ(c.proto().level(), kTrialLevelCap);
+  c.AddExp(2 * ExpToNextLevel(kMaxLevel - 1));
+  EXPECT_EQ(c.proto().level(), kMaxLevel);
   EXPECT_EQ(c.proto().exp(), 0);
 }
 
-// Max mode's characters level past their job's cap, to the end of the table.
-TEST_F(AddExpTest, AnUncappedCharacterLevelsPastTheCap) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/kTrialLevelCap);
-  ASSERT_EQ(c.level_cap(), kTrialLevelCap);
-  c.set_uncapped(true);
-  EXPECT_EQ(c.level_cap(), kMaxLevel);
-  c.AddExp(ExpToNextLevel(kTrialLevelCap));
-  EXPECT_EQ(c.proto().level(), kTrialLevelCap + 1);
-}
-
-// The cap limits what combat pays, not what a level is. The debug item grants a
-// level through LevelUp, which still goes past the cap.
-TEST_F(AddExpTest, LevelUpItselfIsNotCapped) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/kTrialLevelCap);
-  c.LevelUp();
-  EXPECT_EQ(c.proto().level(), kTrialLevelCap + 1);
+// A job without its 6th job written still levels on past 260.
+TEST_F(AddExpTest, EveryJobLevelsPastTheSixthJobLevel) {
+  CharacterInstance c = MakeCharacter(rng_, /*level=*/kSixthJobLevel);
+  ASSERT_FALSE(SixthJobWritten(c.proto().job()));
+  c.AddExp(ExpToNextLevel(kSixthJobLevel));
+  EXPECT_EQ(c.proto().level(), kSixthJobLevel + 1);
 }
 
 // --- Burning ---
@@ -563,7 +553,7 @@ TEST_F(BurningTest, ATierStopsAtItsOwnCeiling) {
 }
 
 TEST_F(BurningTest, NeverPastTheBurningLevel) {
-  std::vector<int> ten(10, kTrialLevelCap);
+  std::vector<int> ten(10, kMaxLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel - 4, ten), kBurningLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel - 1, ten), kBurningLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel, ten), kBurningLevel + 1);

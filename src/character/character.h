@@ -205,7 +205,7 @@ class CharacterInstance {
   // Pins it if unpinned, unpins it if pinned.
   void ToggleScrollPin(const std::string& key);
   // Adds `amount` to the character's EXP and levels up as many times as the new
-  // total allows. Does nothing once the job's LevelCap is reached.
+  // total allows. Does nothing at kMaxLevel.
   //
   // `other_levels` is the rest of the account's characters, which Burning
   // reads; see LevelAfterBurning. With it empty there is no Burning, so a
@@ -532,12 +532,6 @@ class CharacterInstance {
   }
   void set_autoswap_presets(bool on) {
     autoswap_presets_ = on;
-  }
-  // The level AddExp stops at: the job's LevelCap, or kMaxLevel for any job
-  // once uncapped, as max mode's characters are.
-  int level_cap() const;
-  void set_uncapped(bool on) {
-    uncapped_ = on;
   }
   // The highest level any character on the account has reached, copied here for
   // the same reason, since Blessing of the Fairy is read wherever stats are. It
@@ -1037,7 +1031,6 @@ class CharacterInstance {
   // Copy of the account setting; see autoswap_presets(). Off is the default, so
   // a character with no account keeps whichever preset is selected.
   bool autoswap_presets_ = false;
-  bool uncapped_ = false;
   // Copy of the account's record; see account_max_level().
   int account_max_level_ = 0;
   // Copy of the account's Noblesse SP; see noblesse_sp_earned().

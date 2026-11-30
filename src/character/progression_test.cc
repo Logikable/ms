@@ -54,7 +54,7 @@ TEST_F(ProgressionTest, ANewCharacterHasOnePanel) {
 // delays advancing passes every threshold in the table and still has nothing to
 // see, because those rows are filled by a job.
 TEST_F(ProgressionTest, TheStatBlockWaitsForTheAdvancementNotTheLevel) {
-  CharacterInstance late = MakeCharacter(kTrialLevelCap);
+  CharacterInstance late = MakeCharacter(kSixthJobLevel);
   EXPECT_FALSE(Unlocked(Feature::kCombatStats, late, account_));
   EXPECT_FALSE(Unlocked(Feature::kDamageStats, late, account_));
 
@@ -93,8 +93,8 @@ TEST_F(ProgressionTest, AFeatureOpensOnTheLevelItNames) {
 // An upgrade unlocked above the cap could only be used from the workbench, so
 // every one must unlock within it.
 TEST_F(ProgressionTest, EveryUpgradeFallsInsideTheCap) {
-  EXPECT_LE(UnlockLevel(Feature::kScrolling), kTrialLevelCap);
-  EXPECT_LE(UnlockLevel(Feature::kStarForce), kTrialLevelCap);
+  EXPECT_LE(UnlockLevel(Feature::kScrolling), kSixthJobLevel);
+  EXPECT_LE(UnlockLevel(Feature::kStarForce), kSixthJobLevel);
 }
 
 // --- what the account opens ---
@@ -229,7 +229,7 @@ TEST_F(ProgressionTest, GroundTheAccountHasCoveredAnnouncesNothing) {
   EXPECT_TRUE(
       UpgradesUnlockedBetween(level - 1, level, /*account_level=*/140).empty());
   EXPECT_EQ(
-      UpgradesUnlockedBetween(1, kTrialLevelCap, /*account_level=*/50).size(),
+      UpgradesUnlockedBetween(1, kSixthJobLevel, /*account_level=*/50).size(),
       7u)
       << "star force, cubing, all three cubes after Red, souls "
          "and flames are ahead of an account that stopped at 50";
@@ -242,7 +242,7 @@ TEST_F(ProgressionTest, OnlyTheItemMenuUpgradesAreAnnounced) {
                                       /*account_level=*/0)
                   .empty());
   EXPECT_EQ(
-      UpgradesUnlockedBetween(1, kTrialLevelCap, /*account_level=*/0).size(),
+      UpgradesUnlockedBetween(1, kSixthJobLevel, /*account_level=*/0).size(),
       8u)
       << "scrolling, star force, cubing, all three cubes after "
          "Red, souls and flames, in the order they arrive";
@@ -381,7 +381,7 @@ TEST_F(ProgressionTest, AnUnwalkedFirstStepOutlastsTheNextUpgrade) {
 // Only upgrades have trails. A tab that highlights itself when it unlocks isn't
 // being led to.
 TEST_F(ProgressionTest, AFeatureWithoutATrailIsNeverGold) {
-  CharacterInstance c = MakeCharacter(kTrialLevelCap);
+  CharacterInstance c = MakeCharacter(kSixthJobLevel);
   EXPECT_FALSE(LeadToAction(Feature::kShop, c, account_));
   EXPECT_FALSE(LeadToAction(Feature::kBag, c, account_));
 }
@@ -395,7 +395,7 @@ TEST_F(ProgressionTest, UnequipOpensWithTheBag) {
 // progress doesn't unlock the tab for a new character.
 TEST_F(ProgressionTest, HyperStatsWaitForThisCharactersOwnLevel) {
   const int level = UnlockLevel(Feature::kHyperStats);
-  account_.RecordProgress(kTrialLevelCap, /*job_stage=*/4);
+  account_.RecordProgress(kSixthJobLevel, /*job_stage=*/4);
   EXPECT_FALSE(
       Unlocked(Feature::kHyperStats, MakeCharacter(level - 1), account_));
   EXPECT_TRUE(Unlocked(Feature::kHyperStats, MakeCharacter(level), account_));

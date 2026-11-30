@@ -16,7 +16,7 @@ namespace {
 std::string Draw(const Character& character) {
   ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(60),
                                                ftxui::Dimension::Fixed(1));
-  ftxui::Element bar = ExpBar(character, LevelCap(character.job()));
+  ftxui::Element bar = ExpBar(character);
   ftxui::Render(screen, bar);
   return screen.ToString();
 }
@@ -25,7 +25,7 @@ std::string Draw(const Character& character) {
 int Filled(const Character& character) {
   ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(60),
                                                ftxui::Dimension::Fixed(1));
-  ftxui::Element bar = ExpBar(character, LevelCap(character.job()));
+  ftxui::Element bar = ExpBar(character);
   ftxui::Render(screen, bar);
   int filled = 0;
   for (int x = 0; x < screen.dimx(); ++x) {
@@ -66,7 +66,7 @@ TEST(ExpBarTest, TheDecimalsFollowTheTier) {
 // empty.
 TEST(ExpBarTest, TheCapReadsMaxAndFillsTheBar) {
   Character character;
-  character.set_level(kTrialLevelCap);
+  character.set_level(kMaxLevel);
   character.set_exp(0);
 
   EXPECT_NE(Draw(character).find("MAX"), std::string::npos);

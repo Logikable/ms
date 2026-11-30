@@ -122,11 +122,11 @@ GameState MakeTestModeStateWithSkills(TestSkills skills = TestSkills::kZero) {
 // levelling one at a time is worth watching.
 TEST(GameStateTest, TestModeStartsAtTheTopOfTheWrittenLine) {
   GameState test = MakeTestModeState();
-  // The top of the line, at the level its job stops gaining EXP.
+  // The top of the line, at the end of the EXP table.
   int stage = test.character.proto().job_stage();
   EXPECT_EQ(stage, kLastJobStage);
   const Job job = test.character.proto().job();
-  EXPECT_EQ(test.character.proto().level(), LevelCap(job));
+  EXPECT_EQ(test.character.proto().level(), kMaxLevel);
   // Walked down the job tree from the line's 1st job, so a workbench somewhere
   // the choices can't lead fails here.
   std::vector<Job> reached = {
@@ -680,7 +680,7 @@ TEST(GameStateTest, TheWorkbenchAtTheCapWearsItsSymbolAndCarriesSpares) {
   }
   TestOptions test;
   test.job = JOB_ADVANCEMENT_BOW_MASTER;
-  test.level = kTrialLevelCap;
+  test.level = kSixthJobLevel;
   GameState state(equips, {}, {}, {}, {}, BookFor(JOB_BOW_MASTER),
                   GameMode::kTest, test);
 
@@ -927,7 +927,7 @@ TEST(GameStateTest, MaxModeSpendsTheNoblesseSpItsClearsPaid) {
 // seven lines from 120 to 210, none of them the Hero's own. Lines of one branch
 // sum, so the two archer alts and the three magicians each add up.
 TEST(GameStateTest, MaxModeFillsTheRosterWithTheSweepsAlts) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   ASSERT_EQ(state.inactive_characters.size(), 7u);
   for (const CharacterSave& slot : state.inactive_characters) {
     const Character& sheet = slot.character();
@@ -953,9 +953,9 @@ TEST(GameStateTest, MaxModeFillsTheRosterWithTheSweepsAlts) {
 // The Legion reads the alts from the mirror and the Hero at their own level,
 // and the account's allocation travels with it.
 TEST(GameStateTest, TheLegionSeesTheWholeAccount) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   EXPECT_EQ(state.character.legion_summary().legion_level,
-            kTrialLevelCap + 210 + 210 + 120 + 120 + 120 + 210 + 120);
+            kSixthJobLevel + 210 + 210 + 120 + 120 + 120 + 210 + 120);
 
   LegionSummary summary = state.character.legion_summary();
   // Max mode spends Farm and Boss and leaves the spare.
@@ -978,11 +978,11 @@ TEST(GameStateTest, TheLegionSeesTheWholeAccount) {
 TEST(GameStateTest, MaxModeBareRosterGivesTheSameLinks) {
   TestOptions options;
   options.job = JOB_ADVANCEMENT_HERO;
-  options.level = kTrialLevelCap;
+  options.level = kSixthJobLevel;
   options.playable_roster = false;
   GameState bare(MaxCatalog(), MaxTraces(), {}, MaxMobs(), {}, EveryStageBook(),
                  GameMode::kMax, options, std::nullopt, {}, MaxBosses());
-  GameState full = MakeMaxState(kTrialLevelCap);
+  GameState full = MakeMaxState(kSixthJobLevel);
   ASSERT_EQ(bare.inactive_characters.size(), full.inactive_characters.size());
   EXPECT_FALSE(bare.inactive_characters[0].character().has_equip_presets());
   EXPECT_EQ(bare.character.link_tally().best_by_line(),
@@ -1018,7 +1018,7 @@ TEST(GameStateTest, MaxModeWearsTheBestSoulItsLevelOpens) {
                     bosses);
     return Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).equip_state().soul();
   };
-  const Soul top = soul_at(kTrialLevelCap);
+  const Soul top = soul_at(kSixthJobLevel);
   EXPECT_EQ(top.boss(), "Wall");
   EXPECT_EQ(top.tier(), SOUL_TIER_SS);
   // MATT and Max HP never raise a Hero's hit.
@@ -1065,20 +1065,20 @@ TEST(GameStateTest, MaxModeWearsGenesisFromTheLiberationsLevel) {
 // The max character at the cap: every slot passed, and the stars the level's
 // band pays for, capped at what the item's level takes.
 TEST(GameStateTest, MaxModeAtTheCapWearsTheWholeBand) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   const Equip& weapon = Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).equip_state();
   EXPECT_EQ(weapon.remaining_upgrade_slots(), 0);
   EXPECT_EQ(weapon.scroll_successes(), 9);
-  ASSERT_GT(MaxGearForLevel(kTrialLevelCap).weapon_stars, 15);
+  ASSERT_GT(MaxGearForLevel(kSixthJobLevel).weapon_stars, 15);
   EXPECT_EQ(weapon.stars(), 15) << "the level-120 stand-in takes no more";
   EXPECT_EQ(Worn(state, EQUIP_SLOT_HAT).stars(),
-            MaxGearForLevel(kTrialLevelCap).stars);
+            MaxGearForLevel(kSixthJobLevel).stars);
 }
 
 // Every piece has the same lines on both potentials and its flame, set instead
 // of rolled: the weapon gets its own lines, and armour the job's stats.
 TEST(GameStateTest, MaxModeAtTheCapCarriesItsPotentials) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   const Potential& weapon = Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).potential();
   EXPECT_EQ(weapon.rank(), POTENTIAL_RANK_LEGENDARY);
   ASSERT_EQ(weapon.lines_size(), kPotentialLines);
@@ -1141,7 +1141,7 @@ TEST(GameStateTest, MaxModeWearsAFarmingPreset) {
 // Every buff bought and switched on, with the climb's leftover meso, not the
 // workbench's hundred billion. Of the totems, only the Frenzy Totem is on.
 TEST(GameStateTest, MaxModeAtTheCapHasBoughtEveryBuff) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   for (const ConsumableInfo& buff : AllConsumables()) {
     EXPECT_TRUE(state.character.ConsumableOwned(buff.type)) << buff.name;
     EXPECT_EQ(state.character.ConsumableActive(buff.type),
@@ -1172,20 +1172,10 @@ TEST(GameStateTest, MaxModeWearsTheSymbolsTheSweepHeld) {
   }
 }
 
-// Max mode measures past the content's cap, so every job levels on to 300
-// there, and the alts the roster builds with it.
-TEST(GameStateTest, MaxModeLiftsEveryJobsCap) {
-  GameState state = MakeMaxState(kTrialLevelCap);
-  EXPECT_EQ(state.character.level_cap(), kMaxLevel);
-  EXPECT_TRUE(state.uncapped);
-  EXPECT_EQ(MakeTestModeState().character.level_cap(),
-            LevelCap(WorkbenchJob()));
-}
-
 // Every pool is spent: AP into the job's main stat, SP into its book, and both
 // Hyper Stat allocations down to leftovers.
 TEST(GameStateTest, MaxModeSpendsEveryPool) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   EXPECT_EQ(state.character.proto().ap(), 0);
   for (int stage = 1; stage <= 4; ++stage) {
     EXPECT_EQ(state.character.sp(stage), 0) << "stage " << stage;
@@ -1201,7 +1191,7 @@ TEST(GameStateTest, MaxModeSpendsEveryPool) {
 // value is measured through combat power, and neither of these affects it,
 // which avoids a hand-maintained list of stats that matter.
 TEST(GameStateTest, MaxModeBuysNoHyperStatThatPaysNothing) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   const CharacterInstance& c = state.character;
   for (StatPreset preset : {StatPreset::kFirst, StatPreset::kSecond}) {
     EXPECT_EQ(c.hyper_stat_level(HYPER_STAT_FIELD_MAX_HP, preset), 0);
@@ -1220,7 +1210,7 @@ TEST(GameStateTest, MaxModeBuysNoHyperStatThatPaysNothing) {
 // while farming, and a boss's defence is what makes Ignore Defense worth
 // buying.
 TEST(GameStateTest, MaxModeHyperStatsFollowTheFightTheyAreFor) {
-  GameState state = MakeMaxState(kTrialLevelCap);
+  GameState state = MakeMaxState(kSixthJobLevel);
   const CharacterInstance& c = state.character;
   EXPECT_GT(
       c.hyper_stat_level(HYPER_STAT_FIELD_BOSS_DAMAGE, StatPreset::kSecond), 0);
@@ -1234,9 +1224,9 @@ TEST(GameStateTest, MaxModeHyperStatsFollowTheFightTheyAreFor) {
 // A fight the character's level hasn't unlocked is ignored when pricing: the
 // level gate decides whether it's ahead of them.
 TEST(GameStateTest, MaxModeIgnoresABossItCannotYetFight) {
-  GameState shut = MakeMaxState(kTrialLevelCap, JOB_ADVANCEMENT_HERO,
-                                MaxBosses(kTrialLevelCap + 1));
-  GameState open = MakeMaxState(kTrialLevelCap);
+  GameState shut = MakeMaxState(kSixthJobLevel, JOB_ADVANCEMENT_HERO,
+                                MaxBosses(kSixthJobLevel + 1));
+  GameState open = MakeMaxState(kSixthJobLevel);
   EXPECT_LT(shut.character.hyper_stat_level(HYPER_STAT_FIELD_IED,
                                             StatPreset::kSecond),
             open.character.hyper_stat_level(HYPER_STAT_FIELD_IED,
@@ -1255,14 +1245,14 @@ TEST(GameStateTest, MaxModeTakesEveryAdvancementTheLevelOffers) {
 // A stage with no branch chosen stops levelling: nothing says which of the
 // three a Swordman became.
 TEST(GameStateTest, MaxModeStaysPutWhenTheLineDoesNotBranch) {
-  GameState state = MakeMaxState(kTrialLevelCap, JOB_ADVANCEMENT_SWORDMAN);
+  GameState state = MakeMaxState(kSixthJobLevel, JOB_ADVANCEMENT_SWORDMAN);
   EXPECT_EQ(state.character.proto().job_stage(), 1);
 }
 
 // The matrix fills as the sweep's did: none of it bought at 200, part at 230,
 // every node at its maximum by the cap. Nothing is left in the pool.
 TEST(GameStateTest, MaxModeFillsTheMatrixAsTheSweepDid) {
-  for (int level : {200, 230, kTrialLevelCap}) {
+  for (int level : {200, 230, kSixthJobLevel}) {
     GameState state = MakeMaxState(level);
     int nodes = 0;
     for (const std::pair<const std::string, Skill>& entry : state.skills) {
@@ -1290,7 +1280,7 @@ TEST(GameStateTest, MaxModeFillsTheHexaMatrixAndStatsAsTheSweepDid) {
   PlaceIn(mastery, JOB_ADVANCEMENT_BOW_MASTER_VI);
   mastery.set_hexa_node(HEXA_NODE_KIND_MASTERY);
   mastery.set_max_level(kHexaNodeMaxLevel);
-  for (int level : {kTrialLevelCap, 270, 280}) {
+  for (int level : {kSixthJobLevel, 270, 280}) {
     std::map<std::string, Skill> skills = EveryStageBook(JOB_BOW_MASTER);
     skills.insert({"mastery", mastery});
     TestOptions options;
@@ -1307,7 +1297,7 @@ TEST(GameStateTest, MaxModeFillsTheHexaMatrixAndStatsAsTheSweepDid) {
         << level;
     EXPECT_TRUE(HexaStatsAllowed(state.character.hexa_stats()));
   }
-  EXPECT_EQ(MaxHexaStats(kTrialLevelCap).nodes_size(), 0);
+  EXPECT_EQ(MaxHexaStats(kSixthJobLevel).nodes_size(), 0);
   EXPECT_GT(MaxHexaMatrixLevel(mastery, 280), MaxHexaMatrixLevel(mastery, 270));
 }
 

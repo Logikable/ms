@@ -192,13 +192,13 @@ TEST(ShopTest, ThePetShelfIsTheGivenOrderAndFree) {
 
 // Nothing for sale is above the cap: the player could never use it, and an
 // endgame item here would be an unrequested balance change.
-TEST(ShopTest, NothingAboveTheTrialCapIsForSale) {
+TEST(ShopTest, NothingAboveTheSixthJobLevelIsForSale) {
   std::map<std::string, EquipPrototype> equips = LoadEquips();
   for (const std::vector<std::string>& shelf :
        {ShopWeaponStock(equips, kPaidInMeso),
         ShopEquipStock(equips, kPaidInMeso)}) {
     for (const std::string& key : shelf) {
-      EXPECT_LE(equips.at(key).required_level(), kTrialLevelCap)
+      EXPECT_LE(equips.at(key).required_level(), kSixthJobLevel)
           << key << " is for sale";
     }
   }

@@ -124,9 +124,6 @@ int ParseLevel(int level, ms::JobAdvancement job, ms::GameMode mode) {
       ms::StageForAdvancement(
           job == ms::JOB_ADVANCEMENT_UNSPECIFIED ? ms::kTestAdvancement : job) -
       1);
-  // Bounded by the game's highest level, not the trial's cap: the cap is where
-  // play stops paying EXP, and the workbench is where the levels above it are
-  // looked at.
   if (level < floor || level > ms::kMaxLevel) {
     LOG(FATAL) << "--level " << level << " is outside " << floor << ".."
                << ms::kMaxLevel << " for that job";

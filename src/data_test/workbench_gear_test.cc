@@ -324,7 +324,7 @@ TEST_F(WorkbenchGearTest, TheFourthJobIsArmedAtEveryLevelABossOpensAt) {
       continue;
     }
     SCOPED_TRACE(JobAdvancement_Name(advancement));
-    for (int level = 110; level <= kTrialLevelCap; level += 10) {
+    for (int level = 110; level <= kSixthJobLevel; level += 10) {
       GameState state = Workbench(advancement, level);
       SCOPED_TRACE(level);
       EXPECT_EQ(state.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON), 1u)
@@ -348,7 +348,7 @@ TEST_F(WorkbenchGearTest, EachJobStartsAtTheTopOfItsOwnBand) {
   EXPECT_EQ(Workbench(JOB_ADVANCEMENT_DARK_KNIGHT_V).character.proto().level(),
             260);
   EXPECT_EQ(Workbench(JOB_ADVANCEMENT_DARK_KNIGHT_VI).character.proto().level(),
-            kTrialLevelCap);
+            kMaxLevel);
 }
 
 // Max mode's outfit names catalog keys and set families by hand, so every

@@ -123,7 +123,7 @@ void SetApStat(AllocatedStats* stats, StatField field, int value) {
 // Character levels at which each job advancement (1st to 6th) unlocks. A
 // level's SP goes to the highest stage whose threshold it has passed: levels
 // 11-30 pay stage 1, 31-60 stage 2, and so on.
-constexpr int kAdvancementLevels[] = {10, 30, 60, 100, 200, 260};
+constexpr int kAdvancementLevels[] = {10, 30, 60, 100, 200, kSixthJobLevel};
 static_assert(sizeof(kAdvancementLevels) / sizeof(kAdvancementLevels[0]) ==
                   kMaxJobStage,
               "kMaxJobStage must name the last stage there is a level for");
@@ -1050,15 +1050,10 @@ void CharacterInstance::ToggleScrollPin(const std::string& key) {
   pinned->erase(it);
 }
 
-int CharacterInstance::level_cap() const {
-  return uncapped_ ? kMaxLevel : LevelCap(character_.job());
-}
-
 void CharacterInstance::AddExp(int64_t amount,
                                const std::vector<int>& other_levels) {
-  // At the cap, EXP is thrown away rather than stored, so a character who kept
-  // fighting there doesn't get a windfall when the cap is raised.
-  const int cap = level_cap();
+  // At the cap, EXP is thrown away rather than stored.
+  const int cap = kMaxLevel;
   if (character_.level() >= cap) {
     return;
   }

@@ -184,6 +184,7 @@ cc_library(
         "//src:game_state",
         "//src:map_force",
         "//src/character:character_stats",
+        "//src/character:exp_table",
         "//src/character:progression",
         "//src/character/force:arcane_force",
         "//src/character/force:symbol",

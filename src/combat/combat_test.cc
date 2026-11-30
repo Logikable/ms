@@ -432,8 +432,8 @@ TEST(AdvanceCombatTest, AccruesMesoWhileFarming) {
   EXPECT_GT(state.character.meso(), 0);
 }
 
-// No amount of farming takes a character past the trial's level cap. The EXP
-// multiplier just gets there quickly.
+// No amount of farming takes a character past the end of the EXP table. The
+// EXP multiplier just gets there quickly.
 TEST(AdvanceCombatTest, FarmingStopsAtTheLevelCap) {
   GameState state({}, {}, {}, {{"snail", SnailMob()}}, {{"field", SnailMap()}});
   state.current_map = "field";
@@ -442,11 +442,11 @@ TEST(AdvanceCombatTest, FarmingStopsAtTheLevelCap) {
   // Start one level short instead of farming up the whole table. The test is
   // about the cap, and the climb only costs time, which grows every time the
   // cap moves.
-  LevelTo(state, kTrialLevelCap - 1);
-  state.character.AddExp(ExpToNextLevel(kTrialLevelCap - 1) - 1);
+  LevelTo(state, kMaxLevel - 1);
+  state.character.AddExp(ExpToNextLevel(kMaxLevel - 1) - 1);
 
   Farm(state, 20000.0);
-  EXPECT_EQ(state.character.proto().level(), kTrialLevelCap);
+  EXPECT_EQ(state.character.proto().level(), kMaxLevel);
   EXPECT_EQ(state.character.proto().exp(), 0);
 }
 
@@ -463,8 +463,7 @@ int64_t EtcHeld(const GameState& state) {
 }
 
 // Farms `seconds` at `level` and returns how many mobs died. Kills are
-// counted instead of EXP because EXP stops at kTrialLevelCap and most bands
-// sit above it.
+// counted instead of EXP because a kill can be worth several levels.
 int64_t KillsFarmedAt(int level, double seconds) {
   GameState state({}, {}, {{"green_snail_shell", GreenSnailShell()}},
                   {{"snail", SnailMob()}}, {{"field", SnailMap()}});
@@ -524,7 +523,7 @@ TEST(AdvanceCombatTest, TheExpMultiplierPaysExpAndNothingElse) {
                   {{"snail", SnailMob()}}, {{"field", SnailMap()}}, {},
                   GameMode::kPlay, TestOptions{}, /*seed=*/9);
   plain.current_map = "field";
-  LevelTo(plain, kTrialLevelCap - 1);
+  LevelTo(plain, kSixthJobLevel - 1);
   EquipSword(plain);
   Farm(plain, 600.0);
 
@@ -532,12 +531,12 @@ TEST(AdvanceCombatTest, TheExpMultiplierPaysExpAndNothingElse) {
                     {{"snail", SnailMob()}}, {{"field", SnailMap()}}, {},
                     GameMode::kPlay, TestOptions{}, /*seed=*/9);
   boosted.current_map = "field";
-  LevelTo(boosted, kTrialLevelCap - 1);
+  LevelTo(boosted, kSixthJobLevel - 1);
   boosted.exp_multiplier = 5;
   EquipSword(boosted);
   Farm(boosted, 600.0);
 
-  ASSERT_EQ(boosted.character.proto().level(), kTrialLevelCap - 1)
+  ASSERT_EQ(boosted.character.proto().level(), kSixthJobLevel - 1)
       << "no band change";
   ASSERT_GT(plain.character.proto().exp(), 0);
   EXPECT_EQ(boosted.character.proto().exp(), 5 * plain.character.proto().exp());

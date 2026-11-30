@@ -340,8 +340,4 @@ bool SixthJobWritten(Job job) {
   return job == JOB_BOW_MASTER || job == JOB_NIGHT_LORD;
 }
 
-int LevelCap(Job job) {
-  return SixthJobWritten(job) ? kMaxLevel : kTrialLevelCap;
-}
-
 }  // namespace ms
