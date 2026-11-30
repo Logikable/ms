@@ -7,6 +7,9 @@
 # bonus for twelve seconds, a much stronger skill.
 #
 # Detonating it early needs a position, so it is dropped.
+#
+# The six stars at each enemy are six casts of a line, so each rolls the mark:
+# KMS counts Dark Lord's Omen a use a star.
 name: "Dark Lord's Omen"
 description: "Unleash the power of the Dark Lord's insight."
 kind: SKILL_KIND_ACTIVE
@@ -20,7 +23,8 @@ buff {
   pulse {
     label: "Throwing Stars"
     cast_interval_seconds: 0.99
-    lines: 6
+    casts: 6
+    lines: 1
     max_enemies: 7
     max_pulses: 12
     base {

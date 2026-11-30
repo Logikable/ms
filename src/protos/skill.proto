@@ -1803,6 +1803,9 @@ message Skill {
   // orb the character leaves in place and never swings again. Assassin's Mark
   // too: KMS's mark count needs Dark Lord's Omen and Sol Hecate to roll it.
   bool follows_own_clock = 58;
+  // Each of the swing's casts rolls its Final Attack, not the swing once:
+  // Life and Death's 33 slashes, which KMS counts as 33 uses for the mark.
+  bool final_attack_per_cast = 110;
 
   SkillEffect base = 11;
   SkillEffect per_level = 12;

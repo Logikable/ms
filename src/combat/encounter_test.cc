@@ -1045,6 +1045,45 @@ TEST(ComputeCombatParamsTest, ASwingCanSetOffFewerFinalAttacks) {
                    swing.final_attack_rolls[0].damage[0] * 0.12);
 }
 
+// Life and Death's slashes: a swing whose casts each roll the Final Attack
+// rolls it once a cast. See Skill.final_attack_per_cast.
+TEST(ComputeCombatParamsTest, EachCastCanRollTheFinalAttack) {
+  Skill mark;
+  mark.set_name("Assassin's Mark");
+  mark.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(mark, JOB_ADVANCEMENT_SWORDMAN);
+  mark.set_max_level(1);
+  mark.mutable_base()->set_final_attack_chance(0.65);
+  mark.mutable_base()->set_final_attack_pct(5.0);
+  double value[2] = {0.0, 0.0};
+  for (int pass = 0; pass < 2; ++pass) {
+    Skill origin;
+    origin.set_name("Origin");
+    origin.set_kind(SKILL_KIND_ATTACK);
+    PlaceIn(origin, JOB_ADVANCEMENT_SWORDMAN);
+    origin.set_max_level(1);
+    origin.set_lines(7);
+    origin.set_casts(33);
+    origin.set_final_attack_per_cast(pass == 1);
+    origin.mutable_base()->set_skill_pct(5.0);
+    GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                    {{"field", TwoSnailMap()}},
+                    {{"origin", origin}, {"assassins_mark", mark}});
+    state.current_map = "field";
+    EquipSword(state);
+    GrantFirstJobSp(state, 2);
+    ASSERT_TRUE(state.character.LearnSkill(origin, 1));
+    ASSERT_TRUE(state.character.LearnSkill(mark, 1));
+    CombatParams params = ComputeCombatParams(state);
+    const AttackOption* swing = FindAttack(params, "Origin");
+    ASSERT_NE(swing, nullptr);
+    ASSERT_EQ(swing->final_attack_rolls.size(), 1u);
+    EXPECT_EQ(swing->final_attack_rolls[0].count, pass == 1 ? 33 : 1);
+    value[pass] = swing->final_attack_damage[0];
+  }
+  EXPECT_NEAR(value[1] / value[0], 33.0, 1e-9);
+}
+
 // A Reinforce aimed at a Final Attack's passive boosts only the extra hits. The
 // attack that triggered them is unchanged.
 TEST(ComputeCombatParamsTest, AFinalAttackReinforceLandsOnTheExtraHitsAlone) {

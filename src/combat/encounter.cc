@@ -576,7 +576,10 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
       roll.chance *= meso_kept;
     }
     follow = FollowFor(carried, source);
-    roll.count = source.per_line ? swing_lines : 1;
+    roll.count = source.per_line ? swing_lines
+                 : skill != nullptr && skill->final_attack_per_cast()
+                     ? std::max(1, skill->casts())
+                     : 1;
     roll.follows_own_clock = source.follows_own_clock;
     roll.max_enemies = source.max_enemies;
     roll.credit = source.credit;
