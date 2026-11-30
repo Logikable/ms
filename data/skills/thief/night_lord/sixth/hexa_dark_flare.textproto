@@ -7,7 +7,7 @@ description:
   "shuriken that attacks enemies nearby. Unaffected by attack reflection. "
   "Permanently increases HEXA Quad Star damage."
 kind: SKILL_KIND_AUTO_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 4 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 5 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
 required_skill { skill_name: "Showdown Boost" level: 60 }

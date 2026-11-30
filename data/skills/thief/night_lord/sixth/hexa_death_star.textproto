@@ -11,7 +11,7 @@ description:
   "the skill lands a certain number of times, a thick dark energy permeates "
   "and enhances to HEXA Death Star: Rampant."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 8 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 9 }
 hexa_core: "HEXA Sudden Raid"
 max_level: 30
 required_skill { skill_name: "Death Star Boost" level: 60 }

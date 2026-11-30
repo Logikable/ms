@@ -1,0 +1,37 @@
+# GMS (4141503, 4141504) at v272: one press of 2520ms (6thCrucialAssert's
+# frames; ndTime is that plus 1000). 10 shockwaves of 13 lines, then 12
+# explosions of 15, at multiAttackInfo's times. Fixed whatever the attack
+# speed, like every Ascent. Shadow Partner doesn't copy it (the user's call).
+#
+# 3 uses a boss fight and no cooldown (6thCount); kept out of farming, where
+# GMS's 240s cooldown applies. ignoreMobpdpR and bdR are Flashpoint's: 100
+# and 60 at 30.
+name: "Deep Strike"
+description:
+  "Targets the enemy's most guarded weaknesses, eradicating their resistance "
+  "with talismans of unfathomable power."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 2 }
+hexa_node: HEXA_NODE_KIND_ASCENT
+max_level: 30
+required_equip_type: EQUIP_TYPE_CLAW
+base_delay_ms: 2520
+fixed_delay: true
+skips_mirror: true
+max_enemies: 15
+lines: 13
+casts: 10
+strike_ms: [420, 450, 480, 510, 540, 570, 600, 630, 660, 690, 1860, 1890,
+  1920, 1950, 1980, 2010, 2040, 2070, 2100, 2130, 2160, 2190]
+base { skill_pct: 8.94 crit_rate: 1.0 ied_pct: 0.60 boss_pct: 0.40 }
+per_level { skill_pct: 1.46 }
+step { from_level: 10 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 20 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 30 base { ied_pct: 0.20 } }
+extra_hit {
+  label: "Deep Strike Explosion"
+  casts: 12
+  lines: 15
+  base { skill_pct: 9.90 }
+  per_level { skill_pct: 1.63 }
+}

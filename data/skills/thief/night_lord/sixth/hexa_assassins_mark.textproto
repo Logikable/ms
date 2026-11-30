@@ -9,7 +9,7 @@ description:
   "target the enemy with the highest Max HP first and are unaffected by "
   "attack reflection."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 3 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_VI skill_order: 4 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
 required_skill { skill_name: "Night Lord's Mark Boost" level: 60 }
