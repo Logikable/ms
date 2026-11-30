@@ -5480,6 +5480,73 @@ TEST(ComputeCombatParamsTest, HexaRevengeNodeRollsBothFinalAttacks) {
   EXPECT_DOUBLE_EQ(reinforced[1].damage[0], bare[1].damage[0]);
 }
 
+// HEXA Evil Eye Shock as shipped at 30: it takes over from Shock III and the
+// Dark Auras, and puts +37%p on Revenge and +55%p on Punishment.
+TEST(ComputeCombatParamsTest, HexaEvilEyeShockReplacesShockThree) {
+  const std::map<std::string, Skill>& skills = TestData<Skill>("skills");
+  std::map<std::string, Skill> book;
+  for (const char* stem : {"evil_eye_boost", "hexa_revenge_of_the_evil_eye",
+                           "hexa_final_attack", "hexa_evil_eye_shock"}) {
+    book[stem] = skills.at(stem);
+  }
+  Mob boss = MakeArmouredMob("Snail", 1000000, 60);
+  boss.set_boss(true);
+  GameState state({}, {}, {}, {{"snail", boss}}, {{"field", TwoSnailMap()}},
+                  book);
+  state.current_map = "field";
+  while (state.character.proto().job_stage() < kSixthJobStage) {
+    state.character.AdvanceJob(JOB_DARK_KNIGHT);
+  }
+  EquipPrototype spear;
+  spear.set_name("Spear");
+  spear.set_equip_type(EQUIP_TYPE_SPEAR);
+  spear.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  spear.set_attack_speed(ATTACK_SPEED_AVERAGE);
+  spear.mutable_base_stats()->set_attack(100);
+  state.character.PickUp(std::make_unique<EquipInstance>(spear));
+  state.character.Equip(0);
+  state.character.AddVPoints(VNodeCost(V_NODE_KIND_BOOST, 0, 60));
+  ASSERT_TRUE(state.character.LearnSkill(book.at("evil_eye_boost"), 60));
+  const HexaPrice price = HexaNodePrice(HEXA_NODE_KIND_MASTERY, 0, 30);
+  state.character.AddSolErdaEnergy(2 * price.energy);
+  state.character.AddSolErdaFragments(2 * price.fragments);
+  ASSERT_TRUE(
+      state.character.LearnSkill(book.at("hexa_revenge_of_the_evil_eye"), 30));
+
+  struct Seen {
+    int revenge_modes = 0;
+    int shock_parts = 0;
+    FinalAttackRoll revenge;
+  };
+  auto look = [&state]() {
+    CombatParams params = ComputeCombatParams(state);
+    Seen seen;
+    for (const AttackOption& pulse : params.auto_attacks) {
+      seen.revenge_modes += pulse.name == "HEXA Revenge of the Evil Eye";
+      seen.shock_parts += pulse.name == "HEXA Evil Eye Shock";
+    }
+    const AttackOption* swing = FindAttack(params, "Attack");
+    EXPECT_NE(swing, nullptr);
+    for (const FinalAttackRoll& roll : swing->per_swing_final_attack_rolls) {
+      if (roll.extra_every > 0) {
+        seen.revenge = roll;
+      }
+    }
+    return seen;
+  };
+  const Seen before = look();
+  EXPECT_EQ(before.revenge_modes, 2);
+  EXPECT_EQ(before.shock_parts, 0);
+  ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_evil_eye_shock"), 30));
+  const Seen after = look();
+  EXPECT_EQ(after.revenge_modes, 0);
+  EXPECT_EQ(after.shock_parts, 2);
+  EXPECT_NEAR(after.revenge.damage[0] / before.revenge.damage[0],
+              (148.0 + 37.0) / 148.0, 1e-6);
+  EXPECT_NEAR(after.revenge.extra_damage[0] / before.revenge.extra_damage[0],
+              (223.0 + 55.0) / 223.0, 1e-5);
+}
+
 // The HEXA Sudden Raid node as shipped, behind Death Star Boost 60: Sudden
 // Raid at 820% on a flat 14s, its points on HEXA Assassin's Mark, and HEXA
 // Death Star's Rampant every other cast with six Annihilates.

@@ -1,7 +1,8 @@
 # GMS's "Damage: +150%" is the %Damage stat, not points on a multiplier.
 #
-# Five boosts because the shout has five names across the line; Shock III and
-# the Dark Auras share Revenge of the Evil Eye's display name.
+# One boost per name the shout has across the line; Shock III and the Dark
+# Auras share Revenge of the Evil Eye's display name. HEXA Evil Eye Shock is
+# named because the client's psdSkill lists it.
 name: "Evil Eye - Reinforce"
 description:
   "Increases damage for Evil Eye of Domination, Evil Eye Shock, Revenge of "
@@ -25,6 +26,10 @@ boost {
 }
 boost {
   skill_name: "Revenge of the Evil Eye"
+  effect { damage_pct: 1.50 }
+}
+boost {
+  skill_name: "HEXA Evil Eye Shock"
   effect { damage_pct: 1.50 }
 }
 boost {

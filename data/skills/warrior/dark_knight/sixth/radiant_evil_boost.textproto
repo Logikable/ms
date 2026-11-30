@@ -2,7 +2,7 @@
 name: "Radiant Evil Boost"
 description: "Boosts Radiant Evil."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 7 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_VI skill_order: 8 }
 hexa_node: HEXA_NODE_KIND_ENHANCEMENT
 max_level: 30
 required_skill { skill_name: "Radiant Evil" level: 30 }
