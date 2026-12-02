@@ -7,11 +7,13 @@
  * rewards never carry into the next.
  */
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <map>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,13 +23,16 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_join.h"
+#include "absl/strings/str_replace.h"
 #include "absl/strings/str_split.h"
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/flame_plan.h"
 #include "analysis/plan/gear_plan.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_world.h"
+#include "analysis/star_force_curve.h"
 #include "analysis/yardstick.h"
+#include "src/character/account/familiar.h"
 #include "src/character/account/guild.h"
 #include "src/character/account/noblesse_plan.h"
 #include "src/character/character_stats.h"
@@ -39,9 +44,11 @@
 #include "src/item/equip_stats.h"
 #include "src/item/upgrade/flame.h"
 #include "src/item/upgrade/potential.h"
+#include "src/item/upgrade/star_force_cost.h"
 #include "src/protos/account.pb.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/equip.pb.h"
+#include "src/protos/familiar.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/save/save.h"
 
@@ -68,6 +75,12 @@ ABSL_FLAG(int, goal_steps, 40, "Purchases --goals lists at most.");
 ABSL_FLAG(int, goal_samples, 4096,
           "Rolls --goals solves each stopping rule from. The sims' 64 sets "
           "the goal near the best of a few and prices the run far too short.");
+ABSL_FLAG(int64_t, purse, 0,
+          "If set, --goals spends this much meso instead of what the save "
+          "holds.");
+ABSL_FLAG(bool, rank_p90, false,
+          "Rank --goals by the meso nine in ten runs come within per DPM, "
+          "instead of the mean.");
 ABSL_FLAG(std::string, sweep_to, "",
           "If set, first records a solo clear of every fight the character "
           "wins, spends the Noblesse SP they pay, writes the result here and "
@@ -577,10 +590,129 @@ struct GoalRow {
   std::vector<std::string> detail;
   int64_t mean = 0;
   std::string p90;
+  int64_t p90_meso = 0;  // the mean for a goal with no chance in it
   double dpm = 0.0;
   std::string piece;  // what it is bought for, which orders steps on it
   double rank = 0.0;  // meso per DPM, never ahead of an earlier step's piece
 };
+
+// A star force run from `from` to `to` played out `runs` times, each boom
+// priced at `spare` and recovered at EquipInstance::RecoveryStars, as
+// StarForceRunTo's mean is. Its costs, sorted.
+std::vector<int64_t> SimulateStars(int level, int from, int to, double spare,
+                                   int runs) {
+  std::mt19937 rng(7);
+  std::uniform_int_distribution<int> roll(0, 9999);
+  std::vector<int64_t> costs;
+  for (int r = 0; r < runs; ++r) {
+    double cost = 0.0;
+    int stars = from;
+    while (stars < to) {
+      cost += static_cast<double>(StarForceCost(level, stars));
+      const StarForceRate rate = EquipInstance::RateAt(stars);
+      const int drawn = roll(rng);
+      if (drawn < rate.success) {
+        ++stars;
+      } else if (drawn < rate.success + rate.destroy) {
+        cost += spare;
+        stars = EquipInstance::RecoveryStars(stars);
+      }
+    }
+    costs.push_back(static_cast<int64_t>(cost));
+  }
+  std::sort(costs.begin(), costs.end());
+  return costs;
+}
+
+// Cubes needed for nine in ten runs to have rolled once at chance `q` a cube.
+int CubesCovering(double q) {
+  if (q >= 1.0) {
+    return 1;
+  }
+  return static_cast<int>(std::ceil(std::log(0.1) / std::log(1.0 - q)));
+}
+
+std::string FamiliarLinesText(const Familiar& familiar) {
+  std::vector<std::string> lines;
+  for (const FamiliarLine& line : familiar.lines()) {
+    std::string name = FamiliarLineType_Name(line.type());
+    absl::StrReplaceAll({{"FAMILIAR_LINE_TYPE_", ""}}, &name);
+    lines.push_back(
+        absl::StrCat(name, " ", FamiliarLineValue(line.type(), line.rank())));
+  }
+  return absl::StrJoin(lines, ", ");
+}
+
+// One goal per Legendary familiar the bossing preset summons: Familiar Cubes
+// until its two lines add at least some DPM over what it holds. A cube rerolls
+// both, so a run is a wait for one roll past the mark: its cubes are
+// geometric. The mark is the one with the least meso per DPM, by the P90 when
+// `p90` is set. Each roll is measured with the rest of the character as it
+// stands, so lines past the boss cap or stacking ignored defence count once.
+std::vector<GoalRow> FamiliarGoals(GameState& state, GearShopper& shopper,
+                                   int samples, bool p90) {
+  std::vector<GoalRow> rows;
+  const double power = shopper.Power(state);
+  const FamiliarBook held = state.character.familiars();
+  const StatPreset slot =
+      state.character.SlotFor(PresetKind::kFamiliars, Activity::kBossing);
+  std::mt19937 rng(11);
+  for (const std::string& name : state.character.summoned_familiars(slot)) {
+    const Familiar* familiar = FindFamiliar(held, name);
+    if (familiar == nullptr || familiar->level() != kFamiliarMaxLevel) {
+      continue;
+    }
+    std::vector<double> gains;
+    for (int i = 0; i < samples; ++i) {
+      FamiliarBook book = held;
+      for (Familiar& entry : *book.mutable_familiars()) {
+        if (entry.name() == name) {
+          entry.clear_lines();
+          for (const FamiliarLine& line :
+               RollFamiliarLines(FamiliarRank(entry.level()), rng)) {
+            *entry.add_lines() = line;
+          }
+        }
+      }
+      state.character.set_familiars(book);
+      gains.push_back(shopper.Power(state) / power - 1.0);
+    }
+    state.character.set_familiars(held);
+    std::sort(gains.rbegin(), gains.rend());
+    // gains[k] is the mark k+1 of the samples reach.
+    double best = std::numeric_limits<double>::infinity();
+    GoalRow row;
+    double sum = 0.0;
+    for (int k = 0; k < samples && gains[k] > 1e-9; ++k) {
+      sum += gains[k];
+      const double q = static_cast<double>(k + 1) / samples;
+      const double gain = sum / (k + 1);
+      const int64_t mean = static_cast<int64_t>(kFamiliarCubeMeso / q);
+      const int64_t tail =
+          static_cast<int64_t>(CubesCovering(q)) * kFamiliarCubeMeso;
+      const double dpm = kDpmPerPower * power * gain;
+      const double rank = (p90 ? tail : mean) / dpm;
+      if (rank < best) {
+        best = rank;
+        row.goal =
+            absl::StrFormat("Familiar %s: Familiar Cubes until +%.2f%% DPM",
+                            name, 100.0 * gains[k]);
+        row.detail = {absl::StrFormat("now %s; %.1f%% of cubes reach the mark",
+                                      FamiliarLinesText(*familiar), 100.0 * q)};
+        row.mean = mean;
+        row.p90_meso = tail;
+        row.p90 = FormatWithCommas(tail);
+        row.dpm = dpm;
+        row.piece = "familiar " + name;
+        row.rank = rank;
+      }
+    }
+    if (std::isfinite(best)) {
+      rows.push_back(row);
+    }
+  }
+  return rows;
+}
 
 // The fight --goals ranks against: --boss when set, else the losing fight that
 // ends with the least HP left at the clock, else AimedFight's pick when the
@@ -637,6 +769,11 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
   if (!Load(catalogs, path, state)) {
     return false;
   }
+  if (absl::GetFlag(FLAGS_purse) > 0) {
+    state.character.AddMeso(absl::GetFlag(FLAGS_purse) -
+                            state.character.meso());
+  }
+  const bool by_p90 = absl::GetFlag(FLAGS_rank_p90);
   Fight fight;
   if (!WorkingOn(catalogs, path, state, &fight)) {
     return false;
@@ -660,7 +797,9 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
       "Cube and flame costs over %d runs of each stopping rule. Meso and "
       "drop lines are valued at nothing.\n\n",
       runs);
-  std::vector<GoalRow> rows;
+  // Measured before any purchase: each roll is weighed against the character
+  // as they stand now.
+  std::vector<GoalRow> rows = FamiliarGoals(state, shopper, samples, by_p90);
   for (int step = 1; step <= steps; ++step) {
     const double power = shopper.Power(state);
     bool bought = false;
@@ -679,13 +818,36 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
       int64_t mean = offer.cost;
       double gain = offer.gain / power;
       std::string p90 = "-";
+      int64_t p90_meso = offer.cost;
+      if (offer.star && item != nullptr) {
+        // The planner prices the run's mean and each boom at a spare; the
+        // spare's price is what is left of the mean once the attempts are.
+        const int level = item->prototype().required_level();
+        const int from = item->equip_state().stars();
+        const StarForceRun expected =
+            StarForceRunTo(level, from, offer.star_to);
+        const double spare =
+            expected.booms > 0.0
+                ? std::max(0.0, (offer.cost - expected.meso) / expected.booms)
+                : 0.0;
+        const std::vector<int64_t> costs =
+            SimulateStars(level, from, offer.star_to, spare, runs);
+        p90_meso = costs[costs.size() * 9 / 10];
+        p90 = FormatWithCommas(p90_meso);
+        goal = absl::StrFormat("%s: Star Force %d to %d", piece, from,
+                               offer.star_to);
+        detail.push_back(absl::StrFormat(
+            "%.2f booms on average, each priced at %s", expected.booms,
+            FormatWithCommas(static_cast<int64_t>(spare))));
+      }
       if (offer.cube || offer.flame) {
         const GoalRuns sim = offer.cube
                                  ? SimulateCubes(state, shopper, offer, runs)
                                  : SimulateFlames(state, shopper, offer, runs);
         mean = sim.Mean();
         gain = sim.MeanGain();
-        p90 = FormatWithCommas(sim.P90());
+        p90_meso = sim.P90();
+        p90 = FormatWithCommas(p90_meso);
         if (offer.flame) {
           goal = absl::StrFormat("%s: %ss until score %.0f+ (now %.0f)", piece,
                                  FlameName(offer.flame_type), sim.least_score,
@@ -715,8 +877,10 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
         continue;  // refused by the bag; the next offer is tried
       }
       bought = true;
-      GoalRow row{goal, detail, mean, p90, kDpmPerPower * power * gain, piece};
-      row.rank = row.dpm > 0.0 ? mean / row.dpm
+      GoalRow row{goal, detail,   mean,
+                  p90,  p90_meso, kDpmPerPower * power * gain,
+                  piece};
+      row.rank = row.dpm > 0.0 ? (by_p90 ? p90_meso : mean) / row.dpm
                                : std::numeric_limits<double>::infinity();
       for (const GoalRow& earlier : rows) {
         if (earlier.piece == piece) {
@@ -734,15 +898,19 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
       rows.begin(), rows.end(),
       [](const GoalRow& a, const GoalRow& b) { return a.rank < b.rank; });
   std::printf("%3s  %-71s %14s %14s %17s %11s %14s\n", "#", "Goal", "Exp. meso",
-              "90% within", "+DPM", "Meso/1M DPM", "Total exp.");
+              "90% within", "+DPM", "Meso/1M DPM",
+              by_p90 ? "Total 90%" : "Total exp.");
+  // By the P90, the purse is budgeted at what nine in ten runs come within.
   int64_t total = 0;
   for (size_t i = 0; i < rows.size(); ++i) {
     const GoalRow& row = rows[i];
-    if (total <= purse && total + row.mean > purse) {
-      std::printf("     --- the purse's %s runs out here, on average ---\n",
-                  FormatWithCommas(purse).c_str());
+    const int64_t price = by_p90 ? row.p90_meso : row.mean;
+    if (total <= purse && total + price > purse) {
+      std::printf("     --- the purse's %s runs out here, %s ---\n",
+                  FormatWithCommas(purse).c_str(),
+                  by_p90 ? "at the 90th percentile" : "on average");
     }
-    total += row.mean;
+    total += price;
     std::printf("%3zu  %-71s %14s %14s %17s %11s %14s\n", i + 1,
                 row.goal.substr(0, 71).c_str(),
                 FormatWithCommas(row.mean).c_str(), row.p90.c_str(),
