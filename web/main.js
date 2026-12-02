@@ -6,8 +6,12 @@
 (async () => {
   const BASE = document.currentScript.dataset.base;
   const params = new URLSearchParams(location.search);
+  // The grid is always 120 wide: nothing the game draws is wider. It is 30
+  // rows at least, and grows with a tall window up to 56, the tallest an
+  // item's Inspect screen (its card, comparison and set) gets uncapped.
   const COLS = 120;
   const ROWS = 30;
+  const MAX_ROWS = 56;
   const SAVE_DIR = "/save";
   const SAVE_PATH = SAVE_DIR + "/ms.save";
 
@@ -106,24 +110,38 @@
       console.warn("No WebGL, drawing with the DOM renderer:", e);
     }
 
-    // The font size at which COLS x ROWS fills the window. Cells scale with
-    // the font, so measure once at a large size and scale down, then step
-    // down if rounding left it a pixel too wide.
+    // The font size at which 120 columns fill the window's width, or 30 rows
+    // its height if that is smaller; then as many rows as the height holds.
+    // Cells scale with the font, so measure once at a large size and scale,
+    // then step down if rounding left it a pixel too big.
     const screenSize = () => {
       const s = termElement.querySelector(".xterm-screen");
       return [s.offsetWidth, s.offsetHeight];
     };
+    let rows = ROWS;
+    // Tells the game the grid changed, once it is running.
+    let tellGame = () => {};
     const fit = () => {
       const probe = 40;
       term.options.fontSize = probe;
       const [w, h] = screenSize();
-      let size = Math.floor(probe * Math.min(innerWidth / w, innerHeight / h));
+      const cellW = w / term.cols / probe;
+      const cellH = h / term.rows / probe;
+      let size = Math.floor(Math.min(innerWidth / (cellW * COLS),
+                                     innerHeight / (cellH * ROWS)));
       size = Math.max(6, size);
+      const fitted = Math.floor(innerHeight / (cellH * size));
+      const next = Math.min(MAX_ROWS, Math.max(ROWS, fitted));
+      if (next !== term.rows) term.resize(COLS, next);
       term.options.fontSize = size;
       while (size > 6) {
         const [w2, h2] = screenSize();
         if (w2 <= innerWidth && h2 <= innerHeight) break;
         term.options.fontSize = --size;
+      }
+      if (next !== rows) {
+        rows = next;
+        tellGame();
       }
     };
     fit();
@@ -350,7 +368,8 @@
       }],
       onRuntimeInitialized() {
         // Before main runs, so the game lays itself out at this size.
-        runtime._ftxui_on_resize(COLS, ROWS);
+        runtime._ftxui_on_resize(COLS, rows);
+        tellGame = () => runtime._ftxui_on_resize(COLS, rows);
         useGameWidths(runtime);
       },
       print: (s) => console.log(s),
