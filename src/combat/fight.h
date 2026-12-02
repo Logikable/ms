@@ -534,6 +534,8 @@ class CombatSim {
   // Seconds to the front monster's next guard opening worth saving a cooldown
   // for: 0 with no guard, while it's open, or when the fight ends first.
   double GuardWait(const CombatParams& params) const;
+  // Whether the attack at `index` waits for the coming guard opening.
+  bool GuardHolds(const CombatParams& params, int index) const;
   // Whether saving the attack at `index` for that opening pays off, as
   // HoldPays asks for a buff window, `filler` being used in its place.
   bool GuardHoldPays(const CombatParams& params, int index, int filler,

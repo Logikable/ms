@@ -51,6 +51,21 @@ double GuardMean(const GuardTimes& guard) {
   return guard.cut + (1.0 - guard.cut) * open / guard.interval_seconds;
 }
 
+// Seconds to deal `hp` at `rate` before a guard's cut: shut until it opens,
+// then at its mean. The estimate measures nothing, so it must see the cut, or a
+// shut boss looks dead before its first opening and nothing is saved for it.
+double GuardedSeconds(double hp, double rate, const GuardTimes& guard) {
+  if (guard.cut >= 1.0 || guard.open_left > 0.0 ||
+      !std::isfinite(guard.opens_in)) {
+    return hp / (rate * GuardMean(guard));
+  }
+  const double shut = rate * guard.cut * guard.opens_in;
+  if (hp <= shut) {
+    return hp / (rate * guard.cut);
+  }
+  return guard.opens_in + (hp - shut) / (rate * GuardMean(guard));
+}
+
 bool CanFight(const CombatParams& params) {
   return params.active && !params.types.empty() && !params.attacks.empty() &&
          params.attacks.front().swing_seconds > 0.0;
@@ -566,6 +581,10 @@ bool CombatSim::Releasing(const CombatParams& params) const {
   if (released_ <= 0) {
     return false;
   }
+  // An Ascent costs nothing to hold, so a shut guard always waits it out.
+  if (GuardWait(params) > 0.0) {
+    return false;
+  }
   if (release_at_once_ || released_ > 1) {
     return true;
   }
@@ -758,6 +777,21 @@ int CombatSim::BestAttack(const CombatParams& params) const {
     best = filler;
   }
   return best;
+}
+
+bool CombatSim::GuardHolds(const CombatParams& params, int index) const {
+  const double wait = GuardWait(params);
+  const ComingWindow opening = {wait, buff_mask_};
+  if (wait <= 0.0 || !HoldSaves(params, index, opening)) {
+    return false;
+  }
+  // Pressed while waiting is what no long cooldown is saved for, so another
+  // held Origin isn't counted as the filler.
+  std::vector<bool> held(Attacks(params).size(), false);
+  for (int i = 0; i < static_cast<int>(held.size()); ++i) {
+    held[i] = i == index || HoldSaves(params, i, opening);
+  }
+  return GuardHoldPays(params, index, TopAttack(params, held), wait);
 }
 
 double CombatSim::GuardWait(const CombatParams& params) const {
@@ -2563,13 +2597,15 @@ double CombatSim::SecondsLeft(const CombatParams& params) const {
   // Use the measured rate once enough of the fight has run, and the params'
   // estimate before that: a buff raised on the first step still needs an
   // answer.
-  double rate = fight_seconds_ >= 1.0 && damage_dealt_ > 0.0
-                    ? damage_dealt_ / fight_seconds_
-                    : params.reference_dps;
-  if (rate <= 0.0) {
+  if (fight_seconds_ >= 1.0 && damage_dealt_ > 0.0) {
+    return standing / (damage_dealt_ / fight_seconds_);
+  }
+  if (params.reference_dps <= 0.0) {
     return std::numeric_limits<double>::infinity();
   }
-  return standing / rate;
+  return queue_.empty() ? standing / params.reference_dps
+                        : GuardedSeconds(standing, params.reference_dps,
+                                         queue_.front().guard);
 }
 
 int CombatSim::StanceToRaise(const CombatParams& params,
@@ -2730,6 +2766,10 @@ int CombatSim::BuffToLay(const CombatParams& params) const {
     // On cooldown, so it can't be applied this time.
     if (buff.laid_by_attack < static_cast<int>(attack_clocks_.size()) &&
         attack_clocks_[buff.laid_by_attack].cooldown_left > 0.0) {
+      continue;
+    }
+    // An Origin lays its buff; laying it must not jump the guard's hold.
+    if (GuardHolds(params, buff.laid_by_attack)) {
       continue;
     }
     return buff.laid_by_attack;

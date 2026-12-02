@@ -253,11 +253,18 @@ void GiveDoubling(CombatParams& params, double duration, double cooldown,
 
 // Steps a fight for `seconds` under a guard opening at `opens_at`, and returns
 // when the attack at `index` landed, or with `buff` when buff 0 went up. The
-// first step, at 0, comes before any rules, as a boss run's countdown does.
+// first step, at 0, comes before any rules, as a boss run's countdown does,
+// unless `ruled` brings them in first, as BossRun::FillBeforeTheStep does.
 std::vector<double> Times(const CombatParams& params, double opens_at,
-                          double seconds, int index, bool buff = false) {
+                          double seconds, int index, bool buff = false,
+                          bool ruled = false) {
   const double step = 0.05;
   CombatSim sim;
+  if (ruled) {
+    sim.Begin(params);
+    sim.SetMobRules(params,
+                    {{sim.view().roster.front().id, GuardRule(opens_at, 0.0)}});
+  }
   sim.Advance(params, 0.0);
   const int id = sim.view().roster.front().id;
   std::vector<double> times;
@@ -343,6 +350,79 @@ TEST(FightRulesTest, ABurstBuffWaitsOutAnOpeningEnding) {
   std::vector<double> times = Times(params, /*opens_at=*/2.0, 60.0, 0, true);
   ASSERT_EQ(times.size(), 2u);
   EXPECT_NEAR(times[1], 57.0, 0.06);
+}
+// Origins lay a buff with their swing, which used to fire the swing the moment
+// it was back, opening or not.
+TEST(FightRulesTest, AnAttackLayingABuffWaitsForTheGuardToOpen) {
+  Mob boss = MakeMob("Gloom", 100000000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/12.0);
+  BuffOption stars;
+  stars.name = "Stars";
+  stars.duration_seconds = 5.0;
+  stars.laid_by_attack = 1;
+  params.buffs.push_back(stars);
+  std::vector<double> times = Times(params, /*opens_at=*/20.0, 25.0, 1);
+  ASSERT_EQ(times.size(), 2u);
+  EXPECT_NEAR(times[1], 21.0, 0.11);
+}
+
+// An Ascent has no cooldown to lose, so a released one waits for the opening.
+TEST(FightRulesTest, AReleasedAscentWaitsForTheGuardToOpen) {
+  Mob boss = MakeMob("Gloom", 100000000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/60.0);
+  AttackOption ascent;
+  ascent.name = "Ascent";
+  ascent.max_enemies = 1;
+  ascent.damage_per_hit = {10000.0};
+  ascent.swing_seconds = 1.0;
+  ascent.held = true;
+  params.attacks.push_back(ascent);
+  const double step = 0.05;
+  CombatSim sim;
+  sim.Advance(params, 0.0);
+  sim.Release(1, /*at_once=*/true);
+  const int id = sim.view().roster.front().id;
+  double landed = -1.0;
+  for (int n = 0; n * step < 25.0 && landed < 0.0; ++n) {
+    sim.SetMobRules(params, {{id, GuardRule(/*opens_at=*/20.0, n * step)}});
+    sim.Advance(params, step);
+    if (sim.by_attack().size() > 2 && sim.by_attack()[2].swings > 0) {
+      landed = (n + 1) * step;
+    }
+  }
+  EXPECT_NEAR(landed, 21.0, 0.11);
+}
+// Two cooldowns, the one laying a buff the weaker: it must not fire now just
+// because the stronger, itself waiting, outrates it.
+TEST(FightRulesTest, AWeakerAttackLayingABuffWaitsBesideAStrongerOne) {
+  Mob boss = MakeMob("Gloom", 100000000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/60.0);
+  AttackOption bigger = params.attacks[1];
+  bigger.name = "Bigger Move";
+  bigger.damage_per_hit = {200.0};
+  params.attacks.push_back(bigger);
+  BuffOption stars;
+  stars.name = "Stars";
+  stars.duration_seconds = 5.0;
+  stars.laid_by_attack = 1;
+  params.buffs.push_back(stars);
+  std::vector<double> times =
+      Times(params, /*opens_at=*/20.0, 25.0, 1, false, /*ruled=*/true);
+  ASSERT_EQ(times.size(), 1u);
+  EXPECT_GT(times[0], 20.0);
+}
+
+// Before the fight has measured itself, its estimate must see the cut: at the
+// uncut 100 a second the boss would fall in 10s, before the opening at 20, but
+// shut it takes 33s.
+TEST(FightRulesTest, TheFirstForecastSeesTheGuardsCut) {
+  Mob boss = MakeMob("Gloom", 1000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/60.0);
+  params.reference_dps = 100.0;
+  std::vector<double> times =
+      Times(params, /*opens_at=*/20.0, 25.0, 1, false, /*ruled=*/true);
+  ASSERT_EQ(times.size(), 1u);
+  EXPECT_NEAR(times[0], 21.0, 0.11);
 }
 }  // namespace
 }  // namespace ms
