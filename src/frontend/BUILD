@@ -407,6 +407,7 @@ cc_library(
         ":progress_watcher",
         ":tui_controller",
         "//src:achievement",
+        "//src:build_config",
         "//src:game_state",
         "//src:roster",
         "//src/audio:music_director",

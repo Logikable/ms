@@ -60,6 +60,24 @@ const expLine = (text) => {
   }
   text = await waitFor(page, "EXP from fighting",
                        (t) => expLine(t) !== null && expLine(t) !== "0", 60);
+  // Escape closes the map picker while the mouse moves over the page: mouse
+  // reports used to merge with it and swallow it.
+  await page.keyboard.press("Enter");
+  await waitFor(page, "the map picker", (t) => t.includes("╭ Maps"));
+  let moving = true;
+  const mover = (async () => {
+    for (let i = 0; moving; ++i) {
+      await page.mouse.move(200 + (i % 50) * 20, 300 + (i % 7) * 30);
+      await page.waitForTimeout(5);
+    }
+  })();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Escape");
+  await waitFor(page, "Escape to close the map picker",
+                (t) => !t.includes("╭ Maps"), 3);
+  moving = false;
+  await mover;
+
   if (!music.some((status) => status === 200 || status === 206)) {
     fail("no music was fetched: " + JSON.stringify(music));
   }

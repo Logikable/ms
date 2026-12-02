@@ -20,6 +20,7 @@
 #include "ftxui/dom/elements.hpp"
 #include "ftxui/screen/terminal.hpp"
 #include "src/achievement.h"
+#include "src/build_config.h"
 #include "src/character/account/familiar.h"
 #include "src/character/character.h"
 #include "src/character/consumables.h"
@@ -315,6 +316,12 @@ void Tui::Run() {
     multiplayer_->Start(state_);
   }
   ftxui::ScreenInteractive screen = ftxui::ScreenInteractive::Fullscreen();
+  // Nothing in the game takes the mouse. In the browser every move would
+  // send a report, and one landing in the escape timeout merges with an
+  // Escape: the key is lost, and the report's tail reads as typed letters.
+  if (kWebBuild) {
+    screen.TrackMouse(false);
+  }
   HandleClosingSignals();
   ftxui::Component root = MakeRoot(screen);
 
