@@ -11,4 +11,8 @@ cc_library(
         "//conditions:default": ["page_native.cc"],
     }),
     hdrs = ["page.h"],
+    deps = select({
+        "//src:web": ["@ftxui//:screen"],
+        "//conditions:default": [],
+    }),
 )

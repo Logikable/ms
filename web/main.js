@@ -89,6 +89,8 @@
       fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", ' +
                   'Menlo, "Noto Sans Mono", monospace',
       theme: { background: "#000000" },
+      // For term.unicode, which takes the game's character widths.
+      allowProposedApi: true,
     });
     term.open(termElement);
     try {
@@ -259,6 +261,37 @@
            [["New game", begin], ["Import ms.save…", () => input.click()]]);
     };
 
+    // Characters take the columns the game's own layout gives them. xterm.js
+    // would otherwise draw most emoji one column wide and shift the row.
+    const useGameWidths = (module) => {
+      const known = new Uint8Array(0x110000).fill(255);
+      const wcwidth = (cp) => {
+        let w = known[cp];
+        if (w === 255) {
+          w = Math.max(0, Math.min(2, module._ms_glyph_width(cp)));
+          known[cp] = w;
+        }
+        return w;
+      };
+      term.unicode.register({
+        version: "ftxui",
+        wcwidth,
+        // As xterm's Unicode 11 provider: a zero-width character joins the
+        // one before it.
+        charProperties(cp, preceding) {
+          let width = wcwidth(cp);
+          let join = width === 0 && preceding !== 0;
+          if (join) {
+            const before = (preceding >> 1) & 3;
+            if (before === 0) join = false;
+            else if (before > width) width = before;
+          }
+          return (width << 1) | (join ? 1 : 0);
+        },
+      });
+      term.unicode.activeVersion = "ftxui";
+    };
+
     const script = document.createElement("script");
     script.src = BASE + "/ms.js";
     await new Promise((resolve, reject) => {
@@ -292,6 +325,7 @@
       onRuntimeInitialized() {
         // Before main runs, so the game lays itself out at this size.
         runtime._ftxui_on_resize(COLS, ROWS);
+        useGameWidths(runtime);
       },
       print: (s) => console.log(s),
       printErr: (s) => console.error(s),
