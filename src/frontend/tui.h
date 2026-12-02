@@ -123,10 +123,6 @@ class Tui {
   ftxui::Element TradeConfirmDialog();
   ftxui::Element RenderTradeInspect();
   ftxui::Element QuitDialog();
-  ftxui::Element ImportSaveDialog();
-  // Takes the save the page read for Import Save, if one has arrived, and
-  // restarts the game on it.
-  void TakeImportedSave();
   // "Reset Farm Hyper Stats?": the free way to unspend them.
   ftxui::Element HyperResetDialog();
   // "Reset V Matrix?": the same, from the V page.

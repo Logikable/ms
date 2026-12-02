@@ -1,6 +1,9 @@
-// Plays the browser build in headless Chromium: it starts, takes keys, saves
-// to the browser's storage, comes back after a reload, and comes back again
-// with the network off. Run by tools/deploy_web.py before anything goes up.
+// Plays the browser build in headless Chromium against a local copy of the
+// site's server side (wrangler pages dev with DEV_LOGIN): it asks for a
+// sign-in, starts, takes keys, saves to the cloud, comes back after a reload,
+// opens on a second device from the cloud, which stops the first, and starts
+// a new account from a save file. Run by tools/deploy_web.py before anything
+// goes up.
 //
 //   node tools/web_smoke.js <url>
 //
@@ -45,8 +48,26 @@ const expLine = (text) => {
     if (r.url().includes("/bgm/")) music.push(r.status());
   });
 
+  const origin = new URL(url).origin;
+  // Each run its own accounts, so a kept local database can't confuse it.
+  const run = Date.now().toString(36);
+  const signIn = async (p, who) => {
+    await p.goto(origin + "/api/auth/dev?account=" + who + "-" + run);
+    await p.goto(url);
+  };
+  const overlayText = (p) => p.evaluate(
+      () => document.getElementById("overlay").innerText);
+
+  // Signed out: the sign-in is the only way in, and there's no music.
   await page.goto(url);
-  await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
+  const track = await page.evaluate(async () =>
+      (await fetch("/bgm/")).status);
+  if (track !== 401) fail("music answered a signed-out player with " + track);
+
+  // A new account starts with the choice of a new save or a file.
+  await signIn(page, "first");
+  await page.getByRole("button", { name: "New save" }).click();
   await waitFor(page, "the main screen", (t) => t.includes("Combat"));
   if (!(await page.evaluate(() => crossOriginIsolated))) {
     fail("the page isn't cross-origin isolated");
@@ -96,6 +117,11 @@ const expLine = (text) => {
   await page.evaluate(() => msPage.save());
   await page.waitForTimeout(2000);
   const saved = expLine(await screen(page));
+  await page.evaluate(() => msPage.sync());
+  const state = await page.evaluate(() => msPage.cloudState());
+  if (state.dirty || !(state.base >= 1)) {
+    fail("the save didn't reach the cloud: " + JSON.stringify(state));
+  }
 
   // A second tab is turned away while this one holds the game.
   const second = await context.newPage();
@@ -116,36 +142,53 @@ const expLine = (text) => {
     fail("the save didn't survive a reload: had " + saved, text);
   }
 
-  // And again with the network gone.
-  await context.setOffline(true);
-  await page.reload();
-  await waitFor(page, "the game offline", (t) => t.includes("Combat"));
-  await context.setOffline(false);
-
-  // A browser with no save takes this one in from the first-visit choice.
+  // Another device, signed in to the same account, opens the cloud's save
+  // straight away...
   const bytes = await page.evaluate(() => msPage.readSave());
-  await page.close();
-  const fresh = await browser.newContext({
+  const device = await browser.newContext({
     viewport: { width: 1600, height: 900 },
   });
-  const other = await fresh.newPage();
+  const other = await device.newPage();
   other.on("pageerror", (e) => errors.push(e.message));
-  await other.goto(url);
-  const chooser = other.waitForEvent("filechooser");
-  await other.getByRole("button", { name: "Import ms.save…" }).click();
+  await signIn(other, "first");
+  text = await waitFor(other, "the cloud save on another device",
+                       (t) => expLine(t) !== null);
+  if (BigInt(expLine(text).replace(/,/g, "")) <
+      BigInt(saved.replace(/,/g, ""))) {
+    fail("the other device lost EXP: had " + saved, text);
+  }
+  // ...and the first stops at its next upload.
+  await page.evaluate(() => msPage.save());
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => msPage.sync());
+  const stopped = await overlayText(page);
+  if (!stopped.includes("another device")) {
+    fail("the first device kept playing a save opened elsewhere", stopped);
+  }
+  await page.close();
+
+  // A new account can start from a save file.
+  const third = await browser.newContext({
+    viewport: { width: 1600, height: 900 },
+  });
+  const loader = await third.newPage();
+  loader.on("pageerror", (e) => errors.push(e.message));
+  await signIn(loader, "second");
+  const chooser = loader.waitForEvent("filechooser");
+  await loader.getByRole("button", { name: "Load ms.save…" }).click();
   await (await chooser).setFiles({
     name: "ms.save",
     mimeType: "application/octet-stream",
     buffer: Buffer.from(bytes),
   });
-  text = await waitFor(other, "the imported game", (t) => expLine(t) !== null);
+  text = await waitFor(loader, "the loaded save", (t) => expLine(t) !== null);
   if (BigInt(expLine(text).replace(/,/g, "")) <
       BigInt(saved.replace(/,/g, ""))) {
-    fail("the imported save lost EXP: had " + saved, text);
+    fail("the loaded save lost EXP: had " + saved, text);
   }
 
   if (errors.length) fail("page errors", errors.join("\n"));
   await browser.close();
-  console.log("web_smoke: ok (EXP " + saved + " survived a reload and " +
-              "the game opened offline and imported elsewhere)");
+  console.log("web_smoke: ok (EXP " + saved + " reached the cloud, survived " +
+              "a reload, moved to another device and loaded from a file)");
 })().catch((e) => fail(e.stack || String(e)));

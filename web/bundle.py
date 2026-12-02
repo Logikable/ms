@@ -32,6 +32,8 @@ def main():
     ap.add_argument("--index", required=True)
     ap.add_argument("--sw", required=True)
     ap.add_argument("--headers", required=True)
+    ap.add_argument("--worker", required=True,
+                    help="the site's server side, served as _worker.js")
     ap.add_argument("files", nargs="+",
                     help="the game's build outputs and the page's scripts")
     args = ap.parse_args()
@@ -61,6 +63,7 @@ def main():
         _add(tar, "index.html", index.encode())
         _add(tar, "sw.js", sw.encode())
         _add(tar, "_headers", open(args.headers, "rb").read())
+        _add(tar, "_worker.js", open(args.worker, "rb").read())
         _add(tar, "version", version.encode())
         for name in _VERSIONED:
             _add(tar, base + "/" + name, by_name[name])

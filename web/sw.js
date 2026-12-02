@@ -61,7 +61,10 @@ const ranged = async (request, response) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== location.origin || event.request.method !== "GET") {
+  // The server side (sign-in, the cloud save) is never cached: a sign-in
+  // navigation stored as the page would replace the game.
+  if (url.origin !== location.origin || event.request.method !== "GET" ||
+      url.pathname.startsWith("/api/")) {
     return;
   }
   if (event.request.mode === "navigate") {

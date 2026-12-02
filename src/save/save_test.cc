@@ -961,47 +961,6 @@ TEST_F(SaveTest, AFailedWriteLeavesThePreviousSaveIntact) {
   EXPECT_EQ(loaded->character.meso(), 999) << "the old save, not a ruined one";
 }
 
-// --- Import Save ---
-
-TEST_F(SaveTest, AnImportedSaveReplacesTheOneOnDisk) {
-  std::unique_ptr<GameState> mine = MakeState();
-  mine->character.AddMeso(1);
-  ASSERT_TRUE(SaveGameToFile(*mine, path_));
-  std::unique_ptr<GameState> theirs = MakeState();
-  theirs->character.AddMeso(777);
-
-  LoadResult result = ImportSave(*mine, SaveGameToBytes(*theirs), path_);
-  EXPECT_EQ(result.status, LoadStatus::kLoaded);
-  // The playing game is left alone: the page reloads onto the file.
-  EXPECT_EQ(mine->character.meso(), 1);
-  std::unique_ptr<GameState> loaded = MakeState();
-  ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
-  EXPECT_EQ(loaded->character.meso(), 777);
-}
-
-// A wrong file never costs the player the save they have.
-TEST_F(SaveTest, AFileThatIsntASaveIsRefusedAndTheSaveKept) {
-  std::unique_ptr<GameState> mine = MakeState();
-  mine->character.AddMeso(55);
-  ASSERT_TRUE(SaveGameToFile(*mine, path_));
-
-  LoadResult result = ImportSave(*mine, "not a save at all", path_);
-  EXPECT_EQ(result.status, LoadStatus::kUnreadable);
-  EXPECT_FALSE(result.message.empty());
-  std::unique_ptr<GameState> loaded = MakeState();
-  ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
-  EXPECT_EQ(loaded->character.meso(), 55);
-}
-
-TEST_F(SaveTest, ASaveFromANewerGameIsRefused) {
-  std::unique_ptr<GameState> mine = MakeState();
-  SaveGame future;
-  future.set_format_version(kSaveFormatVersion + 1);
-  LoadResult result = ImportSave(*mine, future.SerializeAsString(), path_);
-  EXPECT_EQ(result.status, LoadStatus::kFromTheFuture);
-  EXPECT_FALSE(std::filesystem::exists(path_));
-}
-
 // --- SavePolicy ---
 
 using Clock = std::chrono::steady_clock;
@@ -1060,18 +1019,6 @@ TEST_F(SaveTest, EveryWriteRestartsTheWait) {
 
   policy.Save(*state, start + kAutosaveInterval * 2 + kAutosaveInterval / 2);
   EXPECT_FALSE(policy.AutosaveIfDue(*state, start + kAutosaveInterval * 3));
-}
-
-// After an import, the game playing must not write over the imported file.
-TEST_F(SaveTest, ADisabledPolicyNeverWritesAgain) {
-  std::unique_ptr<GameState> state = MakeState();
-  Clock::time_point start = Clock::now();
-  SavePolicy policy(path_, start);
-  policy.Disable();
-  EXPECT_FALSE(policy.saving());
-  EXPECT_FALSE(policy.Save(*state, start));
-  EXPECT_FALSE(policy.AutosaveIfDue(*state, start + kAutosaveInterval * 2));
-  EXPECT_FALSE(std::filesystem::exists(path_));
 }
 
 // A write that can't start is logged and ignored: the game doesn't crash, and

@@ -185,23 +185,6 @@ bool SaveGameToFile(const GameState& state, const std::string& path) {
   return !bytes.empty() && WriteSaveBytes(bytes, path);
 }
 
-LoadResult ImportSave(const GameState& state, const std::string& bytes,
-                      const std::string& path) {
-  // Read into a separate game first, so a file that isn't a save never
-  // replaces one that is.
-  GameState scratch(state.equips, state.scrolls, state.items, state.mobs,
-                    state.maps, state.skills, GameMode::kPlay, TestOptions(),
-                    /*seed=*/1u, state.equip_sets, state.bosses);
-  LoadResult result = LoadGameFromBytes(scratch, bytes);
-  if (result.status != LoadStatus::kLoaded) {
-    return result;
-  }
-  if (!WriteSaveBytes(bytes, path)) {
-    return {LoadStatus::kUnreadable, "The save could not be written."};
-  }
-  return result;
-}
-
 LoadResult LoadGameFromFile(GameState& state, const std::string& path) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {

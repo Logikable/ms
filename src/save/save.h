@@ -58,12 +58,6 @@ struct LoadResult {
 // couldn't be written, in which case the previous save is untouched.
 bool SaveGameToFile(const GameState& state, const std::string& path);
 
-// Replaces the save at `path` with `bytes`, a save file the player chose,
-// but only if it reads as one with `state`'s catalogs. `state` itself is left
-// alone: the game reloads to play the imported save.
-LoadResult ImportSave(const GameState& state, const std::string& bytes,
-                      const std::string& path);
-
 // Reads `path` into `state`, resolving items against the catalogs it already
 // has. The character with the offline check becomes the played one; the rest
 // are kept untouched so the next write preserves them. Leaves `state` unchanged
@@ -109,14 +103,6 @@ class SavePolicy {
 
   bool saving() const {
     return !path_.empty();
-  }
-  const std::string& path() const {
-    return path_;
-  }
-  // Stops every later save, so the game can't write over a file it no longer
-  // owns, like one just imported.
-  void Disable() {
-    path_.clear();
   }
 
  private:

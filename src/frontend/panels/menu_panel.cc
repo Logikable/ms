@@ -27,10 +27,6 @@ std::string SettingsEntryName(SettingsEntry entry) {
       return "Keybinds";
     case SettingsEntry::kOptions:
       return "Options";
-    case SettingsEntry::kExportSave:
-      return "Export Save";
-    case SettingsEntry::kImportSave:
-      return "Import Save";
   }
   return "";
 }
@@ -180,11 +176,6 @@ std::vector<SettingsEntry> MenuPanel::SettingsEntries() {
   }
   entries.push_back(SettingsEntry::kKeybinds);
   entries.push_back(SettingsEntry::kOptions);
-  // A desktop save is a file the player can already copy.
-  if (kWebBuild) {
-    entries.push_back(SettingsEntry::kExportSave);
-    entries.push_back(SettingsEntry::kImportSave);
-  }
   return entries;
 }
 

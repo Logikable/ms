@@ -24,6 +24,7 @@ genrule(
         "main.js",
         "music.js",
         "sw.js",
+        "worker.js",
         "_headers",
         "@xterm//:lib/xterm.js",
         "@xterm//:css/xterm.css",
@@ -32,6 +33,7 @@ genrule(
     outs = ["site.tar"],
     cmd = "$(execpath :bundle) --out $@ --index $(execpath index.html)" +
           " --sw $(execpath sw.js) --headers $(execpath _headers)" +
+          " --worker $(execpath worker.js)" +
           " $(execpaths :ms_wasm) $(execpath main.js) $(execpath music.js)" +
           " $(execpath @xterm//:lib/xterm.js) $(execpath @xterm//:css/xterm.css)" +
           " $(execpath @xterm_addon_webgl//:lib/addon-webgl.js)",

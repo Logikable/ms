@@ -42,10 +42,6 @@ enum class SettingsEntry {
   kJukebox,
   kKeybinds,
   kOptions,
-  // The browser build's only way to back a save up, or bring one in from the
-  // desktop game.
-  kExportSave,
-  kImportSave,
 };
 
 // The Dailies box, top to bottom. Each row appears as its own feature unlocks,

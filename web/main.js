@@ -19,6 +19,14 @@
   const FONT_SIZE = 16;
   const SAVE_DIR = "/save";
   const SAVE_PATH = SAVE_DIR + "/ms.save";
+  // A save reaches the cloud at most this often while playing, and whenever
+  // the tab is hidden or closed.
+  const UPLOAD_EVERY_MS = 5 * 60 * 1000;
+  // How often the page checks that no other device has opened the save.
+  const LEASE_CHECK_MS = 60 * 1000;
+  // What this browser knows of its save beside the cloud's: whose it is, the
+  // cloud version it was last in step with, and whether it has moved on since.
+  const META_KEY = "ms-cloud";
 
   const overlay = document.getElementById("overlay");
   const termElement = document.getElementById("terminal");
@@ -89,8 +97,53 @@
     return new Promise(() => start());
   });
 
+  // The signed-in account, or null; throws when the site can't be reached.
+  const signedIn = async () => {
+    const response = await fetch("/api/me");
+    if (!response.ok) throw new Error("status " + response.status);
+    return (await response.json()).account;
+  };
+
   async function start() {
     show("Loading…");
+    // Signing in comes first: the save lives in the player's account.
+    let account = null;
+    try {
+      account = await signedIn();
+    } catch (e) {
+      show("Can't reach the game's site. Check your connection and try again.",
+           [["Try again", () => location.reload()]], String(e));
+      return;
+    }
+    if (account === null) {
+      show(params.get("signin") === "failed"
+             ? "Signing in didn't work. Try again."
+             : "Sign in to play. Your game is saved to your Google account.",
+           [["Sign in with Google", () => { location.href = "/api/auth/start"; }]]);
+      return;
+    }
+    // This tab's claim on the save: the cloud lets only the device that opened
+    // it last write to it.
+    const device = crypto.randomUUID();
+    let cloud = null;
+    try {
+      const response = await fetch("/api/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device }),
+      });
+      if (!response.ok) throw new Error("status " + response.status);
+      cloud = await response.json();
+    } catch (e) {
+      show("Couldn't load your save. Try again in a moment.",
+           [["Try again", () => location.reload()]], String(e));
+      return;
+    }
+    let meta = {};
+    try {
+      meta = JSON.parse(localStorage.getItem(META_KEY)) || {};
+    } catch {}
+    const storeMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
     const stdin = [];
     const term = new Terminal({
       cols: COLS,
@@ -204,12 +257,92 @@
         queued = null;
         game.FS.syncfs(false, (err) => {
           if (err) console.error("Could not store the save:", err);
+          saved();
           resolve();
         });
       }));
       syncing = queued;
       return queued;
     };
+
+    // --- The cloud save ---
+    // Set once another device opens the save: this tab stops writing it.
+    let lost = false;
+    let lastUpload = 0;
+    let uploading = null;
+    let uploadTimer = null;
+    const loseLease = () => {
+      if (lost) return;
+      lost = true;
+      // The cloud's copy is the one to play from now on, here as anywhere.
+      meta.dirty = false;
+      meta.base = -1;
+      storeMeta();
+      if (window.msMusic) msMusic.pause();
+      show("Your save was opened on another device, so this tab stopped. " +
+           "Your progress up to then is saved.",
+           [["Play here instead", () => location.reload()]]);
+    };
+    const upload = async (keepalive = false) => {
+      if (lost || !meta.dirty || !game) return;
+      let bytes;
+      try {
+        bytes = game.FS.readFile(SAVE_PATH);
+      } catch {
+        return;
+      }
+      const savedAt = meta.saved_at;
+      lastUpload = Date.now();
+      try {
+        const response = await fetch(
+          `/api/save?device=${device}&saved_at=${savedAt}`,
+          { method: "PUT", body: bytes, keepalive: keepalive && bytes.length < 60000 });
+        if (response.status === 409) return loseLease();
+        if (response.status === 401) {
+          show("You were signed out. Sign in again to keep saving.",
+               [["Sign in with Google", () => { location.href = "/api/auth/start"; }]]);
+          return;
+        }
+        if (!response.ok) throw new Error("status " + response.status);
+        const { version } = await response.json();
+        meta.base = version;
+        if (meta.saved_at === savedAt) meta.dirty = false;
+        storeMeta();
+      } catch (e) {
+        // Kept for the next try: the save is still here, marked unsent.
+        console.warn("Couldn't reach the cloud save:", e);
+      }
+    };
+    // Uploads now, or once UPLOAD_EVERY_MS has passed since the last one.
+    const sync = (force = false) => {
+      if (lost || !meta.dirty) return Promise.resolve();
+      const wait = force ? 0 : lastUpload + UPLOAD_EVERY_MS - Date.now();
+      if (wait > 0) {
+        if (!uploadTimer) {
+          uploadTimer = setTimeout(() => { uploadTimer = null; sync(); }, wait);
+        }
+        return Promise.resolve();
+      }
+      if (!uploading) {
+        uploading = upload().finally(() => { uploading = null; });
+      }
+      return uploading;
+    };
+    // The game wrote its save and the browser stored it.
+    const saved = () => {
+      if (lost) return;
+      meta.dirty = true;
+      meta.saved_at = Date.now();
+      storeMeta();
+      sync();
+    };
+    setInterval(async () => {
+      if (lost) return;
+      try {
+        const response = await fetch(`/api/lease?device=${device}`);
+        if (response.ok && !(await response.json()).held) loseLease();
+      } catch {}
+    }, LEASE_CHECK_MS);
 
     let game = null;
     window.msPage = {
@@ -222,27 +355,14 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       },
-      chooseImport(path) {
-        // A file picker opens only from a click, so the player gets a button.
-        const input = document.createElement("input");
-        input.type = "file";
-        input.addEventListener("change", async () => {
-          show(null);
-          term.focus();
-          const file = input.files[0];
-          if (!file) return;
-          game.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
-          game._ms_import_ready();
-        });
-        show("Choose the ms.save to import.", [
-          ["Choose file…", () => input.click()],
-          ["Cancel", () => { show(null); term.focus(); }],
-        ]);
-      },
-      // The save as stored, for the smoke test to import elsewhere.
+      // The save as stored, for the smoke test to load into another account.
       readSave() {
         return Array.from(game.FS.readFile(SAVE_PATH));
       },
+      // Sends the save to the cloud now, for the smoke test.
+      sync: () => sync(true),
+      // What this browser knows of its cloud save, for the smoke test.
+      cloudState: () => ({ ...meta, lost }),
       // Asks the game for a save now, as hiding the tab does.
       save() {
         game._ms_request_save();
@@ -260,10 +380,6 @@
         }
         return lines.join("\n");
       },
-      async reload() {
-        await syncing;
-        location.reload();
-      },
     };
 
     // What to do when the game stops: show why, and the ways forward.
@@ -276,20 +392,12 @@
         buttons.push(["Download the save", () => {
           msPage.download(game.FS.readFile(SAVE_PATH));
         }]);
-        buttons.push(["Delete it and start over", async () => {
-          if (!confirm("Delete this save for good and start a new game?")) {
-            return;
-          }
-          game.FS.unlink(SAVE_PATH);
-          await persist();
-          location.reload();
-        }]);
       }
       show("The game stopped.", buttons, stderrText());
     };
 
-    // The first visit, with no save here yet: a new game, or the one the
-    // player already has in the desktop game. The game waits on the answer.
+    // An account with no save yet: a new game, or one the player already has
+    // as a file. The game waits on the answer.
     const welcome = (module) => {
       const begin = () => {
         show("Loading…");
@@ -302,13 +410,49 @@
         if (!file) return;
         module.FS.writeFile(SAVE_PATH,
                             new Uint8Array(await file.arrayBuffer()));
+        meta = { account, base: 0, dirty: true, saved_at: Date.now() };
+        storeMeta();
         await new Promise((resolve) => module.FS.syncfs(false, resolve));
         begin();
       });
-      show("No save in this browser yet. Start a new game, or bring your " +
-           "characters over from the desktop game: its save is the ms.save " +
-           "file beside the game.",
-           [["New game", begin], ["Import ms.save…", () => input.click()]]);
+      show("Welcome! Start a new save, or load an ms.save file you already have.",
+           [["New save", begin], ["Load ms.save…", () => input.click()]]);
+    };
+
+    // Picks the save to play: the cloud's, unless this browser holds a newer
+    // one that hasn't reached it yet. Returns false when there is neither.
+    const chooseSave = (module) => {
+      const exists = module.FS.analyzePath(SAVE_PATH).exists;
+      if (exists && meta.account !== account) {
+        // Another account's save: kept aside, never played or sent here.
+        module.FS.rename(SAVE_PATH, SAVE_PATH + "." + (meta.account || "unknown")
+                         .replace(/[^A-Za-z0-9_.-]/g, "_"));
+        meta = {};
+      }
+      const local = exists && meta.account === account;
+      if (cloud.save) {
+        // A save this browser played on but never sent wins if it grew from
+        // the cloud's current copy, or if both moved on and it was played more
+        // recently.
+        const keepLocal = local && meta.dirty &&
+          (meta.base === cloud.version || meta.saved_at > cloud.saved_at);
+        if (!keepLocal) {
+          const text = atob(cloud.save.replace(/-/g, "+").replace(/_/g, "/"));
+          module.FS.writeFile(SAVE_PATH,
+                              Uint8Array.from(text, (c) => c.charCodeAt(0)));
+          meta = { account, base: cloud.version, dirty: false,
+                   saved_at: cloud.saved_at };
+          storeMeta();
+        }
+        return true;
+      }
+      if (local) {
+        // Played here but never sent: it goes up as soon as the game runs.
+        meta.dirty = true;
+        storeMeta();
+        return true;
+      }
+      return false;
     };
 
     // Characters take the columns the game's own layout gives them. xterm.js
@@ -374,7 +518,7 @@
         module.addRunDependency("save");
         module.FS.syncfs(true, (err) => {
           if (err) console.error("Could not read the save:", err);
-          if (module.FS.analyzePath(SAVE_PATH).exists) {
+          if (chooseSave(module)) {
             module.removeRunDependency("save");
           } else {
             welcome(module);
@@ -394,12 +538,20 @@
     });
     show(null);
     term.focus();
+    // A save kept from before (played here, never sent) goes up now.
+    sync(true);
 
-    // A hidden tab may never come back, so the game saves on the way out.
-    const leaving = () => msPage.save();
+    // A hidden tab may never come back, so the game saves on the way out, and
+    // the save goes to the cloud as the tab goes.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") leaving();
+      if (document.visibilityState === "hidden") {
+        msPage.save();
+        setTimeout(() => sync(true), 1500);
+      }
     });
-    addEventListener("pagehide", leaving);
+    addEventListener("pagehide", () => {
+      msPage.save();
+      if (!lost && meta.dirty) upload(/*keepalive=*/true);
+    });
   }
 })();

@@ -6,28 +6,43 @@
 
 Steps: build //web:site; encode the music for the web into
 ~/.cache/ms-web-bgm (once per track); lay the site out with the music under
-bgm/; play it in headless Chromium (tools/web_smoke.js); upload it with
-wrangler. The Cloudflare token is read from ~/.config/ms/cloudflare_token.
+bgm/; play it in headless Chromium (tools/web_smoke.js) against a local copy
+of the site's server side (wrangler pages dev) and game server; give the
+Pages project its bindings; upload it with wrangler.
+
+Secrets, all under ~/.config/ms (mode 600): cloudflare_token (deploys),
+google_oauth (client_id= and client_secret= lines), session_key (signs the
+session cookie; made on first use, and replacing it signs everyone out).
 """
 
 import argparse
 import contextlib
+import json
 import os
+import secrets
 import shutil
+import signal
 import socket
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BGM_SRC = os.path.join(ROOT, "bgm")
 BGM_WEB = os.path.expanduser("~/.cache/ms-web-bgm")
 SMOKE_DEPS = os.path.expanduser("~/.cache/ms-web-smoke")
 TOKEN_FILE = os.path.expanduser("~/.config/ms/cloudflare_token")
+OAUTH_FILE = os.path.expanduser("~/.config/ms/google_oauth")
+SESSION_KEY_FILE = os.path.expanduser("~/.config/ms/session_key")
 ACCOUNT_ID = "6f226497da78b76ee8a168eeeb309899"
 PROJECT = "msidle"
+SITE_URL = "https://msidle.logikable.com"
+# The cloud saves (web/worker.js makes its tables).
+D1_DATABASE = "28f95900-fdf1-42e2-9d18-da3cfb2eb8fb"
+WRANGLER = ["npx", "--yes", "wrangler@4"]
 # A track above this is re-encoded down to it; one at or below is copied.
 # 96 kbps stereo keeps the music clean at about half the download.
 WEB_BITRATE = 96000
@@ -113,33 +128,59 @@ def free_port():
         return s.getsockname()[1]
 
 
+def wait_for(url, seconds=120):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(url, timeout=2)
+            return
+        except urllib.error.HTTPError:
+            return
+        except OSError:
+            time.sleep(1)
+    raise SystemExit("smoke: %s never answered" % url)
+
+
 def smoke(site):
-    """Plays the site against a local game server, which must see it arrive."""
+    """Plays the site against local copies of its server side (wrangler, with a
+    throwaway database and sign-in without Google) and of the game server,
+    which must see it arrive."""
     run(["bazelisk", "build", "//server:ms_server"], cwd=ROOT)
     game_port = free_port()
-    logs = tempfile.mkdtemp(prefix="ms-web-server-")
+    scratch = tempfile.mkdtemp(prefix="ms-web-smoke-")
+    logs = os.path.join(scratch, "logs")
+    os.makedirs(logs)
     game = subprocess.Popen(
         [os.path.join(ROOT, "bazel-bin", "server", "ms_server"),
          "--port=%d" % game_port, "--log_dir=" + logs],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     port = free_port()
     page = subprocess.Popen(
-        [sys.executable, os.path.join(ROOT, "tools", "web_serve.py"), site,
-         str(port)])
+        WRANGLER + ["pages", "dev", site, "--ip", "127.0.0.1",
+                    "--port", str(port), "--d1", "DB",
+                    "--persist-to", os.path.join(scratch, "state"),
+                    "--binding", "DEV_LOGIN=1",
+                    "--binding", "GOOGLE_CLIENT_ID=local",
+                    "--binding", "SESSION_KEY=local",
+                    "--show-interactive-dev-session=false"],
+        # Outside the repo: wrangler leaves a .wrangler cache where it runs.
+        cwd=scratch, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
     try:
-        time.sleep(1)
+        wait_for("http://127.0.0.1:%d/" % port)
         run(["node", os.path.join(ROOT, "tools", "web_smoke.js"),
              "http://127.0.0.1:%d/?server=127.0.0.1:%d" % (port, game_port)],
             env=smoke_env())
     finally:
-        page.terminate()
+        # wrangler runs workerd under it: end the whole group.
+        os.killpg(page.pid, signal.SIGTERM)
         page.wait()
         game.terminate()
         game.wait()
     log = "".join(open(os.path.join(logs, name)).read()
                   for name in os.listdir(logs))
-    shutil.rmtree(logs, ignore_errors=True)
-    # The first tab, and the fresh browser that imported its save.
+    shutil.rmtree(scratch, ignore_errors=True)
+    # The first device and the second, each arriving at least once.
     arrived = log.count(" arrived at level ")
     if arrived < 2:
         raise SystemExit("smoke: the server saw %d browser players arrive, "
@@ -147,12 +188,55 @@ def smoke(site):
     print("smoke: the server saw %d browser players arrive" % arrived)
 
 
+def secret_lines(path):
+    with open(path) as f:
+        return dict(line.strip().split("=", 1) for line in f if "=" in line)
+
+
+def session_key():
+    if not os.path.exists(SESSION_KEY_FILE):
+        old = os.umask(0o077)
+        try:
+            with open(SESSION_KEY_FILE, "w") as f:
+                f.write(secrets.token_urlsafe(48))
+        finally:
+            os.umask(old)
+    with open(SESSION_KEY_FILE) as f:
+        return f.read().strip()
+
+
+def configure(token):
+    """Gives the Pages project the database and secrets web/worker.js uses."""
+    oauth = secret_lines(OAUTH_FILE)
+    env_vars = {
+        "GOOGLE_CLIENT_ID": {"type": "plain_text", "value": oauth["client_id"]},
+        "GOOGLE_CLIENT_SECRET": {"type": "secret_text",
+                                 "value": oauth["client_secret"]},
+        "SESSION_KEY": {"type": "secret_text", "value": session_key()},
+    }
+    body = {"deployment_configs": {"production": {
+        "d1_databases": {"DB": {"id": D1_DATABASE}},
+        "env_vars": env_vars,
+    }}}
+    request = urllib.request.Request(
+        "https://api.cloudflare.com/client/v4/accounts/%s/pages/projects/%s" %
+        (ACCOUNT_ID, PROJECT),
+        data=json.dumps(body).encode(), method="PATCH",
+        headers={"Authorization": "Bearer " + token,
+                 "Content-Type": "application/json"})
+    with urllib.request.urlopen(request) as response:
+        if not json.load(response).get("success"):
+            raise SystemExit("could not configure the Pages project")
+    print("configured the Pages project's bindings")
+
+
 def publish(site, version):
     with open(TOKEN_FILE) as f:
         token = f.read().strip()
+    configure(token)
     env = dict(os.environ, CLOUDFLARE_API_TOKEN=token,
                CLOUDFLARE_ACCOUNT_ID=ACCOUNT_ID)
-    run(["npx", "--yes", "wrangler@4", "pages", "deploy", site,
+    run(WRANGLER + ["pages", "deploy", site,
          "--project-name", PROJECT, "--branch", "main",
          "--commit-message", "web " + version, "--commit-dirty=true"],
         # Outside the repo: wrangler leaves a .wrangler cache where it runs.
@@ -178,8 +262,7 @@ def main():
             print("dry run: version %s tested, not published" % version)
             return
         publish(site, version)
-        print("published version %s to https://msidle.logikable.com (project %s)" %
-              (version, PROJECT))
+        print("published version %s to %s" % (version, SITE_URL))
     finally:
         if not keep:
             shutil.rmtree(site, ignore_errors=True)
