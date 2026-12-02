@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // The game lives at msidle.logikable.com, the same site as its server.
+  if (location.hostname === "msidle.pages.dev") {
+    location.replace("https://msidle.logikable.com" + location.pathname + location.search);
+  }
+</script>
 <title>MS Idle</title>
 <link rel="stylesheet" href="@BASE@/xterm.css">
 <style>

@@ -51,6 +51,10 @@ scp -q -P "$SSH_PORT" server/ms-server.service \
 scp -q -P "$SSH_PORT" server/caddy/ms-caddy.service \
   "$SCP_REMOTE:.config/systemd/user/ms-caddy.service"
 scp -q -P "$SSH_PORT" server/caddy/caddy.json "$SCP_REMOTE:ms/caddy/caddy.json"
+$SSH 'mkdir -p ~/ms/ddns'
+scp -q -P "$SSH_PORT" server/ddns/update_dns.sh "$SCP_REMOTE:ms/ddns/update_dns.sh"
+scp -q -P "$SSH_PORT" server/ddns/ms-ddns.service server/ddns/ms-ddns.timer \
+  "$SCP_REMOTE:.config/systemd/user/"
 if ! $SSH 'cmp -s - ~/ms/caddy/caddy' < "$CADDY_BIN"; then
   scp -q -P "$SSH_PORT" "$CADDY_BIN" "$SCP_REMOTE:ms/caddy/caddy.new"
 fi
@@ -72,6 +76,8 @@ $SSH 'set -e
   systemctl --user enable ms-caddy
   systemctl --user restart ms-caddy
   systemctl --user enable --now ms-server
+  chmod +x ~/ms/ddns/update_dns.sh
+  systemctl --user enable --now ms-ddns.timer
   sleep 1
   systemctl --user is-active ms-server ms-caddy'
 

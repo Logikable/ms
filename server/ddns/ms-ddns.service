@@ -1,0 +1,11 @@
+# Points play.logikable.com at the box's current public IP. Installed by
+# tools/deploy_server.sh; run by ms-ddns.timer.
+
+[Unit]
+Description=Keep play.logikable.com pointing at this box
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/ms/caddy/env
+ExecStart=%h/ms/ddns/update_dns.sh

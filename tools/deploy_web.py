@@ -1,4 +1,4 @@
-"""Builds the browser game and publishes it to Cloudflare Pages (msidle.pages.dev).
+"""Builds the browser game and publishes it to Cloudflare Pages (msidle.logikable.com).
 
   python3 tools/deploy_web.py             # build, smoke test, publish
   python3 tools/deploy_web.py --dry-run   # everything but the publish
@@ -178,7 +178,7 @@ def main():
             print("dry run: version %s tested, not published" % version)
             return
         publish(site, version)
-        print("published version %s to https://%s.pages.dev" %
+        print("published version %s to https://msidle.logikable.com (project %s)" %
               (version, PROJECT))
     finally:
         if not keep:
