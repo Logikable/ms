@@ -4,7 +4,8 @@
  * caller only says what should be playing now. Requesting the track already
  * playing costs nothing, so the frame loop can ask every tick.
  *
- * miniaudio runs its own thread, so nothing here blocks the ftxui event loop. A
+ * miniaudio runs its own thread, so nothing here blocks the ftxui event loop.
+ * The browser build plays through the page instead (music_player_web.cc). A
  * build with no audio, or a machine with no sound device, leaves `ready()`
  * false and every call below does nothing: silence is never an error.
  */
@@ -14,7 +15,9 @@
 #include <string>
 #include <string_view>
 
+#ifndef __EMSCRIPTEN__
 #include "miniaudio/miniaudio.h"
+#endif
 
 namespace ms {
 
@@ -101,6 +104,7 @@ class MusicPlayer {
   void FadeOutLive();
 
   bool ready_ = false;
+#ifndef __EMSCRIPTEN__
   ma_context context_;
   ma_engine engine_;
   // Two slots: the one playing, and the one fading out behind it. Each slot
@@ -109,6 +113,7 @@ class MusicPlayer {
   ma_sound sounds_[2];
   bool loaded_[2] = {false, false};
   int live_ = 0;
+#endif
   std::string playing_;
   bool looping_ = false;
   bool paused_ = false;

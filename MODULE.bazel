@@ -19,6 +19,14 @@ bazel_dep(name = "rules_python", version = "1.7.0")
 bazel_dep(name = "googletest", version = "1.15.2")
 bazel_dep(name = "ftxui", version = "6.1.9")
 
+# The browser build reads keys on a pthread; upstream's emscripten_sleep there
+# would force ASYNCIFY on the whole game.
+single_version_override(
+    module_name = "ftxui",
+    patch_strip = 1,
+    patches = ["//third_party:ftxui_web_sleep.patch"],
+)
+
 # The sims' allocator; see //analysis:sim.bzl.
 bazel_dep(name = "mimalloc", version = "3.5.3.bcr.1")
 
@@ -48,3 +56,26 @@ llvm_mingw = use_extension("//tools:llvm_mingw.bzl", "llvm_mingw")
 use_repo(llvm_mingw, "llvm_mingw")
 
 register_toolchains("@llvm_mingw//:toolchain")
+
+# Compiles the game to WebAssembly for the browser build (//web). Only a
+# wasm_cc_binary's transition ever selects it.
+bazel_dep(name = "emsdk", version = "7.0.1")
+
+# The terminal the browser build draws into, served beside it so the page
+# needs nothing from another site (which offline play and the cross-origin
+# isolation threads need both rule out).
+http_archive(
+    name = "xterm",
+    build_file_content = 'exports_files(["lib/xterm.js", "css/xterm.css"])',
+    sha256 = "908e66e04af6c8dc6b00dd3b54de088e2e81e5ed866284fd6c2fb3c2d1c7a3f6",
+    strip_prefix = "package",
+    url = "https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz",
+)
+
+http_archive(
+    name = "xterm_addon_webgl",
+    build_file_content = 'exports_files(["lib/addon-webgl.js"])',
+    sha256 = "b51c9ca08dfd1b35e1f1b833334497a9a8412110569b26e03cb6e1ab7341fb61",
+    strip_prefix = "package",
+    url = "https://registry.npmjs.org/@xterm/addon-webgl/-/addon-webgl-0.19.0.tgz",
+)

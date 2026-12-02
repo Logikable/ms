@@ -1,0 +1,311 @@
+// Starts the game in the page: one tab at a time, its save in the browser's
+// storage, its screen in an xterm.js terminal at the size the game is laid out
+// for (src/frontend/main_layout.h), scaled to fill the window.
+"use strict";
+
+(async () => {
+  const BASE = document.currentScript.dataset.base;
+  const COLS = 120;
+  const ROWS = 30;
+  const SAVE_DIR = "/save";
+  const SAVE_PATH = SAVE_DIR + "/ms.save";
+
+  const overlay = document.getElementById("overlay");
+  const termElement = document.getElementById("terminal");
+
+  // Shows `text` over the page, with `buttons` ([label, onClick]) under it.
+  // Null text hides it.
+  const show = (text, buttons = [], detail = "") => {
+    if (text === null) {
+      overlay.hidden = true;
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "box";
+    const p = document.createElement("p");
+    p.textContent = text;
+    box.appendChild(p);
+    if (detail) {
+      const pre = document.createElement("pre");
+      pre.textContent = detail;
+      box.appendChild(pre);
+    }
+    for (const [label, onClick] of buttons) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.addEventListener("click", onClick);
+      box.appendChild(b);
+    }
+    overlay.replaceChildren(box);
+    overlay.hidden = false;
+    const first = box.querySelector("button");
+    if (first) first.focus();
+  };
+
+  // The service worker keeps the game for offline play, and adds the two
+  // headers threads need on a host that doesn't send them.
+  if ("serviceWorker" in navigator) {
+    try {
+      await navigator.serviceWorker.register("sw.js");
+    } catch (e) {
+      console.warn("No service worker:", e);
+    }
+  }
+  if (!window.crossOriginIsolated) {
+    if (navigator.serviceWorker && navigator.serviceWorker.controller === null &&
+        !sessionStorage.getItem("ms-reloaded")) {
+      sessionStorage.setItem("ms-reloaded", "1");
+      location.reload();
+      return;
+    }
+    show("This browser can't run the game: it needs SharedArrayBuffer. " +
+         "Try a current Chrome, Edge, Firefox or Safari.");
+    return;
+  }
+  sessionStorage.removeItem("ms-reloaded");
+
+  // One tab at a time: two would each write their own copy of the save.
+  if (!navigator.locks) {
+    show("This browser is too old to run the game.");
+    return;
+  }
+  navigator.locks.request("ms-game", { ifAvailable: true }, (lock) => {
+    if (lock === null) {
+      show("The game is already open in another tab. Close that one first.",
+           [["Try again", () => location.reload()]]);
+      return;
+    }
+    // Held for as long as this tab lives.
+    return new Promise(() => start());
+  });
+
+  async function start() {
+    show("Loading…");
+    const term = new Terminal({
+      cols: COLS,
+      rows: ROWS,
+      scrollback: 0,
+      cursorBlink: false,
+      fontFamily: '"Cascadia Mono", Consolas, "DejaVu Sans Mono", ' +
+                  'Menlo, "Noto Sans Mono", monospace',
+      theme: { background: "#000000" },
+    });
+    term.open(termElement);
+    try {
+      term.loadAddon(new WebglAddon.WebglAddon());
+    } catch (e) {
+      console.warn("No WebGL, drawing with the DOM renderer:", e);
+    }
+
+    // The font size at which COLS x ROWS fills the window. Cells scale with
+    // the font, so measure once at a large size and scale down, then step
+    // down if rounding left it a pixel too wide.
+    const screenSize = () => {
+      const s = termElement.querySelector(".xterm-screen");
+      return [s.offsetWidth, s.offsetHeight];
+    };
+    const fit = () => {
+      const probe = 40;
+      term.options.fontSize = probe;
+      const [w, h] = screenSize();
+      let size = Math.floor(probe * Math.min(innerWidth / w, innerHeight / h));
+      size = Math.max(6, size);
+      term.options.fontSize = size;
+      while (size > 6) {
+        const [w2, h2] = screenSize();
+        if (w2 <= innerWidth && h2 <= innerHeight) break;
+        term.options.fontSize = --size;
+      }
+    };
+    fit();
+    addEventListener("resize", fit);
+    termElement.classList.add("ready");
+    termElement.addEventListener("pointerdown", () => term.focus());
+
+    // Keys go to the game as the bytes a terminal would send.
+    const stdin = [];
+    const encoder = new TextEncoder();
+    term.onData((s) => {
+      for (const b of encoder.encode(s)) stdin.push(b);
+    });
+    term.onBinary((s) => {
+      for (let i = 0; i < s.length; ++i) stdin.push(s.charCodeAt(i) & 0xff);
+    });
+
+    // ftxui ends every frame with a NUL, so the screen is written whole.
+    const stdout = [];
+    const stderr = [];
+    const onStdout = (code) => {
+      if (code === 0) {
+        term.write(new Uint8Array(stdout));
+        stdout.length = 0;
+      } else {
+        stdout.push(code);
+      }
+    };
+    const decoder = new TextDecoder();
+    const stderrText = () => decoder.decode(new Uint8Array(stderr)).trim();
+
+    // Writes to /save reach the browser's storage only when synced. Syncs run
+    // one at a time, and one asked for during another runs after it.
+    let syncing = Promise.resolve();
+    let queued = null;
+    const persist = () => {
+      if (queued) return queued;
+      queued = syncing.then(() => new Promise((resolve) => {
+        queued = null;
+        game.FS.syncfs(false, (err) => {
+          if (err) console.error("Could not store the save:", err);
+          resolve();
+        });
+      }));
+      syncing = queued;
+      return queued;
+    };
+
+    let game = null;
+    window.msPage = {
+      persist,
+      download(bytes) {
+        const url = URL.createObjectURL(new Blob([bytes]));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ms.save";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      },
+      chooseImport(path) {
+        // A file picker opens only from a click, so the player gets a button.
+        const input = document.createElement("input");
+        input.type = "file";
+        input.addEventListener("change", async () => {
+          show(null);
+          term.focus();
+          const file = input.files[0];
+          if (!file) return;
+          game.FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+          game._ms_import_ready();
+        });
+        show("Choose the ms.save to import.", [
+          ["Choose file…", () => input.click()],
+          ["Cancel", () => { show(null); term.focus(); }],
+        ]);
+      },
+      // The save as stored, for the smoke test to import elsewhere.
+      readSave() {
+        return Array.from(game.FS.readFile(SAVE_PATH));
+      },
+      // Asks the game for a save now, as hiding the tab does.
+      save() {
+        game._ms_request_save();
+      },
+      // What the terminal shows, for the smoke test (tools/web_smoke.js).
+      screenText() {
+        const buffer = term.buffer.active;
+        const lines = [];
+        for (let y = 0; y < buffer.length; ++y) {
+          lines.push(buffer.getLine(y).translateToString(true));
+        }
+        return lines.join("\n");
+      },
+      async reload() {
+        await syncing;
+        location.reload();
+      },
+    };
+
+    // What to do when the game stops: show why, and the ways forward.
+    const stopped = () => {
+      const exists = (() => {
+        try { return game.FS.analyzePath(SAVE_PATH).exists; } catch { return false; }
+      })();
+      const buttons = [["Reload", () => location.reload()]];
+      if (exists) {
+        buttons.push(["Download the save", () => {
+          msPage.download(game.FS.readFile(SAVE_PATH));
+        }]);
+        buttons.push(["Delete it and start over", async () => {
+          if (!confirm("Delete this save for good and start a new game?")) {
+            return;
+          }
+          game.FS.unlink(SAVE_PATH);
+          await persist();
+          location.reload();
+        }]);
+      }
+      show("The game stopped.", buttons, stderrText());
+    };
+
+    // The first visit, with no save here yet: a new game, or the one the
+    // player already has in the desktop game. The game waits on the answer.
+    const welcome = (module) => {
+      const begin = () => {
+        show("Loading…");
+        module.removeRunDependency("save");
+      };
+      const input = document.createElement("input");
+      input.type = "file";
+      input.addEventListener("change", async () => {
+        const file = input.files[0];
+        if (!file) return;
+        module.FS.writeFile(SAVE_PATH,
+                            new Uint8Array(await file.arrayBuffer()));
+        await new Promise((resolve) => module.FS.syncfs(false, resolve));
+        begin();
+      });
+      show("No save in this browser yet. Start a new game, or bring your " +
+           "characters over from the desktop game: its save is the ms.save " +
+           "file beside the game.",
+           [["New game", begin], ["Import ms.save…", () => input.click()]]);
+    };
+
+    const script = document.createElement("script");
+    script.src = BASE + "/ms.js";
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+
+    let runtime = null;
+    game = await createGame({
+      locateFile: (path) => BASE + "/" + path,
+      preRun: [(module) => {
+        runtime = module;
+        // 0 when there's nothing: ftxui reads one byte at a time until it
+        // gets a NUL, and an empty read would leave its last byte in place.
+        module.FS.init(() => (stdin.length ? stdin.shift() : 0),
+                       onStdout,
+                       (code) => stderr.push(code));
+        module.FS.mkdir(SAVE_DIR);
+        module.FS.mount(module.IDBFS, { autoPersist: false }, SAVE_DIR);
+        module.addRunDependency("save");
+        module.FS.syncfs(true, (err) => {
+          if (err) console.error("Could not read the save:", err);
+          if (module.FS.analyzePath(SAVE_PATH).exists) {
+            module.removeRunDependency("save");
+          } else {
+            welcome(module);
+          }
+        });
+      }],
+      onRuntimeInitialized() {
+        // Before main runs, so the game lays itself out at this size.
+        runtime._ftxui_on_resize(COLS, ROWS);
+      },
+      print: (s) => console.log(s),
+      printErr: (s) => console.error(s),
+      onExit: stopped,
+      onAbort: stopped,
+    });
+    show(null);
+    term.focus();
+
+    // A hidden tab may never come back, so the game saves on the way out.
+    const leaving = () => msPage.save();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") leaving();
+    });
+    addEventListener("pagehide", leaving);
+  }
+})();

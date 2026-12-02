@@ -176,6 +176,7 @@ cc_library(
     srcs = ["character_select_panel.cc"],
     hdrs = ["character_select_panel.h"],
     deps = [
+        "//src:build_config",
         "//src:game_state",
         "//src:roster",
         "//src/character",

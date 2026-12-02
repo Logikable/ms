@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "ftxui/component/event.hpp"
+#include "src/build_config.h"
 #include "src/character/account/familiar.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
@@ -45,6 +46,8 @@
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/roster.h"
+#include "src/save/save.h"
+#include "src/web/page.h"
 
 namespace ms {
 namespace {
@@ -1142,7 +1145,10 @@ bool TuiController::OnMainViewEvent(ftxui::Event event) {
       expanded_panel_ = kNoPanel;
       return true;
     }
-    OpenQuit();
+    // The browser has no Quit: closing the tab is how a player leaves.
+    if (!kWebBuild) {
+      OpenQuit();
+    }
     return true;
   }
   if (!IsSwitchPanel(event)) {
@@ -1471,6 +1477,8 @@ bool TuiController::OnScreenEvent(ftxui::Event event) {
       return OnJukeboxEvent(event);
     case kOffline:
       return OnOfflineEvent(event);
+    case kImportSave:
+      return OnImportSaveEvent(event);
     case kQuit:
       return OnQuitEvent(event);
     case kMain:
@@ -1855,6 +1863,23 @@ void TuiController::OpenQuit() {
   quit_prompt_.Open(/*cancel_selected=*/true);
   quit_return_ = OnCharacterSelect() ? kCharacterSelect : kMain;
   screen_ = kQuit;
+}
+
+bool TuiController::OnImportSaveEvent(ftxui::Event event) {
+  ConfirmChoice choice = import_prompt_.OnEvent(event);
+  if (choice == ConfirmChoice::kConfirmed) {
+    // The page answers later, if the player picks a file at all; Tui takes it
+    // from there.
+    ChooseSaveToImport();
+    screen_ = kMenuBox;
+  } else if (choice == ConfirmChoice::kCancelled) {
+    screen_ = kMenuBox;
+  }
+  return true;
+}
+
+void TuiController::NoteImportFailed(const std::string& reason) {
+  notification_.Raise({"Import failed.", reason});
 }
 
 bool TuiController::OnQuitEvent(ftxui::Event event) {
@@ -4309,6 +4334,14 @@ void TuiController::OpenBoxEntry() {
         case SettingsEntry::kJukebox:
           jukebox_panel_.Reset();
           screen_ = kJukebox;
+          return;
+        case SettingsEntry::kExportSave:
+          DownloadSave(SaveGameToBytes(state_));
+          notification_.Raise({"Save exported to your downloads."});
+          return;
+        case SettingsEntry::kImportSave:
+          import_prompt_.Open(/*cancel_selected=*/true);
+          screen_ = kImportSave;
           return;
       }
       return;

@@ -62,6 +62,7 @@
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/save/save.h"
+#include "src/web/page.h"
 
 namespace ms {
 namespace {
@@ -332,7 +333,8 @@ void Tui::Run() {
         Tick();
         std::chrono::steady_clock::time_point now =
             std::chrono::steady_clock::now();
-        if (controller_.TakeSaveRequest()) {
+        TakeImportedSave();
+        if (controller_.TakeSaveRequest() || ms::TakePageSaveRequest()) {
           save_policy_.Save(state_, now);
         } else {
           save_policy_.AutosaveIfDue(state_, now);
@@ -359,6 +361,23 @@ void Tui::Run() {
   // Every way out of the loop ends here (the quit dialog, Ctrl+C, a closed
   // window), so this is the one place the final save needs to happen.
   save_policy_.Save(state_, std::chrono::steady_clock::now());
+}
+
+void Tui::TakeImportedSave() {
+  std::optional<std::string> bytes = ms::TakeImportedSave();
+  if (!bytes.has_value() || !save_policy_.saving()) {
+    return;
+  }
+  LoadResult result = ImportSave(state_, *bytes, save_policy_.path());
+  if (result.status != LoadStatus::kLoaded) {
+    controller_.NoteImportFailed(result.message);
+    return;
+  }
+  // The file on disk is now the imported game, and this one must not save
+  // over it before the reload starts the game again from it.
+  save_policy_.Disable();
+  PersistSaves();
+  ReloadPage();
 }
 
 ftxui::Element Tui::RenderFrame() {
@@ -605,6 +624,15 @@ ftxui::Element Tui::BuffBuyDialog() {
                         affordable)),
       },
       ConfirmButtons(controller_.buff_buy_prompt().focus(), affordable));
+}
+
+ftxui::Element Tui::ImportSaveDialog() {
+  return DialogWindow(
+      " Import Save ",
+      {CenteredRow("Replace every character here with"),
+       CenteredRow("the save file you choose next?"), ThemedSeparator(),
+       CenteredRow("Export Save first to keep a copy.")},
+      controller_.import_prompt().Render());
 }
 
 ftxui::Element Tui::QuitDialog() {
@@ -1168,6 +1196,8 @@ ftxui::Element Tui::RenderScreen() {
       return OverMain(SkillLearnDialog());
     case kJobAdvance:
       return OverMain(JobAdvanceDialog());
+    case kImportSave:
+      return Overlay(RenderMenuBox(), ImportSaveDialog());
     case kQuit:
       // Over the screen it was opened from. The character select is the only
       // one that isn't the main view, and showing a game behind the question

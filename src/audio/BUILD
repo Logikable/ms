@@ -11,17 +11,23 @@ embedded_audio(
     empty_src = "tracks_off.cc",
     hdr = "tracks.h",
     tracks = "//bgm:all",
+    web = "//src:web",
 )
 
 cc_library(
     name = "music_player",
-    srcs = ["music_player.cc"],
+    srcs = select({
+        "//src:web": ["music_player_web.cc"],
+        "//conditions:default": ["music_player.cc"],
+    }),
     hdrs = ["music_player.h"],
     deps = [
         ":tracks",
         "//src:build_config",
-        "@miniaudio",
-    ],
+    ] + select({
+        "//src:web": [],
+        "//conditions:default": ["@miniaudio"],
+    }),
 )
 
 cc_library(

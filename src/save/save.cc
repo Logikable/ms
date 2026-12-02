@@ -21,6 +21,7 @@
 #include "src/protos/save.pb.h"
 #include "src/roster.h"
 #include "src/save/save_migration.h"
+#include "src/web/page.h"
 
 namespace ms {
 namespace {
@@ -142,12 +143,10 @@ std::string SaveGameToBytes(const GameState& state) {
   return bytes;
 }
 
-bool SaveGameToFile(const GameState& state, const std::string& path) {
-  std::string bytes = SaveGameToBytes(state);
-  if (bytes.empty()) {
-    return false;
-  }
+namespace {
 
+// Writes `bytes` over `path` by way of a temp file and a rename.
+bool WriteSaveBytes(const std::string& bytes, const std::string& path) {
   std::filesystem::path target(path);
   std::filesystem::path temp = target.parent_path() / kTempFileName;
   {
@@ -177,6 +176,30 @@ bool SaveGameToFile(const GameState& state, const std::string& path) {
     return false;
   }
   return true;
+}
+
+}  // namespace
+
+bool SaveGameToFile(const GameState& state, const std::string& path) {
+  std::string bytes = SaveGameToBytes(state);
+  return !bytes.empty() && WriteSaveBytes(bytes, path);
+}
+
+LoadResult ImportSave(const GameState& state, const std::string& bytes,
+                      const std::string& path) {
+  // Read into a separate game first, so a file that isn't a save never
+  // replaces one that is.
+  GameState scratch(state.equips, state.scrolls, state.items, state.mobs,
+                    state.maps, state.skills, GameMode::kPlay, TestOptions(),
+                    /*seed=*/1u, state.equip_sets, state.bosses);
+  LoadResult result = LoadGameFromBytes(scratch, bytes);
+  if (result.status != LoadStatus::kLoaded) {
+    return result;
+  }
+  if (!WriteSaveBytes(bytes, path)) {
+    return {LoadStatus::kUnreadable, "The save could not be written."};
+  }
+  return result;
 }
 
 LoadResult LoadGameFromFile(GameState& state, const std::string& path) {
@@ -254,6 +277,7 @@ bool SavePolicy::Save(const GameState& state,
     LOG(ERROR) << "Could not save the game to " << path_;
     return false;
   }
+  PersistSaves();
   return true;
 }
 

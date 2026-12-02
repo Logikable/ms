@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ftxui/dom/elements.hpp"
+#include "src/build_config.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
 #include "src/character/job_name.h"
@@ -127,7 +128,8 @@ void CharacterSelectPanel::MoveButton(int delta) {
   if (!on_buttons()) {
     return;
   }
-  button_ = std::clamp(button_ + delta, 0, 1);
+  // The browser has no Quit: closing the tab is how a player leaves.
+  button_ = std::clamp(button_ + delta, 0, kWebBuild ? 0 : 1);
 }
 
 void CharacterSelectPanel::SwitchActivity(int delta) {
@@ -222,8 +224,11 @@ ftxui::Element CharacterSelectPanel::RenderButtons() const {
   return ftxui::hbox({
              ftxui::text(" "),
              ActionButton(kCreateLabel, on_buttons() && button_ == 0),
-             ftxui::text("  "),
-             ActionButton(kQuitLabel, on_buttons() && button_ == 1),
+             kWebBuild
+                 ? ftxui::text("")
+                 : ftxui::hbox({ftxui::text("  "),
+                                ActionButton(kQuitLabel,
+                                             on_buttons() && button_ == 1)}),
              ftxui::text(" "),
          }) |
          ftxui::hcenter;

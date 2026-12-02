@@ -35,6 +35,7 @@
 #include "src/protos/skill.pb.h"
 #include "src/save/save.h"
 #include "src/save/save_lock.h"
+#include "src/web/page.h"
 
 ABSL_FLAG(std::string, mode, "play",
           "Which state to start in: 'play' for a new character on Maple "
@@ -183,10 +184,13 @@ bool LoadSave(ms::GameState& state, const std::string& save_path,
     // recoverable, and starting a new game would overwrite it within thirty
     // seconds. Naming the file and the way out keeps this from being a dead
     // end.
+    // The page offers its own way out of this (web/main.js).
     std::fprintf(stderr,
-                 "%s\n\nThe game will not start until that file is dealt "
-                 "with. Move it somewhere safe to begin a new character, or "
-                 "put back a copy that works.\n",
+                 ms::kWebBuild
+                     ? "%s\n"
+                     : "%s\n\nThe game will not start until that file is "
+                       "dealt with. Move it somewhere safe to begin a new "
+                       "character, or put back a copy that works.\n",
                  load.message.c_str());
     return false;
   }
@@ -230,9 +234,13 @@ int main(int argc, char** argv) {
   ms::OfflineReport offline;
   std::unique_ptr<ms::SaveLock> save_lock;
   if (mode == ms::GameMode::kPlay) {
-    save_path = ms::SavePathFor(argv[0]);
-    save_lock = std::make_unique<ms::SaveLock>(save_path);
-    if (save_lock->taken_elsewhere()) {
+    // The browser build's save is in the page's storage, and the page holds
+    // the one-tab lock itself before starting the game.
+    save_path = ms::kWebBuild ? ms::kWebSavePath : ms::SavePathFor(argv[0]);
+    if (!ms::kWebBuild) {
+      save_lock = std::make_unique<ms::SaveLock>(save_path);
+    }
+    if (save_lock != nullptr && save_lock->taken_elsewhere()) {
       std::fprintf(stderr,
                    "This save is already open in another window.\n\nClose "
                    "that one first. To play two characters at once, run "

@@ -28,6 +28,7 @@ cc_library(
         "//src:roster",
         "//src/item",
         "//src/protos:save_proto_cc",
+        "//src/web:page",
         "@abseil-cpp//absl/log",
     ],
 )

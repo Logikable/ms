@@ -567,6 +567,11 @@ class TuiController {
   }
 
   // The quit dialog's prompt, for the same reason.
+  const ConfirmPrompt& import_prompt() const {
+    return import_prompt_;
+  }
+  // Says why the file the player picked to import wasn't taken.
+  void NoteImportFailed(const std::string& reason);
   const ConfirmPrompt& quit_prompt() const {
     return quit_prompt_;
   }
@@ -842,6 +847,7 @@ class TuiController {
   Screen HexaStatReturn() const;
   bool OnJobInspectEvent(ftxui::Event event);
   bool OnJobAdvanceEvent(ftxui::Event event);
+  bool OnImportSaveEvent(ftxui::Event event);
   bool OnQuitEvent(ftxui::Event event);
   bool OnCharacterSelectEvent(ftxui::Event event);
   bool OnLegionEvent(ftxui::Event event);
@@ -1269,6 +1275,7 @@ class TuiController {
   FamiliarCubePanel familiar_cube_panel_;
   ConfirmPrompt job_advance_prompt_;
   ConfirmPrompt quit_prompt_;
+  ConfirmPrompt import_prompt_;
   // The boss confirmation and the fight it asks about. The title is stored so
   // the dialog's question can't change under the player.
   ConfirmPrompt boss_prompt_;

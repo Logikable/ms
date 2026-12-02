@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MS Idle</title>
+<link rel="stylesheet" href="@BASE@/xterm.css">
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: system-ui, sans-serif;
+    color: #ddd;
+  }
+  #terminal {
+    visibility: hidden;
+  }
+  #terminal.ready {
+    visibility: visible;
+  }
+  #overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.8);
+    /* Above xterm's own layered canvases. */
+    z-index: 100;
+  }
+  #overlay[hidden] {
+    display: none;
+  }
+  #overlay .box {
+    max-width: 36em;
+    padding: 1.5em 2em;
+    border: 1px solid #4a7fd0;
+    background: #0b0f18;
+    line-height: 1.5;
+  }
+  #overlay pre {
+    white-space: pre-wrap;
+    font-size: 0.9em;
+    color: #f88;
+  }
+  #overlay button {
+    margin: 0.75em 0.75em 0 0;
+    padding: 0.4em 1em;
+    font: inherit;
+    color: #fff;
+    background: #1d3d70;
+    border: 1px solid #4a7fd0;
+    cursor: pointer;
+  }
+  #overlay button:focus {
+    outline: 2px solid #fff;
+  }
+</style>
+</head>
+<body>
+<div id="terminal"></div>
+<div id="overlay"><div class="box"><p id="overlay-text">Loading…</p></div></div>
+<script src="@BASE@/xterm.js"></script>
+<script src="@BASE@/addon-webgl.js"></script>
+<script src="@BASE@/music.js"></script>
+<script src="@BASE@/main.js" data-base="@BASE@"></script>
+</body>
+</html>

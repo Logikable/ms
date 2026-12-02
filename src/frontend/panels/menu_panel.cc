@@ -27,6 +27,10 @@ std::string SettingsEntryName(SettingsEntry entry) {
       return "Keybinds";
     case SettingsEntry::kOptions:
       return "Options";
+    case SettingsEntry::kExportSave:
+      return "Export Save";
+    case SettingsEntry::kImportSave:
+      return "Import Save";
   }
   return "";
 }
@@ -168,13 +172,20 @@ void MenuPanel::MoveBoxCursor(int delta) {
 }
 
 std::vector<SettingsEntry> MenuPanel::SettingsEntries() {
+  std::vector<SettingsEntry> entries;
   // No Jukebox in a build without music: the screen would have nothing to list
   // or play.
-  if (!kAudioEnabled) {
-    return {SettingsEntry::kKeybinds, SettingsEntry::kOptions};
+  if (kAudioEnabled) {
+    entries.push_back(SettingsEntry::kJukebox);
   }
-  return {SettingsEntry::kJukebox, SettingsEntry::kKeybinds,
-          SettingsEntry::kOptions};
+  entries.push_back(SettingsEntry::kKeybinds);
+  entries.push_back(SettingsEntry::kOptions);
+  // A desktop save is a file the player can already copy.
+  if (kWebBuild) {
+    entries.push_back(SettingsEntry::kExportSave);
+    entries.push_back(SettingsEntry::kImportSave);
+  }
+  return entries;
 }
 
 SettingsEntry MenuPanel::selected_settings_entry() const {

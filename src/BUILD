@@ -43,11 +43,25 @@ config_setting(
     values = {"define": "audio=off"},
 )
 
+# The browser build (//web). It has no multiplayer until the server speaks
+# WebSocket, and plays its music from files the page fetches rather than from
+# the binary.
+config_setting(
+    name = "web",
+    constraint_values = ["@platforms//os:emscripten"],
+)
+
 cc_library(
     name = "build_config",
     hdrs = ["build_config.h"],
     defines = select({
         ":multiplayer_off": ["MS_MULTIPLAYER_OFF"],
+        "//conditions:default": [],
+    }) + select({
+        ":web": [
+            "MS_MULTIPLAYER_OFF",
+            "MS_WEB",
+        ],
         "//conditions:default": [],
     }) + select({
         ":audio_off": ["MS_AUDIO_OFF"],
@@ -299,6 +313,7 @@ cc_library(
 )
 
 _MAIN_DEPS = [
+    "//src/web:page",
     ":build_config",
     ":console",
     ":embedded_data",
@@ -331,6 +346,26 @@ _MAIN_DEPS = [
 cc_binary(
     name = "ms",
     srcs = ["main.cc"],
+    linkopts = select({
+        ":web": [
+            # main() runs on a worker, so the game's loop can block while the
+            # page's own thread stays free to draw and take keys.
+            "-sPROXY_TO_PTHREAD",
+            "-sALLOW_MEMORY_GROWTH",
+            # So the page hears when the game stops, and can say why.
+            "-sEXIT_RUNTIME",
+            "-sINITIAL_MEMORY=256MB",
+            "-sSTACK_SIZE=8MB",
+            "-sDEFAULT_PTHREAD_STACK_SIZE=4MB",
+            "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,UTF8ToString,addRunDependency,removeRunDependency",
+            "-sEXPORTED_FUNCTIONS=_main,_ftxui_on_resize",
+            "-sMODULARIZE",
+            "-sEXPORT_NAME=createGame",
+            "-sENVIRONMENT=web,worker",
+            "-lidbfs.js",
+        ],
+        "//conditions:default": [],
+    }),
     deps = _MAIN_DEPS,
 )
 

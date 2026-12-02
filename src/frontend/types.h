@@ -223,6 +223,9 @@ enum Screen : int {
   // The card a returning player sees: what their character earned while the
   // game was closed. Shown at launch and dismissed with one key.
   kOffline,
+  // Import Save's confirmation, over the menu: the file picked replaces the
+  // whole account.
+  kImportSave,
   // Escape on the main screen. Last because it is the only screen reached from
   // the main view itself rather than from something on it.
   kQuit,
