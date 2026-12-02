@@ -2,7 +2,7 @@
 # tools/deploy_server.sh at ~/.config/systemd/user/ms-caddy.service.
 #
 # It holds the public port, 21711: a browser's TLS connection is opened here,
-# with a certificate for msidle.duckdns.org it renews through DuckDNS, and
+# with a certificate for play.logikable.com it renews through Cloudflare DNS, and
 # every connection, desktop or browser, goes on to the server on 21713. See
 # caddy.json beside this file.
 
@@ -12,7 +12,8 @@ After=network-online.target
 
 [Service]
 ExecStart=%h/ms/caddy/caddy run --config %h/ms/caddy/caddy.json
-# DUCKDNS_TOKEN, for the certificate's DNS challenge. Mode 600.
+# CF_API_TOKEN, a Cloudflare token that may only edit logikable.com's DNS,
+# for the certificate's DNS challenge. Mode 600.
 EnvironmentFile=%h/ms/caddy/env
 # Certificates live under ~/ms/caddy/data, not the box owner's Caddy's.
 Environment=XDG_DATA_HOME=%h/ms/caddy/data XDG_CONFIG_HOME=%h/ms/caddy/config

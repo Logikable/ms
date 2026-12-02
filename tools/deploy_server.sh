@@ -31,7 +31,7 @@ cd "$(dirname "$0")/.."
 # Caddy holds the public port in front of the server (server/caddy).
 CADDY_BIN=~/.cache/ms-caddy/caddy
 [[ -x $CADDY_BIN ]] || server/caddy/build_caddy.sh
-DUCKDNS_TOKEN_FILE=~/.config/ms/duckdns_token
+DNS_TOKEN_FILE=~/.config/ms/cloudflare_dns_token
 bazelisk build //server:ms_server_static //server:probe_static
 # The static binaries are built in their own configuration, so their paths
 # come from Bazel rather than bazel-bin.
@@ -55,8 +55,8 @@ if ! $SSH 'cmp -s - ~/ms/caddy/caddy' < "$CADDY_BIN"; then
   scp -q -P "$SSH_PORT" "$CADDY_BIN" "$SCP_REMOTE:ms/caddy/caddy.new"
 fi
 # The token goes over stdin, so it never appears on a command line.
-$SSH 'umask 077; sed "s/^/DUCKDNS_TOKEN=/" > ~/ms/caddy/env' \
-  < "$DUCKDNS_TOKEN_FILE"
+$SSH 'umask 077; sed "s/^/CF_API_TOKEN=/" > ~/ms/caddy/env' \
+  < "$DNS_TOKEN_FILE"
 
 $SSH 'set -e
   systemctl --user daemon-reload
@@ -90,12 +90,12 @@ fi
 # A browser offers HTTP/2 when it opens TLS, and the server only speaks the
 # HTTP/1.1 WebSocket upgrade, so Caddy must pick http/1.1 (caddy.json).
 echo "Checking the browser's TLS port picks HTTP/1.1"
-for attempt in 1 2 3 4 5 6; do
-  ALPN=$(echo | timeout 10 openssl s_client -connect msidle.duckdns.org:21711 \
-    -servername msidle.duckdns.org -verify_return_error -alpn h2,http/1.1 \
+for attempt in $(seq 30); do
+  ALPN=$(echo | timeout 10 openssl s_client -connect play.logikable.com:21711 \
+    -servername play.logikable.com -verify_return_error -alpn h2,http/1.1 \
     2>/dev/null | sed -n 's/^ALPN protocol: //p')
   [[ $ALPN == http/1.1 ]] && break
-  # A first deploy waits for its certificate.
+  # A first deploy waits for its certificate, which took 2 minutes once.
   sleep 10
 done
 if [[ $ALPN != http/1.1 ]]; then

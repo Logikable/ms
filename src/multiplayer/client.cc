@@ -19,8 +19,8 @@ namespace ms {
 namespace {
 
 // How long a connection attempt may take before it counts as failed.
-// Longer in the browser: desktop Chrome holds a new secure connection until a
-// DNS lookup DuckDNS answers badly finishes, which can take several seconds.
+// Longer in the browser, where a secure WebSocket's DNS and TLS can take a
+// few seconds on a slow connection.
 constexpr std::chrono::seconds kConnectTimeout(kWebBuild ? 20 : 5);
 // How long one pass of the connection waits on the socket. Short enough that
 // Stop() responds quickly and the heartbeat is never late. It's also the delay

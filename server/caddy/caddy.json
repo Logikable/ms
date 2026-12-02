@@ -2,19 +2,19 @@
   "admin": { "disabled": true },
   "apps": {
     "tls": {
-      "certificates": { "automate": ["msidle.duckdns.org"] },
+      "certificates": { "automate": ["play.logikable.com"] },
       "automation": {
         "policies": [
           {
-            "subjects": ["msidle.duckdns.org"],
+            "subjects": ["play.logikable.com"],
             "issuers": [
               {
                 "module": "acme",
                 "challenges": {
                   "dns": {
                     "provider": {
-                      "name": "duckdns",
-                      "api_token": "{env.DUCKDNS_TOKEN}"
+                      "name": "cloudflare",
+                      "api_token": "{env.CF_API_TOKEN}"
                     }
                   }
                 }

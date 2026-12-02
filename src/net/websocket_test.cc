@@ -29,7 +29,7 @@ std::string ClientFrame(unsigned char opcode, const std::string& payload,
 
 constexpr char kRequest[] =
     "GET / HTTP/1.1\r\n"
-    "Host: msidle.duckdns.org:21712\r\n"
+    "Host: play.logikable.com:21711\r\n"
     "Upgrade: websocket\r\n"
     "Connection: Upgrade\r\n"
     "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
