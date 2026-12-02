@@ -114,17 +114,37 @@ def free_port():
 
 
 def smoke(site):
+    """Plays the site against a local game server, which must see it arrive."""
+    run(["bazelisk", "build", "//server:ms_server"], cwd=ROOT)
+    game_port = free_port()
+    logs = tempfile.mkdtemp(prefix="ms-web-server-")
+    game = subprocess.Popen(
+        [os.path.join(ROOT, "bazel-bin", "server", "ms_server"),
+         "--port=%d" % game_port, "--log_dir=" + logs],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     port = free_port()
-    server = subprocess.Popen(
+    page = subprocess.Popen(
         [sys.executable, os.path.join(ROOT, "tools", "web_serve.py"), site,
          str(port)])
     try:
         time.sleep(1)
         run(["node", os.path.join(ROOT, "tools", "web_smoke.js"),
-             "http://127.0.0.1:%d/" % port], env=smoke_env())
+             "http://127.0.0.1:%d/?server=127.0.0.1:%d" % (port, game_port)],
+            env=smoke_env())
     finally:
-        server.terminate()
-        server.wait()
+        page.terminate()
+        page.wait()
+        game.terminate()
+        game.wait()
+    log = "".join(open(os.path.join(logs, name)).read()
+                  for name in os.listdir(logs))
+    shutil.rmtree(logs, ignore_errors=True)
+    # The first tab, and the fresh browser that imported its save.
+    arrived = log.count(" arrived at level ")
+    if arrived < 2:
+        raise SystemExit("smoke: the server saw %d browser players arrive, "
+                         "not 2" % arrived)
+    print("smoke: the server saw %d browser players arrive" % arrived)
 
 
 def publish(site, version):

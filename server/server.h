@@ -69,12 +69,23 @@ class Server {
 
  private:
   // One connected client.
+  // What a connection speaks, decided by its first bytes: the desktop game's
+  // framed TCP, or the browser game's same frames inside a WebSocket.
+  enum class Wire { kUnknown, kTcp, kWebSocket };
+
   struct Session {
     Socket socket;
     int64_t id = 0;
-    // Raw bytes received but not yet decoded, and bytes waiting to be sent.
+    // The protocol's bytes received but not yet decoded, and bytes waiting to
+    // be sent, whatever carries them.
     std::string incoming;
     std::string outgoing;
+    Wire wire = Wire::kUnknown;
+    // A WebSocket's bytes as they cross the socket, before unwrapping and
+    // after wrapping. The handshake's request and reply pass through here.
+    std::string wire_in;
+    std::string wire_out;
+    bool handshaken = false;
     // False until a Hello is accepted. Any other message before that is
     // rejected.
     bool greeted = false;
@@ -133,6 +144,11 @@ class Server {
   // Reads from `session` and handles every complete message. Returns false
   // when the connection should close.
   bool ReadSession(Session& session, std::chrono::steady_clock::time_point now);
+  // Moves what `session` read off its wire into `incoming`. False when the
+  // connection must close.
+  bool Unwrap(Session& session);
+  // Whether `session` has bytes to send that its wire can carry yet.
+  static bool HasOutput(const Session& session);
   // Writes `session`'s queued bytes. Returns false when the connection should
   // close, including after a rejected client's last message is sent.
   bool WriteSession(Session& session);

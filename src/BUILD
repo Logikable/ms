@@ -58,10 +58,7 @@ cc_library(
         ":multiplayer_off": ["MS_MULTIPLAYER_OFF"],
         "//conditions:default": [],
     }) + select({
-        ":web": [
-            "MS_MULTIPLAYER_OFF",
-            "MS_WEB",
-        ],
+        ":web": ["MS_WEB"],
         "//conditions:default": [],
     }) + select({
         ":audio_off": ["MS_AUDIO_OFF"],

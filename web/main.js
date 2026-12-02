@@ -5,6 +5,7 @@
 
 (async () => {
   const BASE = document.currentScript.dataset.base;
+  const params = new URLSearchParams(location.search);
   const COLS = 120;
   const ROWS = 30;
   const SAVE_DIR = "/save";
@@ -314,6 +315,15 @@
     let runtime = null;
     game = await createGame({
       locateFile: (path) => BASE + "/" + path,
+      // A test page names its own server (?server=127.0.0.1:21711); the game
+      // otherwise connects to the one it was built with.
+      arguments: params.get("server") ? ["--server=" + params.get("server")] : [],
+      // The game's socket is carried over a WebSocket: secure from a secure
+      // page, as browsers require, and plain for a local test server.
+      websocket: {
+        url: location.protocol === "https:" ? "wss://" : "ws://",
+        subprotocol: "binary",
+      },
       preRun: [(module) => {
         runtime = module;
         // 0 when there's nothing: ftxui reads one byte at a time until it

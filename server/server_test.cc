@@ -44,11 +44,33 @@ class TestClient {
     return true;
   }
 
-  void Send(const ClientMessage& message) {
-    ASSERT_TRUE(Encode(message, outgoing_));
-    while (!outgoing_.empty()) {
-      ASSERT_NE(Write(socket_, outgoing_), IoStatus::kError);
+  // Opens a connection as the browser game does: a WebSocket carrying the
+  // same frames.
+  bool OpenWebSocket(int port) {
+    if (!Open(port)) {
+      return false;
     }
+    websocket_ = true;
+    std::string request =
+        "GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n"
+        "Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "Sec-WebSocket-Protocol: binary\r\nSec-WebSocket-Version: 13\r\n\r\n";
+    WriteAll(request);
+    return true;
+  }
+
+  void Send(const ClientMessage& message) {
+    std::string stream;
+    ASSERT_TRUE(Encode(message, stream));
+    if (!websocket_) {
+      WriteAll(stream);
+      return;
+    }
+    // Split in two frames, masked, as a browser may send it.
+    const size_t half = stream.size() / 2;
+    WriteAll(MaskedFrame(stream.substr(0, half), /*first=*/true,
+                         /*fin=*/false) +
+             MaskedFrame(stream.substr(half), /*first=*/false, /*fin=*/true));
   }
 
   void SayHello(const std::string& name, const std::string& account_id = "",
@@ -64,11 +86,19 @@ class TestClient {
 
   // Reads the next complete message, if one has arrived.
   bool Take(ServerMessage& message) {
-    IoStatus status = Read(socket_, incoming_);
+    IoStatus status = Read(socket_, websocket_ ? wire_ : incoming_);
     if (status == IoStatus::kClosed) {
       closed_ = true;
     }
+    if (websocket_) {
+      Unwrap();
+    }
     return Decode(incoming_, message) == DecodeStatus::kOk;
+  }
+
+  // What the server answered the WebSocket request with.
+  const std::string& handshake_reply() const {
+    return handshake_reply_;
   }
 
   bool closed() const {
@@ -76,7 +106,74 @@ class TestClient {
   }
 
  private:
+  void WriteAll(std::string bytes) {
+    while (!bytes.empty()) {
+      ASSERT_NE(Write(socket_, bytes), IoStatus::kError);
+    }
+  }
+
+  static std::string MaskedFrame(const std::string& payload, bool first,
+                                 bool fin) {
+    const unsigned char mask[4] = {0x12, 0x34, 0x56, 0x78};
+    std::string frame;
+    frame += static_cast<char>((fin ? 0x80 : 0) | (first ? 0x2 : 0x0));
+    if (payload.size() < 126) {
+      frame += static_cast<char>(0x80 | payload.size());
+    } else {
+      frame += static_cast<char>(0x80 | 126);
+      frame += static_cast<char>(payload.size() >> 8);
+      frame += static_cast<char>(payload.size() & 0xFF);
+    }
+    frame.append(reinterpret_cast<const char*>(mask), 4);
+    for (size_t i = 0; i < payload.size(); ++i) {
+      frame += static_cast<char>(payload[i] ^ mask[i % 4]);
+    }
+    return frame;
+  }
+
+  // Moves the handshake reply out of the wire, then the payload of every
+  // whole server frame (never masked) into `incoming_`.
+  void Unwrap() {
+    if (handshake_reply_.empty()) {
+      size_t end = wire_.find("\r\n\r\n");
+      if (end == std::string::npos) {
+        return;
+      }
+      handshake_reply_ = wire_.substr(0, end + 4);
+      wire_.erase(0, end + 4);
+    }
+    while (wire_.size() >= 2) {
+      size_t length = static_cast<unsigned char>(wire_[1]) & 0x7F;
+      size_t header = 2;
+      if (length == 126) {
+        if (wire_.size() < 4) {
+          return;
+        }
+        length = (static_cast<unsigned char>(wire_[2]) << 8) |
+                 static_cast<unsigned char>(wire_[3]);
+        header = 4;
+      } else if (length == 127) {
+        if (wire_.size() < 10) {
+          return;
+        }
+        length = 0;
+        for (size_t i = 2; i < 10; ++i) {
+          length = (length << 8) | static_cast<unsigned char>(wire_[i]);
+        }
+        header = 10;
+      }
+      if (wire_.size() < header + length) {
+        return;
+      }
+      incoming_ += wire_.substr(header, length);
+      wire_.erase(0, header + length);
+    }
+  }
+
   Socket socket_;
+  bool websocket_ = false;
+  std::string wire_;
+  std::string handshake_reply_;
   std::string incoming_;
   std::string outgoing_;
   bool closed_ = false;
@@ -230,6 +327,47 @@ TEST_F(ServerTest, WelcomesANewPlayer) {
   EXPECT_FALSE(welcome.account_id().empty());
   EXPECT_FALSE(welcome.token().empty());
   EXPECT_EQ(server_->player_count(), 1);
+}
+
+// The browser game's connection: the same messages inside a WebSocket, on the
+// same port.
+TEST_F(ServerTest, WelcomesABrowserPlayerBesideADesktopOne) {
+  Welcome desktop_welcome;
+  std::unique_ptr<TestClient> desktop = Greeted("Dagger", &desktop_welcome);
+  TestClient browser;
+  ASSERT_TRUE(browser.OpenWebSocket(port_));
+  browser.SayHello("Bow");
+  Welcome welcome = AwaitKind(browser, ServerMessage::kWelcome).welcome();
+
+  EXPECT_NE(browser.handshake_reply().find("101 Switching Protocols"),
+            std::string::npos);
+  EXPECT_FALSE(welcome.account_id().empty());
+  EXPECT_NE(welcome.account_id(), desktop_welcome.account_id());
+  EXPECT_EQ(server_->player_count(), 2);
+}
+
+TEST_F(ServerTest, DrainingTellsABrowserPlayerInsideItsWebSocket) {
+  TestClient browser;
+  ASSERT_TRUE(browser.OpenWebSocket(port_));
+  browser.SayHello("Bow");
+  AwaitKind(browser, ServerMessage::kWelcome);
+  server_->Drain();
+  ServerMessage rejected = AwaitKind(browser, ServerMessage::kRejected);
+  EXPECT_EQ(rejected.rejected().reason(), Rejected::REASON_MAINTENANCE);
+  EXPECT_TRUE(StepUntil([&]() { return server_->drained(); }));
+}
+
+// A request for a page isn't a game, and gets no session.
+TEST_F(ServerTest, ClosesAnHttpRequestThatIsntAWebSocket) {
+  std::optional<Socket> socket = Connect("127.0.0.1", port_, kPatience);
+  ASSERT_TRUE(socket.has_value());
+  std::string request = "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  while (!request.empty()) {
+    ASSERT_NE(Write(*socket, request), IoStatus::kError);
+  }
+  std::string ignored;
+  EXPECT_TRUE(
+      StepUntil([&]() { return Read(*socket, ignored) == IoStatus::kClosed; }));
 }
 
 TEST_F(ServerTest, KnowsAPlayerComingBack) {

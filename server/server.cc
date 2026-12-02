@@ -23,6 +23,7 @@
 #include "src/combat/boss/boss_timing.h"
 #include "src/multiplayer/protocol.h"
 #include "src/net/socket.h"
+#include "src/net/websocket.h"
 #include "src/protos/multiplayer.pb.h"
 
 namespace ms {
@@ -181,7 +182,7 @@ void Server::Step(std::chrono::steady_clock::time_point now,
     PollTarget target;
     target.handle = session->socket.handle();
     target.want_read = !session->closing;
-    target.want_write = !session->outgoing.empty();
+    target.want_write = HasOutput(*session);
     targets.push_back(target);
   }
   Poll(targets, timeout);
@@ -213,7 +214,7 @@ void Server::Step(std::chrono::steady_clock::time_point now,
   PublishTrades();
   PublishOnline();
   for (const std::unique_ptr<Session>& session : sessions_) {
-    if (session->socket.valid() && !session->outgoing.empty() &&
+    if (session->socket.valid() && HasOutput(*session) &&
         !WriteSession(*session)) {
       session->socket.Close();
     }
@@ -543,13 +544,61 @@ void Server::AcceptWaiting(std::chrono::steady_clock::time_point now) {
   }
 }
 
+bool Server::HasOutput(const Session& session) {
+  if (session.wire == Wire::kUnknown) {
+    // Nothing can be written before the client shows what it speaks, except
+    // that a session closing then has nothing to wait for.
+    return session.closing;
+  }
+  return !session.outgoing.empty() || !session.wire_out.empty();
+}
+
+bool Server::Unwrap(Session& session) {
+  if (session.wire == Wire::kUnknown) {
+    if (session.wire_in.size() < 4) {
+      return true;
+    }
+    if (LooksLikeWebSocket(session.wire_in)) {
+      session.wire = Wire::kWebSocket;
+    } else {
+      session.wire = Wire::kTcp;
+      session.incoming += session.wire_in;
+      session.wire_in.clear();
+      return true;
+    }
+  }
+  if (session.wire != Wire::kWebSocket) {
+    return true;
+  }
+  if (!session.handshaken) {
+    switch (AnswerHandshake(session.wire_in, session.wire_out)) {
+      case HandshakeStatus::kIncomplete:
+        return true;
+      case HandshakeStatus::kRefused:
+        LOG(INFO) << "Session " << session.id
+                  << " sent a request that isn't a WebSocket";
+        return false;
+      case HandshakeStatus::kAccepted:
+        session.handshaken = true;
+        break;
+    }
+  }
+  return ReadFrames(session.wire_in, session.incoming, session.wire_out) ==
+         WebSocketStatus::kOk;
+}
+
 bool Server::ReadSession(Session& session,
                          std::chrono::steady_clock::time_point now) {
-  IoStatus status = Read(session.socket, session.incoming);
+  IoStatus status =
+      Read(session.socket,
+           session.wire == Wire::kTcp ? session.incoming : session.wire_in);
   if (status == IoStatus::kClosed || status == IoStatus::kError) {
     return false;
   }
   session.last_heard = now;
+  if (!Unwrap(session)) {
+    return false;
+  }
   while (true) {
     ClientMessage message;
     DecodeStatus decoded = Decode(session.incoming, message);
@@ -569,11 +618,24 @@ bool Server::ReadSession(Session& session,
 }
 
 bool Server::WriteSession(Session& session) {
-  IoStatus status = Write(session.socket, session.outgoing);
+  if (session.wire == Wire::kUnknown) {
+    // Closing before saying anything: there's no telling how to frame a
+    // goodbye, so the connection just ends.
+    return false;
+  }
+  std::string* wire = &session.outgoing;
+  if (session.wire == Wire::kWebSocket) {
+    if (!session.outgoing.empty() && session.handshaken) {
+      AppendWebSocketFrame(session.outgoing, session.wire_out);
+      session.outgoing.clear();
+    }
+    wire = &session.wire_out;
+  }
+  IoStatus status = Write(session.socket, *wire);
   if (status == IoStatus::kClosed || status == IoStatus::kError) {
     return false;
   }
-  return !(session.closing && session.outgoing.empty());
+  return !(session.closing && wire->empty());
 }
 
 void Server::Handle(Session& session, const ClientMessage& message) {

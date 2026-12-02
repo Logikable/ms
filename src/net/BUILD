@@ -38,3 +38,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "websocket",
+    srcs = ["websocket.cc"],
+    hdrs = ["websocket.h"],
+    deps = [
+        ":frame",
+        "@abseil-cpp//absl/strings",
+    ],
+)
+
+cc_test(
+    name = "websocket_test",
+    size = "small",
+    srcs = ["websocket_test.cc"],
+    deps = [
+        ":websocket",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -126,6 +126,7 @@ cc_library(
         "//src/combat/boss:boss_timing",
         "//src/multiplayer:protocol",
         "//src/net:socket",
+        "//src/net:websocket",
         "//src/protos:boss_proto_cc",
         "//src/protos:mob_proto_cc",
         "//src/protos:multiplayer_proto_cc",
