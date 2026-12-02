@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "absl/log/log.h"
+#include "src/build_config.h"
 #include "src/multiplayer/protocol.h"
 #include "src/net/socket.h"
 #include "src/protos/multiplayer.pb.h"
@@ -18,7 +19,9 @@ namespace ms {
 namespace {
 
 // How long a connection attempt may take before it counts as failed.
-constexpr std::chrono::seconds kConnectTimeout(5);
+// Longer in the browser: desktop Chrome holds a new secure connection until a
+// DNS lookup DuckDNS answers badly finishes, which can take several seconds.
+constexpr std::chrono::seconds kConnectTimeout(kWebBuild ? 20 : 5);
 // How long one pass of the connection waits on the socket. Short enough that
 // Stop() responds quickly and the heartbeat is never late. It's also the delay
 // on every party action, since a message queued during a wait is sent at the

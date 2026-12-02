@@ -28,6 +28,7 @@ cc_library(
     hdrs = ["client.h"],
     deps = [
         ":protocol",
+        "//src:build_config",
         "//src/net:socket",
         "//src/protos:multiplayer_proto_cc",
         "@abseil-cpp//absl/log",

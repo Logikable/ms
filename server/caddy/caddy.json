@@ -28,6 +28,7 @@
       "servers": {
         "game": {
           "listen": [":21711"],
+          "matching_timeout": "20s",
           "routes": [
             {
               "match": [{ "tls": {} }],
