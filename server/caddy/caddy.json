@@ -32,7 +32,10 @@
             {
               "match": [{ "tls": {} }],
               "handle": [
-                { "handler": "tls" },
+                {
+                  "handler": "tls",
+                  "connection_policies": [{ "alpn": ["http/1.1"] }]
+                },
                 {
                   "handler": "proxy",
                   "upstreams": [{ "dial": ["127.0.0.1:21713"] }]

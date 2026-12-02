@@ -87,5 +87,22 @@ if ! $SSH "~/ms/probe --action=check --host=::1 \
   exit 1
 fi
 
+# A browser offers HTTP/2 when it opens TLS, and the server only speaks the
+# HTTP/1.1 WebSocket upgrade, so Caddy must pick http/1.1 (caddy.json).
+echo "Checking the browser's TLS port picks HTTP/1.1"
+for attempt in 1 2 3 4 5 6; do
+  ALPN=$(echo | timeout 10 openssl s_client -connect msidle.duckdns.org:21711 \
+    -servername msidle.duckdns.org -verify_return_error -alpn h2,http/1.1 \
+    2>/dev/null | sed -n 's/^ALPN protocol: //p')
+  [[ $ALPN == http/1.1 ]] && break
+  # A first deploy waits for its certificate.
+  sleep 10
+done
+if [[ $ALPN != http/1.1 ]]; then
+  echo "DEPLOY FAILED: TLS on 21711 picked '${ALPN:-nothing}', not http/1.1:"
+  echo "browsers can't play. See ms-caddy's log on the box."
+  exit 1
+fi
+
 echo "Running. Its log:  ssh -p $SSH_PORT $REMOTE journalctl --user -u ms-server -f"
 echo "Every run is also kept in ~/ms/logs on the box."

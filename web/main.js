@@ -95,6 +95,11 @@
       allowProposedApi: true,
     });
     term.open(termElement);
+    // The browser's developer tools keep their keys: the game binds none of
+    // them, and xterm would otherwise swallow them.
+    term.attachCustomKeyEventHandler((e) =>
+      !(e.key === "F12" ||
+        (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(e.key.toUpperCase()))));
     try {
       term.loadAddon(new WebglAddon.WebglAddon());
     } catch (e) {
