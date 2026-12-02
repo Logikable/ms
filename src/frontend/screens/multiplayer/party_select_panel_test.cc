@@ -170,6 +170,24 @@ TEST_F(PartySelectPanelTest, LeftAndRightBelongToTheButtons) {
   EXPECT_EQ(panel_.Chosen(), PartyAction::kCreate);
 }
 
+// Made leader while on Close, the player loses the Ready button from under
+// the row; the first Left still moves.
+TEST_F(PartySelectPanelTest, LeftMovesAtOnceAfterTheButtonRowShrinks) {
+  MultiplayerSnapshot snapshot = Connected();
+  snapshot.party = PartyOf(2);
+  snapshot.party.set_leader_account_id("two");
+  Show(snapshot);
+  panel_.MoveCursor(-1);
+  panel_.MoveButton(2);
+  ASSERT_EQ(panel_.Chosen(), PartyAction::kClose);
+
+  snapshot.party.set_leader_account_id("me");
+  panel_.SetSnapshot(snapshot);
+  EXPECT_EQ(panel_.Chosen(), PartyAction::kClose);
+  panel_.MoveButton(-1);
+  EXPECT_EQ(panel_.Chosen(), PartyAction::kLeave);
+}
+
 TEST_F(PartySelectPanelTest, ShowsWhoIsInTheParty) {
   MultiplayerSnapshot snapshot = Connected();
   snapshot.party = PartyOf(2);

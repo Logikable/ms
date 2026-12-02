@@ -104,7 +104,10 @@ MenuEntry MenuPanel::selected() const {
 }
 
 void MenuPanel::MoveCursor(int delta) {
-  cursor_ = StepCursor(cursor_, delta, static_cast<int>(Entries().size()));
+  // From the entry drawn: the list can lose an entry under the cursor.
+  const int count = static_cast<int>(Entries().size());
+  cursor_ =
+      StepCursor(std::clamp(cursor_, 0, std::max(0, count - 1)), delta, count);
 }
 
 std::vector<std::string> MenuPanel::BoxEntries(MenuEntry entry) const {

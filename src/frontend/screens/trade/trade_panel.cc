@@ -17,6 +17,7 @@
 #include "src/frontend/widgets/lists/item_columns.h"
 #include "src/frontend/widgets/text/colors.h"
 #include "src/frontend/widgets/text/format.h"
+#include "src/frontend/widgets/text/keys.h"
 #include "src/frontend/widgets/text/text_columns.h"
 #include "src/item/inventory.h"
 #include "src/item/item.h"
@@ -310,7 +311,7 @@ void TradePanel::MoveCursor(int delta) {
       return;
     }
     const int stops = can_offer_v_points() ? kVPointStop + 1 : kVPointStop;
-    top_ = ((top_ + delta) % stops + stops) % stops;
+    top_ = StepCursor(std::min(top_, stops - 1), delta, stops);
     return;
   }
   if (zone_ == TradeZone::kBag) {
@@ -321,13 +322,16 @@ void TradePanel::MoveCursor(int delta) {
 
 void TradePanel::MoveRow(int delta) {
   if (zone_ == TradeZone::kTheirs) {
-    their_row_ =
-        ClampedRow(their_row_ + delta, trade_.theirs().equips_size() +
-                                           trade_.theirs().stacks_size());
+    // From the row drawn, which their withdrawing an item can leave short.
+    const int rows =
+        trade_.theirs().equips_size() + trade_.theirs().stacks_size();
+    their_row_ = ClampedRow(ClampedRow(their_row_, rows) + delta, rows);
     return;
   }
   if (zone_ == TradeZone::kBag) {
-    bag_row_ = ClampedRow(bag_row_ + delta, static_cast<int>(BagRows().size()));
+    // From the row drawn: putting up the last row leaves bag_row_ past the end.
+    const int rows = static_cast<int>(BagRows().size());
+    bag_row_ = ClampedRow(ClampedRow(bag_row_, rows) + delta, rows);
     return;
   }
   // Your window is one ring, top to bottom: the currencies, what you have put

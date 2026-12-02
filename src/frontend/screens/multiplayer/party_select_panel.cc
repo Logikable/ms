@@ -154,7 +154,8 @@ void PartySelectPanel::MoveButton(int delta) {
     return;
   }
   int count = static_cast<int>(Buttons().size());
-  button_ = std::clamp(button_ + delta, 0, count - 1);
+  // From the button drawn: the row shrinks when a fight's choices go.
+  button_ = std::clamp(std::clamp(button_, 0, count - 1) + delta, 0, count - 1);
 }
 
 PartyAction PartySelectPanel::Chosen() const {

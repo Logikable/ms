@@ -155,6 +155,24 @@ TEST(MenuPanelTest, AnArrivingEntryLeavesTheCursorWhereItWas) {
   EXPECT_EQ(panel.selected(), MenuEntry::kAnalysis);
 }
 
+// Switching to a lower character takes entries away under the cursor, which is
+// drawn on the last one left; the first Left leaves it.
+TEST(MenuPanelTest, ALeavingEntryLeavesNoDeadPress) {
+  GameState state = EmptyState();
+  LevelTo(state, kBossLevel);
+  BattleAnalysis analysis;
+  int focus = kMenuPanel;
+  MenuPanel panel(state, analysis, focus);
+  panel.MoveCursor(-1);
+  ASSERT_EQ(panel.selected(), MenuEntry::kSettings);
+  GameState fresh = EmptyState();
+  state.character.RestoreFrom(fresh.character.ToProto(), state.equips,
+                              state.items);
+  ASSERT_EQ(panel.selected(), MenuEntry::kSettings);
+  panel.MoveCursor(-1);
+  EXPECT_NE(panel.selected(), MenuEntry::kSettings);
+}
+
 // Each Dailies row is gold until the player has opened it, like a new tab, and
 // Dailies itself is gold while any of its rows is.
 TEST(MenuPanelTest, DailiesIsGoldUntilEveryRowHasBeenOpened) {

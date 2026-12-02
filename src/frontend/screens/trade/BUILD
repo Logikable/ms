@@ -223,6 +223,7 @@ cc_library(
         "//src/frontend/widgets/lists:item_menu",
         "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:format",
+        "//src/frontend/widgets/text:keys",
         "//src/frontend/widgets/text:text_columns",
         "//src/item",
         "//src/item:inventory",

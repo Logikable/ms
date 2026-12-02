@@ -330,6 +330,21 @@ TEST_F(TradePanelTest, ASymbolCannotBeOffered) {
   EXPECT_EQ(panel_.own().items(), 0);
 }
 
+// Putting up the last row leaves the cursor past the end; it's drawn on the
+// new last row, and the first Up leaves that row.
+TEST_F(TradePanelTest, UpAfterPuttingUpTheLastRowMovesAtOnce) {
+  c_.PickUp(std::make_unique<EquipInstance>(sword_));
+  c_.PickUp(std::make_unique<EquipInstance>(sword_));
+  ToBag();
+  panel_.MoveRow(1);
+  panel_.MoveRow(1);
+  ASSERT_EQ(BagIndex(), 2);
+  panel_.PutUpEquip(2);
+  EXPECT_EQ(BagIndex(), 1);
+  panel_.MoveRow(-1);
+  EXPECT_EQ(BagIndex(), 0);
+}
+
 TEST_F(TradePanelTest, TheBagShowsWhatIsLeft) {
   ToBag();
   panel_.PutUpEquip(0);
