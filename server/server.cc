@@ -231,6 +231,16 @@ void Server::DropFinished(std::chrono::steady_clock::time_point now) {
       LOG(INFO) << "Session " << session->id << " went quiet";
       session->socket.Close();
     }
+    if (!session->socket.valid() && !session->greeted &&
+        !session->farewell_logged) {
+      // Says how far a connection that never said hello got, since a browser
+      // whose WebSocket fails shows nothing more than "Cannot reach".
+      session->farewell_logged = true;
+      LOG(INFO) << "Session " << session->id
+                << " closed before hello: " << WireName(session->wire)
+                << (session->handshaken ? ", handshake answered" : "") << ", "
+                << session->wire_in.size() << " byte(s) unread";
+    }
     if (!session->socket.valid() && !session->account_id.empty()) {
       LOG(INFO) << Describe(*session) << " disconnected";
       online_changed_ = true;
@@ -544,6 +554,18 @@ void Server::AcceptWaiting(std::chrono::steady_clock::time_point now) {
   }
 }
 
+std::string Server::WireName(Wire wire) {
+  switch (wire) {
+    case Wire::kUnknown:
+      return "nothing sent";
+    case Wire::kTcp:
+      return "desktop";
+    case Wire::kWebSocket:
+      return "WebSocket";
+  }
+  return "?";
+}
+
 bool Server::HasOutput(const Session& session) {
   if (session.wire == Wire::kUnknown) {
     // Nothing can be written before the client shows what it speaks, except
@@ -583,8 +605,12 @@ bool Server::Unwrap(Session& session) {
         break;
     }
   }
-  return ReadFrames(session.wire_in, session.incoming, session.wire_out) ==
-         WebSocketStatus::kOk;
+  if (ReadFrames(session.wire_in, session.incoming, session.wire_out) !=
+      WebSocketStatus::kOk) {
+    LOG(INFO) << "Session " << session.id << " closed its WebSocket";
+    return false;
+  }
+  return true;
 }
 
 bool Server::ReadSession(Session& session,

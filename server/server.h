@@ -86,6 +86,7 @@ class Server {
     std::string wire_in;
     std::string wire_out;
     bool handshaken = false;
+    bool farewell_logged = false;
     // False until a Hello is accepted. Any other message before that is
     // rejected.
     bool greeted = false;
@@ -149,6 +150,7 @@ class Server {
   bool Unwrap(Session& session);
   // Whether `session` has bytes to send that its wire can carry yet.
   static bool HasOutput(const Session& session);
+  static std::string WireName(Wire wire);
   // Writes `session`'s queued bytes. Returns false when the connection should
   // close, including after a rejected client's last message is sent.
   bool WriteSession(Session& session);
