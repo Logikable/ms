@@ -6,12 +6,17 @@
 (async () => {
   const BASE = document.currentScript.dataset.base;
   const params = new URLSearchParams(location.search);
-  // The grid is always 120 wide: nothing the game draws is wider. It is 30
-  // rows at least, and grows with a tall window up to 56, the tallest an
-  // item's Inspect screen (its card, comparison and set) gets uncapped.
+  // The grid grows with the window from the game's minimum, 120x30, to where
+  // nothing shows more: 286 columns (the bag adds columns up to 235, beside
+  // the character panel's 51) and 56 rows (an item's Inspect screen with its
+  // comparison and set card). Measured 2026-12-02 with every column on.
   const COLS = 120;
   const ROWS = 30;
+  const MAX_COLS = 286;
   const MAX_ROWS = 56;
+  // The font size the grid grows at. It shrinks only when the window can't
+  // hold 120x30 at it, and grows only once the grid is at its maximum.
+  const FONT_SIZE = 16;
   const SAVE_DIR = "/save";
   const SAVE_PATH = SAVE_DIR + "/ms.save";
 
@@ -110,37 +115,43 @@
       console.warn("No WebGL, drawing with the DOM renderer:", e);
     }
 
-    // The font size at which 120 columns fill the window's width, or 30 rows
-    // its height if that is smaller; then as many rows as the height holds.
-    // Cells scale with the font, so measure once at a large size and scale,
-    // then step down if rounding left it a pixel too big.
     const screenSize = () => {
       const s = termElement.querySelector(".xterm-screen");
       return [s.offsetWidth, s.offsetHeight];
     };
+    let cols = COLS;
     let rows = ROWS;
     // Tells the game the grid changed, once it is running.
     let tellGame = () => {};
+    // A cell's size per pixel of font. Measured once, on the 120x30 grid at a
+    // large size: a wider grid at that size can outgrow its container.
+    const probe = 40;
+    term.options.fontSize = probe;
+    const [probeW, probeH] = screenSize();
+    const cellW = probeW / COLS / probe;
+    const cellH = probeH / ROWS / probe;
     const fit = () => {
-      const probe = 40;
-      term.options.fontSize = probe;
-      const [w, h] = screenSize();
-      const cellW = w / term.cols / probe;
-      const cellH = h / term.rows / probe;
-      let size = Math.floor(Math.min(innerWidth / (cellW * COLS),
-                                     innerHeight / (cellH * ROWS)));
-      size = Math.max(6, size);
-      const fitted = Math.floor(innerHeight / (cellH * size));
-      const next = Math.min(MAX_ROWS, Math.max(ROWS, fitted));
-      if (next !== term.rows) term.resize(COLS, next);
+      const fitting = (size, min, max, room, cell) =>
+        Math.min(max, Math.max(min, Math.floor(room / (cell * size))));
+      const largest = (c, r) =>
+        Math.floor(Math.min(innerWidth / (cellW * c), innerHeight / (cellH * r)));
+      let size = Math.max(6, Math.min(FONT_SIZE, largest(COLS, ROWS)));
+      size = Math.max(size, largest(MAX_COLS, MAX_ROWS));
+      const nextCols = fitting(size, COLS, MAX_COLS, innerWidth, cellW);
+      const nextRows = fitting(size, ROWS, MAX_ROWS, innerHeight, cellH);
+      if (nextCols !== term.cols || nextRows !== term.rows) {
+        term.resize(nextCols, nextRows);
+      }
       term.options.fontSize = size;
+      // Rounding can leave it a pixel too big.
       while (size > 6) {
         const [w2, h2] = screenSize();
         if (w2 <= innerWidth && h2 <= innerHeight) break;
         term.options.fontSize = --size;
       }
-      if (next !== rows) {
-        rows = next;
+      if (nextCols !== cols || nextRows !== rows) {
+        cols = nextCols;
+        rows = nextRows;
         tellGame();
       }
     };
@@ -237,6 +248,10 @@
         game._ms_request_save();
       },
       // What the terminal shows, for the smoke test (tools/web_smoke.js).
+      // The grid's size and font, for tests.
+      grid() {
+        return { cols: term.cols, rows: term.rows, font: term.options.fontSize };
+      },
       screenText() {
         const buffer = term.buffer.active;
         const lines = [];
@@ -368,8 +383,8 @@
       }],
       onRuntimeInitialized() {
         // Before main runs, so the game lays itself out at this size.
-        runtime._ftxui_on_resize(COLS, rows);
-        tellGame = () => runtime._ftxui_on_resize(COLS, rows);
+        runtime._ftxui_on_resize(cols, rows);
+        tellGame = () => runtime._ftxui_on_resize(cols, rows);
         useGameWidths(runtime);
       },
       print: (s) => console.log(s),
