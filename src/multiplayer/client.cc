@@ -287,12 +287,14 @@ Attempt MultiplayerClient::RunConnection() {
   while (running_ && Pump(socket, incoming, outgoing, last_ping)) {
   }
   // A rejection already explained what went wrong. Anything else ended without
-  // a message, so the lost connection is the explanation.
+  // a message: a connection never welcomed counts as unreachable, since in the
+  // browser a WebSocket that fails to open still "connects" first.
   std::lock_guard<std::mutex> lock(mutex_);
   if (outcome_ != Attempt::kRejected && outcome_ != Attempt::kFinal &&
       running_ && snapshot_.state != ConnectionState::kUnavailable) {
     snapshot_.state = ConnectionState::kUnavailable;
-    snapshot_.message = kLostMessage;
+    snapshot_.message =
+        outcome_ == Attempt::kWelcomed ? kLostMessage : kUnreachableMessage;
   }
   return outcome_;
 }

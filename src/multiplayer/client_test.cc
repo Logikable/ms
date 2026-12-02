@@ -176,6 +176,38 @@ TEST_F(ClientTest, KeepsTryingWhenNobodyAnswers) {
   EXPECT_FALSE(client.Snapshot().message.empty());
 }
 
+// What the browser sees when its WebSocket fails to open: the socket
+// "connects", then closes before any welcome.
+TEST_F(ClientTest, CallsAConnectionClosedBeforeAWelcomeUnreachable) {
+  std::optional<Socket> listener = Listen(0);
+  ASSERT_TRUE(listener.has_value());
+  MultiplayerClient client("127.0.0.1", LocalPort(*listener));
+  client.Start(Player("Dagger"), "");
+  std::chrono::steady_clock::time_point deadline =
+      std::chrono::steady_clock::now() + kPatience;
+  std::optional<Socket> accepted;
+  while (!accepted.has_value() && std::chrono::steady_clock::now() < deadline) {
+    accepted = Accept(*listener);
+  }
+  ASSERT_TRUE(accepted.has_value());
+  accepted->Close();
+  ASSERT_TRUE(WaitFor(client, [](const MultiplayerSnapshot& snapshot) {
+    return snapshot.state == ConnectionState::kUnavailable;
+  }));
+  EXPECT_EQ(client.Snapshot().message, "Cannot reach the server.");
+}
+
+TEST_F(ClientTest, CallsAWelcomedConnectionThatEndsLost) {
+  MultiplayerClient client("127.0.0.1", server_.port());
+  client.Start(Player("Dagger"), "");
+  ASSERT_TRUE(WaitUntilConnected(client));
+  server_.Stop();
+  ASSERT_TRUE(WaitFor(client, [](const MultiplayerSnapshot& snapshot) {
+    return snapshot.state == ConnectionState::kUnavailable;
+  }));
+  EXPECT_EQ(client.Snapshot().message, "Lost connection.");
+}
+
 // A port whose connections hang without being accepted or refused, like a
 // server whose machine has gone away: a listener with no room left in its
 // queue drops every new handshake. Closes the listener on destruction.
