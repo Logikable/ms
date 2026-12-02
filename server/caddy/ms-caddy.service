@@ -1,0 +1,23 @@
+# Caddy in front of the game server on the box, installed by
+# tools/deploy_server.sh at ~/.config/systemd/user/ms-caddy.service.
+#
+# It holds the public port, 21711: a browser's TLS connection is opened here,
+# with a certificate for msidle.duckdns.org it renews through DuckDNS, and
+# every connection, desktop or browser, goes on to the server on 21713. See
+# caddy.json beside this file.
+
+[Unit]
+Description=TLS in front of the MapleStory idle game server
+After=network-online.target
+
+[Service]
+ExecStart=%h/ms/caddy/caddy run --config %h/ms/caddy/caddy.json
+# DUCKDNS_TOKEN, for the certificate's DNS challenge. Mode 600.
+EnvironmentFile=%h/ms/caddy/env
+# Certificates live under ~/ms/caddy/data, not the box owner's Caddy's.
+Environment=XDG_DATA_HOME=%h/ms/caddy/data XDG_CONFIG_HOME=%h/ms/caddy/config
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -9,7 +9,8 @@ Description=MapleStory idle game server
 After=network-online.target
 
 [Service]
-ExecStart=%h/ms/ms_server --port=21711 --log_dir=%h/ms/logs
+# On 21713, behind Caddy (caddy/ms-caddy.service), which holds 21711.
+ExecStart=%h/ms/ms_server --port=21713 --log_dir=%h/ms/logs
 Restart=always
 RestartSec=2
 # On SIGTERM the server stops taking connections, sends every client a

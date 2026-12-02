@@ -1,0 +1,55 @@
+{
+  "admin": { "disabled": true },
+  "apps": {
+    "tls": {
+      "certificates": { "automate": ["msidle.duckdns.org"] },
+      "automation": {
+        "policies": [
+          {
+            "subjects": ["msidle.duckdns.org"],
+            "issuers": [
+              {
+                "module": "acme",
+                "challenges": {
+                  "dns": {
+                    "provider": {
+                      "name": "duckdns",
+                      "api_token": "{env.DUCKDNS_TOKEN}"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "layer4": {
+      "servers": {
+        "game": {
+          "listen": [":21711"],
+          "routes": [
+            {
+              "match": [{ "tls": {} }],
+              "handle": [
+                { "handler": "tls" },
+                {
+                  "handler": "proxy",
+                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }]
+                }
+              ]
+            },
+            {
+              "handle": [
+                {
+                  "handler": "proxy",
+                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

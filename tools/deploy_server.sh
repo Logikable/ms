@@ -28,6 +28,10 @@ fi
 SSH="ssh -p $SSH_PORT $REMOTE"
 
 cd "$(dirname "$0")/.."
+# Caddy holds the public port in front of the server (server/caddy).
+CADDY_BIN=~/.cache/ms-caddy/caddy
+[[ -x $CADDY_BIN ]] || server/caddy/build_caddy.sh
+DUCKDNS_TOKEN_FILE=~/.config/ms/duckdns_token
 bazelisk build //server:ms_server_static //server:probe_static
 # The static binaries are built in their own configuration, so their paths
 # come from Bazel rather than bazel-bin.
@@ -39,11 +43,20 @@ PROBE_BIN=$(bazelisk cquery --output=files //server:probe_static \
 echo "Sending the server to $REMOTE"
 # Without lingering, the service stops when the last login session ends, so
 # the deploy's own SSH session ending would stop it.
-$SSH 'mkdir -p ~/ms ~/ms/logs ~/.config/systemd/user && loginctl enable-linger'
+$SSH 'mkdir -p ~/ms ~/ms/logs ~/ms/caddy ~/.config/systemd/user && loginctl enable-linger'
 scp -q -P "$SSH_PORT" "$SERVER_BIN" "$SCP_REMOTE:ms/ms_server.new"
 scp -q -P "$SSH_PORT" "$PROBE_BIN" "$SCP_REMOTE:ms/probe.new"
 scp -q -P "$SSH_PORT" server/ms-server.service \
   "$SCP_REMOTE:.config/systemd/user/ms-server.service"
+scp -q -P "$SSH_PORT" server/caddy/ms-caddy.service \
+  "$SCP_REMOTE:.config/systemd/user/ms-caddy.service"
+scp -q -P "$SSH_PORT" server/caddy/caddy.json "$SCP_REMOTE:ms/caddy/caddy.json"
+if ! $SSH 'cmp -s - ~/ms/caddy/caddy' < "$CADDY_BIN"; then
+  scp -q -P "$SSH_PORT" "$CADDY_BIN" "$SCP_REMOTE:ms/caddy/caddy.new"
+fi
+# The token goes over stdin, so it never appears on a command line.
+$SSH 'umask 077; sed "s/^/DUCKDNS_TOKEN=/" > ~/ms/caddy/env' \
+  < "$DUCKDNS_TOKEN_FILE"
 
 $SSH 'set -e
   systemctl --user daemon-reload
@@ -51,9 +64,16 @@ $SSH 'set -e
   mv ~/ms/ms_server.new ~/ms/ms_server
   mv ~/ms/probe.new ~/ms/probe
   chmod +x ~/ms/ms_server ~/ms/probe
+  if [ -f ~/ms/caddy/caddy.new ]; then
+    systemctl --user stop ms-caddy 2>/dev/null || true
+    mv ~/ms/caddy/caddy.new ~/ms/caddy/caddy
+    chmod +x ~/ms/caddy/caddy
+  fi
+  systemctl --user enable ms-caddy
+  systemctl --user restart ms-caddy
   systemctl --user enable --now ms-server
   sleep 1
-  systemctl --user is-active ms-server'
+  systemctl --user is-active ms-server ms-caddy'
 
 # The probe sent above is built from this tree, so the box can ask for us.
 echo "Asking the server whether this build can play"

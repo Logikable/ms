@@ -44,11 +44,9 @@ inline constexpr char kServerHost[] = "38.81.229.97";
 #endif
 inline constexpr int kServerPort = 21711;
 
-// Where the browser game connects: Caddy on the same box, which holds the
-// certificate a page's secure WebSocket needs and passes the connection on to
-// kServerPort.
+// The browser game connects by name: its secure WebSocket needs the
+// certificate Caddy holds for it on the box (server/caddy).
 inline constexpr char kWebServerHost[] = "msidle.duckdns.org";
-inline constexpr int kWebServerPort = 21712;
 
 // "host:port", with an IPv6 host in brackets: "[::1]:21711".
 inline std::string JoinServerAddress(const std::string& host, int port) {
@@ -82,7 +80,7 @@ inline std::string DefaultServerAddress() {
     return "";
   }
   if (kWebBuild) {
-    return JoinServerAddress(kWebServerHost, kWebServerPort);
+    return JoinServerAddress(kWebServerHost, kServerPort);
   }
   return JoinServerAddress(kServerHost, kServerPort);
 }
