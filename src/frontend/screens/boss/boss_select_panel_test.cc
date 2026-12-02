@@ -487,6 +487,14 @@ TEST(BossSelectPanelTest, TheColumnIsHeldAcrossTheGridAndClampsToItsEnds) {
   panel.ChangeDifficulty(-1);  // and a bottom
   EXPECT_EQ(panel.selected_difficulty(), 0);
 
+  // Right on a row already at its hardest moves nothing, not even a column
+  // past this row's end that Left would have to walk back through.
+  panel.MoveCursor(1);
+  panel.ChangeDifficulty(1);
+  EXPECT_EQ(panel.selected_title(), "Normal Zakum");
+  panel.MoveCursor(-1);
+  EXPECT_EQ(panel.selected_title(), "Easy Balrog");
+
   // Opening the screen starts again on the easiest.
   panel.ChangeDifficulty(1);
   panel.Reset();

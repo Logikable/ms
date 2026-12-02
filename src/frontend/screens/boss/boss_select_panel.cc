@@ -267,7 +267,16 @@ void BossSelectPanel::ChangeDifficulty(int delta) {
     selected_ = 0;
     return;
   }
-  column_ = std::clamp(column_ + delta, 0, std::max(0, Columns() - 1));
+  // From the difficulty shown, within this fight's own: a step off the end
+  // used to raise the grid column into cells this row hasn't got, and Left
+  // then walked back through them with nothing moving. A step that moves
+  // nothing keeps the column held from a longer row.
+  const int count = BossAt(Shown()[selected_]).difficulties_size();
+  const int shown = DifficultyAt(selected_);
+  const int at = std::clamp(shown + delta, 0, std::max(0, count - 1));
+  if (at != shown) {
+    column_ = at;
+  }
 }
 
 void BossSelectPanel::ScrollInfo(int delta) {
