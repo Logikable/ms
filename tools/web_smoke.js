@@ -74,9 +74,17 @@ const expLine = (text) => {
   await page.waitForTimeout(300);
   await page.keyboard.press("Escape");
   await waitFor(page, "Escape to close the map picker",
-                (t) => !t.includes("╭ Maps"), 3);
+                (t) => !t.includes("╭ Maps"), 1);
   moving = false;
   await mover;
+
+  // And with the terminal unfocused, as after a click outside it.
+  await page.keyboard.press("Enter");
+  await waitFor(page, "the map picker", (t) => t.includes("╭ Maps"));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Escape");
+  await waitFor(page, "an unfocused Escape to close the map picker",
+                (t) => !t.includes("╭ Maps"), 1);
 
   if (!music.some((status) => status === 200 || status === 206)) {
     fail("no music was fetched: " + JSON.stringify(music));

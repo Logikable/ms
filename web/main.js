@@ -81,6 +81,7 @@
 
   async function start() {
     show("Loading…");
+    const stdin = [];
     const term = new Terminal({
       cols: COLS,
       rows: ROWS,
@@ -123,9 +124,19 @@
     addEventListener("resize", fit);
     termElement.classList.add("ready");
     termElement.addEventListener("pointerdown", () => term.focus());
+    // A key pressed while the terminal has lost focus (a click outside it, a
+    // closed dialog) would otherwise go nowhere. It takes focus back, and an
+    // Escape still reaches the game.
+    addEventListener("keydown", (e) => {
+      if (!overlay.hidden || e.target === term.textarea) return;
+      if (e.key === "Escape") {
+        stdin.push(0x1b);
+        e.preventDefault();
+      }
+      term.focus();
+    }, true);
 
     // Keys go to the game as the bytes a terminal would send.
-    const stdin = [];
     const encoder = new TextEncoder();
     term.onData((s) => {
       for (const b of encoder.encode(s)) stdin.push(b);

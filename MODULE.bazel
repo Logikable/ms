@@ -19,12 +19,13 @@ bazel_dep(name = "rules_python", version = "1.7.0")
 bazel_dep(name = "googletest", version = "1.15.2")
 bazel_dep(name = "ftxui", version = "6.1.9")
 
-# The browser build reads keys on a pthread; upstream's emscripten_sleep there
-# would force ASYNCIFY on the whole game.
+# The browser build's key reader: a real sleep on its pthread (upstream's
+# emscripten_sleep would force ASYNCIFY on the whole game), and a lone Escape
+# sent as soon as the input is drained instead of after a timeout.
 single_version_override(
     module_name = "ftxui",
     patch_strip = 1,
-    patches = ["//third_party:ftxui_web_sleep.patch"],
+    patches = ["//third_party:ftxui_web_input.patch"],
 )
 
 # The sims' allocator; see //analysis:sim.bzl.
