@@ -135,7 +135,8 @@ def publish(site, version):
     run(["npx", "--yes", "wrangler@4", "pages", "deploy", site,
          "--project-name", PROJECT, "--branch", "main",
          "--commit-message", "web " + version, "--commit-dirty=true"],
-        env=env)
+        # Outside the repo: wrangler leaves a .wrangler cache where it runs.
+        env=env, cwd=os.path.expanduser("~/.cache"))
 
 
 def main():
