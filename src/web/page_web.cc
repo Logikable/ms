@@ -56,4 +56,8 @@ bool TakePageSaveRequest() {
   return g_save_requested.exchange(false);
 }
 
+void SignOut() {
+  MAIN_THREAD_ASYNC_EM_ASM({ msPage.signOut(); });
+}
+
 }  // namespace ms

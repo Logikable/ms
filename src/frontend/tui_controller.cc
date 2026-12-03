@@ -3165,6 +3165,12 @@ void TuiController::ApplyCompletedTrade(const TradeOffer& received) {
   save_wanted_ = true;
 }
 
+bool TuiController::TakeSignOutRequest() {
+  bool wanted = sign_out_wanted_;
+  sign_out_wanted_ = false;
+  return wanted;
+}
+
 bool TuiController::TakeSaveRequest() {
   bool wanted = save_wanted_;
   save_wanted_ = false;
@@ -4407,6 +4413,10 @@ bool TuiController::OnOptionsEvent(ftxui::Event event) {
   if (IsForward(event)) {
     if (options_panel_.on_close()) {
       LeaveOptions();
+      return true;
+    }
+    if (options_panel_.on_sign_out()) {
+      sign_out_wanted_ = true;
       return true;
     }
     options_panel_.Toggle();

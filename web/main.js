@@ -443,6 +443,15 @@
     let game = null;
     window.msPage = {
       persist,
+      // Behind the save's own persist, which the game asked for first.
+      async signOut() {
+        show("Signing out…");
+        if (window.msMusic) msMusic.pause();
+        await persist();
+        if (uploading) await uploading;
+        await upload();
+        location.href = "/api/auth/signout";
+      },
       download(bytes) {
         const url = URL.createObjectURL(new Blob([bytes]));
         const a = document.createElement("a");

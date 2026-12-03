@@ -369,6 +369,9 @@ class TuiController {
   // autosave timer: a completed trade, the one moment value moves from one save
   // file to another. Reading it clears it.
   bool TakeSaveRequest();
+  // Whether the player chose Sign Out (the browser build's Options). Reading it
+  // clears it.
+  bool TakeSignOutRequest();
   // The final confirmation's cursor, for the row it draws.
   const ConfirmPrompt& trade_prompt() const {
     return trade_prompt_;
@@ -1327,6 +1330,7 @@ class TuiController {
   // twice.
   int64_t trade_paid_seen_ = 0;
   bool save_wanted_ = false;
+  bool sign_out_wanted_ = false;
   // What the offline card shows, and its button.
   OfflineReport offline_report_;
   ContinuePrompt offline_prompt_;

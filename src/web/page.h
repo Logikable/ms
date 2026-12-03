@@ -22,6 +22,10 @@ void PersistSaves();
 // the last call. Reading it clears it.
 bool TakePageSaveRequest();
 
+// Sends the save to the cloud and signs the player out, which leaves the game
+// for the sign-in page. Call after the save is written.
+void SignOut();
+
 }  // namespace ms
 
 #endif  // MS_SRC_WEB_PAGE_H_

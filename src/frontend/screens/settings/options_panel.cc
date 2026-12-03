@@ -31,19 +31,25 @@ std::string OptionName(Option option) {
       return "Map BGM Volume";
     case Option::kBossBgmVolume:
       return "Boss BGM Volume";
+    case Option::kSignOut:
+      return "Sign Out";
   }
   return "";
 }
 
+// The settings before Sign Out.
+constexpr int kSettingCount = kAudioEnabled ? 8 : 5;
+
 Option OptionAt(int row) {
-  return static_cast<Option>(row);
+  return row < kSettingCount ? static_cast<Option>(row) : Option::kSignOut;
 }
 
-// Whether a rule is drawn under `option`: after what changes the numbers, and
-// after how the screen looks when the music follows.
+// Whether a rule is drawn under `option`: after what changes the numbers,
+// after how the screen looks when the music follows, and before Sign Out.
 bool RuleAfter(Option option) {
   return option == Option::kAutoswapPresets ||
-         (option == Option::kInnerAbilityEmoji && kAudioEnabled);
+         (option == Option::kInnerAbilityEmoji && kAudioEnabled) ||
+         (option == OptionAt(kSettingCount - 1) && kWebBuild);
 }
 
 // `text` right-aligned in `width` columns, with a gutter after it.
@@ -90,6 +96,7 @@ bool OptionsPanel::IsOn(Option option) const {
       return account_.mute();
     case Option::kMapBgmVolume:
     case Option::kBossBgmVolume:
+    case Option::kSignOut:
       return false;
   }
   return false;
@@ -107,6 +114,7 @@ int OptionsPanel::VolumeOf(Option option) const {
     case Option::kBuffIndicators:
     case Option::kInnerAbilityEmoji:
     case Option::kMute:
+    case Option::kSignOut:
       return 0;
   }
   return 0;
@@ -137,6 +145,7 @@ void OptionsPanel::Toggle() {
       return;
     case Option::kMapBgmVolume:
     case Option::kBossBgmVolume:
+    case Option::kSignOut:
       return;
   }
 }
@@ -159,6 +168,7 @@ void OptionsPanel::Adjust(int delta) {
     case Option::kBuffIndicators:
     case Option::kInnerAbilityEmoji:
     case Option::kMute:
+    case Option::kSignOut:
       return;
   }
 }
@@ -182,8 +192,10 @@ ftxui::Element OptionsPanel::RenderRow(Option option, int row) const {
   if (selected) {
     name = std::move(name) | ftxui::inverted;
   }
+  // Sign Out is an action, not a setting: nothing beside it.
   ftxui::Element value =
-      IsVolume(option)
+      option == Option::kSignOut ? ftxui::text("")
+      : IsVolume(option)
           ? RenderBar(VolumeOf(option))
           : ftxui::text(IsOn(option) ? kCheckedBox : kUncheckedBox) |
                 ftxui::center;

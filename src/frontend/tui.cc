@@ -343,7 +343,11 @@ void Tui::Run() {
         Tick();
         std::chrono::steady_clock::time_point now =
             std::chrono::steady_clock::now();
-        if (controller_.TakeSaveRequest() || ms::TakePageSaveRequest()) {
+        if (controller_.TakeSignOutRequest()) {
+          // Saved first: the page sends the save on before it signs out.
+          save_policy_.Save(state_, now);
+          ms::SignOut();
+        } else if (controller_.TakeSaveRequest() || ms::TakePageSaveRequest()) {
           save_policy_.Save(state_, now);
         } else {
           save_policy_.AutosaveIfDue(state_, now);

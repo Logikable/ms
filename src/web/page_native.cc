@@ -10,4 +10,7 @@ bool TakePageSaveRequest() {
   return false;
 }
 
+void SignOut() {
+}
+
 }  // namespace ms
