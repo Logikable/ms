@@ -20,7 +20,7 @@
 namespace ms {
 
 // The columns of an item list, in drawing order. Their ranking is separate (see
-// kItemColumnPriority).
+// kItemColumnRanking).
 enum class ItemColumn {
   kName,
   kSlot,
@@ -35,14 +35,27 @@ enum class ItemColumn {
 };
 inline constexpr int kNumItemColumns = 10;
 
-// The columns' ranking, highest first. Name and slot say what the item is. The
-// upgrades are what the player works on. The level and job gates and the stats
-// can be read on the item's card.
-inline constexpr ItemColumn kItemColumnPriority[kNumItemColumns] = {
-    ItemColumn::kName,           ItemColumn::kSlot,  ItemColumn::kPotential,
-    ItemColumn::kBonusPotential, ItemColumn::kStars, ItemColumn::kFlame,
-    ItemColumn::kScroll,         ItemColumn::kLevel, ItemColumn::kJob,
-    ItemColumn::kStats,
+// One step in filling an item list: showing `column` (`lines` 1), or widening
+// an effect column to hold `lines` effects.
+struct ItemColumnStep {
+  ItemColumn column;
+  int lines;
+};
+
+// The steps' ranking, highest first. Name and slot say what the item is. The
+// upgrades are what the player works on, so their second lines outrank the
+// scroll count. The level and job gates and the stats can be read on the
+// item's card, and a flame's third and fourth lines rarely matter.
+inline constexpr ItemColumnStep kItemColumnRanking[] = {
+    {ItemColumn::kName, 1},      {ItemColumn::kSlot, 1},
+    {ItemColumn::kPotential, 1}, {ItemColumn::kBonusPotential, 1},
+    {ItemColumn::kStars, 1},     {ItemColumn::kFlame, 1},
+    {ItemColumn::kPotential, 2}, {ItemColumn::kBonusPotential, 2},
+    {ItemColumn::kFlame, 2},     {ItemColumn::kScroll, 1},
+    {ItemColumn::kPotential, 3}, {ItemColumn::kBonusPotential, 3},
+    {ItemColumn::kLevel, 1},     {ItemColumn::kJob, 1},
+    {ItemColumn::kStats, 1},     {ItemColumn::kFlame, 3},
+    {ItemColumn::kFlame, 4},
 };
 
 // The name column at its narrowest. Longer names, such as "Fafnir Windwing
@@ -134,8 +147,8 @@ struct ItemColumns {
 };
 
 // The columns that fit an item list `width` wide, including the cursor and
-// gutter. They are taken in priority order, stopping at the first that doesn't
-// fit. Leftover room widens the potential columns, then the name.
+// gutter. The steps of kItemColumnRanking are taken in order, stopping at the
+// first that doesn't fit; leftover room widens the name.
 ItemColumns FitItemColumns(int width, const ItemListOptions& options);
 
 // The header row over a list drawing `columns`, cursor column and all.

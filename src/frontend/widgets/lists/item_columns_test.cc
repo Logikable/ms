@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -56,8 +57,8 @@ TEST(ItemColumnsTest, WideEnoughForEverything) {
 // lowest-ranked column first.
 TEST(ItemColumnsTest, DropsInPriorityOrder) {
   std::vector<ItemColumn> lost;
-  ItemColumns wide = FitItemColumns(200, Bag());
-  for (int width = 199; width >= 40; --width) {
+  ItemColumns wide = FitItemColumns(250, Bag());
+  for (int width = 249; width >= 40; --width) {
     ItemColumns columns = FitItemColumns(width, Bag());
     for (ItemColumn column : Drawn(wide)) {
       if (!columns.Shows(column) &&
@@ -84,8 +85,11 @@ TEST(ItemColumnsTest, NarrowerColumnDoesNotSlipPastAWiderOne) {
   for (int width = 40; width <= 200; ++width) {
     ItemColumns columns = FitItemColumns(width, Bag());
     bool dropped = false;
-    for (ItemColumn column : kItemColumnPriority) {
-      if (!columns.Shows(column)) {
+    for (const ItemColumnStep& step : kItemColumnRanking) {
+      if (step.lines != 1) {
+        continue;
+      }
+      if (!columns.Shows(step.column)) {
         dropped = true;
       } else {
         EXPECT_FALSE(dropped) << "width " << width;
@@ -115,51 +119,63 @@ TEST(ItemColumnsTest, GatesEachColumnOnItsMechanic) {
   EXPECT_TRUE(FitItemColumns(200, Bag()).Shows(ItemColumn::kLevel));
 }
 
-// Leftover room widens the effect columns a whole effect at a time, in order,
-// then the name, and the row never outgrows the panel.
-TEST(ItemColumnsTest, LeftoverRoomGoesAWholeEffectAtATime) {
-  const int potential[] = {kItemMainPotentialWidth,
-                           EffectsWidth(2, kItemPotentialWidth),
-                           kItemPotentialMax};
-  const int bonus[] = {kItemBonusPotentialWidth,
-                       EffectsWidth(2, kItemPotentialWidth), kItemPotentialMax};
-  const int flame[] = {kItemFlameWidth, EffectsWidth(2, kItemFlameWidth),
-                       EffectsWidth(3, kItemFlameWidth), kItemFlameMax};
+// How many of the ranking's steps `columns` reached, checking that they are a
+// prefix of it. Unmeasured effect columns grow a widest effect at a time.
+int Reached(const ItemColumns& columns, int width) {
+  int reached = 0;
+  bool stopped = false;
+  for (const ItemColumnStep& step : kItemColumnRanking) {
+    bool taken = columns.Shows(step.column);
+    if (taken && step.lines > 1) {
+      int effect = step.column == ItemColumn::kFlame ? kItemFlameWidth
+                                                     : kItemPotentialWidth;
+      taken = columns.Width(step.column) >= EffectsWidth(step.lines, effect);
+    }
+    if (taken) {
+      EXPECT_FALSE(stopped) << "width " << width;
+      ++reached;
+    } else {
+      stopped = true;
+    }
+  }
+  return reached;
+}
+
+// The steps are taken in ranking order, effects a whole one at a time, and the
+// name gets only what is left: it grows a column per column of panel until the
+// next step fits, which takes all the room back.
+TEST(ItemColumnsTest, StepsAreTakenInRankingOrder) {
+  ItemColumns before = FitItemColumns(39, Bag());
+  int reached_before = Reached(before, 39);
   for (int width = 40; width <= 250; ++width) {
     ItemColumns columns = FitItemColumns(width, Bag());
     EXPECT_LE(columns.TotalWidth(), width);
-    EXPECT_GE(columns.name_width, kItemNameWidth);
-    EXPECT_LE(columns.name_width, kItemNameMax);
-    if (!columns.Shows(ItemColumn::kFlame)) {
-      continue;
+    int reached = Reached(columns, width);
+    EXPECT_GE(reached, reached_before) << "width " << width;
+    if (reached > reached_before) {
+      EXPECT_EQ(columns.name_width, kItemNameWidth) << "width " << width;
+    } else {
+      EXPECT_EQ(columns.name_width,
+                std::min(before.name_width + 1, kItemNameMax))
+          << "width " << width;
     }
-    // Each width is a whole number of effects.
-    int p = std::find(potential, potential + 3, columns.potential_width) -
-            potential;
-    int b = std::find(bonus, bonus + 3, columns.bonus_potential_width) - bonus;
-    int f = std::find(flame, flame + 4, columns.flame_width) - flame;
-    ASSERT_LT(p, 3) << "width " << width;
-    ASSERT_LT(b, 3) << "width " << width;
-    ASSERT_LT(f, 4) << "width " << width;
-    // How far down the order main 2nd, bonus 2nd, flame 2nd, main 3rd, bonus
-    // 3rd, flame 3rd, flame 4th the room reached: always a prefix of it.
-    const std::vector<std::vector<int>> kSteps = {
-        {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {1, 1, 1},
-        {2, 1, 1}, {2, 2, 1}, {2, 2, 2}, {2, 2, 3}};
-    std::vector<int> reached = {p, b, f};
-    EXPECT_NE(std::find(kSteps.begin(), kSteps.end(), reached), kSteps.end())
-        << "width " << width;
-    // The name takes only room too small for the next effect.
-    if (reached != kSteps.back()) {
-      size_t next =
-          std::find(kSteps.begin(), kSteps.end(), reached) - kSteps.begin() + 1;
-      const std::vector<int>& to = kSteps[next];
-      int cost = potential[to[0]] - potential[p] + bonus[to[1]] - bonus[b] +
-                 flame[to[2]] - flame[f];
-      EXPECT_LT(columns.name_width - kItemNameWidth, cost) << "width " << width;
+    before = columns;
+    reached_before = reached;
+  }
+  EXPECT_EQ(reached_before, static_cast<int>(std::size(kItemColumnRanking)));
+}
+
+// A flame's second line outranks the scroll count and the gates and stats.
+TEST(ItemColumnsTest, SecondLinesComeBeforeTheScrollCount) {
+  for (int width = 40; width <= 250; ++width) {
+    ItemColumns columns = FitItemColumns(width, Bag());
+    if (columns.Shows(ItemColumn::kScroll)) {
+      EXPECT_GE(columns.flame_width, EffectsWidth(2, kItemFlameWidth))
+          << "width " << width;
+      EXPECT_GE(columns.potential_width, EffectsWidth(2, kItemPotentialWidth))
+          << "width " << width;
     }
   }
-  EXPECT_EQ(FitItemColumns(250, Bag()).flame_width, kItemFlameMax);
 }
 
 // A locked potential column takes no room, so the leftover goes to the name, as
@@ -181,11 +197,10 @@ TEST(ItemColumnsTest, KeepsTheNameAtAnyWidth) {
 // The potential column is the one that grows, so its header moves with it and
 // the row still ends inside the panel.
 TEST(ItemColumnsTest, HeaderFollowsTheWidenedPotentialColumn) {
-  // At 117 columns every cell the bag can show but the stats fits with nothing
-  // left over.
-  ItemColumns narrow = FitItemColumns(117, Bag());
+  // At 92 columns every first line fits with nothing left over.
+  ItemColumns narrow = FitItemColumns(92, Bag());
   ItemColumns wide = FitItemColumns(200, Bag());
-  EXPECT_TRUE(narrow.Shows(ItemColumn::kJob));
+  EXPECT_TRUE(narrow.Shows(ItemColumn::kFlame));
   EXPECT_EQ(narrow.potential_width, kItemMainPotentialWidth);
   EXPECT_EQ(narrow.bonus_potential_width, kItemBonusPotentialWidth);
   EXPECT_GT(wide.potential_width, narrow.potential_width);

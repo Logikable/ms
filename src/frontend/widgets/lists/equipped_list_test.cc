@@ -126,11 +126,10 @@ TEST_F(EquippedListTest, AWideNameColumnHoldsTheWholeName) {
   EquipPrototype wordy = Weapon(EQUIP_TYPE_ONE_HANDED_SWORD);
   wordy.set_name("Metallic Blue Book (Antistrophe)");
 
-  // Narrow enough that the stats column is shown and the name is at its
-  // shortest, compared with a panel wide enough to fill the potential column
-  // and still fit the whole name.
-  std::vector<EquippedRow> narrow = RowsWearing(JOB_FIGHTER, wordy, 93);
-  std::vector<EquippedRow> wide = RowsWearing(JOB_FIGHTER, wordy, 132);
+  // Both widths draw the same columns: the narrow one leaves the name at its
+  // shortest, the wide one fits the whole name but not the stats.
+  std::vector<EquippedRow> narrow = RowsWearing(JOB_FIGHTER, wordy, 98);
+  std::vector<EquippedRow> wide = RowsWearing(JOB_FIGHTER, wordy, 110);
   ASSERT_EQ(narrow.size(), 1u);
   ASSERT_EQ(wide.size(), 1u);
   EXPECT_EQ(narrow[0].text.text.find("Metallic Blue Book (Antistrophe)"),
@@ -139,9 +138,9 @@ TEST_F(EquippedListTest, AWideNameColumnHoldsTheWholeName) {
   EXPECT_NE(wide[0].text.text.find("Metallic Blue Book (Antistrophe)"),
             std::string::npos);
   // The header shifts with them, so the columns are still labelled correctly.
-  EXPECT_EQ(TextColumns(ItemListHeader(Columns(132))) -
-                TextColumns(ItemListHeader(Columns(93))),
-            Columns(132).name_width - Columns(93).name_width);
+  EXPECT_EQ(TextColumns(ItemListHeader(Columns(110))) -
+                TextColumns(ItemListHeader(Columns(98))),
+            Columns(110).name_width - Columns(98).name_width);
 }
 
 // Worn items list down the body, then accessories, then carried items. Not the
@@ -209,17 +208,17 @@ TEST_F(EquippedListTest, ListsWhatIsWornInTheWindowsOrder) {
 }
 
 // The list is fitted to the right column's minimum width in panel_widths.h, and
-// at that width it still shows the name, the slot and all three upgrades, which
-// is what that number is for.
+// at that width it still shows the name, the slot and the upgrades. Two
+// potential lines outrank the scroll count, which takes what is left.
 TEST_F(EquippedListTest, TheHeadersFitTheRightColumnMinimum) {
   ItemColumns columns = Columns();
   EXPECT_LE(TextColumns(ItemListHeader(columns)) + kItemListGutter + 2,
             kRightColumnMin);
-  for (ItemColumn column :
-       {ItemColumn::kName, ItemColumn::kSlot, ItemColumn::kScroll,
-        ItemColumn::kStars, ItemColumn::kPotential}) {
+  for (ItemColumn column : {ItemColumn::kName, ItemColumn::kSlot,
+                            ItemColumn::kStars, ItemColumn::kPotential}) {
     EXPECT_TRUE(columns.Shows(column));
   }
+  EXPECT_EQ(columns.potential_width, EffectsWidth(2, kItemPotentialWidth));
   EXPECT_LE(
       TextColumns(SymbolHeader(SymbolKind::kSacred)) + kItemListGutter + 2,
       kRightColumnMin);

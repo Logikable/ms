@@ -136,12 +136,15 @@ TEST_F(InventoryListTest, AWideNameColumnMovesTheColumnsAfterIt) {
 // the name column doesn't colour the wrong cell red.
 TEST_F(InventoryListTest, AWideRowStillReddensTheCellThatShutsIt) {
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  // As wide as the test screen. A wider row gets squeezed by the render, and
-  // the cells no longer land where the row put them.
-  std::vector<InventoryRowState> rows = Rows(kTestScreenWidth);
+  // Wide enough for the level column, and the screen as wide as the row. A
+  // wider row gets squeezed by the render, and the cells no longer land where
+  // the row put them.
+  constexpr int kWidth = 110;
+  std::vector<InventoryRowState> rows = Rows(kWidth);
+  ASSERT_TRUE(Columns(kWidth).Shows(ItemColumn::kLevel));
   ftxui::Element row = RenderEquipRow(rows[0], /*on_cursor=*/false);
-  ftxui::Screen screen = ftxui::Screen::Create(
-      ftxui::Dimension::Fixed(kTestScreenWidth), ftxui::Dimension::Fixed(3));
+  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(kWidth),
+                                               ftxui::Dimension::Fixed(3));
   ftxui::Render(screen, row);
   // Where the level cell lands: the caret, then the cell's span, where the "L"
   // follows two leading blanks.
