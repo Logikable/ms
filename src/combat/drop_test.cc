@@ -31,11 +31,22 @@ std::unique_ptr<GameState> MakeState() {
   box.mutable_ring_box();
   ItemPrototype scroll;
   scroll.set_name("Premium Scroll for Accessory");
+  Scroll premium;
+  premium.set_paid_with("Premium Scroll for Accessory");
+  // One item paying for two scroll rows, neither under the item's own key.
+  ItemPrototype magical;
+  magical.set_name("Magical Scroll for Weapon");
+  Scroll magical_att;
+  magical_att.set_paid_with("Magical Scroll for Weapon");
   return std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{{"ring", ring}},
-      std::map<std::string, Scroll>{{"scroll", Scroll()}},
-      std::map<std::string, ItemPrototype>{
-          {"shard", shard}, {"token", token}, {"box", box}, {"scroll", scroll}},
+      std::map<std::string, Scroll>{{"scroll", premium},
+                                    {"magical_att", magical_att}},
+      std::map<std::string, ItemPrototype>{{"shard", shard},
+                                           {"token", token},
+                                           {"box", box},
+                                           {"scroll", scroll},
+                                           {"magical", magical}},
       std::map<std::string, Mob>{}, std::map<std::string, MapData>{});
 }
 
@@ -67,6 +78,7 @@ TEST(DropIsPrizeTest, GearTokensBoxesAndScrollsAreThePrize) {
   EXPECT_TRUE(DropIsPrize(*state, Item("token")));
   EXPECT_TRUE(DropIsPrize(*state, Item("box")));
   EXPECT_TRUE(DropIsPrize(*state, Item("scroll")));
+  EXPECT_TRUE(DropIsPrize(*state, Item("magical")));
   EXPECT_FALSE(DropIsPrize(*state, Item("shard")));
   EXPECT_FALSE(DropIsPrize(*state, Item("nothing")));
 }

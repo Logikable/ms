@@ -2,11 +2,13 @@
 
 #include <map>
 #include <string>
+#include <utility>
 
 #include "src/game_state.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
 #include "src/protos/mob.pb.h"
+#include "src/protos/scroll.pb.h"
 
 namespace ms {
 
@@ -30,9 +32,18 @@ bool DropIsPrize(const GameState& state, const MobDrop& drop) {
   if (it == state.items.end()) {
     return false;
   }
-  return it->second.kind() == ITEM_KIND_TOKEN ||
-         it->second.opens_into_case() != ItemPrototype::OPENS_INTO_NOT_SET ||
-         state.scrolls.count(drop.item()) > 0;
+  if (it->second.kind() == ITEM_KIND_TOKEN ||
+      it->second.opens_into_case() != ItemPrototype::OPENS_INTO_NOT_SET) {
+    return true;
+  }
+  // By what the scroll spends, not by key: one Magical Scroll item pays for
+  // two scroll rows, ATT and MATT, and neither shares its key.
+  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+    if (entry.second.paid_with() == it->second.name()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace ms
