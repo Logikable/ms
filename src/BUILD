@@ -351,7 +351,9 @@ cc_binary(
             "-sALLOW_MEMORY_GROWTH",
             # So the page hears when the game stops, and can say why.
             "-sEXIT_RUNTIME",
-            "-sINITIAL_MEMORY=256MB",
+            # Chrome keeps a shared heap resident whole, used or not: 256MB
+            # cost 140MB a tab. A Lv261 save grows it to 55MB.
+            "-sINITIAL_MEMORY=32MB",
             "-sSTACK_SIZE=8MB",
             "-sDEFAULT_PTHREAD_STACK_SIZE=4MB",
             "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,UTF8ToString,addRunDependency,removeRunDependency",
