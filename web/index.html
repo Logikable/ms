@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <script>
   // The game lives at msidle.logikable.com, the same site as its server.
   if (location.hostname === "msidle.pages.dev") {
@@ -17,6 +17,69 @@
     height: 100%;
     background: #000;
     overflow: hidden;
+  }
+  /* The page's own box: the window, or the window turned a quarter on an
+     upright phone, so the game is always landscape. Sized by main.js. */
+  #stage {
+    position: fixed;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #stage.turned {
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+  }
+  /* Emulator-style controls over the game on a touch screen: see-through, and
+     fainter still while unused. */
+  #pad {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    opacity: 0.35;
+    transition: opacity 0.4s;
+  }
+  #pad.idle {
+    opacity: 0.15;
+  }
+  #pad[hidden] {
+    display: none;
+  }
+  #pad button {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+    margin: 0;
+    padding: 0;
+    color: #fff;
+    background: #2a4f8a;
+    border: 2px solid #9cc0ff;
+    font: bold 4vmin system-ui, sans-serif;
+  }
+  #pad button.active {
+    background: #6f9be0;
+  }
+  #pad .dir {
+    width: 13vmin;
+    height: 13vmin;
+    border-radius: 2vmin;
+  }
+  #pad .act {
+    width: 15vmin;
+    height: 15vmin;
+    border-radius: 50%;
+  }
+  #pad .small {
+    width: 11vmin;
+    height: 8vmin;
+    border-radius: 2vmin;
+    font-size: 3.5vmin;
   }
   body {
     display: flex;
@@ -71,8 +134,20 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <div id="terminal"></div>
+<div id="pad" hidden>
+  <button class="dir" data-key="up" style="left:16vmin;bottom:29vmin">▲</button>
+  <button class="dir" data-key="left" style="left:3vmin;bottom:16vmin">◀</button>
+  <button class="dir" data-key="right" style="left:29vmin;bottom:16vmin">▶</button>
+  <button class="dir" data-key="down" style="left:16vmin;bottom:3vmin">▼</button>
+  <button class="act" data-key="enter" style="right:4vmin;bottom:14vmin">Enter</button>
+  <button class="act" data-key="esc" style="right:21vmin;bottom:4vmin">Esc</button>
+  <button class="act" data-key="tab" style="right:21vmin;bottom:24vmin">Tab</button>
+  <button class="small" data-key="keyboard" style="right:4vmin;bottom:33vmin">⌨</button>
+</div>
 <div id="overlay"><div class="box"><p id="overlay-text">Loading…</p></div></div>
+</div>
 <script src="@BASE@/xterm.js"></script>
 <script src="@BASE@/addon-webgl.js"></script>
 <script src="@BASE@/music.js"></script>

@@ -30,10 +30,33 @@
 
   const overlay = document.getElementById("overlay");
   const termElement = document.getElementById("terminal");
+  const stage = document.getElementById("stage");
+  const pad = document.getElementById("pad");
+  // A phone or tablet: the game is shown landscape and played with on-screen
+  // controls. `?touch=1` forces it, for testing on a desktop.
+  const TOUCH = params.get("touch") === "1" ||
+                matchMedia("(pointer: coarse)").matches;
+  // The room the game has: the window, turned a quarter on an upright touch
+  // screen so the game is always landscape (an iPhone can't lock the screen's
+  // orientation, and Android only in fullscreen).
+  let roomW = innerWidth;
+  let roomH = innerHeight;
+  const layoutStage = () => {
+    const turned = TOUCH && innerHeight > innerWidth;
+    roomW = turned ? innerHeight : innerWidth;
+    roomH = turned ? innerWidth : innerHeight;
+    stage.classList.toggle("turned", turned);
+    stage.style.width = roomW + "px";
+    stage.style.height = roomH + "px";
+  };
+  layoutStage();
+  addEventListener("resize", layoutStage);
 
   // Shows `text` over the page, with `buttons` ([label, onClick]) under it.
   // Null text hides it.
   const show = (text, buttons = [], detail = "") => {
+    // The controls hide while a dialog covers the game.
+    pad.style.visibility = text === null ? "" : "hidden";
     if (text === null) {
       overlay.hidden = true;
       return;
@@ -58,6 +81,74 @@
     overlay.hidden = false;
     const first = box.querySelector("button");
     if (first) first.focus();
+  };
+
+  // The on-screen controls: a d-pad and Enter, Esc and Tab, sending the bytes
+  // a keyboard would, and a button for the phone's own keyboard when there is
+  // something to type.
+  const touchControls = (term, stdin) => {
+    const BYTES = {
+      up: [0x1b, 0x5b, 0x41], down: [0x1b, 0x5b, 0x42],
+      right: [0x1b, 0x5b, 0x43], left: [0x1b, 0x5b, 0x44],
+      enter: [0x0d], esc: [0x1b], tab: [0x09],
+    };
+    // A held direction repeats, for long lists.
+    const REPEAT_AFTER_MS = 400;
+    const REPEAT_EVERY_MS = 90;
+    const IDLE_AFTER_MS = 3000;
+    // The phone's keyboard stays down: a touch on the game would otherwise
+    // raise it over half the screen.
+    term.textarea.setAttribute("inputmode", "none");
+    let typing = false;
+    let idleTimer = null;
+    pad.hidden = false;
+    pad.classList.add("idle");
+    let triedFullscreen = false;
+    for (const button of pad.querySelectorAll("button")) {
+      const key = button.dataset.key;
+      let repeat = null;
+      const stop = () => {
+        clearTimeout(repeat);
+        clearInterval(repeat);
+        repeat = null;
+        button.classList.remove("active");
+      };
+      button.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        button.setPointerCapture(e.pointerId);
+        button.classList.add("active");
+        pad.classList.remove("idle");
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => pad.classList.add("idle"), IDLE_AFTER_MS);
+        // Fullscreen where the browser allows it, and on Android the screen
+        // can then be held landscape. Asked once, on the first press.
+        if (!triedFullscreen && document.fullscreenEnabled &&
+            !document.fullscreenElement) {
+          triedFullscreen = true;
+          document.documentElement.requestFullscreen({ navigationUI: "hide" })
+            .then(() => screen.orientation && screen.orientation.lock &&
+                        screen.orientation.lock("landscape"))
+            .catch(() => {});
+        }
+        if (key === "keyboard") {
+          typing = !typing;
+          term.textarea.setAttribute("inputmode", typing ? "text" : "none");
+          term.textarea.blur();
+          if (typing) term.textarea.focus();
+          return;
+        }
+        stdin.push(...BYTES[key]);
+        if (["up", "down", "left", "right"].includes(key)) {
+          repeat = setTimeout(() => {
+            repeat = setInterval(() => stdin.push(...BYTES[key]),
+                                 REPEAT_EVERY_MS);
+          }, REPEAT_AFTER_MS);
+        }
+      });
+      button.addEventListener("pointerup", stop);
+      button.addEventListener("pointercancel", stop);
+      button.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
   };
 
   // The service worker keeps the game for offline play, and adds the two
@@ -187,11 +278,11 @@
       const fitting = (size, min, max, room, cell) =>
         Math.min(max, Math.max(min, Math.floor(room / (cell * size))));
       const largest = (c, r) =>
-        Math.floor(Math.min(innerWidth / (cellW * c), innerHeight / (cellH * r)));
+        Math.floor(Math.min(roomW / (cellW * c), roomH / (cellH * r)));
       let size = Math.max(6, Math.min(FONT_SIZE, largest(COLS, ROWS)));
       size = Math.max(size, largest(MAX_COLS, MAX_ROWS));
-      const nextCols = fitting(size, COLS, MAX_COLS, innerWidth, cellW);
-      const nextRows = fitting(size, ROWS, MAX_ROWS, innerHeight, cellH);
+      const nextCols = fitting(size, COLS, MAX_COLS, roomW, cellW);
+      const nextRows = fitting(size, ROWS, MAX_ROWS, roomH, cellH);
       if (nextCols !== term.cols || nextRows !== term.rows) {
         term.resize(nextCols, nextRows);
       }
@@ -199,7 +290,7 @@
       // Rounding can leave it a pixel too big.
       while (size > 6) {
         const [w2, h2] = screenSize();
-        if (w2 <= innerWidth && h2 <= innerHeight) break;
+        if (w2 <= roomW && h2 <= roomH) break;
         term.options.fontSize = --size;
       }
       if (nextCols !== cols || nextRows !== rows) {
@@ -209,7 +300,10 @@
       }
     };
     fit();
-    addEventListener("resize", fit);
+    addEventListener("resize", () => {
+      layoutStage();
+      fit();
+    });
     termElement.classList.add("ready");
     termElement.addEventListener("pointerdown", () => term.focus());
     // A key pressed while the terminal has lost focus (a click outside it, a
@@ -223,6 +317,8 @@
       }
       term.focus();
     }, true);
+
+    if (TOUCH) touchControls(term, stdin);
 
     // Keys go to the game as the bytes a terminal would send.
     const encoder = new TextEncoder();

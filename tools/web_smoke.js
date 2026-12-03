@@ -187,8 +187,33 @@ const expLine = (text) => {
     fail("the loaded save lost EXP: had " + saved, text);
   }
 
+  // A phone held upright: the game turns to landscape and plays from the
+  // on-screen controls, and the phone's keyboard stays down.
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+  });
+  const mobile = await phone.newPage();
+  mobile.on("pageerror", (e) => errors.push(e.message));
+  await signIn(mobile, "phone");
+  await mobile.getByRole("button", { name: "New save" }).tap();
+  await waitFor(mobile, "the game on a phone", (t) => t.includes("Combat"));
+  const turned = await mobile.evaluate(() => [
+    document.getElementById("stage").classList.contains("turned"),
+    document.querySelector(".xterm-helper-textarea").getAttribute("inputmode"),
+  ]);
+  if (!turned[0] || turned[1] !== "none") {
+    fail("an upright phone isn't turned, or its keyboard can rise: " + turned);
+  }
+  await mobile.locator("#pad [data-key=enter]").tap();
+  await waitFor(mobile, "Enter on the pad to open the maps",
+                (t) => t.includes("╭ Maps"));
+  await mobile.locator("#pad [data-key=esc]").tap();
+  await waitFor(mobile, "Esc on the pad to close them",
+                (t) => !t.includes("╭ Maps"));
+  await phone.close();
+
   if (errors.length) fail("page errors", errors.join("\n"));
   await browser.close();
   console.log("web_smoke: ok (EXP " + saved + " reached the cloud, survived " +
-              "a reload, moved to another device and loaded from a file)");
+              "a reload, moved to another device, loaded from a file and played on a phone)");
 })().catch((e) => fail(e.stack || String(e)));
