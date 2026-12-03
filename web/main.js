@@ -96,10 +96,26 @@
     const REPEAT_AFTER_MS = 400;
     const REPEAT_EVERY_MS = 90;
     const IDLE_AFTER_MS = 3000;
-    // The phone's keyboard stays down: a touch on the game would otherwise
-    // raise it over half the screen.
-    term.textarea.setAttribute("inputmode", "none");
+    // The phone's keyboard stays down until the keyboard button asks for it: a
+    // touch on the game would otherwise raise it over half the screen.
+    const textarea = term.textarea;
     let typing = false;
+    const setTyping = (on) => {
+      typing = on;
+      textarea.readOnly = !on;
+      textarea.setAttribute("inputmode", on ? "text" : "none");
+    };
+    setTyping(false);
+    // Closed by the phone itself (its back key, a tap elsewhere).
+    textarea.addEventListener("blur", () => setTyping(false));
+    // Touches never reach the terminal, which would take focus for itself and
+    // flash the keyboard up and down.
+    for (const type of ["pointerdown", "mousedown", "touchstart", "touchend", "click"]) {
+      termElement.addEventListener(type, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }, { capture: true, passive: false });
+    }
     let idleTimer = null;
     pad.hidden = false;
     pad.classList.add("idle");
@@ -120,6 +136,19 @@
         pad.classList.remove("idle");
         clearTimeout(idleTimer);
         idleTimer = setTimeout(() => pad.classList.add("idle"), IDLE_AFTER_MS);
+        if (key === "keyboard") return;
+        stdin.push(...BYTES[key]);
+        if (["up", "down", "left", "right"].includes(key)) {
+          repeat = setTimeout(() => {
+            repeat = setInterval(() => stdin.push(...BYTES[key]),
+                                 REPEAT_EVERY_MS);
+          }, REPEAT_AFTER_MS);
+        }
+      });
+      // On release, not press: a touch's press doesn't count as the player
+      // acting, so the browser would refuse both the keyboard and fullscreen.
+      button.addEventListener("pointerup", () => {
+        stop();
         // Fullscreen where the browser allows it, and on Android the screen
         // can then be held landscape. Asked once, on the first press.
         if (!triedFullscreen && document.fullscreenEnabled &&
@@ -131,21 +160,18 @@
             .catch(() => {});
         }
         if (key === "keyboard") {
-          typing = !typing;
-          term.textarea.setAttribute("inputmode", typing ? "text" : "none");
-          term.textarea.blur();
-          if (typing) term.textarea.focus();
-          return;
-        }
-        stdin.push(...BYTES[key]);
-        if (["up", "down", "left", "right"].includes(key)) {
-          repeat = setTimeout(() => {
-            repeat = setInterval(() => stdin.push(...BYTES[key]),
-                                 REPEAT_EVERY_MS);
-          }, REPEAT_AFTER_MS);
+          if (typing) {
+            textarea.blur();
+          } else {
+            setTyping(true);
+            textarea.focus();
+          }
         }
       });
-      button.addEventListener("pointerup", stop);
+      // The buttons never take focus from the terminal: that would close the
+      // keyboard as soon as it opened.
+      button.tabIndex = -1;
+      button.addEventListener("mousedown", (e) => e.preventDefault());
       button.addEventListener("pointercancel", stop);
       button.addEventListener("contextmenu", (e) => e.preventDefault());
     }

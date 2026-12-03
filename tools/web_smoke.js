@@ -204,6 +204,25 @@ const expLine = (text) => {
   if (!turned[0] || turned[1] !== "none") {
     fail("an upright phone isn't turned, or its keyboard can rise: " + turned);
   }
+  // A tap on the game leaves the keyboard down; the keyboard button raises
+  // it, and lowers it again.
+  const keyboard = () => mobile.evaluate(() => {
+    const t = document.querySelector(".xterm-helper-textarea");
+    return [document.activeElement === t, t.getAttribute("inputmode"),
+            t.readOnly].join(" ");
+  });
+  await mobile.locator("#terminal").tap({ position: { x: 300, y: 100 } });
+  if (!(await keyboard()).endsWith("none true")) {
+    fail("a tap on the game could raise the keyboard: " + await keyboard());
+  }
+  await mobile.locator("#pad [data-key=keyboard]").tap();
+  if (await keyboard() !== "true text false") {
+    fail("the keyboard button didn't raise the keyboard: " + await keyboard());
+  }
+  await mobile.locator("#pad [data-key=keyboard]").tap();
+  if (await keyboard() !== "false none true") {
+    fail("the keyboard button didn't lower the keyboard: " + await keyboard());
+  }
   await mobile.locator("#pad [data-key=enter]").tap();
   await waitFor(mobile, "Enter on the pad to open the maps",
                 (t) => t.includes("╭ Maps"));
