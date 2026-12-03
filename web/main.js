@@ -281,8 +281,23 @@
     term.attachCustomKeyEventHandler((e) =>
       !(e.key === "F12" ||
         (e.ctrlKey && e.shiftKey && ["I", "J", "C"].includes(e.key.toUpperCase()))));
+    // WebGL drawn in software (acceleration off, or a blocklisted GPU) took
+    // 7.5 cores in a measured run, against 0.2 for the DOM renderer.
+    const gpuWebgl = () => {
+      const gl = document.createElement("canvas")
+          .getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+      if (!gl) return false;
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return !/swiftshader|llvmpipe|software|basic render/i.test(name);
+    };
     try {
-      term.loadAddon(new WebglAddon.WebglAddon());
+      if (gpuWebgl()) {
+        term.loadAddon(new WebglAddon.WebglAddon());
+      } else {
+        console.info("WebGL isn't on a GPU here: drawing with the DOM renderer");
+      }
     } catch (e) {
       console.warn("No WebGL, drawing with the DOM renderer:", e);
     }
