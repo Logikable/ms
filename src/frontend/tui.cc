@@ -312,6 +312,9 @@ ftxui::Component Tui::MakeRoot(ftxui::ScreenInteractive& screen) {
 
 void Tui::Run() {
   BuildComponents();
+  // The absence has just paid out: saved at once, so a reload before the first
+  // autosave can't pay it again.
+  save_policy_.Save(state_, std::chrono::steady_clock::now());
   if (multiplayer_ != nullptr) {
     multiplayer_->Start(state_);
   }

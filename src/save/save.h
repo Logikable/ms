@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 
+#include "src/build_config.h"
 #include "src/game_state.h"
 #include "src/protos/save.pb.h"
 
@@ -79,8 +80,10 @@ std::unique_ptr<GameState> RestoreCopy(const GameState& state,
 
 // How long a session goes between automatic saves. Short enough that closing
 // the window loses almost nothing, and long enough that a few-kilobyte write
-// costs far less than the 300ms combat tick.
-constexpr std::chrono::seconds kAutosaveInterval(30);
+// costs far less than the 300ms combat tick. Shorter in the browser, where a
+// reload or a closed tab ends the game before the save asked for on the way
+// out can be written.
+constexpr std::chrono::seconds kAutosaveInterval(kWebBuild ? 10 : 30);
 
 // Decides when a session saves. Owned by whoever runs the loop the player is
 // leaving, since only it knows they've left.

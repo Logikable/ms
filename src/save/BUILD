@@ -24,6 +24,7 @@ cc_library(
     deps = [
         ":save_migration",
         "//src:account",
+        "//src:build_config",
         "//src:game_state",
         "//src:roster",
         "//src/item",
