@@ -26,6 +26,8 @@
   const LEASE_CHECK_MS = 60 * 1000;
   // What this browser knows of its save beside the cloud's: whose it is, the
   // cloud version it was last in step with, and whether it has moved on since.
+  // `chosen` names a file the player loaded that the game hasn't read yet:
+  // it stays off the cloud until it has, so a wrong file can't follow them.
   const META_KEY = "ms-cloud";
 
   const overlay = document.getElementById("overlay");
@@ -406,7 +408,7 @@
            [["Play here instead", () => location.reload()]]);
     };
     const upload = async (keepalive = false) => {
-      if (lost || !meta.dirty || !game) return;
+      if (lost || !meta.dirty || meta.chosen || !game) return;
       let bytes;
       try {
         bytes = game.FS.readFile(SAVE_PATH);
@@ -455,6 +457,8 @@
       if (lost) return;
       meta.dirty = true;
       meta.saved_at = Date.now();
+      // The game saves as soon as it has loaded, so the chosen file was read.
+      delete meta.chosen;
       storeMeta();
       sync();
     };
@@ -515,6 +519,19 @@
 
     // What to do when the game stops: show why, and the ways forward.
     const stopped = () => {
+      if (meta.chosen) {
+        // The file the player chose at the welcome didn't load: back there,
+        // to choose another or start anew.
+        show("The game stopped.",
+             [["Back", () => {
+               try { runtime.FS.unlink(SAVE_PATH); } catch {}
+               meta = {};
+               storeMeta();
+               runtime.FS.syncfs(false, () => location.reload());
+             }]],
+             stderrText().replaceAll(SAVE_PATH, meta.chosen));
+        return;
+      }
       const exists = (() => {
         try { return game.FS.analyzePath(SAVE_PATH).exists; } catch { return false; }
       })();
@@ -541,7 +558,8 @@
         if (!file) return;
         module.FS.writeFile(SAVE_PATH,
                             new Uint8Array(await file.arrayBuffer()));
-        meta = { account, base: 0, dirty: true, saved_at: Date.now() };
+        meta = { account, base: 0, dirty: true, saved_at: Date.now(),
+                 chosen: file.name };
         storeMeta();
         await new Promise((resolve) => module.FS.syncfs(false, resolve));
         begin();

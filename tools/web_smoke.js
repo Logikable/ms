@@ -174,6 +174,23 @@ const expLine = (text) => {
   const loader = await third.newPage();
   loader.on("pageerror", (e) => errors.push(e.message));
   await signIn(loader, "second");
+  // A file that isn't a save stops the game under its own name, stays off the
+  // cloud, and Back returns to the welcome for another.
+  const wrong = loader.waitForEvent("filechooser");
+  await loader.getByRole("button", { name: "Load ms.save…" }).click();
+  await (await wrong).setFiles({
+    name: "ms.exe",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([0x4d, 0x5a, 0x0a, 0x7f]),
+  });
+  await loader.getByRole("button", { name: "Back" }).waitFor();
+  const refused = await overlayText(loader);
+  if (!refused.includes("damaged and cannot be read: ms.exe")) {
+    fail("a wrong file didn't stop the game under its name", refused);
+  }
+  await loader.waitForTimeout(1000);
+  await loader.getByRole("button", { name: "Back" }).click();
+  await loader.getByRole("button", { name: "New save" }).waitFor();
   const chooser = loader.waitForEvent("filechooser");
   await loader.getByRole("button", { name: "Load ms.save…" }).click();
   await (await chooser).setFiles({
@@ -234,5 +251,5 @@ const expLine = (text) => {
   if (errors.length) fail("page errors", errors.join("\n"));
   await browser.close();
   console.log("web_smoke: ok (EXP " + saved + " reached the cloud, survived " +
-              "a reload, moved to another device, loaded from a file and played on a phone)");
+              "a reload, moved to another device, refused a wrong file, loaded from a file and played on a phone)");
 })().catch((e) => fail(e.stack || String(e)));
