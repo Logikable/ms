@@ -15,7 +15,8 @@ import tarfile
 
 # Served from v/<version>/ under these names.
 _VERSIONED = ["ms.js", "ms.wasm", "main.js", "music.js", "xterm.js",
-              "xterm.css", "addon-webgl.js"]
+              "xterm.css", "addon-webgl.js", "favicon.svg", "favicon.png",
+              "apple-touch-icon.png"]
 
 
 def _add(tar, name, data):

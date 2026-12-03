@@ -26,6 +26,9 @@ genrule(
         "sw.js",
         "worker.js",
         "_headers",
+        "apple-touch-icon.png",
+        "favicon.png",
+        "favicon.svg",
         "@xterm//:lib/xterm.js",
         "@xterm//:css/xterm.css",
         "@xterm_addon_webgl//:lib/addon-webgl.js",
@@ -36,6 +39,8 @@ genrule(
           " --worker $(execpath worker.js)" +
           " $(execpaths :ms_wasm) $(execpath main.js) $(execpath music.js)" +
           " $(execpath @xterm//:lib/xterm.js) $(execpath @xterm//:css/xterm.css)" +
-          " $(execpath @xterm_addon_webgl//:lib/addon-webgl.js)",
+          " $(execpath @xterm_addon_webgl//:lib/addon-webgl.js)" +
+          " $(execpath favicon.svg) $(execpath favicon.png)" +
+          " $(execpath apple-touch-icon.png)",
     tools = [":bundle"],
 )
