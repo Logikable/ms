@@ -1090,8 +1090,16 @@ class CharacterInstance {
   // Recomputes equip_stats_, symbol_stats_, both forces and set_bonuses_ from
   // the worn items.
   void RecomputeEquipStats();
-  // Does that for one preset: resolves its gear, then computes the totals.
-  void RecomputePreset(StatPreset preset);
+  // The same after a change that keeps every worn item worn (a flame, soul or
+  // symbol level): the gear and its set bonuses stand. Set bonuses were 60% of
+  // a cube run's cost.
+  void RecomputeWornTotals();
+  // One preset's totals from its resolved gear, set bonuses aside.
+  void RecomputeTotals(StatPreset preset);
+  // Less again after a new potential: it is outside every item's stats(), so
+  // only the potential totals move.
+  void RecomputePotentials();
+  void RecomputePotentialTotals(StatPreset preset);
   // The mutable version of WornAt. Every upgrade uses it to reach the item the
   // given preset shows.
   EquipInstance* WornIn(StatPreset preset, EquipSlot slot);

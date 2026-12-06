@@ -2198,31 +2198,39 @@ std::optional<EquipInstance> CharacterInstance::TakeWorn(StatPreset preset,
 // One preset's worn totals. An attack that doesn't count is dropped here, where
 // equipment becomes stats, so the damage formula, combat power and the stat
 // panel always agree.
-void CharacterInstance::RecomputePreset(StatPreset preset) {
+void CharacterInstance::RecomputePotentialTotals(StatPreset preset) {
   const int index = IndexOf(preset);
-  std::vector<EquipStats> list;
-  std::vector<EquipStats> symbols;
-  arcane_force_[index] = 0;
-  sacred_power_[index] = 0;
-  potential_totals_[index] = PotentialTotals();
+  PotentialTotals& totals = potential_totals_[index];
+  totals = PotentialTotals();
   for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
        resolved_[index]) {
     const EquipInstance& item = *kv.second;
-    AddPotential(item.potential(), item.prototype().required_level(),
-                 potential_totals_[index]);
+    AddPotential(item.potential(), item.prototype().required_level(), totals);
     AddPotential(item.bonus_potential(), item.prototype().required_level(),
-                 potential_totals_[index]);
-    AddSoul(item.equip_state().soul(), potential_totals_[index]);
+                 totals);
+    AddSoul(item.equip_state().soul(), totals);
     // A flame's percent lines scale what a potential's do, so they join its
     // totals. Its flat lines are in item.stats().
     const FlamePercents flame =
         FlamePercentsOf(item.equip_state().flame(), item.prototype());
-    PotentialTotals& totals = potential_totals_[index];
     for (double* pct :
          {&totals.str_pct, &totals.dex_pct, &totals.int_pct, &totals.luk_pct}) {
       *pct += flame.all_stat / 100.0;
     }
     totals.damage_pct += flame.damage / 100.0;
+  }
+}
+
+void CharacterInstance::RecomputeTotals(StatPreset preset) {
+  const int index = IndexOf(preset);
+  std::vector<EquipStats> list;
+  std::vector<EquipStats> symbols;
+  arcane_force_[index] = 0;
+  sacred_power_[index] = 0;
+  RecomputePotentialTotals(preset);
+  for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
+       resolved_[index]) {
+    const EquipInstance& item = *kv.second;
     // A symbol's stats aren't on its prototype: it grants its level in the
     // wearer's primary stat. Its force is added in the same pass.
     if (IsSymbol(item.prototype())) {
@@ -2247,9 +2255,6 @@ void CharacterInstance::RecomputePreset(StatPreset preset) {
   }
   equip_stats_[index] = SumEquipStats(absl::MakeSpan(list));
   symbol_stats_[index] = SumEquipStats(absl::MakeSpan(symbols));
-  // The set bonus comes from the same gear and changes with it, so both are
-  // recomputed together.
-  RecomputeSetBonuses(preset);
 }
 
 namespace {
@@ -2293,7 +2298,20 @@ void CharacterInstance::RecomputeEquipStats() {
     for (const std::pair<const EquipSlot, EquipInstance>& kv : worn_[i]) {
       gear[kv.first] = &kv.second;
     }
-    RecomputePreset(StatPresetAt(i));
+    RecomputeTotals(StatPresetAt(i));
+    RecomputeSetBonuses(StatPresetAt(i));
+  }
+}
+
+void CharacterInstance::RecomputePotentials() {
+  for (int i = 0; i < kNumStatPresets; ++i) {
+    RecomputePotentialTotals(StatPresetAt(i));
+  }
+}
+
+void CharacterInstance::RecomputeWornTotals() {
+  for (int i = 0; i < kNumStatPresets; ++i) {
+    RecomputeTotals(StatPresetAt(i));
   }
 }
 
@@ -2352,7 +2370,7 @@ bool CharacterInstance::CubeWorn(EquipSlot slot, CubeType cube,
     return false;
   }
   // The lines are worn stats, so the totals have changed.
-  RecomputeEquipStats();
+  RecomputePotentials();
   return true;
 }
 
@@ -2370,7 +2388,7 @@ bool CharacterInstance::CubeWornUpTo(EquipSlot slot, CubeType cube,
       break;
     }
   }
-  RecomputeEquipStats();
+  RecomputePotentials();
   return rank() >= want;
 }
 
@@ -2451,7 +2469,7 @@ bool CharacterInstance::TakePotential(EquipSlot slot, PotentialTrack track,
   }
   item->SetPotential(track, potential);
   // The lines are worn stats, so the totals have changed.
-  RecomputeEquipStats();
+  RecomputePotentials();
   return true;
 }
 
@@ -2485,7 +2503,7 @@ bool CharacterInstance::TakeFlame(EquipSlot slot, const FlameLines& lines,
   }
   item->SetFlame(lines);
   // The lines are worn stats, so the totals have changed.
-  RecomputeEquipStats();
+  RecomputeWornTotals();
   return true;
 }
 
@@ -2505,7 +2523,7 @@ bool CharacterInstance::TakeSoul(EquipSlot slot, const Soul& soul,
     return false;
   }
   item->SetSoul(soul);
-  RecomputeEquipStats();
+  RecomputeWornTotals();
   return true;
 }
 
@@ -2525,7 +2543,7 @@ bool CharacterInstance::ApplySoul(EquipSlot slot, const ItemPrototype& shard,
   if (!SpendOnSoul(WornIn(preset, slot), shard)) {
     return false;
   }
-  RecomputeEquipStats();
+  RecomputeWornTotals();
   return true;
 }
 
@@ -2553,7 +2571,7 @@ bool CharacterInstance::LevelUpSymbol(EquipSlot slot, StatPreset preset) {
   // symbol's level is the one outside thing that changes.
   *symbol = EquipInstance(symbol->prototype(), state);
   // A symbol's force and stats come from its level, so both have changed.
-  RecomputeEquipStats();
+  RecomputeWornTotals();
   return true;
 }
 
