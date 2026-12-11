@@ -5,7 +5,8 @@
  * what a phase with reset_cooldowns hands the player. Each swap starts from a
  * fresh load, so swaps never stack. The swaps are every soul line at the
  * worn soul's tier, the Continuous Ring in the Cont Ring slot, and the Ring of
- * Restraint in place of each worn ring, at each level a ring box can roll.
+ * Restraint in place of each worn ring, at each level a ring box can roll, and
+ * each ring in the bag, as it is, in place of a worn Restraint.
  *
  *   bazelisk run //analysis/sims:save_swap_sim -- --save=/path/to/copy/ms.save
  * \
@@ -20,6 +21,7 @@
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
 #include "absl/log/log.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
 #include "analysis/sim_boss.h"
@@ -79,6 +81,11 @@ bool Wear(const Catalogs& catalogs, GameState& state, const std::string& name,
   }
   c.PickUp(std::make_unique<EquipInstance>(*proto));
   return c.Equip(c.inventory().size() - 1, BossGear(c), slot);
+}
+
+bool IsRingSlot(EquipSlot slot) {
+  return slot == EQUIP_SLOT_RING || slot == EQUIP_SLOT_RING_2 ||
+         slot == EQUIP_SLOT_RING_3 || slot == EQUIP_SLOT_RING_4;
 }
 
 const Soul* WornSoul(const CharacterInstance& c, EquipSlot* slot) {
@@ -196,8 +203,7 @@ void Run() {
   std::printf("\nRing of Restraint in place of a worn ring\n");
   for (const auto& [slot, item] :
        probe.character.equipped(BossGear(probe.character))) {
-    if (slot != EQUIP_SLOT_RING && slot != EQUIP_SLOT_RING_2 &&
-        slot != EQUIP_SLOT_RING_3 && slot != EQUIP_SLOT_RING_4) {
+    if (!IsRingSlot(slot)) {
       continue;
     }
     const EquipSlot ring_slot = slot;
@@ -213,6 +219,55 @@ void Run() {
               windows, &note),
           base, note);
     }
+  }
+
+  EquipSlot restraint_slot = EQUIP_SLOT_UNSPECIFIED;
+  for (const auto& [slot, item] :
+       probe.character.equipped(BossGear(probe.character))) {
+    if (IsRingSlot(slot) &&
+        absl::StartsWith(item->prototype().name(), "Ring of Restraint")) {
+      restraint_slot = slot;
+    }
+  }
+  if (restraint_slot == EQUIP_SLOT_UNSPECIFIED) {
+    return;
+  }
+  std::printf("\nOther rings, as they are, in place of the worn Restraint\n");
+  const StatPreset boss_gear = BossGear(probe.character);
+  if (boss_gear != StatPreset::kFirst &&
+      probe.character.own_gear(boss_gear).count(restraint_slot) > 0) {
+    const EquipInstance* under =
+        probe.character.WornAt(StatPreset::kFirst, restraint_slot);
+    if (under != nullptr) {
+      std::string note;
+      Row(absl::StrCat(under->prototype().name(), " (first preset's)"),
+          Measure(
+              catalogs,
+              [&](const Catalogs&, GameState& s) {
+                return s.character.Unequip(restraint_slot,
+                                           BossGear(s.character));
+              },
+              windows, &note),
+          base, note);
+    }
+  }
+  const InventoryInstance& bag = probe.character.inventory();
+  for (int i = 0; i < bag.size(); ++i) {
+    const EquipInstance* ring = bag.equip_instance(i);
+    if (ring == nullptr || !IsRingSlot(probe.character.SlotToFill(
+                               ring->prototype(), BossGear(probe.character)))) {
+      continue;
+    }
+    std::string note;
+    Row(absl::StrCat(ring->prototype().name(), " (bag ", i, ")"),
+        Measure(
+            catalogs,
+            [&](const Catalogs&, GameState& s) {
+              return s.character.Equip(i, BossGear(s.character),
+                                       restraint_slot);
+            },
+            windows, &note),
+        base, note);
   }
 }
 
