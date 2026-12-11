@@ -28,6 +28,7 @@
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/flame_plan.h"
 #include "analysis/plan/gear_plan.h"
+#include "analysis/plan/skill_plan.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_world.h"
 #include "analysis/star_force_curve.h"
@@ -36,6 +37,7 @@
 #include "src/character/account/guild.h"
 #include "src/character/account/noblesse_plan.h"
 #include "src/character/character_stats.h"
+#include "src/character/matrix/hexa_matrix.h"
 #include "src/combat/damage.h"
 #include "src/frontend/widgets/text/format.h"
 #include "src/frontend/widgets/text/game_names.h"
@@ -72,6 +74,9 @@ ABSL_FLAG(std::string, boss, "",
 ABSL_FLAG(int, goal_runs, 1000,
           "Follow-throughs of each cube or flame run --goals measures.");
 ABSL_FLAG(int, goal_steps, 40, "Purchases --goals lists at most.");
+ABSL_FLAG(bool, hexa, false,
+          "Spend the save's Sol Erda and Fragments as the sims do, against "
+          "the fight --goals would rank against, and list each purchase.");
 ABSL_FLAG(int, goal_samples, 4096,
           "Rolls --goals solves each stopping rule from. The sims' 64 sets "
           "the goal near the best of a few and prices the run far too short.");
@@ -934,6 +939,96 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
   return true;
 }
 
+std::string HexaStatsText(const HexaStats& stats) {
+  std::vector<std::string> nodes;
+  for (const HexaStatNode& node : stats.nodes()) {
+    nodes.push_back(absl::StrFormat(
+        "%s %d / %s %d / %s %d", HexaStat_Name(node.primary()),
+        node.primary_level(), HexaStat_Name(node.first()), node.first_level(),
+        HexaStat_Name(node.second()), node.second_level()));
+  }
+  return nodes.empty() ? "none" : absl::StrJoin(nodes, "; ");
+}
+
+// Sol Erda and Fragments spent as progression_sim spends them (SpendHexaMatrix,
+// HEXA Stats first), priced by the shopper's damage rate against WorkingOn's
+// fight rather than the sim's book rate: a save has one fight in view.
+bool PrintHexa(const Catalogs& catalogs, const std::string& path) {
+  GameState state = NewState(catalogs, 1);
+  if (!Load(catalogs, path, state)) {
+    return false;
+  }
+  Fight fight;
+  if (!WorkingOn(catalogs, path, state, &fight)) {
+    return false;
+  }
+  GearPlan plan;
+  GearShopper shopper{plan};
+  shopper.yardstick().Aim(fight);
+  CharacterInstance& c = state.character;
+  const double start = shopper.Power(state);
+  const int64_t energy = c.sol_erda_energy();
+  const int64_t fragments = c.sol_erda_fragments();
+  std::printf(
+      "%s, level %d: %.2f Sol Erda, %s Fragments; DPM against %s %s.\n"
+      "HEXA Stats: %s\n\n",
+      c.proto().name().c_str(), c.proto().level(), energy / 1000.0,
+      FormatWithCommas(fragments).c_str(), FightName(state, fight).c_str(),
+      FormatWithCommas(static_cast<int64_t>(kDpmPerPower * start)).c_str(),
+      HexaStatsText(c.hexa_stats()).c_str());
+  const SkillRate rate = [&shopper](GameState& inner) {
+    return shopper.Power(inner);
+  };
+  std::vector<HexaPurchase> bought;
+  GameState held = NewState(catalogs, 1);  // walks the purchases, pricing each
+  if (!Load(catalogs, path, held)) {
+    return false;
+  }
+  SpendHexaMatrix(state, rate, nullptr, nullptr, &bought);
+  std::vector<std::string> rows;
+  int64_t node_energy = 0;
+  int64_t node_fragments = 0;
+  // Measured with the stats it ended on and no node yet, so the first node's
+  // gain is its own.
+  held.character.SetHexaStats(c.hexa_stats());
+  double before = shopper.Power(held);
+  const double stats_gain = before / start - 1.0;
+  for (const HexaPurchase& step : bought) {
+    const int from = held.character.skill_level(*step.skill);
+    const HexaPrice price =
+        held.character.HexaNodePriceFor(*step.skill, step.levels);
+    held.character.LearnSkill(*step.skill, step.levels);
+    node_energy += price.energy;
+    node_fragments += price.fragments;
+    rows.push_back(absl::StrFormat(
+        "%-34s %3d->%-2d %8.2f %10s %+7.2f%%", step.skill->name(), from,
+        from + step.levels, price.energy / 1000.0,
+        FormatWithCommas(price.fragments), 100.0 * (step.rate / before - 1.0)));
+    before = step.rate;
+  }
+  // HEXA Stats are bought first; what the nodes didn't spend went on them.
+  std::printf(
+      "HEXA Stats after: %s (%.2f Sol Erda, %s Fragments, %+.2f%% DPM)\n\n",
+      HexaStatsText(c.hexa_stats()).c_str(),
+      (energy - c.sol_erda_energy() - node_energy) / 1000.0,
+      FormatWithCommas(fragments - c.sol_erda_fragments() - node_fragments)
+          .c_str(),
+      100.0 * stats_gain);
+  std::printf("%-34s %6s %8s %10s %8s\n", "Node", "Level", "Sol Erda",
+              "Fragments", "DPM");
+  for (const std::string& row : rows) {
+    std::printf("%s\n", row.c_str());
+  }
+  const double end = shopper.Power(state);
+  std::printf(
+      "\nLeft: %.2f Sol Erda, %s Fragments. DPM %s (%+.2f%%).\n",
+      c.sol_erda_energy() / 1000.0,
+      FormatWithCommas(c.sol_erda_fragments()).c_str(),
+      FormatWithCommas(static_cast<int64_t>(kDpmPerPower * end)).c_str(),
+      100.0 * (end / start - 1.0));
+  return true;
+}
+
 int Run() {
   std::string path = absl::GetFlag(FLAGS_save);
   const int trials = absl::GetFlag(FLAGS_trials);
@@ -947,6 +1042,9 @@ int Run() {
                       absl::GetFlag(FLAGS_goal_samples))
                ? 0
                : 1;
+  }
+  if (absl::GetFlag(FLAGS_hexa)) {
+    return PrintHexa(catalogs, path) ? 0 : 1;
   }
   if (absl::GetFlag(FLAGS_shelf)) {
     return PrintShelf(catalogs, path) ? 0 : 1;

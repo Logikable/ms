@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "src/game_state.h"
 #include "src/protos/skill.pb.h"
@@ -89,9 +90,16 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan = true,
 // reselected after each batch of rolls onto the stats that measure best on
 // the slots the levels landed in. Never reset: that throws Fragments away.
 // The stats are measured on `stat_rate` when given, else on `rate`.
+// `bought`, when given, gets each node purchase in the order it was made.
+struct HexaPurchase {
+  const Skill* skill = nullptr;
+  int levels = 0;
+  double rate = 0.0;  // the damage rate after it
+};
 void SpendHexaMatrix(GameState& state, const SkillRate& rate,
                      MatrixMemo* memo = nullptr,
-                     const SkillRate* stat_rate = nullptr);
+                     const SkillRate* stat_rate = nullptr,
+                     std::vector<HexaPurchase>* bought = nullptr);
 
 }  // namespace ms
 

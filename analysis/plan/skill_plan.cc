@@ -652,7 +652,8 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
 }
 
 void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
-                     const SkillRate* stat_rate) {
+                     const SkillRate* stat_rate,
+                     std::vector<HexaPurchase>* bought) {
   if (state.character.sol_erda_fragments() <= 0) {
     return;
   }
@@ -670,8 +671,11 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
       [&rate](GameState& inner, double held, Offer* offer) {
         PriceHexaNode(inner, held, rate, offer);
       },
-      [](GameState& inner, const Offer& offer) {
+      [bought](GameState& inner, const Offer& offer) {
         inner.character.LearnSkill(*offer.skill, offer.levels);
+        if (bought != nullptr) {
+          bought->push_back({offer.skill, offer.levels, offer.rate});
+        }
       },
       memo);
 }
