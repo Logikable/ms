@@ -2108,6 +2108,25 @@ TEST(CombatSimTest, ACastLandsItsStrikesThroughIt) {
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.5, 1e-9);
 }
 
+// Parabolic Bolt's sparks: a strike timed past the cast lands then, while the
+// next cast is already under way, not at the first cast's end.
+TEST(CombatSimTest, AStrikePastTheCastLandsAfterIt) {
+  Mob boss = MakeMob("Boss", 1000);
+  CombatParams params = MakeParams(2.0, 1e9, {MakeType(&boss, 400.0, 1)});
+  params.attacks[0].strike_seconds = {1.0, 3.0};
+  params.attacks[0].strike_shares = {0.25, 0.75};
+  CombatSim sim;
+  for (int step = 0; step < 21; ++step) {
+    sim.Advance(params, 0.1);
+  }
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.9, 1e-9);
+  for (int step = 0; step < 10; ++step) {
+    sim.Advance(params, 0.1);
+  }
+  // The first cast's late strike, and the second cast's first.
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.5, 1e-9);
+}
+
 // A step that crosses a cast's end lands the next cast's strikes that fall
 // inside it, and none of the first cast's twice.
 TEST(CombatSimTest, ALongStepLandsEveryStrikeOfACastOnce) {

@@ -1907,7 +1907,8 @@ message Skill {
   // attack's `casts` then each extra_hit's in order (the client's
   // multiAttackInfo attackTime, a gap after the first, summed). Each lands its
   // share of the attack's damage on what is there then; Final Attacks and
-  // procs ride the first. A time past the cast lands at its end.
+  // procs ride the first. A time past the cast lands that long after it began,
+  // while the player attacks on.
   repeated int32 strike_ms = 109;
   // Milliseconds between those attacks when they don't land together: each hits
   // the enemies left after the previous one, so a wall that clears the twelve

@@ -383,6 +383,7 @@ class CombatSim {
 
   int Reached(const AttackOption& attack) const;
   void RunBarrage(const CombatParams& params, double dt);
+  void RunTrailingStrikes(const CombatParams& params, int index, double dt);
   void RunBarrageOf(const CombatParams& params, int index, double dt);
   // Enemies the wide part of an attack hits. See wide_hit_damage.
   int WideHitTargets(const AttackOption& attack, int hit) const;
@@ -838,6 +839,11 @@ class CombatSim {
     // short.
     int strikes_left = 0;
     double next_strike_seconds = 0.0;
+    // A cut-scene cast's strikes timed past its end (Parabolic Bolt's sparks):
+    // the next one's index in strike_seconds, -1 for none, and the seconds
+    // since the cast began. They land while the player keeps attacking.
+    int trailing_strike = -1;
+    double trailing_seconds = 0.0;
   };
   std::vector<AttackClock> attack_clocks_;
   // This step's length, used by HoldSaves to line the attack timer up against

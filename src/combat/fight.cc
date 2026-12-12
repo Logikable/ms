@@ -2282,6 +2282,7 @@ void CombatSim::BeginMapIfChanged(const CombatParams& params) {
   for (AttackClock& clock : attack_clocks_) {
     clock.strikes_left = 0;
     clock.next_strike_seconds = 0.0;
+    clock.trailing_strike = -1;
   }
   next_mob_id_ = 0;
   parked_.clear();
@@ -3020,6 +3021,36 @@ void CombatSim::RunBarrage(const CombatParams& params, double dt) {
     if (attack_clocks_[i].strikes_left > 0) {
       RunBarrageOf(params, i, dt);
     }
+    if (attack_clocks_[i].trailing_strike >= 0) {
+      RunTrailingStrikes(params, i, dt);
+    }
+  }
+}
+
+void CombatSim::RunTrailingStrikes(const CombatParams& params, int index,
+                                   double dt) {
+  AttackClock& clock = attack_clocks_[index];
+  clock.trailing_seconds += dt;
+  const AttackOption& landed = Attacks(params)[index];
+  const int strikes = static_cast<int>(
+      std::min(landed.strike_seconds.size(), landed.strike_shares.size()));
+  while (clock.trailing_strike >= 0 && clock.trailing_strike < strikes &&
+         landed.strike_seconds[clock.trailing_strike] <=
+             clock.trailing_seconds) {
+    attributing_ = index;
+    strike_share_ = landed.strike_shares[clock.trailing_strike];
+    strike_group_ = clock.trailing_strike;
+    strike_riders_ = false;
+    RecoverHp(params, Strike(landed, {DamageOrigin::kSwing, 0}));
+    strike_share_ = 1.0;
+    strike_group_ = -1;
+    strike_riders_ = true;
+    CreditFreeze(params, landed);
+    attributing_ = -1;
+    ++clock.trailing_strike;
+  }
+  if (clock.trailing_strike >= strikes) {
+    clock.trailing_strike = -1;
   }
 }
 
@@ -3074,7 +3105,7 @@ void CombatSim::RunSwing(const CombatParams& params, double dt) {
   while (attack != nullptr && attack->swing_seconds > 0.0 &&
          attack_phase_ >= HeldSeconds(*attack)) {
     attack_phase_ -= HeldSeconds(*attack);
-    LandCastStrikes(params, std::numeric_limits<double>::infinity());
+    LandCastStrikes(params, HeldSeconds(*attack));
     LandSwing(params, *attack);
     // Landing re-aims: the queue changed and the commitment is over.
     attack = aimed_ >= 0 ? &Attacks(params)[aimed_] : nullptr;
@@ -3142,6 +3173,11 @@ void CombatSim::LandSwing(const CombatParams& params,
     // A cast whose strikes landed through it has dealt its damage and raised
     // its on-cast buffs already (LandCastStrikes).
     const bool struck = !attack.strike_seconds.empty();
+    if (struck && swung >= 0 &&
+        cast_strikes_ < static_cast<int>(attack.strike_seconds.size())) {
+      attack_clocks_[swung].trailing_strike = cast_strikes_;
+      attack_clocks_[swung].trailing_seconds = HeldSeconds(attack);
+    }
     const AttackOption* cast = &attack;
     if (!struck && LayBuffs(params, swung, /*on_cast=*/true)) {
       cast = &Attacks(params)[swung];

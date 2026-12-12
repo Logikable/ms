@@ -1315,9 +1315,10 @@ TEST(SkillDataTest, EverySwingSaysHowLongItTakes) {
 }
 
 // An Origin's or Ascent's strikes land through its cutscene, so each carries
-// the client's times: one per strike, rising, inside the cast (the client lets
-// Flashpoint's last run 30ms over). A miscount would be ignored by the fight
-// and the cast would land whole at its end again.
+// the client's times: one per strike, rising. Those past the cast land after
+// it while the player attacks on (Parabolic Bolt's sparks), within a few
+// seconds. A miscount would be ignored by the fight and the cast would land
+// whole at its end again.
 TEST(SkillDataTest, ACutsceneTimesEveryStrike) {
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     const Skill& skill = entry.second;
@@ -1336,9 +1337,7 @@ TEST(SkillDataTest, ACutsceneTimesEveryStrike) {
     for (int i = 0; i < skill.strike_ms_size(); ++i) {
       EXPECT_GT(skill.strike_ms(i), i == 0 ? 0 : skill.strike_ms(i - 1))
           << entry.first << " strike " << i;
-      // Frozen Lightning's second wave runs 780ms past its cast; those land at
-      // the cast's end.
-      EXPECT_LE(skill.strike_ms(i), skill.base_delay_ms() + 780)
+      EXPECT_LE(skill.strike_ms(i), skill.base_delay_ms() + 6000)
           << entry.first << " strike " << i;
     }
   }
