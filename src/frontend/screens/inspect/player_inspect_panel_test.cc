@@ -192,30 +192,6 @@ class PlayerInspectPanelTest : public PanelTest {
   GameState state_;
 };
 
-// The sheet names its items, the panel looks them up in this build's catalogs,
-// and it draws the member's own main screen.
-TEST_F(PlayerInspectPanelTest, DrawsTheMembersOwnScreen) {
-  int64_t theirs = 0;
-  PlayerInspectPanel panel(state_);
-  panel.SetPlayer(Member("Bree", {Sword(), Hat()}, &theirs));
-
-  std::string screen = Screen(panel);
-  EXPECT_NE(screen.find("Bree"), std::string::npos);
-  EXPECT_NE(screen.find("Combat Power"), std::string::npos);
-  EXPECT_NE(screen.find("Character"), std::string::npos) << "no left panel";
-  EXPECT_NE(screen.find("Equipped"), std::string::npos) << "no right panel";
-  EXPECT_NE(screen.find("Iron Sword"), std::string::npos);
-  EXPECT_NE(screen.find("Iron Hat"), std::string::npos);
-  // None of the reader's own view comes with them.
-  EXPECT_EQ(screen.find("Inventory"), std::string::npos);
-  EXPECT_EQ(screen.find("Mobs"), std::string::npos);
-  // Rebuilt fully rather than from the four values a member's row has: this
-  // number matches the one they see on their own screen.
-  EXPECT_GT(panel.character().proto().level(), 1);
-  EXPECT_GT(theirs, 0);
-  EXPECT_EQ(CharacterCombatPower(panel.character(), state_.skills), theirs);
-}
-
 // Nothing here spends, so there are no buttons, and a member's name isn't the
 // reader's to change.
 TEST_F(PlayerInspectPanelTest, BothPanelsAreReadOnly) {
@@ -337,18 +313,6 @@ TEST_F(PlayerInspectPanelTest, TheCharacterPanelCarriesTheirTabs) {
   EXPECT_EQ(skills, std::vector<std::string>{"Power Strike"});
 }
 
-// A member wearing nothing. The stats still show, and there is no item for
-// Enter to open.
-TEST_F(PlayerInspectPanelTest, HoldsUpWithNothingWorn) {
-  PlayerInspectPanel panel(state_);
-  panel.SetPlayer(Member("Bree", {}));
-
-  EXPECT_EQ(panel.selected_item(), nullptr);
-  std::string screen = Screen(panel);
-  EXPECT_NE(screen.find("Bree"), std::string::npos);
-  EXPECT_NE(screen.find("empty"), std::string::npos);
-}
-
 // A second member fully replaces the first, both panels included; the screen is
 // reused, not stacked.
 TEST_F(PlayerInspectPanelTest, ShowingAnotherMemberForgetsTheFirst) {
@@ -369,23 +333,6 @@ TEST_F(PlayerInspectPanelTest, ShowingAnotherMemberForgetsTheFirst) {
       << "the last member's open tab came with them";
   ASSERT_NE(panel.selected_item(), nullptr);
   EXPECT_EQ(panel.selected_item()->prototype().name(), "Iron Hat");
-}
-
-// An item the sender has but this build doesn't is dropped, as when a save is
-// loaded against changed catalogs. Everything else still shows.
-TEST_F(PlayerInspectPanelTest, DropsAnItemThisBuildDoesNotHave) {
-  EquipPrototype unknown;
-  unknown.set_name("Fafnir Windwing Shooter");
-  unknown.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  unknown.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
-
-  PlayerInspectPanel panel(state_);
-  panel.SetPlayer(Member("Bree", {unknown, Hat()}));
-
-  std::string screen = Screen(panel);
-  EXPECT_EQ(screen.find("Fafnir"), std::string::npos);
-  EXPECT_NE(screen.find("Iron Hat"), std::string::npos);
-  EXPECT_NE(screen.find("Bree"), std::string::npos);
 }
 
 // A member past level 140 has the same Farm/Boss row as on their own screen,

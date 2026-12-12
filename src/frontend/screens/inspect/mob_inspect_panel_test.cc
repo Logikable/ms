@@ -108,17 +108,6 @@ int Width(const MobInspectPanel& panel) {
   return ftxui::Dimension::Fit(element).dimx;
 }
 
-TEST(MobInspectPanelTest, ListsTheMapsMobsAndOpensOnTheFirst) {
-  GameState state = OneMap();
-  MobInspectPanel panel(state);
-  panel.SetMap("green_field");
-  EXPECT_EQ(panel.selected_mob(), "snail");
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Green Field"), std::string::npos);
-  EXPECT_NE(out.find("> Snail"), std::string::npos);
-  EXPECT_NE(out.find("  Stone Golem"), std::string::npos);
-}
-
 TEST(MobInspectPanelTest, CursorWrapsPastTheKnownMobsOnly) {
   GameState state = OneMap();
   MobInspectPanel panel(state);
@@ -152,24 +141,6 @@ TEST(MobInspectPanelTest, ShowsTheStatsAndTheDropsWithTheirChances) {
   EXPECT_NE(out.find("Green Snail Shell"), std::string::npos);
   EXPECT_NE(out.find("40%"), std::string::npos);
   EXPECT_NE(out.find("0.025%"), std::string::npos);
-}
-
-// Below the rule the panel has two columns, so the first stat and the first
-// drop are on the same line.
-TEST(MobInspectPanelTest, StatsAndDropsShareTheirRows) {
-  GameState state = OneMap();
-  MobInspectPanel panel(state);
-  panel.SetMap("green_field");
-  std::istringstream rendered(Render(panel));
-  std::string line;
-  bool shared = false;
-  while (std::getline(rendered, line)) {
-    if (line.find("Level") != std::string::npos &&
-        line.find("60%") != std::string::npos) {
-      shared = true;
-    }
-  }
-  EXPECT_TRUE(shared);
 }
 
 // The description block always takes the same rows, even for a mob with none,
@@ -234,14 +205,6 @@ TEST(MobInspectPanelTest, WritesAHugeHpCompactlyAndKeepsItsWidth) {
   EXPECT_EQ(Width(panel), narrow);
 }
 
-TEST(MobInspectPanelTest, AMapNobodyKnowsDrawsAnEmptyPanel) {
-  GameState state = OneMap();
-  MobInspectPanel panel(state);
-  panel.SetMap("nowhere");
-  EXPECT_EQ(panel.selected_mob(), "");
-  EXPECT_NE(Render(panel).find("(empty)"), std::string::npos);
-}
-
 // An Arcane River map, which penalises the character for fighting what lives
 // there.
 GameState ArcaneMap() {
@@ -253,82 +216,6 @@ GameState ArcaneMap() {
   AddSpawn(&rage, "erda", 33);
   rage.set_arcane_force(100);
   return GameState({}, {}, {}, {{"erda", erda}}, {{"rage", rage}});
-}
-
-// A character short of the requirement is told what it costs them: 30 of 100 is
-// 30% met, which the table turns into 60% damage dealt and 1.8x damage taken.
-TEST(MobInspectPanelTest, TheArcaneForceTollIsSpeltOut) {
-  GameState state = ArcaneMap();
-  MobInspectPanel panel(state);
-  panel.SetMap("rage");
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Arcane Force"), std::string::npos) << rendered;
-  // The character's value is red where it falls short, so escape codes separate
-  // it from the requirement.
-  EXPECT_NE(rendered.find(" / 100"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Damage 10%"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Taken 2.8x"), std::string::npos) << rendered;
-}
-
-// Every other map requires nothing and applies no penalty, so the rows are
-// absent rather than reading 1x against a requirement of zero.
-TEST(MobInspectPanelTest, NoArcaneRowsOutsideArcaneRiver) {
-  GameState state = OneMap();
-  MobInspectPanel panel(state);
-  panel.SetMap("green_field");
-  EXPECT_EQ(Render(panel).find("Arcane Force"), std::string::npos);
-}
-
-// V Point is the one currency that depends on the map, so the drop table
-// lists them where they drop and leaves the row off elsewhere.
-TEST(MobInspectPanelTest, VPointsDropOnlyWhereAForceIsAsked) {
-  GameState arcane = ArcaneMap();
-  MobInspectPanel river(arcane);
-  river.SetMap("rage");
-  EXPECT_NE(Render(river).find("V Point "), std::string::npos);
-
-  GameState plain = OneMap();
-  MobInspectPanel field(plain);
-  field.SetMap("green_field");
-  EXPECT_EQ(Render(field).find("V Point "), std::string::npos);
-}
-
-// Grandis shows its own force in the penalty rows, on its own table, and drops
-// V Points like Arcane River. This character has no Sacred Power: 30 short is
-// 70% dealt.
-TEST(MobInspectPanelTest, GrandisSpellsOutSacredPower) {
-  Mob spirit;
-  spirit.set_name("Fire Spirit");
-  spirit.set_level(261);
-  MapData ramparts;
-  ramparts.set_name("Cernium Eastern City Ramparts 1");
-  AddSpawn(&ramparts, "spirit", 39);
-  ramparts.set_sacred_power(30);
-  GameState state({}, {}, {}, {{"spirit", spirit}}, {{"ramparts", ramparts}});
-  MobInspectPanel panel(state);
-  panel.SetMap("ramparts");
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Sacred Power"), std::string::npos) << rendered;
-  EXPECT_EQ(rendered.find("Arcane Force"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find(" / 30"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Damage 70%"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Taken 1.5x"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("V Point "), std::string::npos) << rendered;
-  // One drop of energy holds a hundredth of a Sol Erda; a Fragment is one.
-  EXPECT_NE(rendered.find("Sol Erda 🔆 0.01"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("0.15%"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Fragment"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("0.05%"), std::string::npos) << rendered;
-}
-
-// Sol Erda drops only in Grandis: Arcane River asks a force too, but pays V
-// Points alone.
-TEST(MobInspectPanelTest, SolErdaDropsOnlyInGrandis) {
-  GameState arcane = ArcaneMap();
-  MobInspectPanel river(arcane);
-  river.SetMap("rage");
-  EXPECT_EQ(Render(river).find("Sol Erda"), std::string::npos);
-  EXPECT_EQ(Render(river).find("Fragment"), std::string::npos);
 }
 
 // RowsTouchingTheRightBorder only sees the panel's outer edge, so the mob

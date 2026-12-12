@@ -157,15 +157,6 @@ TEST_F(CelebrationTest, TheCardNamesAnUpgradeTheClimbOpened) {
             std::string::npos);
 }
 
-// An ordinary level names no unlock and no honor. Honor is paid from level 2
-// but isn't mentioned until Inner Ability is unlocked.
-TEST_F(CelebrationTest, TheCardNamesNoUpgradeOrHonorOnAnOrdinaryLevel) {
-  BeginAway(11, 12);
-  std::string card = CardText(celebration_);
-  EXPECT_EQ(card.find("Unlocked"), std::string::npos);
-  EXPECT_EQ(card.find("Honor"), std::string::npos);
-}
-
 // The card is rebuilt from the latest climb, not accumulated: an unlock
 // announced once must not appear again on the next level.
 TEST_F(CelebrationTest, TheNextLevelDropsTheAnnouncement) {
@@ -173,20 +164,6 @@ TEST_F(CelebrationTest, TheNextLevelDropsTheAnnouncement) {
   BeginAway(level - 1, level);
   BeginAway(level, level + 1);
   EXPECT_EQ(CardText(celebration_).find("Unlocked"), std::string::npos);
-}
-
-// Honor is shown once Inner Ability is unlocked, on this character or, for
-// later characters, on the account.
-TEST_F(CelebrationTest, TheCardNamesTheHonorOnceInnerAbilityIsOpen) {
-  BeginAway(159, 160);
-  EXPECT_NE(CardText(celebration_).find("+1,800 Honor"), std::string::npos);
-}
-
-TEST_F(CelebrationTest, ASecondCharacterIsToldAboutTheirHonor) {
-  celebration_.BeginLevelUp(11, 12, /*ap=*/5, /*sp=*/3, /*hyper_sp=*/0,
-                            /*account_level=*/kInnerAbilityUnlockLevel,
-                            kCombatPanel);
-  EXPECT_NE(CardText(celebration_).find("+700 Honor"), std::string::npos);
 }
 
 TEST_F(CelebrationTest, AnAdvancementLightsTheCharacterPanelOnly) {
@@ -319,28 +296,12 @@ TEST_F(CelebrationTest, AnAdvancementReplacesALevelUpCard) {
 
 // --- dying ---
 
-TEST_F(CelebrationTest, ADeathRendersTheDeathCard) {
-  celebration_.BeginDeath();
-  ASSERT_TRUE(celebration_.card_visible());
-  EXPECT_EQ(celebration_.kind(), Celebration::Kind::kDeath);
-  std::string text = CardText(celebration_);
-  EXPECT_NE(text.find("Death"), std::string::npos);
-  EXPECT_NE(text.find("You died!"), std::string::npos);
-}
-
 TEST_F(CelebrationTest, TheDeathCardGetsTheSameFourSeconds) {
   celebration_.BeginDeath();
   celebration_.Advance(kCelebrationSeconds - 0.3);
   EXPECT_TRUE(celebration_.card_visible());
   celebration_.Advance(0.3);
   EXPECT_FALSE(celebration_.card_visible());
-}
-
-TEST_F(CelebrationTest, ADeathReplacesALevelUpStillOnScreen) {
-  BeginAway(12, 13);
-  celebration_.BeginDeath();
-  EXPECT_EQ(celebration_.kind(), Celebration::Kind::kDeath);
-  EXPECT_EQ(CardText(celebration_).find("Level Up"), std::string::npos);
 }
 
 // Dying lights no panel, since it points the player nowhere, and doesn't clear

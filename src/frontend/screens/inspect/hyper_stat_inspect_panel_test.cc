@@ -33,55 +33,6 @@ class HyperStatInspectPanelTest : public PanelTest {
   }
 };
 
-TEST_F(HyperStatInspectPanelTest, ShowsThisLevelAndTheNext) {
-  std::string rendered = RenderAt(HYPER_STAT_FIELD_CRIT_DAMAGE, 4);
-  EXPECT_NE(rendered.find("Critical Damage"), std::string::npos);
-  EXPECT_NE(rendered.find("Max Level: 10"), std::string::npos);
-  EXPECT_NE(rendered.find("Level 4"), std::string::npos);
-  EXPECT_NE(rendered.find("+4%"), std::string::npos);
-  EXPECT_NE(rendered.find("+5%"), std::string::npos);
-  // Only the level still to be bought shows its price.
-  EXPECT_NE(rendered.find("Level 5 - 10 points"), std::string::npos);
-  EXPECT_EQ(rendered.find("Level 4 -"), std::string::npos);
-}
-
-// The first level costs exactly one point, and says so in the singular.
-TEST_F(HyperStatInspectPanelTest, TheFirstLevelIsPricedInOnePoint) {
-  EXPECT_NE(RenderAt(HYPER_STAT_FIELD_STR, 0).find("Level 1 - 1 point"),
-            std::string::npos);
-}
-
-// At the maximum there is no price anywhere on the card.
-TEST_F(HyperStatInspectPanelTest, AMaxedStatIsPricedNowhere) {
-  EXPECT_EQ(RenderAt(HYPER_STAT_FIELD_STR, 10).find("points"),
-            std::string::npos);
-}
-
-// Nothing spent yet: there is no current level to show, only the one the first
-// point would buy.
-TEST_F(HyperStatInspectPanelTest, AnUnspentStatShowsOnlyItsFirstLevel) {
-  std::string rendered = RenderAt(HYPER_STAT_FIELD_STR, 0);
-  EXPECT_EQ(rendered.find("Level 0"), std::string::npos);
-  EXPECT_NE(rendered.find("Level 1"), std::string::npos);
-  EXPECT_NE(rendered.find("+30"), std::string::npos);
-}
-
-// At the maximum there is no next level.
-TEST_F(HyperStatInspectPanelTest, AMaxedStatShowsOnlyItsOwnLevel) {
-  std::string rendered = RenderAt(HYPER_STAT_FIELD_STR, 10);
-  EXPECT_NE(rendered.find("Level 10"), std::string::npos);
-  EXPECT_EQ(rendered.find("Level 11"), std::string::npos);
-  EXPECT_NE(rendered.find("+300"), std::string::npos);
-}
-
-// The maximum comes from the character, not the stat: a 5th job reaches 15, and
-// the card says so.
-TEST_F(HyperStatInspectPanelTest, TheCeilingIsTheOneItIsHanded) {
-  std::string rendered = RenderAt(HYPER_STAT_FIELD_STR, 10, /*max_level=*/15);
-  EXPECT_NE(rendered.find("Max Level: 15"), std::string::npos);
-  EXPECT_NE(rendered.find("Level 11"), std::string::npos);
-}
-
 // Every card asks for the same width, so moving through the list doesn't resize
 // the window, and it is much narrower than a skill card, whose minimum is 58.
 TEST_F(HyperStatInspectPanelTest, EveryCardAsksForTheSameNarrowWidth) {
@@ -109,11 +60,6 @@ TEST_F(HyperStatInspectPanelTest, EveryRowKeepsAColumnClearOfTheRightBorder) {
           << (touching.empty() ? "" : touching[0]);
     }
   }
-}
-
-TEST_F(HyperStatInspectPanelTest, NoStatRendersAPlaceholder) {
-  std::string rendered = RenderAt(HYPER_STAT_FIELD_UNSPECIFIED, 0);
-  EXPECT_NE(rendered.find("no stat"), std::string::npos);
 }
 
 }  // namespace

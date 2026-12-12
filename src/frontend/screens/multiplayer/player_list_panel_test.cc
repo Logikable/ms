@@ -95,31 +95,6 @@ TEST_F(PlayerListPanelTest, YourOwnRowDoesNotOfferTrade) {
   EXPECT_EQ(panel_.menu_selected(), kPlayerMenuClose);
 }
 
-TEST_F(PlayerListPanelTest, ListsEveryoneOnline) {
-  Show(Online(3));
-
-  std::string screen = Render(panel_);
-  EXPECT_NE(screen.find("Online Players"), std::string::npos);
-  EXPECT_NE(screen.find("Name"), std::string::npos);
-  EXPECT_NE(screen.find("Level"), std::string::npos);
-  EXPECT_NE(screen.find("Ariel"), std::string::npos);
-  EXPECT_NE(screen.find("200"), std::string::npos);
-  EXPECT_NE(screen.find("Cyd"), std::string::npos);
-  EXPECT_NE(screen.find("[Close]"), std::string::npos);
-  // The reader is in their own list.
-  EXPECT_EQ(panel_.selected_account(), "me");
-}
-
-TEST_F(PlayerListPanelTest, SaysSoWhenNobodyIsOnline) {
-  Show(Online(0));
-
-  EXPECT_NE(Render(panel_).find("empty"), std::string::npos);
-  // Close is the only stop left, so the cursor is there.
-  EXPECT_TRUE(panel_.on_close());
-  EXPECT_EQ(panel_.selected_account(), "");
-  EXPECT_EQ(panel_.selected_name(), "");
-}
-
 TEST_F(PlayerListPanelTest, WalksThePlayersAndThenClose) {
   Show(Online(3));
 

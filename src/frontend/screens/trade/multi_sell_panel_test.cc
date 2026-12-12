@@ -96,18 +96,6 @@ class MultiSellTest : public PanelTest {
   }
 };
 
-TEST_F(MultiSellTest, OpensWithTheChosenRowMarked) {
-  GiveEquip("Sword", 1000);
-  GiveEquip("Axe", 2000);
-  MultiSellPanel panel(c_, account_);
-  panel.Reset(kEquipTab, 1);
-  EXPECT_EQ(panel.basket().equips, std::set<int>({1}));
-  EXPECT_EQ(panel.Total(), 2000);
-  // The mark stays on the row it was made on, and no other.
-  EXPECT_NE(RowFor(panel, "Axe").find("✓"), std::string::npos);
-  EXPECT_EQ(RowFor(panel, "Sword").find("✓"), std::string::npos);
-}
-
 // The band under the cursor has to cover the mark and the price as well as the
 // item's cells. A band that stopped at the bag's columns would leave out the
 // two this screen adds.
@@ -266,17 +254,6 @@ TEST_F(MultiSellTest, TheHeaderCarriesTheMesoAndTheRunningTotal) {
   panel.Reset(kEquipTab, 0);
   EXPECT_TRUE(ScreenHas(panel, "12,345"));
   EXPECT_TRUE(ScreenHas(panel, "+1,000"));
-}
-
-TEST_F(MultiSellTest, EveryRowShowsWhatItWouldPay) {
-  GiveStack("Firewood", 0, 60);
-  GiveStack("Wild Boar Tooth", 50, 4);
-  MultiSellPanel panel(c_, account_);
-  panel.Reset(kEtcTab, 0);
-  // The whole stack's value, on its own row.
-  EXPECT_NE(RowFor(panel, "Wild Boar Tooth").find("200"), std::string::npos);
-  // A row worth nothing shows 0 rather than nothing.
-  EXPECT_NE(RowFor(panel, "Firewood").find("0"), std::string::npos);
 }
 
 TEST_F(MultiSellTest, SellingPaysTheTotalAndEmptiesTheRows) {

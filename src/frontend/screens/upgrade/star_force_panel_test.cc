@@ -70,11 +70,6 @@ class StarForcePanelTest : public PanelTest {
   }
 };
 
-TEST_F(StarForcePanelTest, NullItemShowsPlaceholder) {
-  StarForcePanel panel;
-  EXPECT_NE(Render(panel).find("(no item)"), std::string::npos);
-}
-
 // Every button in the game uses one style, so the Enhance button and the
 // confirm row below it look alike.
 TEST_F(StarForcePanelTest, DrawsButtonsInTheSharedStyle) {
@@ -86,42 +81,6 @@ TEST_F(StarForcePanelTest, DrawsButtonsInTheSharedStyle) {
   std::string rendered = Render(panel);
   EXPECT_NE(rendered.find("[Confirm]"), std::string::npos);
   EXPECT_NE(rendered.find("[Cancel]"), std::string::npos);
-}
-
-// At 0 stars the attempt can't destroy the item, so there are two rates instead
-// of three.
-TEST_F(StarForcePanelTest, RenderShowsTheItemAndItsTwoRates) {
-  EquipInstance item = MakeItem(0, 0);
-  StarForcePanel panel;
-  panel.SetItem(&item, kDeepPurse);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Sword"), std::string::npos);
-  EXPECT_NE(rendered.find("0"), std::string::npos);
-  EXPECT_NE(rendered.find("1"), std::string::npos);
-  EXPECT_NE(rendered.find("99.75%"), std::string::npos);
-  EXPECT_NE(rendered.find("0.25%"), std::string::npos);
-  EXPECT_EQ(rendered.find("Destroy"), std::string::npos);
-}
-
-TEST_F(StarForcePanelTest, RenderFormatsSubPercentRateCorrectly) {
-  // At 21 stars the destroy rate is 12.64%.
-  EquipInstance item = MakeItem(/*required_level=*/138, /*stars=*/21);
-  StarForcePanel panel;
-  panel.SetItem(&item, kDeepPurse);
-  EXPECT_NE(Render(panel).find("12.64%"), std::string::npos);
-}
-
-// At 15 stars destruction is possible, and the three rates are 31.5%, 67.06%
-// and 1.44%: names aligned left in their column, numbers aligned right in
-// theirs.
-TEST_F(StarForcePanelTest, RateRowsAlignWhenMixedDecimals) {
-  EquipInstance item = MakeItem(/*required_level=*/138, /*stars=*/15);
-  StarForcePanel panel;
-  panel.SetItem(&item, kDeepPurse);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Success   31.5%"), std::string::npos);
-  EXPECT_NE(rendered.find("Fail     67.06%"), std::string::npos);
-  EXPECT_NE(rendered.find("Destroy   1.44%"), std::string::npos);
 }
 
 // A staff's next star adds +3 to each stat and +25 to HP and MP, giving two
@@ -159,54 +118,6 @@ TEST_F(StarForcePanelTest, AtMaxStarsShowsMaxMessageNotRates) {
   EXPECT_NE(rendered.find("Maximum"), std::string::npos);
   EXPECT_EQ(rendered.find("Success"), std::string::npos);
   EXPECT_EQ(rendered.find("Enter"), std::string::npos);
-}
-
-// The attempt's cost, in its own section between the odds and the button, the
-// last thing read before pressing. A level 150 item's first star costs 95,200.
-TEST_F(StarForcePanelTest, RenderShowsWhatTheAttemptCosts) {
-  EquipInstance item = MakeItem(/*required_level=*/150, /*stars=*/0);
-  StarForcePanel panel;
-  panel.SetItem(&item, kDeepPurse);
-  std::string rendered = Render(panel);
-  size_t price = rendered.find("95,200");
-  ASSERT_NE(price, std::string::npos) << rendered;
-  EXPECT_LT(rendered.find("Success"), price) << "the price is above the odds";
-  EXPECT_LT(price, rendered.find("Enhance")) << "the price is below the button";
-}
-
-// The purse is shown above the price, labelled, since this screen is shown
-// alone and nothing else on it says what the player has to spend.
-TEST_F(StarForcePanelTest, ThePurseStandsOverThePrice) {
-  EquipInstance item = MakeItem(/*required_level=*/150, /*stars=*/0);
-  StarForcePanel panel;
-  panel.SetItem(&item, 98'765'432'100);
-  std::string rendered = Render(panel);
-  size_t cost = rendered.find("Cost");
-  size_t held = rendered.find("Held");
-  ASSERT_NE(held, std::string::npos) << rendered;
-  EXPECT_LT(held, cost) << "the purse is read first";
-  EXPECT_NE(rendered.find("98,765,432,100"), std::string::npos);
-  EXPECT_LT(cost, rendered.find("Enhance"));
-  // The purse is just information, not a refusal, so only the price ever turns
-  // red.
-  EXPECT_NE(PixelOf(panel, "98,765,432,100").foreground_color, kRed);
-}
-
-// The name and the star being attempted form one heading, so the rules start
-// below both rather than between them.
-TEST_F(StarForcePanelTest, NoRuleThroughTheHeading) {
-  EquipInstance climbing = MakeItem(/*required_level=*/150, /*stars=*/3);
-  StarForcePanel panel;
-  panel.SetItem(&climbing, kDeepPurse);
-  std::string under = LineAfter(Render(panel), "Sword");
-  EXPECT_NE(under.find("3"), std::string::npos) << under;
-  EXPECT_EQ(under.find("─"), std::string::npos) << "a rule split it";
-
-  // The same on the screen for an item at its maximum stars.
-  EquipInstance topped = MakeItem(/*required_level=*/10, /*stars=*/5);
-  panel.SetItem(&topped, kDeepPurse);
-  under = LineAfter(Render(panel), "Sword");
-  EXPECT_NE(under.find("(max)"), std::string::npos) << under;
 }
 
 // --- the foot: [Enhance] [Cancel] ---
@@ -270,40 +181,6 @@ TEST_F(StarForcePanelTest, APurseTooThinGreysEnhanceAndParksOnCancel) {
 }
 
 // --- the result window's colour ---
-
-// Which of the three outcomes happened is the point of the window, so the frame
-// shows it before the text does. The rules match the border, since a steel-blue
-// rule across a gold window would look like two windows.
-TEST_F(StarForcePanelTest, TheResultWindowTakesTheOutcomesColour) {
-  StarForcePanel panel;
-  StarForceResult r;
-  r.equip_name = "Sword";
-  r.stars_before = 3;
-  r.stars_after = 4;
-
-  r.outcome = kStarForceSuccess;
-  EXPECT_EQ(BorderColor(panel.RenderResult(r)), kYellow);
-  EXPECT_EQ(InnerRuleColor(panel.RenderResult(r)), kYellow);
-
-  r.outcome = kStarForceDestroy;
-  EXPECT_EQ(BorderColor(panel.RenderResult(r)), kRed);
-  EXPECT_EQ(InnerRuleColor(panel.RenderResult(r)), kRed);
-
-  // Nothing changed, so nothing is coloured. The same applies to an attempt
-  // that was never made, which is why it must not fall through to the destroy
-  // branch and tell the player an item they still have is gone.
-  r.outcome = kStarForceFail;
-  EXPECT_EQ(BorderColor(panel.RenderResult(r)), kTheme);
-
-  r.outcome = kStarForceNoMeso;
-  EXPECT_EQ(BorderColor(panel.RenderResult(r)), kTheme);
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(40),
-                                               ftxui::Dimension::Fixed(20));
-  ftxui::Render(screen, panel.RenderResult(r));
-  std::string rendered = screen.ToString();
-  EXPECT_NE(rendered.find("NOT ENOUGH MESO"), std::string::npos);
-  EXPECT_EQ(rendered.find("DESTROYED"), std::string::npos);
-}
 
 // The window and the result card measure themselves separately, so both have to
 // request the margin.

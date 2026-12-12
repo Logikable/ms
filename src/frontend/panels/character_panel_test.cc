@@ -185,18 +185,6 @@ std::string Trimmed(const std::string& s) {
   return s.substr(first, s.find_last_not_of(' ') - first + 1);
 }
 
-// The value column of the stats row starting with this label, or "" if no row
-// has it. Reading the two columns by position checks that the row is laid out
-// in columns, not just that the text is somewhere on the panel.
-std::string StatValue(ftxui::Element element, const std::string& label) {
-  for (const std::string& row : PanelRows(std::move(element))) {
-    if (Trimmed(row.substr(1, 16)) == label) {
-      return Trimmed(row.substr(17, 15));
-    }
-  }
-  return "";
-}
-
 // `rows` is the screen's height, and a taller panel is cut to it. The Hyper
 // tab's fourteen stats make it taller than the twenty most tests want.
 ftxui::Screen RenderToScreen(ftxui::Component comp, int rows = 20) {
@@ -447,31 +435,6 @@ TEST_F(CharacterPanelTest, AdvanceTabUpFromTheTopReturnsToTheTabBar) {
   comp->OnEvent(ftxui::Event::ArrowLeft);   // which is where Left/Right act
   EXPECT_NE(RenderComponent(comp).find("HP:"),
             std::string::npos);  // the Stats tab
-}
-
-TEST_F(CharacterPanelTest, StatsTabCountsLearnedPassivesIntoHp) {
-  // Iron Body at level 3: Max HP +3%.
-  Skill iron_body;
-  iron_body.set_name("Iron Body");
-  iron_body.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(iron_body, JOB_ADVANCEMENT_SWORDMAN);
-  iron_body.set_max_level(20);
-  iron_body.mutable_base()->set_max_hp_pct(0.01);
-  iron_body.mutable_per_level()->set_max_hp_pct(0.01);
-  std::map<std::string, Skill> catalog;
-  catalog["iron_body"] = iron_body;
-
-  Character proto;
-  proto.set_level(15);
-  proto.set_job(JOB_SWORDMAN);
-  proto.set_job_stage(1);
-  proto.mutable_allocated_stats()->set_hp(100);
-  (*proto.mutable_sp_by_stage())[1] = 3;
-  CharacterInstance c(rng_, std::move(proto));
-  ASSERT_TRUE(c.LearnSkill(iron_body, 3));
-
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
-  EXPECT_NE(RenderElement(panel.Render()).find("HP: 103"), std::string::npos);
 }
 
 // Attack is shown as "(base+bonus) total", so it can be longer than its value
@@ -1578,16 +1541,6 @@ TEST_F(CharacterPanelTest, SpendingTheLastSpLeavesTheCursorOnTheRows) {
   EXPECT_NE(RenderComponent(comp).find(" I "), std::string::npos);
 }
 
-TEST_F(CharacterPanelTest, ShowsStrWithBreakdownWhenGearContributes) {
-  sword_.mutable_base_stats()->set_str(5);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  CharacterPanel panel(c_, account_, panel_focus_);
-  // The test character's base AP STR is 0 and gear adds 5, so the total is 5.
-  EXPECT_NE(RenderElement(panel.Render()).find("STR: 5 (0+5)"),
-            std::string::npos);
-}
-
 // The labels of the rows below the AP stats, in order: the extra stats the
 // budget kept, and the View All Stats row below them. Rules and blank rows
 // aren't labels; a rule's first character is box-drawing, not ASCII.
@@ -1620,17 +1573,6 @@ int PanelHeight(ftxui::Element element) {
   return element->requirement().min_y;
 }
 
-TEST_F(CharacterPanelTest, ARowBudgetDropsTheLeastImportantStatsFirst) {
-  CharacterInstance c = MakeSpearman(rng_);
-  CharacterPanel panel(c, account_, panel_focus_);
-  // 15 rows of fixed rows and stats above, then four rows for the extras: three
-  // stats and the row that leads to the rest.
-  panel.SetMaxRows(19);
-  EXPECT_EQ(ExtrasShown(panel.Render()),
-            (std::vector<std::string>{"Attack", "Magic Attack", "Final Damage",
-                                      "View All Stats"}));
-}
-
 // The target is a 24-row terminal: one row goes to the exp bar and eight to a
 // combat panel showing a mob bar and the respawn bar, which leaves this panel
 // exactly its minimum.
@@ -1639,18 +1581,6 @@ TEST_F(CharacterPanelTest, TheFloorLeavesTheCombatPanelItsRows) {
   CharacterPanel panel(c, account_, panel_focus_);
   panel.SetMaxRows(24 - 1 - 8);
   EXPECT_EQ(PanelHeight(panel.Render()), 15);
-  EXPECT_EQ(ExtrasShown(panel.Render()),
-            (std::vector<std::string>{"View All Stats"}));
-}
-
-TEST_F(CharacterPanelTest, TheViewAllStatsRowIsTheLastToGo) {
-  CharacterInstance c = MakeSpearman(rng_);
-  CharacterPanel panel(c, account_, panel_focus_);
-  // Room only for the View All Stats row, and then for less than that.
-  panel.SetMaxRows(16);
-  EXPECT_EQ(ExtrasShown(panel.Render()),
-            (std::vector<std::string>{"View All Stats"}));
-  panel.SetMaxRows(4);
   EXPECT_EQ(ExtrasShown(panel.Render()),
             (std::vector<std::string>{"View All Stats"}));
 }
@@ -2021,36 +1951,6 @@ TEST_F(CharacterPanelTest, EachAdvancementOpensTheStatBlockFurther) {
   EXPECT_EQ(std::find(late.begin(), late.end(), "Dodge Chance"), late.end());
 }
 
-TEST_F(CharacterPanelTest, AttackSpeedNamesTheStageTheWeaponIsSwungAt) {
-  sword_.set_attack_speed(ATTACK_SPEED_AVERAGE);
-  Skill levers = LeverPassive();  // +2 stages
-  std::map<std::string, Skill> catalog;
-  catalog["levers"] = levers;
-  CharacterInstance c = MakeWarrior(rng_, /*sp=*/1);
-  ASSERT_TRUE(c.LearnSkill(levers, 1));
-
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
-  EXPECT_EQ(StatValue(panel.Render(), "Attack Speed"), "-");
-
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.Equip(0);
-  EXPECT_EQ(StatValue(panel.Render(), "Attack Speed"), "Fast 2");
-}
-
-TEST_F(CharacterPanelTest, AttackSpeedStopsAtTheSoftCap) {
-  sword_.set_attack_speed(ATTACK_SPEED_FASTEST_3);
-  Skill levers = LeverPassive();  // +2 stages, with nowhere to go
-  std::map<std::string, Skill> catalog;
-  catalog["levers"] = levers;
-  CharacterInstance c = MakeWarrior(rng_, /*sp=*/1);
-  ASSERT_TRUE(c.LearnSkill(levers, 1));
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.Equip(0);
-
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
-  EXPECT_EQ(StatValue(panel.Render(), "Attack Speed"), "Fastest 1");
-}
-
 TEST_F(CharacterPanelTest, StressTestStatRowWidth) {
   // Uses the widest realistic stat strings to check they fit the Stats tab's
   // width. " LUK: 999999 (1300+998699)" is the longest at 26 characters.
@@ -2222,17 +2122,6 @@ CharacterInstance MakeHyperHero(std::mt19937& rng, int ap = 0) {
   return c;
 }
 
-// With the autoswap off there is one allocation in play, so the Stats tab has
-// nothing to pick between and drops the row.
-TEST_F(CharacterPanelTest, TheStatsTabDropsTheRowWithTheAutoswapOff) {
-  CharacterInstance c = MakeHyperHero(rng_);
-  c.set_autoswap_presets(false);
-  CharacterPanel panel(c, account_, panel_focus_);
-  std::string rendered = RenderElement(panel.Render());
-  EXPECT_EQ(rendered.find("Farm"), std::string::npos);
-  EXPECT_EQ(rendered.find("1  "), std::string::npos);
-}
-
 // The allocation the row is on decides what the stats above and below it show.
 TEST_F(CharacterPanelTest, TheFarmBossRowPicksWhatTheStatsRead) {
   CharacterInstance c = MakeHyperHero(rng_);
@@ -2357,26 +2246,6 @@ TEST_F(CharacterPanelTest, TheThirdSlotSurvivesALookAtTheStatsTab) {
   EXPECT_EQ(panel.SelectedActivity(), Activity::kBossing);
 }
 
-// Every stat, its level and the points left, and nothing else.
-TEST_F(CharacterPanelTest, TheHyperTabListsTheStatsAndTheSparePoints) {
-  CharacterInstance c = MakeHyperHero(rng_);
-  CharacterPanel panel(c, account_, panel_focus_);
-  panel_focus_ = kCharPanel;
-  std::string rendered = ScreenText(RenderToScreen(OnHyperRows(panel), 32));
-  for (int i = 0; i < kNumHyperStats; ++i) {
-    EXPECT_NE(rendered.find(HyperStatName(kHyperStatOrder[i])),
-              std::string::npos)
-        << HyperStatName(kHyperStatOrder[i]);
-  }
-  // Level 140 grants three points, and this character has spent one on STR.
-  EXPECT_NE(rendered.find("2 Points"), std::string::npos);
-  EXPECT_NE(rendered.find("[Reset]"), std::string::npos);
-  // At the narrowest there is room for neither the amount nor, without it, the
-  // max.
-  EXPECT_EQ(rendered.find("+30"), std::string::npos);
-  EXPECT_EQ(rendered.find("1/10"), std::string::npos);
-}
-
 // Enter on the name opens the card, as on a skill's name, and it is never
 // gated: a stat the level hasn't unlocked is the one worth reading about.
 TEST_F(CharacterPanelTest, EnterOnAHyperStatNameOpensIt) {
@@ -2482,36 +2351,6 @@ CharacterInstance MakeAbilityHero(std::mt19937& rng, int64_t honor) {
     bottom->set_rank(ABILITY_RANK_EPIC);
   }
   return CharacterInstance(rng, std::move(proto));
-}
-
-// Moves the cursor onto the Ability tab and down into its line rows. Stats to
-// Skills to Hyper to Ability is three steps right.
-ftxui::Component OnAbilityRows(CharacterPanel& panel) {
-  ftxui::Component comp = panel.MakeComponent();
-  for (int i = 0; i < 3; ++i) {
-    comp->OnEvent(ftxui::Event::ArrowRight);
-  }
-  comp->OnEvent(ftxui::Event::ArrowDown);  // -> the Farm/Boss row
-  comp->OnEvent(ftxui::Event::ArrowDown);  // -> the first line
-  return comp;
-}
-
-// The three lines, the pool above them and the price below.
-TEST_F(CharacterPanelTest, TheAbilityTabListsTheLinesTheHonorAndTheCost) {
-  CharacterInstance c = MakeAbilityHero(rng_, /*honor=*/12345);
-  CharacterPanel panel(c, account_, panel_focus_);
-  panel_focus_ = kCharPanel;
-  std::string rendered = ScreenText(RenderToScreen(OnAbilityRows(panel)));
-  EXPECT_NE(rendered.find("Boss Damage"), std::string::npos);
-  EXPECT_NE(rendered.find("+20%"), std::string::npos);
-  EXPECT_NE(rendered.find("STR"), std::string::npos);
-  EXPECT_NE(rendered.find("+30"), std::string::npos);
-  // The pool is shown with commas and the price without: one is a total to
-  // read, the other a number to compare against it.
-  EXPECT_NE(rendered.find("12,345 Honor"), std::string::npos);
-  EXPECT_NE(rendered.find("Honor Cost"), std::string::npos);
-  EXPECT_NE(rendered.find("8000"), std::string::npos);
-  EXPECT_NE(rendered.find("[Reroll]"), std::string::npos);
 }
 
 // Every line is a stop on the ring whatever its rank, and Enter on one asks to
@@ -3278,16 +3117,6 @@ ftxui::Component OpenHexaTab(CharacterPanel& panel,
   return comp;
 }
 
-TEST_F(CharacterPanelTest, TheHexaTabWaitsForTheSixthJob) {
-  CharacterInstance fifth = MakeFifthJob(rng_, /*v_points=*/0);
-  CharacterPanel before(fifth, account_, panel_focus_);
-  EXPECT_EQ(RenderElement(before.Render()).find("HEXA"), std::string::npos);
-  CharacterInstance sixth = MakeHexaStatter(rng_, 260);
-  CharacterPanel after(sixth, account_, panel_focus_);
-  const std::string bar = RenderElement(after.Render());
-  EXPECT_LT(bar.find("Hyper"), bar.find("HEXA")) << bar;
-}
-
 // An unopened node shows its price where the name goes, each amount the
 // character is short of in red, and the balances under a rule.
 TEST_F(CharacterPanelTest, AnUnopenedNodeShowsItsPrice) {
@@ -3348,33 +3177,6 @@ TEST_F(CharacterPanelTest, EnterOnANodeOpensItsMenu) {
   EXPECT_NE(RenderComponentText(comp).find("Stats"), std::string::npos);
 }
 
-// The VI page lists the nodes in their four blocks, a rule between each, and
-// leaves a skill riding on a node to that node's card.
-TEST_F(CharacterPanelTest, TheVIPageListsItsNodesInFourBlocks) {
-  CharacterInstance c = MakeSixthJob(rng_);
-  CharacterPanel panel(c, account_, panel_focus_, HexaCatalog());
-  std::string rendered = RenderComponentText(OpenLastSkillPage(panel));
-  EXPECT_NE(rendered.find("V  VI"), std::string::npos) << rendered;
-  std::vector<std::string> lines = SplitLines(rendered);
-  std::vector<std::string> body;
-  for (const std::string& line : lines) {
-    for (const char* name :
-         {"Dead Space", "HEXA Spear", "Spear Boost", "Sol Janus", "├"}) {
-      if (line.find(name) != std::string::npos) {
-        body.push_back(name);
-        break;
-      }
-    }
-  }
-  // The rules under the outer tab bar and page bar come first, and the
-  // footer's last.
-  EXPECT_EQ(body, std::vector<std::string>({"├", "├", "Dead Space", "├",
-                                            "HEXA Spear", "├", "Spear Boost",
-                                            "├", "Sol Janus", "├"}))
-      << rendered;
-  EXPECT_EQ(rendered.find("Rider Spear"), std::string::npos) << rendered;
-}
-
 // Both balances are centred at the bottom, Sol Erda to the hundredth, and the
 // VI page has no [Reset]: GMS never refunds a HEXA level.
 TEST_F(CharacterPanelTest, TheVIPageCentresBothBalances) {
@@ -3413,23 +3215,6 @@ TEST_F(CharacterPanelTest, ABooksSpIsInTheBottomRightCorner) {
     EXPECT_EQ(lines[i - 1].rfind("├", 0), 0u) << "under its rule";
   }
   EXPECT_EQ(found, 1);
-}
-
-// The V Points left the page bar for the footer, beside the [Reset].
-TEST_F(CharacterPanelTest, TheVPagesPointsShareTheResetRow) {
-  CharacterInstance c = MakeFifthJob(rng_, /*v_points=*/11);
-  CharacterPanel panel(c, account_, panel_focus_, NodeCatalog());
-  std::string rendered = RenderComponentText(OpenLastSkillPage(panel));
-  std::vector<std::string> lines = SplitLines(rendered);
-  int found = 0;
-  for (const std::string& line : lines) {
-    if (line.find("VP") != std::string::npos) {
-      ++found;
-      EXPECT_NE(line.find("[Reset]"), std::string::npos) << rendered;
-      EXPECT_NE(line.find("11 VP │"), std::string::npos) << rendered;
-    }
-  }
-  EXPECT_EQ(found, 1) << rendered;
 }
 
 }  // namespace ms

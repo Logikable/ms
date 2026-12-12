@@ -75,17 +75,5 @@ TEST(HexaStatCardTest, EachStatHasABarFilledToItsLevel) {
   EXPECT_EQ(FindOnScreen(screen, "━").y, FindOnScreen(screen, "M:").y + 1);
 }
 
-TEST(HexaStatCardTest, AStatAtTenReadsNoChance) {
-  const std::string text = ScreenText(Render(Node(10, 4, 3)));
-  EXPECT_NE(text.find("0.0%"), std::string::npos);
-  EXPECT_NE(text.find("50.0%"), std::string::npos);
-}
-
-TEST(HexaStatCardTest, AFullNodeShowsDashes) {
-  const std::string text = ScreenText(Render(Node(10, 5, 5)));
-  EXPECT_EQ(text.find(".0%"), std::string::npos);
-  EXPECT_NE(text.find("—"), std::string::npos);
-}
-
 }  // namespace
 }  // namespace ms

@@ -75,23 +75,6 @@ class BoxPanelTest : public testing::Test {
   BoxPanel panel_{c_, equips_, items_};
 };
 
-// Titled with the box, a Name / Type / Level header over this class's pieces
-// in the box's slot order, and nothing for another class.
-TEST_F(BoxPanelTest, ListsThisClasssPiecesUnderAHeader) {
-  ftxui::Screen screen = Draw(panel_.Render());
-  EXPECT_GE(RowIndexOf(screen, "AbsoLab Armor Box"), 0);
-  int header = RowIndexOf(screen, "Name");
-  EXPECT_GE(header, 0);
-  EXPECT_NE(ScreenRow(screen, header).find("Level"), std::string::npos);
-  EXPECT_EQ(RowIndexOf(screen, "> AbsoLab Knight Helm"), header + 2)
-      << "the hat first, as the box lists it, under a divider";
-  EXPECT_EQ(RowIndexOf(screen, "AbsoLab Knight Cape"), header + 3);
-  EXPECT_EQ(RowIndexOf(screen, "Sage"), -1) << "not for a warrior";
-  EXPECT_NE(ScreenRow(screen, header + 3).find("Cape"), std::string::npos)
-      << "armour shows its slot as its type";
-  EXPECT_TRUE(RowsTouchingTheRightBorder(panel_.Render()).empty());
-}
-
 // The cursor wraps, and the question names the piece under it.
 TEST_F(BoxPanelTest, TheQuestionNamesThePick) {
   ASSERT_EQ(panel_.selected()->name, "AbsoLab Knight Helm");

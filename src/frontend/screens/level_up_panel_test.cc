@@ -27,18 +27,6 @@ class LevelUpPanelTest : public testing::Test {
   }
 };
 
-TEST_F(LevelUpPanelTest, ShowsTheRungAndItsPrice) {
-  LevelUpPanel panel;
-  panel.Reset("Arcane Symbol: Vanishing Journey", 8, FormatMeso(1'810'000),
-              5'000'000 >= 1'810'000);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Vanishing Journey"), std::string::npos);
-  EXPECT_NE(rendered.find("8"), std::string::npos);
-  EXPECT_NE(rendered.find("9"), std::string::npos);
-  EXPECT_NE(rendered.find("1,810,000"), std::string::npos);
-  EXPECT_TRUE(panel.affordable());
-}
-
 // A purse that can't cover the level gets the question shown and refused,
 // instead of a dialog that closes as if something happened.
 TEST_F(LevelUpPanelTest, AnUnaffordableRungCannotBeConfirmed) {

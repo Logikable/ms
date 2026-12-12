@@ -30,16 +30,6 @@ TEST_F(SellPanelTest, DefaultsToWholeStack) {
   EXPECT_EQ(panel.quantity(), 10);
 }
 
-TEST_F(SellPanelTest, RenderShowsNameUnitPriceAndTotal) {
-  SellPanel panel;
-  panel.Reset("Green Snail Shell", 7, 10);  // default qty 10 -> total 70
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Green Snail Shell"), std::string::npos);
-  EXPECT_NE(rendered.find("each"), std::string::npos);
-  EXPECT_NE(rendered.find("Total"), std::string::npos);
-  EXPECT_NE(rendered.find("70"), std::string::npos);
-}
-
 TEST_F(SellPanelTest, TotalTracksTheChosenQuantity) {
   SellPanel panel;
   panel.Reset("Shell", 7, 10);

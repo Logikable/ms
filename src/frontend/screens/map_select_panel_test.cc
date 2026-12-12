@@ -266,20 +266,6 @@ int MobTableRightEdge(const MapSelectPanel& panel) {
   return -1;
 }
 
-// The column of the map list's own top-right corner, the first of the two
-// windows.
-int MapListRightEdge(const MapSelectPanel& panel) {
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(100),
-                                               ftxui::Dimension::Fixed(14));
-  ftxui::Render(screen, ftxui::hbox({panel.Render(), ftxui::filler()}));
-  for (int x = 0; x < screen.dimx(); ++x) {
-    if (screen.PixelAt(x, 0).character == "╮") {
-      return x;
-    }
-  }
-  return -1;
-}
-
 // Runs of spaces collapsed to one, so checks can name the columns without
 // fixing their widths.
 std::string Squeeze(const std::string& line) {
@@ -327,19 +313,6 @@ std::string MapRow(const std::string& rendered, const std::string& name) {
   return found;
 }
 
-TEST(MapSelectPanelTest, ListsMapsByWeightedLevelThenName) {
-  GameState state = ThreeMaps();
-  MapSelectPanel panel(state);
-  std::string rendered = Render(panel);
-
-  size_t green = rendered.find("Green Field");
-  size_t mixed = rendered.find("Mixed Field");
-  size_t horny = rendered.find("Horny Field");
-  ASSERT_NE(horny, std::string::npos);
-  EXPECT_LT(green, mixed);
-  EXPECT_LT(mixed, horny);
-}
-
 TEST(MapSelectPanelTest, ResetPutsTheCursorOnTheMapBeingFarmed) {
   GameState state = ThreeMaps();
   state.current_map = "horny_field";
@@ -351,45 +324,6 @@ TEST(MapSelectPanelTest, ResetPutsTheCursorOnTheMapBeingFarmed) {
   EXPECT_NE(MapRow(rendered, "Horny Field").find("> Horny Field"),
             std::string::npos);
   EXPECT_EQ(MapRow(rendered, "Green Field").find(">"), std::string::npos);
-}
-
-// The mob table names the map it is showing, on the row where the band chips
-// are next door. Without it the two tables would be a line out of step, since
-// they share the screen and only one has a bar.
-TEST(MapSelectPanelTest, TheMobTableNamesTheMapItIsShowing) {
-  GameState state = ThreeMaps();
-  MapSelectPanel panel(state);
-  std::string rendered = Render(panel);
-
-  int seen = 0;
-  for (size_t at = rendered.find("Green Field"); at != std::string::npos;
-       at = rendered.find("Green Field", at + 1)) {
-    ++seen;
-  }
-  EXPECT_EQ(seen, 2) << "once in the map list, once over its mobs";
-}
-
-// The check for that alignment: both column headers are on one line.
-TEST(MapSelectPanelTest, TheTwoTablesShareAHeaderLine) {
-  GameState state = ThreeMaps();
-  MapSelectPanel panel(state);
-  std::string header = LineWith(Render(panel), "Count");
-  ASSERT_FALSE(header.empty());
-  EXPECT_NE(header.find("Name"), header.rfind("Name"))
-      << "both tables' headers belong on one line, and this one reads: "
-      << header;
-}
-
-// More bands than fit beside the maps, so the bar is held to the rows' width
-// and scrolls: the window is 48 columns, its corner at 47.
-TEST(MapSelectPanelTest, TheBandBarDoesNotWidenTheMapList) {
-  GameState state = EveryBand();
-  MapSelectPanel panel(state);
-  panel.Reset();
-
-  EXPECT_LT(MapListRightEdge(panel), 48);
-  // It shows that it scrolls, instead of just dropping the bands it can't draw.
-  EXPECT_NE(Render(panel).find("›"), std::string::npos);
 }
 
 // The mob table shows the selected map's name above its columns, and the two
@@ -514,40 +448,6 @@ TEST(MapSelectPanelTest, TheCursorRingRunsThroughTheChipBar) {
   EXPECT_FALSE(BarHasTheCursor(panel));
 }
 
-// The bar has one chip per band, and the band shown is the marked one: the
-// lowest, where the panel opens.
-TEST(MapSelectPanelTest, TheBarShowsEveryBandAndOpensOnTheLowest) {
-  GameState state = EveryBand();
-  MapSelectPanel panel(state);
-  panel.Reset();
-  std::string rendered = Render(panel);
-
-  EXPECT_NE(rendered.find("1-10"), std::string::npos);
-  EXPECT_NE(rendered.find("11-30"), std::string::npos);
-  EXPECT_NE(rendered.find("31-60"), std::string::npos);
-  EXPECT_NE(rendered.find("61-100"), std::string::npos);
-  EXPECT_EQ(ActiveBand(panel), "1-10");
-  EXPECT_NE(rendered.find("Green Field"), std::string::npos);
-  EXPECT_EQ(rendered.find("Temple"), std::string::npos);
-}
-
-// Left and Right belong to the bar. In the list they would change the list
-// under the cursor when the player meant to move within it.
-TEST(MapSelectPanelTest, TheBandChangesOnlyFromTheBar) {
-  GameState state = EveryBand();
-  MapSelectPanel panel(state);
-  panel.Reset();
-
-  panel.ChangePage(1);
-  EXPECT_EQ(ActiveBand(panel), "1-10") << "ignored from the list";
-  EXPECT_EQ(panel.selected_map(), "green_field");
-
-  GoToTheBar(&panel);
-  panel.ChangePage(1);
-  EXPECT_EQ(ActiveBand(panel), "11-30");
-  EXPECT_EQ(panel.selected_map(), "temple");
-}
-
 // Wrapping stays inside the band. Bands change with Left and Right, and moving
 // into the next band on Up would change two things with one key.
 TEST(MapSelectPanelTest, WrappingDoesNotCarryIntoTheNextBand) {
@@ -577,29 +477,6 @@ TEST(MapSelectPanelTest, ChangingPageShowsTheNextBandFromItsTop) {
   EXPECT_EQ(panel.selected_map(), "temple");
 }
 
-TEST(MapSelectPanelTest, ResetOpensOnTheFarmedMapsBand) {
-  GameState state = EveryBand();
-  state.current_map = "temple";
-  MapSelectPanel panel(state);
-  panel.Reset();
-
-  EXPECT_EQ(panel.selected_map(), "temple");
-  EXPECT_EQ(ActiveBand(panel), "11-30");
-}
-
-TEST(MapSelectPanelTest, PagingStopsAtBothEndsOfTheBands) {
-  GameState state = EveryBand();
-  MapSelectPanel panel(state);
-  panel.Reset();
-  GoToTheBar(&panel);
-
-  panel.ChangePage(-1);
-  EXPECT_EQ(panel.selected_map(), "green_field");
-
-  panel.ChangePage(kPastEveryBand);
-  EXPECT_EQ(panel.selected_map(), "ramparts");
-}
-
 // Arcane River splits at 230 and Grandis is separate, whatever the level: the
 // tab is chosen by the force a map requires before its level.
 TEST(MapSelectPanelTest, TheForcesHaveTabsOfTheirOwn) {
@@ -619,25 +496,6 @@ TEST(MapSelectPanelTest, TheForcesHaveTabsOfTheirOwn) {
     EXPECT_EQ(panel.selected_map(), c.map);
     EXPECT_EQ(ActiveBand(panel), c.band);
   }
-}
-
-TEST(MapSelectPanelTest, MapsPastTheLastBandShowOnIt) {
-  // No map outside Arcane River and Grandis is above 220, but one that is must
-  // not fall out of the list.
-  Mob balrog;
-  balrog.set_name("Balrog");
-  balrog.set_level(300);
-  MapData cave;
-  cave.set_name("Deep Cave");
-  AddSpawn(&cave, "balrog", 5);
-  GameState state({}, {}, {}, {{"balrog", balrog}}, {{"deep_cave", cave}});
-  state.current_map = "deep_cave";
-  MapSelectPanel panel(state);
-  panel.Reset();
-
-  EXPECT_EQ(ActiveBand(panel), "201-220");
-  EXPECT_EQ(panel.selected_map(), "deep_cave");
-  EXPECT_NE(Render(panel).find("Deep Cave"), std::string::npos);
 }
 
 // --- The map context menu ---

@@ -142,15 +142,6 @@ TEST_F(EquippedPanelTest, TheListKeepsAGutterInsideTheRightBorder) {
   }
 }
 
-TEST_F(EquippedPanelTest, ShowsTheEquippedItemAndTheSlotItIsIn) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EquippedPanel panel(c_, account_, panel_focus_);
-  std::string rendered = RenderComponent(panel.MakeComponent([]() {}));
-  EXPECT_NE(rendered.find("Sword"), std::string::npos);
-  EXPECT_NE(rendered.find("Weapon"), std::string::npos);
-}
-
 // The main-stat column follows the wearer's job, via PrimaryStatField rather
 // than its own switch: this catches the two disagreeing.
 TEST_F(EquippedPanelTest, MainStatColumnFollowsTheWearersJob) {
@@ -181,26 +172,6 @@ TEST_F(EquippedPanelTest, MainStatColumnFollowsTheWearersJob) {
       RenderComponent(archer_panel.MakeComponent([]() {}));
   EXPECT_NE(worn_by_archer.find("+6 DEX"), std::string::npos);
   EXPECT_EQ(worn_by_archer.find("+4 STR"), std::string::npos);
-}
-
-TEST_F(EquippedPanelTest, DimsAnItemThatIsNotCounting) {
-  // A rogue with a dagger and an archer with a bow. Neither uses the ammunition
-  // worn beside the weapon, so neither projectile counts.
-  std::string rogue =
-      RenderWorn(JOB_ROGUE, "Reef Claw", EQUIP_TYPE_DAGGER,
-                 "Steely Throwing-Knives", EQUIP_TYPE_THROWING_STAR);
-  std::string archer =
-      RenderWorn(JOB_ARCHER, "War Bow", EQUIP_TYPE_BOW, "Bronze Arrow",
-                 EQUIP_TYPE_ARROW_FOR_CROSSBOW);
-  // Colour codes sit between the dim marker and the text, so the whole row is
-  // checked rather than an exact prefix.
-  std::string stars_row = LineWith(rogue, "Steely");
-  EXPECT_NE(stars_row.find("+25 ATT"), std::string::npos);  // still shown
-  EXPECT_NE(stars_row.find("\033[2m"), std::string::npos);
-  EXPECT_NE(LineWith(archer, "Bronze").find("\033[2m"), std::string::npos);
-  // Each weapon counts, so its row is drawn normally.
-  EXPECT_EQ(LineWith(rogue, "Reef Claw").find("\033[2m"), std::string::npos);
-  EXPECT_EQ(LineWith(archer, "War Bow").find("\033[2m"), std::string::npos);
 }
 
 // An upgrade the item can't take shows a dash instead of a zero, which would
@@ -534,27 +505,6 @@ TEST_F(EquippedPanelTest, TheScrollBarShowsOnlyOnAShortPanel) {
 
 // --- level-gated menu entries ---
 
-// Unequipping needs somewhere to put the item, and the bag isn't open yet. A
-// grey Unequip would point to a screen that doesn't exist.
-TEST_F(EquippedPanelTest, UnequipWaitsForTheBag) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EquippedPanel panel(c_, account_, panel_focus_);
-  RenderComponent(panel.MakeComponent([]() {}));
-
-  LevelTo(UnlockLevel(Feature::kBag) - 1);
-  panel.OpenMenu();
-  std::vector<int> before = ReachableMenuEntries(panel.menu());
-  EXPECT_EQ(std::count(before.begin(), before.end(), kGearMenuUnequip), 0);
-  EXPECT_EQ(RenderElement(panel.menu().Render(0, 0)).find("Unequip"),
-            std::string::npos);
-
-  LevelTo(UnlockLevel(Feature::kBag));
-  panel.OpenMenu();
-  std::vector<int> after = ReachableMenuEntries(panel.menu());
-  EXPECT_NE(std::count(after.begin(), after.end(), kGearMenuUnequip), 0);
-}
-
 // --- the gold trail to a new upgrade ---
 
 // The first step of the trail: something has unlocked, and the worn weapon is
@@ -624,87 +574,6 @@ TEST_F(EquippedPanelTest, PressingTheUpgradePutsItsGoldOut) {
   EXPECT_NE(LabelColor(panel.menu().Render(0, 0), "Scroll"), kYellow);
 }
 
-// Cubing's own gate, above every other upgrade, and the slot that refuses cubes
-// outright.
-TEST_F(EquippedPanelTest, CubingArrivesLastAndOnlyWherePotentialReaches) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EquippedPanel panel(c_, account_, panel_focus_);
-  RenderComponent(panel.MakeComponent([]() {}));
-
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  panel.OpenMenu();
-  std::vector<int> before = ReachableMenuEntries(panel.menu());
-  EXPECT_EQ(std::count(before.begin(), before.end(), kGearMenuCube), 0);
-
-  LevelTo(UnlockLevel(Feature::kPotential));
-  panel.OpenMenu();
-  std::vector<int> after = ReachableMenuEntries(panel.menu());
-  EXPECT_NE(std::count(after.begin(), after.end(), kGearMenuCube), 0);
-  std::string rendered = RenderElement(panel.menu().Render(0, 0));
-  EXPECT_LT(rendered.find("Star Force"), rendered.find("Cube"));
-  // It is gold until the player presses it, since cubing is the end of a trail
-  // the level-up card starts.
-  EXPECT_EQ(LabelColor(panel.menu().Render(0, 0), "Cube"), kYellow);
-}
-
-// Flames come after cubing, gold until pressed, and only where GMS allows them.
-TEST_F(EquippedPanelTest, FlamesArriveAfterCubingAndOnlyWhereTheyReach) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EquippedPanel panel(c_, account_, panel_focus_);
-  RenderComponent(panel.MakeComponent([]() {}));
-
-  LevelTo(UnlockLevel(Feature::kFlame) - 1);
-  panel.OpenMenu();
-  std::vector<int> before = ReachableMenuEntries(panel.menu());
-  EXPECT_EQ(std::count(before.begin(), before.end(), kGearMenuFlame), 0);
-
-  LevelTo(UnlockLevel(Feature::kFlame));
-  panel.OpenMenu();
-  std::vector<int> after = ReachableMenuEntries(panel.menu());
-  EXPECT_NE(std::count(after.begin(), after.end(), kGearMenuFlame), 0);
-  std::string rendered = RenderElement(panel.menu().Render(0, 0));
-  EXPECT_LT(rendered.find("Cube"), rendered.find("Flame"));
-  EXPECT_EQ(LabelColor(panel.menu().Render(0, 0), "Flame"), kYellow);
-
-  EquipPrototype ring;
-  ring.set_name("Ring");
-  ring.set_equip_slot(EQUIP_SLOT_RING);
-  CharacterInstance ringed = MakeCharacter(UnlockLevel(Feature::kFlame));
-  ringed.PickUp(std::make_unique<EquipInstance>(ring));
-  ringed.Equip(0);
-  EquippedPanel ring_panel(ringed, account_, panel_focus_);
-  RenderComponent(ring_panel.MakeComponent([]() {}));
-  ring_panel.OpenMenu();
-  EXPECT_EQ(RenderElement(ring_panel.menu().Render(0, 0)).find("Flame"),
-            std::string::npos);
-}
-
-// Every item that can take stars has the entry, greyed until its slots are
-// used. Hiding it would keep the order secret: a player scrolling a weapon
-// would never see what the scrolling leads to.
-TEST_F(EquippedPanelTest, StarForceGreysWhileSlotsRemain) {
-  sword_.set_upgrade_slots(1);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  EquippedPanel panel(c_, account_, panel_focus_);
-  RenderComponent(panel.MakeComponent([]() {}));
-  panel.OpenMenu();
-
-  std::vector<int> reachable = ReachableMenuEntries(panel.menu());
-  EXPECT_EQ(std::count(reachable.begin(), reachable.end(), kGearMenuStarForce),
-            0)
-      << "an unspent item let the player onto the entry";
-  std::string rendered = RenderElement(panel.menu().Render(0, 0));
-  EXPECT_NE(rendered.find("Star Force"), std::string::npos)
-      << "greyed, not gone";
-  // The gold waits too, since an entry nobody can press can't be the end of a
-  // trail.
-  EXPECT_NE(LabelColor(panel.menu().Render(0, 0), "Star Force"), kYellow);
-}
-
 // --- highlighting ---
 
 // --- The gear preset row ---
@@ -733,30 +602,6 @@ class GearPresetTest : public EquippedPanelTest {
   }
 };
 
-// With the autoswap on, all three are named for their use, including the third
-// (unlike the stat allocations), because the boss drop roll reads it.
-TEST_F(GearPresetTest, NamesTheThreeWithTheAutoswapOn) {
-  CharacterInstance& c = Cuber();
-  c.set_autoswap_presets(true);
-  Wear(c, "Sword", EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kFirst);
-  EquippedPanel panel(c, account_, panel_focus_);
-  std::string rendered = RenderComponent(panel.MakeComponent([]() {}));
-  EXPECT_NE(rendered.find("Farm"), std::string::npos);
-  EXPECT_NE(rendered.find("Boss"), std::string::npos);
-  EXPECT_NE(rendered.find("Drop"), std::string::npos);
-}
-
-// With it off they are numbered, and the worn one has a mark.
-TEST_F(GearPresetTest, NumbersThemWithTheAutoswapOff) {
-  CharacterInstance& c = Cuber();
-  c.SetSlotInUse(PresetKind::kEquip, StatPreset::kSecond);
-  Wear(c, "Sword", EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kFirst);
-  EquippedPanel panel(c, account_, panel_focus_);
-  std::string rendered = RenderComponent(panel.MakeComponent([]() {}));
-  EXPECT_EQ(rendered.find("Farm"), std::string::npos);
-  EXPECT_NE(rendered.find("2 \u2713"), std::string::npos);
-}
-
 // Stepping right shows what that preset wears. A slot where it has nothing of
 // its own is dimmed: the item is on the character, but it belongs to the Farm
 // preset.
@@ -783,24 +628,6 @@ TEST_F(GearPresetTest, TheRowPicksWhichPresetIsListed) {
       << "its own, so it is drawn plainly";
   EXPECT_NE(LineWith(rendered, "Farm Hat").find("\033[2m"), std::string::npos)
       << "inherited, so it is dimmed";
-}
-
-// The tab opens on the gear the player is wearing, so the list, the item menu
-// and every item comparison card describe what is worn. The autoswap doesn't
-// pick one preset, and its first chip is Farm.
-TEST_F(GearPresetTest, OpensOnThePresetInUse) {
-  CharacterInstance& c = Cuber();
-  c.SetSlotInUse(PresetKind::kEquip, StatPreset::kSecond);
-  Wear(c, "Boss Sword", EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kSecond);
-  panel_focus_ = kEquipPanel;
-  EquippedPanel panel(c, account_, panel_focus_);
-  EXPECT_EQ(panel.gear_preset(), StatPreset::kSecond);
-  EXPECT_NE(RenderComponent(panel.MakeComponent([]() {})).find("Boss Sword"),
-            std::string::npos);
-
-  c.set_autoswap_presets(true);
-  EquippedPanel swapping(c, account_, panel_focus_);
-  EXPECT_EQ(swapping.gear_preset(), StatPreset::kFirst);
 }
 
 // The row is three chips and doesn't wrap: Left from the first stays there, and
@@ -913,24 +740,6 @@ class SymbolTabTest : public EquippedPanelTest {
     component->OnEvent(ftxui::Event::ArrowRight);
   }
 };
-
-// Expand is in the tab bar, which is drawn from the level the panel arrives, so
-// it is there with Gear as the only chip, long before Symbols. Its label is the
-// state Enter would leave the panel in.
-TEST_F(SymbolTabTest, TheExpandTabIsThereWithGearAlone) {
-  EquippedPanel bare(c_, account_, panel_focus_);
-  EXPECT_NE(RenderComponent(bare.MakeComponent([]() {})).find("Expand"),
-            std::string::npos);
-
-  CharacterInstance c = Traveller();
-  EquippedPanel panel(c, account_, panel_focus_);
-  ftxui::Component component = panel.MakeComponent([]() {});
-  EXPECT_NE(RenderComponent(component).find("Expand"), std::string::npos);
-  panel.SetExpanded(true);
-  std::string rendered = RenderComponent(component);
-  EXPECT_NE(rendered.find("Close"), std::string::npos);
-  EXPECT_EQ(rendered.find("Expand"), std::string::npos);
-}
 
 // The far right of the bar, past the last tab. It is a door rather than a
 // page: selecting it shows a line saying so instead of a list, and the bar

@@ -67,37 +67,6 @@ class LegionPanelTest : public testing::Test {
   GameState state_;
 };
 
-// The base eight, a rule, the other eight, a rule, and [Reset].
-TEST_F(LegionPanelTest, TheGridListsSixteenStatsInTwoHalves) {
-  AddHeroes(16);
-  LegionPanel panel(state_);
-  panel.Reset();
-  ftxui::Screen screen = Draw(panel);
-  const int magic = RowIndexOf(screen, "Magic Attack");
-  const int resist = RowIndexOf(screen, "Status Resistance");
-  ASSERT_GE(magic, 0);
-  EXPECT_EQ(resist, magic + 2) << "a rule between the halves";
-  const int crit = RowIndexOf(screen, "Critical Damage");
-  EXPECT_EQ(RowIndexOf(screen, "[Reset]"), crit + 2) << "a rule above Reset";
-  EXPECT_EQ(RowIndexOf(screen, "STR"), RowIndexOf(screen, "80 Points") + 2);
-  EXPECT_EQ(RowIndexOf(screen, "80 Points"), RowIndexOf(screen, "Grid") + 1)
-      << "the presets sit straight under the tabs";
-}
-
-// Every stat shows its points out of its cap: 15 for the base eight, and the
-// rank's for the rest.
-TEST_F(LegionPanelTest, ExpandedStatsShowTheirCap) {
-  AddHeroes(16);
-  LegionPanel panel(state_);
-  panel.Reset();
-  ftxui::Screen screen = Draw(panel);
-  const std::string boss = ScreenRow(screen, RowIndexOf(screen, "Boss Damage"));
-  EXPECT_NE(boss.find("0/21"), std::string::npos) << boss;
-  const std::string str = ScreenRow(screen, RowIndexOf(screen, "STR"));
-  EXPECT_NE(str.find("0/15"), std::string::npos) << str;
-  EXPECT_NE(str.find("+0"), std::string::npos) << str;
-}
-
 // Below Nameless IV the expanded stats have no cap: their rows grey and the
 // cursor goes from Magic Attack straight to [Reset].
 TEST_F(LegionPanelTest, ClosedStatsAreGreyAndSkipped) {

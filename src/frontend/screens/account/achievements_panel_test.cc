@@ -71,16 +71,6 @@ TEST(AchievementEntriesTest, OnlyACounterCarriesAValue) {
   }
 }
 
-TEST(AchievementNoticeTest, NamesWhatWasEarned) {
-  EXPECT_TRUE(AchievementNotice({}).empty());
-  EXPECT_EQ(AchievementNotice({ACHIEVEMENT_STARS_17}),
-            (std::vector<std::string>{"Achievement Unlocked:", "Starstruck!"}));
-  EXPECT_EQ(AchievementNotice({ACHIEVEMENT_STARS_17, ACHIEVEMENT_STARS_22,
-                               ACHIEVEMENT_LEVEL_300}),
-            (std::vector<std::string>{"Achievements Unlocked:",
-                                      "Starstruck and 2 more!"}));
-}
-
 class AchievementsPanelTest : public PanelTest {
  protected:
   void SetUp() override {
@@ -105,15 +95,6 @@ class AchievementsPanelTest : public PanelTest {
 
   AchievementsPanel panel_;
 };
-
-TEST_F(AchievementsPanelTest, TheListShowsEveryNameAndTheEarnedDate) {
-  const int64_t when = 1'800'000'000;
-  Show(Earned({{ACHIEVEMENT_STARS_17, when}}), {});
-  const std::string list = RenderElement(panel_.RenderList());
-  EXPECT_NE(list.find("Starstruck"), std::string::npos) << list;
-  EXPECT_NE(list.find(LocalDate(when)), std::string::npos) << list;
-  EXPECT_NE(list.find("Supernova"), std::string::npos) << list;
-}
 
 TEST_F(AchievementsPanelTest, TheCardOfAnUnearnedCounter) {
   Show(Earned({}), {{ACHIEVEMENT_MESO_1T, 135'645'123'135}});

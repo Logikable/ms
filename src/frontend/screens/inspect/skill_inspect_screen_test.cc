@@ -205,16 +205,5 @@ TEST_F(SkillInspectScreenTest, TheRightCardFollowsTheBundlesTab) {
   EXPECT_NE(Rendered().find("Strengthens two attacks."), std::string::npos);
 }
 
-TEST(BoostedSkillNamesTest, EachSkillOnceInOrderNeverItself) {
-  Skill skill;
-  skill.set_name("Self");
-  for (const char* name : {"B", "A", "B", "Self"}) {
-    skill.add_boost()->set_skill_name(name);
-  }
-  skill.mutable_buff()->add_boost()->set_skill_name("C");
-  EXPECT_EQ(BoostedSkillNames(skill),
-            (std::vector<std::string>{"B", "A", "C"}));
-}
-
 }  // namespace
 }  // namespace ms

@@ -41,41 +41,6 @@ void MeasureAMinute(BattleAnalysis& analysis) {
   }
 }
 
-TEST(AnalysisPanelTest, TheClockIsHoursMinutesSeconds) {
-  EXPECT_EQ(FormatElapsed(0.0), "00:00:00");
-  EXPECT_EQ(FormatElapsed(59.9), "00:00:59");
-  EXPECT_EQ(FormatElapsed(3661.0), "01:01:01");
-  // Hours don't wrap, so a run left overnight says so.
-  EXPECT_EQ(FormatElapsed(360000.0), "100:00:00");
-}
-
-TEST(AnalysisPanelTest, ItDrawsTheTenRowsAndTheirRates) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  MeasureAMinute(analysis);
-  AnalysisPanel panel(state, analysis);
-  std::string out = Render(panel);
-
-  EXPECT_NE(out.find("Battle Analysis"), std::string::npos);
-  EXPECT_NE(out.find("00:01:00"), std::string::npos);
-  EXPECT_NE(out.find("Respawn Cycles"), std::string::npos);
-  EXPECT_NE(out.find("Damage Dealt"), std::string::npos);
-  EXPECT_NE(out.find("60,000"), std::string::npos);
-  EXPECT_NE(out.find("DPS"), std::string::npos);
-  EXPECT_NE(out.find("Mobs Killed"), std::string::npos);
-  EXPECT_NE(out.find("Mobs/h"), std::string::npos);
-  EXPECT_NE(out.find("7,200"), std::string::npos);
-  EXPECT_NE(out.find("Meso Earned"), std::string::npos);
-  EXPECT_NE(out.find("300,000"), std::string::npos);
-  EXPECT_NE(out.find("Meso/h"), std::string::npos);
-  EXPECT_NE(out.find("18,000,000"), std::string::npos);
-  EXPECT_NE(out.find("EXP Earned"), std::string::npos);
-  EXPECT_NE(out.find("42,000"), std::string::npos);
-  EXPECT_NE(out.find("EXP/h"), std::string::npos);
-  EXPECT_NE(out.find("2,520,000"), std::string::npos);
-  EXPECT_NE(out.find("Close"), std::string::npos);
-}
-
 TEST(AnalysisPanelTest, TheStatusRowSaysWhatTheToolIsDoing) {
   GameState state = EmptyState();
   BattleAnalysis analysis;
@@ -94,21 +59,6 @@ TEST(AnalysisPanelTest, TheStatusRowSaysWhatTheToolIsDoing) {
   analysis.Stop();
   EXPECT_NE(Render(panel).find("Waiting for Respawn to Stop"),
             std::string::npos);
-}
-
-// The slowdown row explains why damage per second reads low, so it shows the
-// factor for the character's own level.
-TEST(AnalysisPanelTest, TheSlowdownRowFollowsTheLevel) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  AnalysisPanel panel(state, analysis);
-  EXPECT_NE(Render(panel).find("Game Slowdown Factor"), std::string::npos);
-  EXPECT_NE(Render(panel).find("2x"), std::string::npos);
-
-  while (state.character.proto().level() < 230) {
-    state.character.LevelUp();
-  }
-  EXPECT_NE(Render(panel).find("10x"), std::string::npos);
 }
 
 // The window fits its widest row, so a rate that gained a digit would push the

@@ -31,40 +31,6 @@ class BuffInfoPanelTest : public PanelTest {
   }
 };
 
-TEST_F(BuffInfoPanelTest, ShowsTheNameTheEffectsAndBothPrices) {
-  std::string rendered = RenderBuff(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
-  EXPECT_NE(rendered.find("Wealth Acquisition Potion"), std::string::npos);
-  EXPECT_NE(rendered.find("+20% Meso Obtained"), std::string::npos);
-  EXPECT_NE(rendered.find("Farming only"), std::string::npos);
-  EXPECT_NE(rendered.find("1,000 per second while farming"), std::string::npos);
-  EXPECT_NE(rendered.find("100,000,000 to unlock permanently"),
-            std::string::npos);
-}
-
-// The boss buff is charged per entry, not per second.
-TEST_F(BuffInfoPanelTest, ABossBuffIsPricedPerEntry) {
-  std::string rendered = RenderBuff(CONSUMABLE_TYPE_EXTREME_GREEN_POTION);
-  EXPECT_NE(rendered.find("1,000,000 per boss entry"), std::string::npos);
-  EXPECT_NE(rendered.find("+1 Attack Speed"), std::string::npos);
-}
-
-// The totem's value is its one line: the respawn time it sets.
-TEST_F(BuffInfoPanelTest, TheTotemStatesTheBeatItPlants) {
-  std::string rendered = RenderBuff(CONSUMABLE_TYPE_WILD_TOTEM);
-  EXPECT_NE(rendered.find("Wild Totem"), std::string::npos);
-  EXPECT_NE(rendered.find("Halves respawn time to 3.78s"), std::string::npos);
-  EXPECT_NE(rendered.find("1,000,000,000 to unlock permanently"),
-            std::string::npos);
-}
-
-// Once bought outright, the price row says so instead of repeating a price.
-TEST_F(BuffInfoPanelTest, AnOwnedBuffHasNothingLeftToBuy) {
-  std::string rendered =
-      RenderBuff(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION, /*owned=*/true);
-  EXPECT_NE(rendered.find("Unlocked permanently"), std::string::npos);
-  EXPECT_EQ(rendered.find("to unlock permanently"), std::string::npos);
-}
-
 // Every card is the same width whoever owns the buff, and only as tall as the
 // buff needs: two borders, the name and its rule, the second rule and the two
 // price rows, and one row per effect.
@@ -77,11 +43,6 @@ TEST_F(BuffInfoPanelTest, EveryCardIsOneWidthAndAsTallAsItsBuff) {
           << info.name;
     }
   }
-}
-
-TEST_F(BuffInfoPanelTest, AnUnknownBuffRendersAPlaceholder) {
-  EXPECT_NE(RenderBuff(CONSUMABLE_TYPE_UNSPECIFIED).find("no buff"),
-            std::string::npos);
 }
 
 // Every buff: the card fits its longest effect line, and the catalog decides

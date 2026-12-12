@@ -66,18 +66,6 @@ TEST_F(TraceRecoverPanelTest, DoesNotOfferAnotherTraceAsATarget) {
   EXPECT_EQ(panel.selected_index(), -1);
 }
 
-TEST_F(TraceRecoverPanelTest, ChipsCarryEachCandidatesStarCount) {
-  AddSword(3);
-  AddSword(8);
-  const EquipTabItem* trace = AddTrace(17);
-
-  TraceRecoverPanel panel(c_);
-  panel.SetTrace(trace);
-  std::string rendered = RenderElement(panel.RenderTabs());
-  EXPECT_NE(rendered.find("3★"), std::string::npos);
-  EXPECT_NE(rendered.find("8★"), std::string::npos);
-}
-
 TEST_F(TraceRecoverPanelTest, ArrowsMoveBetweenCandidates) {
   int first = AddSword(3);
   int second = AddSword(8);

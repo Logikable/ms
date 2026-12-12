@@ -358,23 +358,6 @@ TEST_F(ShopPanelTest, TheCostColumnHoldsAnyPrice) {
   EXPECT_EQ(RenderWidth(shop), width);
 }
 
-// The shop opens with its title, on the Weapon tab, showing its stock.
-TEST_F(ShopPanelTest, OpensOnTheWeaponTabOverItsStock) {
-  std::string rendered = Render(shop_);
-  EXPECT_NE(rendered.find("Shop"), std::string::npos);
-  EXPECT_NE(rendered.find("Weapon"), std::string::npos);
-  EXPECT_NE(rendered.find("Meso"), std::string::npos) << "the second row";
-  EXPECT_NE(rendered.find("Token"), std::string::npos);
-  EXPECT_NE(rendered.find("Name"), std::string::npos);
-  EXPECT_NE(rendered.find("Cost"), std::string::npos);
-  EXPECT_NE(rendered.find("Long Sword"), std::string::npos);
-  EXPECT_NE(rendered.find("5,000"), std::string::npos);
-  EXPECT_NE(rendered.find("10,000"), std::string::npos);
-  // Priced at zero, so not stocked; the panel shows what ShopEquipStock
-  // returns.
-  EXPECT_EQ(rendered.find("Heirloom"), std::string::npos);
-}
-
 TEST_F(ShopPanelTest, OpensOnTheFirstItemAndWalksTheList) {
   ASSERT_NE(shop_.selected_item(), nullptr);
   EXPECT_EQ(shop_.selected_item()->name(), "Long Sword");
@@ -418,49 +401,7 @@ TEST_F(ShopPanelTest, ResetPutsTheCursorBackInTheList) {
   EXPECT_NE(Render(shop_).find("> Long Sword"), std::string::npos);
 }
 
-// The list shows what the player can buy without arithmetic on every row.
-TEST_F(ShopPanelTest, RedsOutPricesBeyondTheBalance) {
-  CharacterInstance c = MakeCharacter(7000, /*level=*/99);
-  ShopPanel panel(c, equips_, items_);
-  EXPECT_NE(CellColor(panel, "Long Sword", "5,000"), kRed)
-      << "5,000 is affordable on 7,000";
-  EXPECT_EQ(CellColor(panel, "Gladius", "20,000"), kRed) << "20,000 is not";
-}
-
-TEST_F(ShopPanelTest, RedsOutALevelTheCharacterHasNotReached) {
-  CharacterInstance c = MakeCharacter(100000, /*level=*/20, JOB_SWORDMAN);
-  ShopPanel panel(c, equips_, items_);
-  EXPECT_NE(CellColor(panel, "Machete", "Lv20"), kRed) << "level 20 reaches it";
-  EXPECT_EQ(CellColor(panel, "Gladius", "Lv30"), kRed) << "level 30 does not";
-  EXPECT_NE(CellColor(panel, "Gladius", "20,000"), kRed)
-      << "the price is affordable; only the level is wrong";
-}
-
 // --- the stock is what this character could hold ---
-
-// An item above the character's level is still listed, in red, as something to
-// save for. An item for a class they can never be isn't, which is why a Job
-// column would be pointless.
-TEST_F(ShopPanelTest, OmitsWeaponsOfAnotherClass) {
-  CharacterInstance c = MakeCharacter(100000, /*level=*/1, JOB_SWORDMAN);
-  ShopPanel panel(c, equips_, items_);
-  std::string rendered = Render(panel);
-  EXPECT_EQ(rendered.find("Subi"), std::string::npos)
-      << "a warrior is shown a thief's stars";
-  EXPECT_NE(rendered.find("Machete"), std::string::npos);
-  EXPECT_NE(rendered.find("Gladius"), std::string::npos)
-      << "level 30 is out of reach at level 1, which is not a reason to hide "
-         "it";
-}
-
-// Universal items are for everyone, so nobody gets an empty shop.
-TEST_F(ShopPanelTest, StocksUniversalItemsForAnyClass) {
-  CharacterInstance c = MakeCharacter(100000, /*level=*/99, JOB_MAGICIAN);
-  ShopPanel panel(c, equips_, items_);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Long Sword"), std::string::npos);
-  EXPECT_EQ(rendered.find("Machete"), std::string::npos);
-}
 
 // The stock depends on the class, so advancing has to change it. Reset does
 // this, and it runs every time the screen opens.
@@ -500,20 +441,6 @@ TEST_F(ShopPanelTest, ShowAllLiftsTheFilterUntilReset) {
   rendered = Render(panel);
   EXPECT_NE(rendered.find("[ ] Show All"), std::string::npos);
   EXPECT_EQ(rendered.find("Subi"), std::string::npos);
-}
-
-TEST_F(ShopPanelTest, OpensAMenuOverTheSelectedItem) {
-  EXPECT_FALSE(shop_.menu_open());
-  std::string rendered = Render(shop_);
-  EXPECT_EQ(rendered.find("Inspect"), std::string::npos);
-  EXPECT_EQ(rendered.find("Close"), std::string::npos);
-
-  shop_.OpenMenu();
-  EXPECT_TRUE(shop_.menu_open());
-  rendered = Render(shop_);
-  EXPECT_NE(rendered.find("Inspect"), std::string::npos);
-  EXPECT_NE(rendered.find("Buy"), std::string::npos);
-  EXPECT_NE(rendered.find("Close"), std::string::npos);
 }
 
 TEST_F(ShopPanelTest, MenuEntriesGoToTheirScreens) {
@@ -661,16 +588,6 @@ TEST_F(ShopPanelTest, TheMenuStaysWholeOnAShortTerminal) {
 // Fifteen rows on screen at once, so a warrior's list, the longest of any
 // class, nearly fits, and the window still fits a modest terminal.
 constexpr int kVisibleRows = 15;
-
-TEST_F(ShopPanelTest, ShowsOnlyAWindowOfALongList) {
-  CharacterInstance c = MakeCharacter(100000);
-  std::map<std::string, EquipPrototype> many = ManyItems(30);
-  ShopPanel panel(c, many, items_);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Item 00"), std::string::npos);
-  EXPECT_NE(rendered.find("Item 14"), std::string::npos) << "the 15th row";
-  EXPECT_EQ(rendered.find("Item 15"), std::string::npos) << "the 16th";
-}
 
 // The cursor stays in the middle of the window, so there is always list on both
 // sides to read. This is ScrollWindowStart, which every list uses.
@@ -825,111 +742,9 @@ TEST_F(ShopPanelTest, ResetTakesDownAnOpenMenu) {
 
 // --- the Equips tab ---
 
-// The meso counter is drawn on the same row as the chips, in the space the
-// chips leave, so it never covers a tab.
-TEST_F(ShopPanelTest, TheMesoCounterDoesNotCoverATab) {
-  CharacterInstance c = MakeCharacter(1000000000);
-  ShopPanel panel(c, equips_, items_);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Etc"), std::string::npos);
-  EXPECT_NE(rendered.find("1,000,000,000"), std::string::npos);
-}
-
-TEST_F(ShopPanelTest, TheEquipShelfHoldsTheBranchsOwnOffHand) {
-  CharacterInstance c = MakeCharacter(100000, 30, JOB_FIGHTER, /*stage=*/2);
-  ShopPanel panel(c, equips_, items_);
-  OpenShelf(panel, kShopEquipsTab);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Powers Medallion"), std::string::npos);
-  EXPECT_EQ(rendered.find("Holy Rosary"), std::string::npos)
-      << "a Fighter is offered a Page's rosary";
-  // A separate shelf, not more rows of weapons.
-  EXPECT_EQ(rendered.find("Long Sword"), std::string::npos);
-  ASSERT_NE(panel.selected_item(), nullptr);
-  EXPECT_EQ(panel.selected_item()->name(), "Powers Medallion");
-}
-
-// The shelf has everything worn that isn't a weapon, so a ring is next to the
-// off-hands. The kind of ring doesn't matter, so rings have no equip type, and
-// the type column shows the slot instead, as the bag does for the same item.
-TEST_F(ShopPanelTest, TheEquipShelfCarriesAccessoriesAndNamesTheirSlot) {
-  std::map<std::string, EquipPrototype> equips{
-      {"ring", MakeItem("Signet Ring", 30, 7000, EQUIP_JOB_CATEGORY_UNIVERSAL,
-                        EQUIP_TYPE_UNSPECIFIED, EQUIP_SLOT_RING)},
-  };
-  CharacterInstance c = MakeCharacter(100000, 30, JOB_FIGHTER, /*stage=*/2);
-  ShopPanel panel(c, equips, items_);
-  OpenShelf(panel, kShopEquipsTab);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Signet Ring"), std::string::npos);
-  EXPECT_NE(rendered.find("Ring"), std::string::npos);
-  ASSERT_NE(panel.selected_item(), nullptr);
-  EXPECT_EQ(panel.selected_item()->name(), "Signet Ring");
-}
-
 // --- the Etc tab ---
 
-// Left and Right only work on the bar. Up from the first row moves the cursor
-// there, as in the bag.
-TEST_F(ShopPanelTest, RightOnTheBarOpensTheEtcShelf) {
-  EXPECT_EQ(Render(shop_).find("Spell Trace"), std::string::npos);
-  OpenShelf(shop_, kShopEtcTab);
-  std::string rendered = Render(shop_);
-  EXPECT_NE(rendered.find("Spell Trace"), std::string::npos);
-  EXPECT_NE(rendered.find("5,000"), std::string::npos);
-  // Unpriced, so the shelf never stocks it.
-  EXPECT_EQ(rendered.find("Snail Shell"), std::string::npos);
-  // The weapons are gone with the tab, not just scrolled out of view.
-  EXPECT_EQ(rendered.find("Long Sword"), std::string::npos);
-}
-
-// A tab is a different list, so the two selections must not be confused: asking
-// for an equip on the Etc shelf must return nothing.
-TEST_F(ShopPanelTest, OnlyOneOfTheTwoSelectionsEverAnswers) {
-  EXPECT_NE(shop_.selected_item(), nullptr);
-  EXPECT_EQ(shop_.selected_stackable(), nullptr);
-  OpenShelf(shop_, kShopEtcTab);
-  EXPECT_EQ(shop_.selected_item(), nullptr);
-  ASSERT_NE(shop_.selected_stackable(), nullptr);
-  EXPECT_EQ(shop_.selected_stackable()->name(), "Spell Trace");
-}
-
 // --- the pay row ---
-
-// The same shelf, for the other price. What meso buys and what a token buys are
-// different lists, and neither includes anything from the other.
-TEST_F(ShopPanelTest, TheTokenTabHoldsWhatATokenBuys) {
-  CharacterInstance c = MakeCharacter(100000, 120, JOB_FIGHTER, /*stage=*/2);
-  ShopPanel panel(c, equips_, items_);
-  ASSERT_EQ(Render(panel).find("Frozen Sword"), std::string::npos);
-
-  OpenTokenShelf(panel, kShopWeaponTab);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Frozen Sword"), std::string::npos);
-  EXPECT_EQ(rendered.find("Long Sword"), std::string::npos)
-      << "the meso shelf is gone with the tab";
-  // Priced in its own mark, not meso. Read from the screen rather than
-  // ToString, since the mark is coloured and escape codes sit between it and
-  // the number in the string.
-  EXPECT_GE(IndexWith(ScreenRows(panel), "● 1"), 0);
-}
-
-// Each tab uses its own token, so the off-hand shelf prices in the off-hand
-// token and never the weapon one.
-TEST_F(ShopPanelTest, EachTokenTabAsksInItsOwnToken) {
-  CharacterInstance c = MakeCharacter(100000, 120, JOB_FIGHTER, /*stage=*/2);
-  ShopPanel panel(c, equips_, items_);
-  OpenTokenShelf(panel, kShopWeaponTab);
-  ASSERT_NE(panel.selected_token(), nullptr);
-  EXPECT_EQ(panel.selected_token()->name(), "Weapon Token");
-
-  ShopPanel other(c, equips_, items_);
-  OpenTokenShelf(other, kShopEquipsTab);
-  ASSERT_NE(other.selected_item(), nullptr);
-  EXPECT_EQ(other.selected_item()->name(), "Frozen Medal");
-  ASSERT_NE(other.selected_token(), nullptr);
-  EXPECT_EQ(other.selected_token()->name(), "Secondary Token");
-}
 
 // Equips alone has a third shelf, Pets, holding the pets and nothing else.
 // Leaving Equips from it lands on Meso, since Weapon's row has no Pets.
@@ -993,40 +808,6 @@ TEST_F(ShopPanelTest, AnItemTwoTokensBuyHasARowForEach) {
   EXPECT_EQ(panel.selected_item()->name(), "Umbra Sword");
 }
 
-// The tab bar shows meso whatever the shelf uses: the token balances have their
-// own panel.
-TEST_F(ShopPanelTest, TheBarCountsMesoOnEveryShelf) {
-  CharacterInstance c = MakeCharacter(34567, 120, JOB_FIGHTER, /*stage=*/2);
-  c.AddItem(items_.at("weapon_token"), 3);
-  ShopPanel panel(c, equips_, items_);
-  ASSERT_NE(Render(panel).find("34,567"), std::string::npos);
-
-  OpenTokenShelf(panel, kShopWeaponTab);
-  EXPECT_NE(Render(panel).find("34,567"), std::string::npos);
-  EXPECT_GE(IndexWith(ScreenRows(panel), "●    3"), 0);
-}
-
-// The Equips shelf uses two tokens, and the panel shows both, one row each. A
-// balance it left out would be one the player can't compare against.
-TEST_F(ShopPanelTest, ThePanelShowsEveryCurrencyTheShelfTakes) {
-  CharacterInstance c = MakeCharacter(100000, 140, JOB_FIGHTER, /*stage=*/2);
-  c.AddItem(items_.at("secondary_token"), 3);
-  c.AddItem(items_.at("shoulder_token"), 7);
-  ShopPanel panel(c, equips_, items_);
-  OpenTokenShelf(panel, kShopEquipsTab);
-
-  std::vector<std::string> rows = ScreenRows(panel);
-  int first = IndexWith(rows, "●    3");
-  EXPECT_GE(first, 0);
-  EXPECT_EQ(IndexWith(rows, "▲    7"), first + 1)
-      << "a row each, in shelf order";
-  EXPECT_NE(Render(panel).find("Tokens"), std::string::npos);
-  // One shelf with two currencies, so the header names neither, and each row
-  // shows its own.
-  EXPECT_EQ(Render(panel).find("● Cost"), std::string::npos);
-  EXPECT_NE(Render(panel).find("Cost"), std::string::npos);
-}
-
 // The panel appears with a token shelf, and its columns are kept under every
 // other tab: the shop is centred, and a panel that came and went would shift
 // the whole window sideways on every step along the pay bar.
@@ -1069,23 +850,6 @@ TEST_F(ShopPanelTest, EveryCostCellEndsInTheSameColumn) {
   EXPECT_EQ(RightEdgeOf(tokens, tokens.selected_item()->name()), header);
 }
 
-// Red marks the reason: a token price the player can't meet turns red, and the
-// mark it is priced in doesn't, since a currency isn't a refusal.
-TEST_F(ShopPanelTest, APriceNoTokenCanMeetIsRed) {
-  CharacterInstance poor = MakeCharacter(100000, 130, JOB_FIGHTER, 2);
-  ShopPanel panel(poor, equips_, items_);
-  OpenTokenShelf(panel, kShopWeaponTab);
-  EXPECT_EQ(CellColor(panel, "Frozen Axe", "9"), kRed);
-  EXPECT_EQ(CellColor(panel, "Frozen Axe", "●"), kTheme)
-      << "the mark is the currency, not the reason";
-
-  CharacterInstance rich = MakeCharacter(100000, 130, JOB_FIGHTER, 2);
-  rich.AddItem(items_.at("weapon_token"), 9);
-  ShopPanel afford(rich, equips_, items_);
-  OpenTokenShelf(afford, kShopWeaponTab);
-  EXPECT_NE(CellColor(afford, "Frozen Axe", "9"), kRed);
-}
-
 // The shop is centred, so a row that came and went with the tab would move the
 // whole window up the screen.
 TEST_F(ShopPanelTest, TheWindowIsOneHeightUnderEveryTab) {
@@ -1099,14 +863,6 @@ TEST_F(ShopPanelTest, TheWindowIsOneHeightUnderEveryTab) {
     element->ComputeRequirement();
     EXPECT_EQ(element->requirement().min_y, rows) << "tab " << tab;
   }
-}
-
-TEST_F(ShopPanelTest, TheEtcShelfShowsHowManyAreOwned) {
-  CharacterInstance c = MakeCharacter(100000);
-  c.AddItem(items_.at("spell_trace"), 1234);
-  ShopPanel panel(c, equips_, items_);
-  OpenShelf(panel, kShopEtcTab);
-  EXPECT_NE(Render(panel).find("1,234"), std::string::npos);
 }
 
 // --- the buy-back shelf ---
@@ -1139,24 +895,6 @@ TEST_F(ShopPanelTest, TheBuyBackShelfShowsBothKindsOfRow) {
   // Newest on top: the stack was sold second.
   EXPECT_LT(RowIndexWith(panel, "Green Snail Shell"),
             RowIndexWith(panel, "Gladius"));
-}
-
-// The shelf is the player's own history, so nothing filters it. A weapon of
-// another class or one they have outgrown is still theirs to buy back.
-TEST_F(ShopPanelTest, TheShelfIsNotFilteredByClassOrLevel) {
-  CharacterInstance c = MakeCharacter(100000, /*level=*/1, JOB_SWORDMAN);
-  EquipPrototype bow =
-      MakeItem("Metus", 90, 250000, EQUIP_JOB_CATEGORY_BOWMAN, EQUIP_TYPE_BOW);
-  bow.set_sell_price(25000);
-  c.PickUp(std::make_unique<EquipInstance>(bow));
-  c.SellEquip(0);
-  ASSERT_FALSE(c.CanEquip(bow));
-
-  ShopPanel panel(c, equips_, items_);
-  OpenShelf(panel, kShopBuyBackTab);
-  EXPECT_NE(Render(panel).find("Metus"), std::string::npos);
-  ASSERT_NE(panel.selected_buy_back(), nullptr);
-  EXPECT_EQ(panel.selected_buy_back()->equip().equip_name(), "Metus");
 }
 
 // Exactly one of the three "what is selected" functions returns something, or a

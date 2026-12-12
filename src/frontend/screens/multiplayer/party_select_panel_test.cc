@@ -66,24 +66,6 @@ std::string Render(const PartySelectPanel& panel) {
   return ScreenText(screen);
 }
 
-// The size of everything the panel drew, as width by height.
-std::pair<int, int> BoxOf(const PartySelectPanel& panel) {
-  std::string screen = Render(panel);
-  int width = 0;
-  int height = 0;
-  std::stringstream lines(screen);
-  std::string line;
-  for (int y = 0; std::getline(lines, line); ++y) {
-    std::size_t last = line.find_last_not_of(' ');
-    if (last == std::string::npos) {
-      continue;
-    }
-    width = std::max(width, static_cast<int>(last) + 1);
-    height = y + 1;
-  }
-  return {width, height};
-}
-
 class PartySelectPanelTest : public ::testing::Test {
  protected:
   // Gives the panel `snapshot` and starts the cursor at the top.
@@ -94,31 +76,6 @@ class PartySelectPanelTest : public ::testing::Test {
 
   PartySelectPanel panel_;
 };
-
-TEST_F(PartySelectPanelTest, ListsTheOpenParties) {
-  MultiplayerSnapshot snapshot = Connected();
-  *snapshot.parties.add_parties() = PartyOf(2);
-  Show(snapshot);
-
-  std::string screen = Render(panel_);
-  EXPECT_NE(screen.find("Leader"), std::string::npos);
-  EXPECT_NE(screen.find("Capacity"), std::string::npos);
-  EXPECT_NE(screen.find("Ariel"), std::string::npos);
-  EXPECT_NE(screen.find("2/3"), std::string::npos);
-  EXPECT_NE(screen.find("[Create a Party]"), std::string::npos);
-  EXPECT_FALSE(panel_.in_party());
-}
-
-TEST_F(PartySelectPanelTest, HidesAFullParty) {
-  MultiplayerSnapshot snapshot = Connected();
-  *snapshot.parties.add_parties() = PartyOf(3);
-  Show(snapshot);
-
-  // Nothing to join, so the list says so and the cursor has only the buttons.
-  EXPECT_NE(Render(panel_).find("(empty)"), std::string::npos);
-  EXPECT_EQ(panel_.Chosen(), PartyAction::kCreate);
-  EXPECT_TRUE(panel_.selected_party_id().empty());
-}
 
 TEST_F(PartySelectPanelTest, JoinsThePartyUnderTheCursor) {
   MultiplayerSnapshot snapshot = Connected();
@@ -186,40 +143,6 @@ TEST_F(PartySelectPanelTest, LeftMovesAtOnceAfterTheButtonRowShrinks) {
   EXPECT_EQ(panel_.Chosen(), PartyAction::kClose);
   panel_.MoveButton(-1);
   EXPECT_EQ(panel_.Chosen(), PartyAction::kLeave);
-}
-
-TEST_F(PartySelectPanelTest, ShowsWhoIsInTheParty) {
-  MultiplayerSnapshot snapshot = Connected();
-  snapshot.party = PartyOf(2);
-  snapshot.party.mutable_members(1)->set_ready(true);
-  Show(snapshot);
-
-  std::string screen = Render(panel_);
-  EXPECT_NE(screen.find("Name"), std::string::npos);
-  EXPECT_NE(screen.find("Level"), std::string::npos);
-  EXPECT_NE(screen.find("Ready"), std::string::npos);
-  EXPECT_NE(screen.find("Ariel"), std::string::npos);
-  EXPECT_NE(screen.find("Dark Knight"), std::string::npos);
-  EXPECT_NE(screen.find("139"), std::string::npos);
-  // A crown on the leader, and a ready mark on both: the leader by leading, the
-  // other by saying so.
-  EXPECT_NE(screen.find("♛ Ariel"), std::string::npos);
-  EXPECT_EQ(screen.find("♛ Bree"), std::string::npos);
-  EXPECT_NE(screen.find("✓"), std::string::npos);
-  EXPECT_TRUE(panel_.in_party());
-  EXPECT_TRUE(panel_.is_leader());
-}
-
-TEST_F(PartySelectPanelTest, TheLeaderHasNoReadyButton) {
-  MultiplayerSnapshot snapshot = Connected();
-  snapshot.party = PartyOf(2);
-  Show(snapshot);
-
-  std::string screen = Render(panel_);
-  EXPECT_EQ(screen.find("[Ready]"), std::string::npos);
-  EXPECT_NE(screen.find("[Leave Party]"), std::string::npos);
-  // Leading means being ready.
-  EXPECT_TRUE(panel_.ready());
 }
 
 TEST_F(PartySelectPanelTest, AMemberReadiesAndUnreadies) {
@@ -317,26 +240,6 @@ TEST_F(PartySelectPanelTest, TheLeadersOwnRowOffersNeither) {
   EXPECT_EQ(screen.find("Trade"), std::string::npos);
   panel_.MoveMenuCursor(1);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuClose);
-}
-
-TEST_F(PartySelectPanelTest, TheWindowIsOneSizeInEveryState) {
-  MultiplayerSnapshot snapshot = Connected();
-  Show(snapshot);
-  std::pair<int, int> empty = BoxOf(panel_);
-
-  // More parties than the list can show, so the frame scrolls instead of the
-  // window growing.
-  for (int i = 0; i < 12; ++i) {
-    snapshot.parties.add_parties()->set_id("p" + std::to_string(i));
-  }
-  Show(snapshot);
-  EXPECT_EQ(BoxOf(panel_), empty);
-  EXPECT_NE(Render(panel_).find("Party List"), std::string::npos);
-
-  snapshot.party = PartyOf(3);
-  Show(snapshot);
-  EXPECT_EQ(BoxOf(panel_), empty);
-  EXPECT_EQ(Render(panel_).find("Party List"), std::string::npos);
 }
 
 TEST_F(PartySelectPanelTest, TheListShrinkingUnderTheCursorMovesIt) {

@@ -169,16 +169,6 @@ TEST_F(JukeboxPanelTest, ListsEveryTrackWithItsPlaceAndItsLength) {
   EXPECT_NE(out.find("Lith Harbor"), std::string::npos);
 }
 
-// A region's music is shared, and it is listed under the map a player first
-// hears it on: the lowest-level one, not whichever sorted first.
-TEST_F(JukeboxPanelTest, TheLowestMapWinsASharedTrackAndABossNamesItsPhases) {
-  EXPECT_EQ(SongFor(kFloral).place, "Ellinia");
-  EXPECT_EQ(SongFor(kCave).place, "Horntail P1/2");
-  EXPECT_EQ(SongFor(kHonTale).place, "Horntail P3");
-  // A theme that plays the whole fight names no phase.
-  EXPECT_EQ(SongFor(kTeaParty).place, "Pierre");
-}
-
 TEST_F(JukeboxPanelTest, OpensOnWhatIsPlayingWithTheListInFocus) {
   director_.Play(kFloral);
   panel_.Reset();

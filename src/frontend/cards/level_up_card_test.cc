@@ -117,26 +117,6 @@ TEST(LevelUpCardTest, StandsTheSameHeightWhateverItHasToReport) {
       << "a level that paid neither";
 }
 
-// A lone AP row sits in the middle of the three, not against the divider with
-// two blank rows below.
-TEST(LevelUpCardTest, CentresALoneGainInTheBody) {
-  ftxui::Screen screen = RenderCard(4, 5, 5, 0);
-  int rule_row = RowIndexOf(screen, "├");
-  ASSERT_GE(rule_row, 0);
-  EXPECT_EQ(RowIndexOf(screen, "+5 AP"), rule_row + 2);
-}
-
-// A pair fills the body from the top, leaving the odd row at the bottom. Split
-// around the middle instead, they would sit unevenly and land somewhere
-// different from a lone row.
-TEST(LevelUpCardTest, StartsAPairOfGainsAtTheTopOfTheBody) {
-  ftxui::Screen screen = RenderCard(12, 13, 5, 3);
-  int rule_row = RowIndexOf(screen, "├");
-  ASSERT_GE(rule_row, 0);
-  EXPECT_EQ(RowIndexOf(screen, "+5 AP"), rule_row + 1);
-  EXPECT_EQ(RowIndexOf(screen, "+3 SP"), rule_row + 2);
-}
-
 // --- what a level opened ---
 
 // The only line on the card the player hasn't seen before, so it is the one

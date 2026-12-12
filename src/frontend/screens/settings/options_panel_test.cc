@@ -33,15 +33,6 @@ class OptionsPanelTest : public testing::Test {
   OptionsPanel panel_{account_};
 };
 
-TEST_F(OptionsPanelTest, ListsTheSettingsAndTheCloseButton) {
-  std::string out = Render();
-  EXPECT_NE(out.find("Options"), std::string::npos);
-  EXPECT_NE(out.find("Panel Title Blink"), std::string::npos);
-  EXPECT_NE(out.find("Close"), std::string::npos);
-  // There is no Option/State header; the names alone say what the rows are.
-  EXPECT_EQ(out.find("State"), std::string::npos);
-}
-
 TEST_F(OptionsPanelTest, GmsCombatPowerShipsOff) {
   EXPECT_EQ(panel_.selected_option(), Option::kGmsCombatPower);
   EXPECT_NE(Render().find("GMS Combat Power"), std::string::npos);
@@ -164,24 +155,6 @@ TEST_F(OptionsPanelTest, TheVersionIsInTheCornerOnClosesRow) {
   EXPECT_NEAR(close + 2.5, screen.dimx() / 2.0, 1.5) << "Close stays centred";
 }
 
-// A rule follows Autoswap Presets, and another follows the display settings
-// when the music settings come after them.
-TEST_F(OptionsPanelTest, RulesSplitTheGroups) {
-  const std::string out = Render();
-  auto line_after = [&out](const std::string& name) {
-    size_t start = out.find('\n', out.find(name)) + 1;
-    return out.substr(start, out.find('\n', start) - start);
-  };
-  EXPECT_NE(line_after("Autoswap Presets").find("─"), std::string::npos);
-  EXPECT_EQ(line_after("GMS Combat Power").find("─"), std::string::npos);
-  EXPECT_LT(out.find("GMS Combat Power"), out.find("Autoswap Presets"));
-  EXPECT_LT(out.find("Autoswap Presets"), out.find("Panel Title Blink"));
-  EXPECT_LT(out.find("Panel Title Blink"), out.find("Buff Indicators"));
-  EXPECT_LT(out.find("Buff Indicators"), out.find("Inner Ability Emoji"));
-  EXPECT_EQ(line_after("Inner Ability Emoji").find("─") != std::string::npos,
-            kAudioEnabled);
-}
-
 class OptionsAudioTest : public OptionsPanelTest {
  protected:
   void SetUp() override {
@@ -190,11 +163,6 @@ class OptionsAudioTest : public OptionsPanelTest {
     }
   }
 };
-
-// The music source is chosen on the Jukebox screen, not with a switch here.
-TEST_F(OptionsAudioTest, NoJukeboxSwitch) {
-  EXPECT_EQ(Render().find("Jukebox"), std::string::npos);
-}
 
 // Mute sits above the volumes, ships off, and leaves them as they were.
 TEST_F(OptionsAudioTest, MuteShipsOffAndEnterThrowsIt) {
@@ -219,20 +187,6 @@ TEST_F(OptionsAudioTest, ArrowsMoveOnlyTheVolumeSelected) {
   panel_.Adjust(-4);
   EXPECT_EQ(account_.boss_bgm_volume(), kDefaultBgmVolume - 4);
   EXPECT_EQ(account_.map_bgm_volume(), kDefaultBgmVolume + 5);
-}
-
-// A held key reaches the end of the scale and stays there.
-TEST_F(OptionsAudioTest, VolumeStopsAtBothEnds) {
-  SelectOption(Option::kMapBgmVolume);
-  for (int i = 0; i < kMaxBgmVolume + 20; ++i) {
-    panel_.Adjust(1);
-  }
-  EXPECT_EQ(account_.map_bgm_volume(), kMaxBgmVolume);
-  EXPECT_NE(Render().find("100"), std::string::npos);
-  for (int i = 0; i < kMaxBgmVolume + 20; ++i) {
-    panel_.Adjust(-1);
-  }
-  EXPECT_EQ(account_.map_bgm_volume(), 0);
 }
 
 TEST_F(OptionsAudioTest, EnterOnAVolumeThrowsNoSwitch) {

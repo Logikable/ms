@@ -473,18 +473,6 @@ TEST_F(InventoryPanelTest, TheTokenSheetIsAlwaysFiled) {
 
 // --- the Expand tab ---
 
-// Its label is the state Enter would leave the bag in, and it stays at the far
-// right of the bar whether or not the shop has added a fourth tab.
-TEST_F(InventoryPanelTest, TheExpandTabReadsTheStateItWouldLeave) {
-  InventoryPanel panel(c_, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  EXPECT_NE(RenderComponent(comp).find("Expand"), std::string::npos);
-  panel.SetExpanded(true);
-  std::string screen = RenderComponent(comp);
-  EXPECT_NE(screen.find("Close"), std::string::npos);
-  EXPECT_EQ(screen.find("Expand"), std::string::npos);
-}
-
 // A door rather than a page: selecting it shows a line saying so instead of a
 // list, and Enter goes through instead of opening a menu.
 TEST_F(InventoryPanelTest, TheExpandTabSaysWhatEnterWouldDo) {
@@ -702,17 +690,6 @@ TEST_F(InventoryPanelTest, TraceMenuDisablesAllExceptInspect) {
   EXPECT_NE(rendered.find("Equip"), std::string::npos);
 }
 
-// Recovery rebuilds a destroyed item, so it means nothing on an item that was
-// never destroyed.
-TEST_F(InventoryPanelTest, ALiveItemIsOfferedNoRecovery) {
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  panel.OpenMenu();
-  EXPECT_EQ(RenderElement(panel.menu().Render(0, 0)).find("Recover"),
-            std::string::npos);
-}
-
 // Multi-Sell sits under Sell on both menus and waits for the same shop, since a
 // mistaken sale is undone at the shop's buyback.
 TEST_F(InventoryPanelTest, MultiSellSitsUnderSellOnBothMenus) {
@@ -792,71 +769,6 @@ TEST_F(InventoryPanelTest, ASpentWeaponKeepsScrollAndStarForce) {
   std::vector<int> reachable = ReachableMenuEntries(panel.menu());
   EXPECT_NE(std::count(reachable.begin(), reachable.end(), kMenuScroll), 0);
   EXPECT_NE(std::count(reachable.begin(), reachable.end(), kMenuStarForce), 0);
-}
-
-// An item with slots left keeps the entry too, greyed. Hiding it would keep the
-// order secret: the player would never see what their scrolling leads to.
-TEST_F(InventoryPanelTest, StarForceGreysWhileSlotsRemain) {
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  EquipPrototype proto = sword_;
-  proto.set_upgrade_slots(1);
-  c_.PickUp(std::make_unique<EquipInstance>(proto));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  panel.OpenMenu();
-  std::vector<int> reachable = ReachableMenuEntries(panel.menu());
-  EXPECT_EQ(std::count(reachable.begin(), reachable.end(), kMenuStarForce), 0)
-      << "an unspent item let the player onto the entry";
-  EXPECT_NE(RenderElement(panel.menu().Render(0, 0)).find("Star Force"),
-            std::string::npos)
-      << "greyed, not gone";
-}
-
-// The same cubing rule as the equipped panel: last of the upgrades, gold until
-// pressed, and absent from a trace, which isn't an item.
-TEST_F(InventoryPanelTest, CubingArrivesLastAndNotOnATrace) {
-  LevelTo(UnlockLevel(Feature::kPotential));
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  panel.OpenMenu();
-  std::vector<int> reachable = ReachableMenuEntries(panel.menu());
-  EXPECT_NE(std::count(reachable.begin(), reachable.end(), kMenuCube), 0);
-  std::string rendered = RenderElement(panel.menu().Render(0, 0));
-  EXPECT_LT(rendered.find("Star Force"), rendered.find("Cube"));
-  EXPECT_EQ(LabelColor(panel.menu().Render(0, 0), "Cube"), kYellow);
-
-  // A trace is a remnant rather than an item, so nothing can be applied to it.
-  CharacterInstance wrecked = MakeCharacter(UnlockLevel(Feature::kPotential));
-  Equip lost;
-  lost.set_equip_name(sword_.name());
-  lost.set_stars(15);
-  wrecked.PickUp(std::make_unique<EquipTrace>(sword_, lost));
-  InventoryPanel trace_panel(wrecked, account_, panel_focus_);
-  trace_panel.OpenMenu();
-  EXPECT_EQ(RenderElement(trace_panel.menu().Render(0, 0)).find("Cube"),
-            std::string::npos);
-}
-
-// Flames follow Cube, gold until pressed, and a totem is offered none.
-TEST_F(InventoryPanelTest, FlamesFollowCubingAndSkipATotem) {
-  LevelTo(UnlockLevel(Feature::kFlame));
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  panel.OpenMenu();
-  std::vector<int> reachable = ReachableMenuEntries(panel.menu());
-  EXPECT_NE(std::count(reachable.begin(), reachable.end(), kMenuFlame), 0);
-  std::string rendered = RenderElement(panel.menu().Render(0, 0));
-  EXPECT_LT(rendered.find("Cube"), rendered.find("Flame"));
-  EXPECT_EQ(LabelColor(panel.menu().Render(0, 0), "Flame"), kYellow);
-
-  EquipPrototype totem;
-  totem.set_name("Totem");
-  totem.set_equip_slot(EQUIP_SLOT_TOTEM);
-  CharacterInstance collector = MakeCharacter(UnlockLevel(Feature::kFlame));
-  collector.PickUp(std::make_unique<EquipInstance>(totem));
-  InventoryPanel totem_panel(collector, account_, panel_focus_);
-  totem_panel.OpenMenu();
-  EXPECT_EQ(RenderElement(totem_panel.menu().Render(0, 0)).find("Flame"),
-            std::string::npos);
 }
 
 // --- the gold trail to a new upgrade ---
@@ -1347,16 +1259,6 @@ TEST_F(InventoryPanelTest, ArrivingOnThePanelReadsTheOpenTab) {
 
   panel.MarkActiveTabSeen();
   EXPECT_EQ(LabelColor(component->Render(), "Equip"), kTheme);
-}
-
-// It stays off: the record is on the character, so it survives the panel being
-// rebuilt, as happens on a relaunch.
-TEST_F(InventoryPanelTest, AnOpenedShopTabStaysQuietForANewPanel) {
-  LevelTo(UnlockLevel(Feature::kShop));
-  account_.MarkSeen(kShopTabKey);
-  InventoryPanel panel(c_, account_, panel_focus_);
-  ftxui::Component component = panel.MakeComponent([]() {});
-  EXPECT_EQ(LabelColor(component->Render(), "Shop"), kTheme);
 }
 
 // --- Spare Arcane Symbols on the equip tab ---

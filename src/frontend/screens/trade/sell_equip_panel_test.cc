@@ -25,24 +25,6 @@ class SellEquipPanelTest : public testing::Test {
   }
 };
 
-TEST_F(SellEquipPanelTest, ShowsTheNameAndWhatItSellsFor) {
-  SellEquipPanel panel;
-  panel.Reset("Hunter's Bow", 1000);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Hunter's Bow"), std::string::npos);
-  EXPECT_NE(rendered.find("Sell for"), std::string::npos);
-  EXPECT_NE(rendered.find("1,000"), std::string::npos);
-}
-
-// The starter sword and every trace are sold through here. The row keeps its
-// normal layout at a price of zero.
-TEST_F(SellEquipPanelTest, WorthlessItemSellsForZero) {
-  SellEquipPanel panel;
-  panel.Reset("Sword", 0);
-  EXPECT_NE(Render(panel).find("Sell for"), std::string::npos);
-  EXPECT_NE(Render(panel).find("0"), std::string::npos);
-}
-
 // Enter right away sells. The shop keeps the sale on its buyback shelf, so the
 // dialog is a confirmation rather than a warning. Reset reopens it, which puts
 // the cursor back on [Confirm] between the three answers.

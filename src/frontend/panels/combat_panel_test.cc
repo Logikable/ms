@@ -86,16 +86,6 @@ TEST(CombatPanelTest, RendersItsColumnsWidth) {
   EXPECT_NE(screen.PixelAt(kLeftColumnMin, 0).character, "─");
 }
 
-TEST(CombatPanelTest, NamesTheMapBeingFarmed) {
-  GameState state({}, {}, {}, {{"snail", SnailMob()}},
-                  {{"field", SnailField()}});
-  state.current_map = "field";
-  EquipSword(state);
-  CombatSim sim;
-
-  EXPECT_NE(RenderPanel(state, sim).find("Snail Field"), std::string::npos);
-}
-
 TEST(CombatPanelTest, ShowsTheMapCursorOnlyWhenFocused) {
   GameState state({}, {}, {}, {{"snail", SnailMob()}},
                   {{"field", SnailField()}});

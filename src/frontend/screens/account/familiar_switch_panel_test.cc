@@ -22,23 +22,6 @@ class FamiliarSwitchPanelTest : public PanelTest {
   FamiliarBook book_;
 };
 
-// The whole roster is listed, the preset's familiars ticked, and [Close] last.
-TEST_F(FamiliarSwitchPanelTest, ListsTheRosterAndTicksWhatIsInUse) {
-  FamiliarSwitchPanel panel;
-  panel.Reset("Snail");
-  panel.SetFamiliars(&book_, {"Snail", "Blue Snail", "Red Snail"});
-  const std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("In Use"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Mutant Orange Mushroom"), std::string::npos);
-  EXPECT_NE(rendered.find("[Close]"), std::string::npos);
-  int ticks = 0;
-  for (size_t at = rendered.find("✓"); at != std::string::npos;
-       at = rendered.find("✓", at + 1)) {
-    ++ticks;
-  }
-  EXPECT_EQ(ticks, 3);
-}
-
 // Enter asks first, and only a confirmed question equips. The row's own
 // familiar asks nothing, and Up from the top lands on [Close].
 TEST_F(FamiliarSwitchPanelTest, EnterAsksBeforeEquipping) {

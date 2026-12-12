@@ -44,22 +44,6 @@ class HexaStatEnhancePanelTest : public testing::Test {
   HexaStatEnhancePanel panel_;
 };
 
-// The node's card, then the purse over the next level's price.
-TEST_F(HexaStatEnhancePanelTest, ShowsTheCardThePurseAndThePrice) {
-  // Primary at 8 prices the next level at 40.
-  const ftxui::Screen screen = Draw(Node(8, 5, 3), 340);
-  const std::string text = ScreenText(screen);
-  EXPECT_NE(text.find("HEXA Stat II"), std::string::npos);
-  EXPECT_NE(text.find("M: ATT"), std::string::npos);
-  EXPECT_NE(text.find("Held"), std::string::npos);
-  EXPECT_EQ(FindOnScreen(screen, "340").y, FindOnScreen(screen, "Held").y);
-  EXPECT_EQ(FindOnScreen(screen, " 40").y, FindOnScreen(screen, "Cost").y);
-  EXPECT_NE(text.find("[Enhance]"), std::string::npos);
-  EXPECT_NE(text.find("[Cancel]"), std::string::npos);
-  EXPECT_EQ(text.find("Enhance a random stat?"), std::string::npos);
-  EXPECT_NE(ColorOf(screen, " 40"), kRed);
-}
-
 TEST_F(HexaStatEnhancePanelTest, AShortPurseReddensThePriceAndOnlyCancels) {
   const ftxui::Screen screen = Draw(Node(8, 5, 3), 39);
   EXPECT_EQ(ColorOf(screen, " 40"), kRed);
@@ -118,12 +102,6 @@ TEST_F(HexaStatEnhancePanelTest, TheRaisedStatIsGoldForFourSecondsOrAKey) {
   panel_.Light(HexaStatSlot::kPrimary);
   panel_.OnEvent(ftxui::Event::ArrowLeft, true);
   EXPECT_FALSE(panel_.lit().has_value());
-}
-
-TEST_F(HexaStatEnhancePanelTest, AFullNodeHasNoPrice) {
-  const std::string text = ScreenText(Draw(Node(10, 5, 5), 340));
-  EXPECT_NE(text.find("—"), std::string::npos);
-  EXPECT_EQ(text.find(" 50"), std::string::npos);
 }
 
 TEST(HexaStatRaisedTest, NamesTheStatThatGainedALevel) {

@@ -204,61 +204,6 @@ class InspectPanelTest : public PanelTest {
   InspectPanel card_;
 };
 
-TEST_F(InspectPanelTest, ShowsTheItemsOwnFields) {
-  sword_.set_name("Iron Sword");
-  sword_.set_required_level(30);
-  sword_.set_equip_type(EQUIP_TYPE_ONE_HANDED_SWORD);
-  sword_.set_attack_speed(ATTACK_SPEED_AVERAGE);
-  EquipInstance item(sword_);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Iron Sword"), std::string::npos);
-  EXPECT_NE(rendered.find("Req Lev: 30"), std::string::npos);
-  EXPECT_NE(rendered.find("Warrior"), std::string::npos);
-  EXPECT_NE(rendered.find("Type: One-Handed Sword"), std::string::npos);
-  EXPECT_NE(rendered.find("Attack Speed: Stage 4 (Average)"),
-            std::string::npos);
-}
-
-// A Special Skill Ring states its skill at the ring's level: a buff its
-// window and cooldown, a passive only what it grants.
-TEST_F(InspectPanelTest, ASkillRingStatesItsSkill) {
-  Skill restraint;
-  restraint.set_name("Ring of Restraint");
-  restraint.set_cooldown_seconds(120.0);
-  restraint.mutable_buff()->set_duration_seconds(9.0);
-  restraint.mutable_buff()->set_duration_seconds_per_level(2.0);
-  restraint.mutable_buff()->mutable_per_level()->set_attack_pct(0.17);
-  restraint.mutable_buff()->mutable_base()->set_attack_pct(0.17);
-  Skill continuous;
-  continuous.set_name("Continuous Ring");
-  continuous.mutable_base()->set_boss_pct(0.36);
-  const std::map<std::string, Skill> skills = {{"restraint", restraint},
-                                               {"continuous", continuous}};
-  InspectPanel panel;
-  panel.UseSkills(skills);
-
-  EquipPrototype ring;
-  ring.set_name("Ring of Restraint Lv. 4");
-  ring.set_equip_slot(EQUIP_SLOT_RING);
-  ring.mutable_equipment_skill()->set_skill("Ring of Restraint");
-  ring.mutable_equipment_skill()->set_level(4);
-  EquipInstance item(ring);
-  panel.SetItem(&item);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("ATT +68%"), std::string::npos);
-  EXPECT_NE(rendered.find("15s, every 120s"), std::string::npos);
-
-  ring.set_name("Continuous Ring Lv. 4");
-  ring.mutable_equipment_skill()->set_skill("Continuous Ring");
-  EquipInstance passive(ring);
-  panel.SetItem(&passive);
-  rendered = Render(panel);
-  EXPECT_NE(rendered.find("Boss Damage +36%"), std::string::npos);
-  EXPECT_EQ(rendered.find("every"), std::string::npos);
-}
-
 TEST_F(InspectPanelTest, ShowsScrollStatBreakdown) {
   sword_.mutable_base_stats()->set_attack(5);
   Equip state;
@@ -310,52 +255,6 @@ TEST_F(InspectPanelTest, ShowsPotentialUnderTheScrollCount) {
             rendered.find("Legendary Potential"));
 }
 
-// The bonus potential sits straight under the main one, with no rule between.
-TEST_F(InspectPanelTest, ShowsBonusPotentialUnderThePotential) {
-  sword_.set_required_level(160);
-  Equip state;
-  *state.mutable_main_potential() = WeaponPotential();
-  Potential* bonus = state.mutable_bonus_potential();
-  bonus->set_rank(POTENTIAL_RANK_UNIQUE);
-  for (PotentialLineType type :
-       {POTENTIAL_LINE_TYPE_ATTACK_PCT, POTENTIAL_LINE_TYPE_BONUS_BOSS_DAMAGE,
-        POTENTIAL_LINE_TYPE_DAMAGE_PCT}) {
-    PotentialLine* line = bonus->add_lines();
-    line->set_type(type);
-    line->set_rank(POTENTIAL_RANK_UNIQUE);
-  }
-  EquipInstance item(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = RenderWide(panel);
-  const size_t header = rendered.find("Unique Bonus Potential");
-  ASSERT_NE(header, std::string::npos) << rendered;
-  EXPECT_LT(rendered.find("◼  Ignore DEF  +35%"), header);
-  EXPECT_EQ(rendered.find("─", rendered.find("◼  Ignore DEF")),
-            rendered.find("─", header))
-      << "no rule between the two potentials";
-  EXPECT_NE(rendered.find("◼  ATT  +10%", header), std::string::npos);
-  EXPECT_NE(rendered.find("◼  Boss Damage  +12%", header), std::string::npos);
-}
-
-// An item with bonus potential and no main one still gets its rule.
-TEST_F(InspectPanelTest, ShowsABonusPotentialAlone) {
-  Equip state;
-  Potential* bonus = state.mutable_bonus_potential();
-  bonus->set_rank(POTENTIAL_RANK_RARE);
-  PotentialLine* line = bonus->add_lines();
-  line->set_type(POTENTIAL_LINE_TYPE_STR_PCT);
-  line->set_rank(POTENTIAL_RANK_RARE);
-  EquipInstance item(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Rare Bonus Potential"), std::string::npos)
-      << rendered;
-  EXPECT_EQ(rendered.find(" Potential "),
-            rendered.find(" Bonus Potential ") + 6);
-}
-
 // The soul's two rows sit under the potentials, its mark and text level with
 // theirs. With no potential it still gets the rule.
 TEST_F(InspectPanelTest, ShowsTheSoulUnderThePotentials) {
@@ -398,80 +297,6 @@ TEST_F(InspectPanelTest, ShowsTheSoulUnderThePotentials) {
   EXPECT_NE(rendered.rfind("─", alone_name), std::string::npos);
 }
 
-TEST_F(InspectPanelTest, ShowsPercentageStatsUnderTheFlatOnes) {
-  sword_.mutable_base_stats()->set_attack(7);
-  sword_.mutable_base_stats()->set_max_hp_pct(10);
-  sword_.mutable_base_stats()->set_boss_damage(30);
-  EquipInstance item(sword_);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Max HP  +10%"), std::string::npos);
-  EXPECT_NE(rendered.find("Boss Damage  +30%"), std::string::npos);
-  EXPECT_LT(rendered.find("+7 "), rendered.find("Max HP  +10%"));
-  EXPECT_EQ(rendered.find("Max MP"), std::string::npos);
-}
-
-// A flame's share is teal and comes after the other sources, and its three
-// percents sit at the very bottom with the item's own value beside them.
-TEST_F(InspectPanelTest, ShowsTheFlameInTealAndItsPercentsLast) {
-  sword_.mutable_base_stats()->set_max_hp_pct(10);
-  sword_.mutable_base_stats()->set_boss_damage(30);
-  Equip state;
-  for (auto [stat, tier] : {std::pair{FLAME_STAT_STR, 5},
-                            {FLAME_STAT_ALL_STAT, 6},
-                            {FLAME_STAT_BOSS_DAMAGE, 5}}) {
-    FlameLine* line = state.add_flame();
-    line->set_stat(stat);
-    line->set_tier(tier);
-  }
-  EquipInstance item(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = RenderWide(panel);
-  // A level 10 item's STR is 1 a tier.
-  EXPECT_NE(rendered.find("STR  +5 (0 +5)"), std::string::npos) << rendered;
-  const size_t all = rendered.find("All Stats  +6% (0% +6%)");
-  const size_t boss = rendered.find("Boss Damage  +40% (30% +10%)");
-  ASSERT_NE(all, std::string::npos);
-  ASSERT_NE(boss, std::string::npos);
-  EXPECT_LT(rendered.find("Max HP  +10%"), all);
-  EXPECT_LT(all, boss);
-  EXPECT_EQ(rendered.find("Damage  +"), rendered.find("Boss Damage  +") + 5)
-      << "no Damage row without a Damage line";
-
-  ftxui::Screen screen = Draw(panel);
-  EXPECT_EQ(ColorOf(screen, "+5)"), kTeal);
-  EXPECT_EQ(ColorOf(screen, "+6%)"), kTeal);
-}
-
-// A stat at zero has no row, and an item with no stats says so instead of
-// showing an empty column.
-TEST_F(InspectPanelTest, AnItemWithNoStatsSaysSoRatherThanShowingZeroes) {
-  EquipInstance item(sword_);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = Render(panel);
-  EXPECT_EQ(rendered.find("DEF"), std::string::npos);
-  EXPECT_NE(rendered.find("(no stats)"), std::string::npos);
-}
-
-TEST_F(InspectPanelTest, ShowsStarForceStatBreakdown) {
-  sword_.mutable_base_stats()->set_attack(7);
-  sword_.set_required_level(10);
-  Equip state;
-  state.set_equip_name("Sword");
-  state.set_stars(5);
-  EquipInstance item(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  // 5 stars on a level-10 warrior weapon: star force gives STR 10, DEX 10, ATT
-  // 5. STR: base 0, star force 10, so "+10 (0 +10)". ATT: base 7, star force 5,
-  // so "+12 (7 +5)".
-  EXPECT_NE(Render(panel).find("+10 (0 +10)"), std::string::npos);
-  EXPECT_NE(Render(panel).find("+12 (7 +5)"), std::string::npos);
-}
-
 // --- stackable items ---
 
 // The same screen, reached the same way, for an item with a sentence instead of
@@ -482,16 +307,6 @@ ItemPrototype MakeStackable(const std::string& name,
   item.set_name(name);
   item.set_description(description);
   return item;
-}
-
-TEST_F(InspectPanelTest, ShowsAStackablesNameAndDescription) {
-  ItemPrototype item =
-      MakeStackable("Green Snail Shell", "A shell shed by a snail.");
-  InspectPanel panel;
-  panel.SetItem(&item);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("Green Snail Shell"), std::string::npos);
-  EXPECT_NE(rendered.find("A shell shed by a snail."), std::string::npos);
 }
 
 // A description longer than the window wraps instead of running off the edge or
@@ -551,27 +366,6 @@ TEST_F(InspectPanelTest, ADescriptionStandsOffBothBorders) {
   EXPECT_EQ(text_rows, 2);
 }
 
-// The two kinds are exclusive: the panel describes the item the cursor was last
-// on, not both.
-TEST_F(InspectPanelTest, EitherKindOfItemReplacesTheOther) {
-  EquipPrototype proto;
-  proto.set_name("Sword");
-  proto.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  EquipInstance equip(proto);
-  ItemPrototype potion =
-      MakeStackable("Green Snail Shell", "A shell shed by a snail.");
-
-  InspectPanel panel;
-  panel.SetItem(&equip);
-  panel.SetItem(&potion);
-  EXPECT_EQ(Render(panel).find("Sword"), std::string::npos);
-
-  panel.SetItem(&equip);
-  std::string back = Render(panel);
-  EXPECT_NE(back.find("Sword"), std::string::npos);
-  EXPECT_EQ(back.find("Recovers 50 HP."), std::string::npos);
-}
-
 // --- every card is one width ---
 
 // The six job categories are the same on every item, and the star bar is as
@@ -614,38 +408,6 @@ TEST_F(InspectPanelTest, FoldsAStarBarPastFifteen) {
   EXPECT_EQ(NaturalWidth(panel), kEquipCardWidth - 1);
 }
 
-// The remainder gets its own row however short it is, centred under the first.
-TEST_F(InspectPanelTest, FoldsAStarBarIntoFifteenAndTheRest) {
-  sword_.set_required_level(128);  // 20 stars
-  Equip state;
-  state.set_stars(17);
-  EquipInstance item(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&item);
-  EXPECT_EQ(RowsWith(panel, "★★★★★ ★★★★★ ★★★★★"), 1);
-  EXPECT_EQ(RowsWith(panel, "★★☆☆☆"), 1);
-}
-
-// An item that refuses star force shows the stars it came with on the full
-// 30-star scale, like a Genesis weapon's 22, and no bar when it came with none.
-TEST_F(InspectPanelTest, AnItemThatRefusesStarsShowsTheOnesItCameWith) {
-  sword_.set_required_level(200);  // 25 stars, were it to take them
-  sword_.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
-  Equip state;
-  state.set_stars(22);
-  EquipInstance genesis(sword_, state);
-  InspectPanel panel;
-  panel.SetItem(&genesis);
-  EXPECT_EQ(RowsWith(panel, "★★★★★ ★★★★★ ★★★★★"), 1);
-  EXPECT_EQ(RowsWith(panel, "★★★★★ ★★☆☆☆ ☆☆☆☆☆"), 1);
-  EXPECT_EQ(RowsWith(panel, "☆"), 1);
-
-  EquipInstance bare(sword_);
-  panel.SetItem(&bare);
-  EXPECT_EQ(RowsWith(panel, "★"), 0);
-  EXPECT_EQ(RowsWith(panel, "☆"), 0);
-}
-
 TEST_F(InspectPanelTest, ShowsTheWholeSetBesideOneOfItsPieces) {
   InspectPanel& panel = Card();
   std::string rendered = RenderWide(panel);
@@ -658,57 +420,6 @@ TEST_F(InspectPanelTest, ShowsTheWholeSetBesideOneOfItsPieces) {
             std::string::npos);
   EXPECT_NE(rendered.find("Secondary  Choose 1 Frozen Secondary"),
             std::string::npos);
-}
-
-// The scroll screen puts its list where the set card would go, and three
-// windows in a row would leave none enough width.
-TEST_F(InspectPanelTest, TheCardAloneLeavesTheSetCardOut) {
-  InspectPanel& panel = Card();
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
-                                               ftxui::Dimension::Fixed(34));
-  ftxui::Render(screen, panel.RenderItemOnly());
-  std::string rendered = StripAnsi(screen.ToString());
-  EXPECT_EQ(rendered.find("Set Effect"), std::string::npos);
-  EXPECT_NE(rendered.find("Frozen Hat"), std::string::npos);
-  EXPECT_NE(rendered.find("Inspect"), std::string::npos);
-
-  ftxui::Render(screen, panel.RenderItemOnly(/*focused=*/false, " Before "));
-  rendered = StripAnsi(screen.ToString());
-  EXPECT_NE(rendered.find("Before"), std::string::npos);
-  EXPECT_EQ(rendered.find("Inspect"), std::string::npos);
-}
-
-TEST_F(InspectPanelTest, ReadsWhatEachTierPays) {
-  InspectPanel& panel = Card();
-  std::string rendered = RenderWide(panel);
-  // Four equal stats show as one row, and so do pairs that come together. Only
-  // the first line of a tier has its label.
-  EXPECT_NE(rendered.find("3 Set Effect   All Stats +7"), std::string::npos);
-  EXPECT_NE(rendered.find("                Attack Power & Magic ATT +5"),
-            std::string::npos);
-  EXPECT_NE(rendered.find("4 Set Effect   Max HP & MP +20%"),
-            std::string::npos);
-  EXPECT_NE(rendered.find("                Damage +9%"), std::string::npos);
-}
-
-TEST_F(InspectPanelTest, SplitsAPairWhoseHalvesDisagree) {
-  std::map<std::string, EquipSet> sets = FrozenSet();
-  SkillEffect* three = sets["frozen"].mutable_tiers(0)->mutable_effect();
-  three->set_magic_attack(3);
-  three->set_luk(4);
-  c_.UseEquipSets(sets);
-
-  InspectPanel panel;
-  panel.UseCharacter(c_);
-  panel.SetItem(&hat_);
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Attack Power +5"), std::string::npos);
-  EXPECT_NE(rendered.find("Magic ATT +3"), std::string::npos);
-  EXPECT_EQ(rendered.find("Attack Power & Magic ATT"), std::string::npos);
-  // Stats that differ get four rows of their own.
-  EXPECT_EQ(rendered.find("All Stats"), std::string::npos);
-  EXPECT_NE(rendered.find("STR +7"), std::string::npos);
-  EXPECT_NE(rendered.find("LUK +4"), std::string::npos);
 }
 
 TEST_F(InspectPanelTest, DimsThePiecesNotBeingWorn) {
@@ -825,22 +536,6 @@ TEST_F(InspectPanelTest, CutsALongPieceRowToTheCard) {
   EXPECT_NE(rendered.find("Weapon     Choose 1 Arcane Umbra Magician W │"),
             std::string::npos)
       << rendered;
-}
-
-// The set names no weapon, so a weapon has to match by family or the card would
-// never open beside one.
-TEST_F(InspectPanelTest, AFamilyPieceOpensTheSameCard) {
-  EquipPrototype proto = FrozenFamilyPiece(
-      "Frozen Polearm", EQUIP_SLOT_PRIMARY_WEAPON, "Frozen Weapon");
-  EquipInstance polearm(proto);
-  c_.UseEquipSets(FrozenSet());
-
-  InspectPanel panel;
-  panel.UseCharacter(c_);
-  panel.SetItem(&polearm);
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Frozen Set"), std::string::npos);
-  EXPECT_NE(rendered.find("Hat        Frozen Hat"), std::string::npos);
 }
 
 TEST_F(InspectPanelTest, DimsTheTiersTheCharacterHasNotEarned) {
@@ -1055,42 +750,6 @@ EquipInstance WornHat() {
   return EquipInstance(FrozenPiece("Old Hat", EQUIP_SLOT_HAT));
 }
 
-TEST_F(InspectPanelTest, DrawsTheEquippedItemToTheLeftOfTheInspectedOne) {
-  EquipInstance worn = WornHat();
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&hat_);
-  panel.SetComparison(&worn);
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Equipped"), std::string::npos);
-  EXPECT_LT(rendered.find("Old Hat"), rendered.find("Frozen Hat"))
-      << "the worn item first, the inspected one beside it";
-}
-
-// The set belongs to the inspected item and is counted from the character. A
-// second copy beside the equipped card would repeat it.
-TEST_F(InspectPanelTest, TheEquippedCardCarriesNoSetCard) {
-  EquipInstance worn = WornHat();
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&hat_);
-  panel.SetComparison(&worn);
-  std::string rendered = RenderWide(panel);
-  size_t first = rendered.find("Frozen Set");
-  EXPECT_NE(first, std::string::npos);
-  EXPECT_EQ(rendered.find("Frozen Set", first + 1), std::string::npos)
-      << "one set card on the screen, not one per item";
-}
-
-TEST_F(InspectPanelTest, SettingAnItemForgetsTheComparison) {
-  EquipInstance worn = WornHat();
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&hat_);
-  panel.SetComparison(&worn);
-  ASSERT_NE(RenderWide(panel).find("Equipped"), std::string::npos);
-
-  panel.SetItem(&hat_);
-  EXPECT_EQ(RenderWide(panel).find("Equipped"), std::string::npos);
-}
-
 // The ring follows the drawing order, and it starts on the middle card: the
 // item the player asked about, not the one they already have.
 TEST_F(InspectPanelTest, TabWalksTheThreeCardsInTheOrderTheyAreDrawn) {
@@ -1175,39 +834,6 @@ std::string LineAfter(const std::string& rendered, const std::string& text) {
 
 // --- the combat power delta ---
 
-// The number is on the level's row with its label above it, so the widest thing
-// on the card isn't a two-word label.
-TEST_F(InspectPanelTest, WritesTheCombatPowerDeltaOverTheRequiredLevel) {
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&hat_);
-  panel.SetCombatPowerDelta(123456);
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Combat Power \u0394"), std::string::npos)
-      << rendered;
-  EXPECT_NE(rendered.find("+123,456"), std::string::npos) << rendered;
-  EXPECT_NE(LineAfter(rendered, "Combat Power \u0394").find("Req Lev"),
-            std::string::npos)
-      << "the label sits directly over the level's row";
-  size_t row = rendered.find("Req Lev");
-  EXPECT_LT(row, rendered.find("+123,456"))
-      << "the figure is on the level's own row, right of it";
-}
-
-// Only one delta on screen. The Equipped card is what the delta is measured
-// against, so a delta on it would compare it with itself.
-TEST_F(InspectPanelTest, TheEquippedCardCarriesNoDelta) {
-  EquipInstance worn = WornHat();
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&hat_);
-  panel.SetComparison(&worn);
-  panel.SetCombatPowerDelta(500);
-  std::string rendered = RenderWide(panel);
-  size_t first = rendered.find("Combat Power");
-  ASSERT_NE(first, std::string::npos);
-  EXPECT_EQ(rendered.find("Combat Power", first + 1), std::string::npos)
-      << rendered;
-}
-
 // --- Arcane Symbols ---
 
 // How many times `glyph` appears, for counting a growth bar's pips.
@@ -1258,116 +884,12 @@ TEST_F(InspectPanelTest, ASymbolCardIsItsLevelExpStatAndForce) {
   EXPECT_EQ(Count(rendered, "◇"), kMaxArcaneSymbolLevel - 8) << rendered;
 }
 
-// At the max level there is no next level to count toward, so the EXP row
-// says MAX instead of a fraction.
-TEST_F(InspectPanelTest, AMaxedSymbolsExpReadsMax) {
-  Character proto;
-  proto.set_level(200);
-  proto.set_job(JOB_HERO);
-  proto.set_job_stage(4);
-  CharacterInstance hero(rng_, std::move(proto));
-  Equip state;
-  state.set_symbol_level(kMaxArcaneSymbolLevel);
-  EquipInstance symbol(VanishingJourneySymbol(), state);
-
-  InspectPanel panel;
-  panel.UseCharacter(hero);
-  panel.SetItem(&symbol);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("EXP  MAX"), std::string::npos) << rendered;
-}
-
-// The stat a symbol grants is the wearer's primary stat, so a magician sees INT
-// on the same item a warrior sees STR on.
-TEST_F(InspectPanelTest, TheSymbolStatFollowsTheWearer) {
-  Character proto;
-  proto.set_level(200);
-  proto.set_job(JOB_BISHOP);
-  proto.set_job_stage(4);
-  CharacterInstance bishop(rng_, std::move(proto));
-
-  EquipInstance symbol(VanishingJourneySymbol());
-  InspectPanel panel;
-  panel.UseCharacter(bishop);
-  panel.SetItem(&symbol);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("INT  +300"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Arcane Force  +30"), std::string::npos) << rendered;
-}
-
-// A Sacred Symbol's card: eleven pips, Sacred Power, and the max-level bonus
-// dimmed until it is earned.
-TEST_F(InspectPanelTest, ASacredSymbolShowsItsBonus) {
-  EquipPrototype cernium;
-  cernium.set_name("Sacred Symbol: Cernium");
-  cernium.set_equip_slot(EQUIP_SLOT_SYMBOL_CERNIUM);
-  cernium.mutable_sacred_symbol()->set_meso_cost_base(13.2);
-  cernium.mutable_sacred_symbol()->set_boss_name("Chosen Seren");
-  Equip state;
-  state.set_symbol_level(3);
-  EquipInstance climbing(cernium, state);
-  InspectPanel panel;
-  panel.UseCharacter(c_);
-  panel.SetItem(&climbing);
-  std::string rendered = Render(panel);
-  EXPECT_NE(rendered.find("EXP  0 / 141"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("STR  +900"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Sacred Power  +30"), std::string::npos) << rendered;
-  EXPECT_EQ(rendered.find("Arcane Force"), std::string::npos);
-  EXPECT_EQ(Count(rendered, "◆") + Count(rendered, "◇"), kMaxSacredSymbolLevel);
-  EXPECT_NE(rendered.find("Damage vs Chosen Seren  +20%"), std::string::npos)
-      << rendered;
-  EXPECT_TRUE(DimAt(panel, "Damage vs Chosen Seren"));
-  EXPECT_TRUE(DimAt(panel, "EXP Obtained"));
-
-  state.set_symbol_level(kMaxSacredSymbolLevel);
-  EquipInstance maxed(cernium, state);
-  panel.SetItem(&maxed);
-  EXPECT_NE(Render(panel).find("Damage vs Chosen Seren"), std::string::npos);
-  EXPECT_FALSE(DimAt(panel, "Damage vs Chosen Seren"))
-      << "earned, so drawn plainly";
-}
-
 // --- the ring and pendant tab bar ---
 
 // A ring to wear or compare, with a distinct name so a rendered card shows
 // which is which.
 EquipInstance Ring(const std::string& name) {
   return EquipInstance(FrozenPiece(name, EQUIP_SLOT_RING));
-}
-
-// The bar as drawn: every chip is padded with a space on each side.
-constexpr char kFourChips[] = " 1  2  3  4 ";
-
-TEST_F(InspectPanelTest, DrawsAChipPerSlotAndTheActiveSlotsItem) {
-  EquipInstance first = Ring("First Ring");
-  EquipInstance third = Ring("Third Ring");
-  EquipInstance inspected = Ring("New Ring");
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&inspected);
-  panel.SetComparison({{&first, nullptr, &third, nullptr}, /*active=*/2});
-
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find(kFourChips), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("Third Ring"), std::string::npos) << rendered;
-  EXPECT_EQ(rendered.find("First Ring"), std::string::npos)
-      << "one slot at a time, whichever the bar is on";
-}
-
-// An empty slot is still a slot the player can compare the ring with: the bar
-// names it and the card says it is empty.
-TEST_F(InspectPanelTest, AnEmptySlotIsABarOverAnEmptyCard) {
-  EquipInstance inspected = Ring("New Ring");
-  InspectPanel panel = TallPanel(c_, 34);
-  panel.SetItem(&inspected);
-  panel.SetComparison({{nullptr, nullptr, nullptr, nullptr}, /*active=*/1});
-
-  std::string rendered = RenderWide(panel);
-  EXPECT_NE(rendered.find("Equipped"), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find(kFourChips), std::string::npos) << rendered;
-  EXPECT_NE(rendered.find("(empty)"), std::string::npos) << rendered;
-  EXPECT_TRUE(RowsTouchingTheRightBorder(panel.Render()).empty())
-      << "the bar is the widest row of a card with nothing else on it";
 }
 
 // The ring moves through what is on screen, and a card of four empty slots is

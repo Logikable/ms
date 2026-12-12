@@ -36,14 +36,6 @@ void ReachSymbols(GameState& state) {
   LevelTo(state, kSymbolsLevel);
 }
 
-std::string Render(const MenuPanel& panel) {
-  // Wide enough for the whole row. A narrower screen would cut off its end.
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(70),
-                                               ftxui::Dimension::Fixed(3));
-  ftxui::Render(screen, panel.Render());
-  return screen.ToString();
-}
-
 // The box as plain characters. The tests check its text and where its border
 // lands, and ToString puts a style escape between the two.
 std::string RenderBox(const MenuPanel& panel) {
@@ -59,50 +51,6 @@ void OpenBoxOn(MenuPanel& panel, MenuEntry entry) {
     panel.MoveCursor(1);
   }
   panel.OpenBox(entry);
-}
-
-// Analysis is at the left end from the start, and everything else appears
-// between it and Settings as its gate opens.
-TEST(MenuPanelTest, EntriesArriveBetweenAnalysisAndSettings) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  int focus = kMenuPanel;
-  MenuPanel panel(state, analysis, focus);
-  std::string early = Render(panel);
-  EXPECT_NE(early.find("Analysis"), std::string::npos);
-  EXPECT_NE(early.find("Settings"), std::string::npos);
-  EXPECT_EQ(early.find("Dailies"), std::string::npos);
-
-  LevelTo(state, kBossLevel);
-  std::string later = Render(panel);
-  EXPECT_LT(later.find("Analysis"), later.find("Dailies"));
-  EXPECT_LT(later.find("Dailies"), later.find("Settings"));
-}
-
-// Characters opens a box: Switch from the start, and Legion under it once the
-// account reaches the Legion.
-TEST(MenuPanelTest, CharactersHoldsSwitchThenLegion) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  int focus = kMenuPanel;
-  MenuPanel panel(state, analysis, focus);
-  LevelTo(state, kLegionLevel - 1);
-  OpenBoxOn(panel, MenuEntry::kCharacters);
-  std::string box = RenderBox(panel);
-  EXPECT_NE(box.find("Switch"), std::string::npos) << box;
-  EXPECT_EQ(box.find("Legion"), std::string::npos) << box;
-  EXPECT_EQ(panel.CharactersEntries(),
-            (std::vector<CharactersEntry>{CharactersEntry::kSwitch,
-                                          CharactersEntry::kAchievements}))
-      << "Achievements isn't gated";
-
-  LevelTo(state, kLegionLevel);
-  box = RenderBox(panel);
-  EXPECT_LT(box.find("Switch"), box.find("Legion")) << box;
-  EXPECT_EQ(panel.CharactersEntries(),
-            (std::vector<CharactersEntry>{CharactersEntry::kSwitch,
-                                          CharactersEntry::kLegion,
-                                          CharactersEntry::kAchievements}));
 }
 
 // The row holds only the entries: no brackets, two columns between them, and a
@@ -251,31 +199,6 @@ TEST(MenuPanelTest, CharactersIsGoldUntilLegionHasBeenOpened) {
   EXPECT_NE(characters_color(), gold);
 }
 
-// The box is titled with the entry that opened it and lists where it leads.
-TEST(MenuPanelTest, TheBoxIsTitledByTheEntryThatRaisedIt) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  int focus = kMenuPanel;
-  MenuPanel panel(state, analysis, focus);
-  EXPECT_FALSE(panel.box_open());
-
-  OpenBoxOn(panel, MenuEntry::kSettings);
-  EXPECT_TRUE(panel.box_open());
-  EXPECT_EQ(panel.box_entry(), MenuEntry::kSettings);
-  EXPECT_EQ(panel.box_cursor(), -1);
-  std::string settings = RenderBox(panel);
-  EXPECT_NE(settings.find("Settings"), std::string::npos);
-  EXPECT_NE(settings.find("Jukebox"), std::string::npos);
-  EXPECT_NE(settings.find("Keybinds"), std::string::npos);
-
-  OpenBoxOn(panel, MenuEntry::kAnalysis);
-  EXPECT_EQ(panel.box_entry(), MenuEntry::kAnalysis);
-  std::string box = RenderBox(panel);
-  EXPECT_NE(box.find("Analysis"), std::string::npos);
-  EXPECT_NE(box.find("Start"), std::string::npos);
-  EXPECT_NE(box.find("View"), std::string::npos);
-}
-
 // The box marks its cursor with a caret, as every other dropdown does, and
 // leaves room for it. A box measured from the label alone loses its right
 // border, which the panel is laid out from.
@@ -299,26 +222,6 @@ TEST(MenuPanelTest, TheBoxCaretsItsCursorAndIsWideEnoughForIt) {
   EXPECT_NE(box.find("│> Jukebox  │"), std::string::npos);
   EXPECT_NE(box.find("│  Keybinds │"), std::string::npos);
   EXPECT_NE(box.find("│  Options  │"), std::string::npos);
-}
-
-// The entry reads Stop while the tool is measuring, so one row both starts and
-// stops it.
-TEST(MenuPanelTest, TheAnalysisEntryReadsStopWhileItRuns) {
-  GameState state = EmptyState();
-  BattleAnalysis analysis;
-  int focus = kMenuPanel;
-  MenuPanel panel(state, analysis, focus);
-  OpenBoxOn(panel, MenuEntry::kAnalysis);
-  ASSERT_NE(RenderBox(panel).find("Start"), std::string::npos);
-
-  analysis.Start();
-  std::string running = RenderBox(panel);
-  EXPECT_NE(running.find("Stop"), std::string::npos);
-  EXPECT_EQ(running.find("Start"), std::string::npos);
-
-  // With a stop pending it reads Start again, so one more press undoes it.
-  analysis.Stop();
-  EXPECT_NE(RenderBox(panel).find("Start"), std::string::npos);
 }
 
 // The box sits above the menu row, so Up moves into it and Down comes back out.

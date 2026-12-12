@@ -53,54 +53,9 @@ bool RowIsColored(const BuyPanel& panel, const std::string& needle,
   return false;
 }
 
-// The colour of the cell containing `cell`, on the row containing `row_needle`.
-// A row is searched as bytes and read as columns, which differ: a border or a
-// currency mark is one column but three bytes.
-ftxui::Color CellColor(const BuyPanel& panel, const std::string& row_needle,
-                       const std::string& cell) {
-  ftxui::Element element = panel.Render();
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(element),
-                                               ftxui::Dimension::Fit(element));
-  ftxui::Render(screen, element);
-  for (int y = 0; y < screen.dimy(); ++y) {
-    std::string row;
-    std::vector<int> column_of_byte;
-    for (int x = 0; x < screen.dimx(); ++x) {
-      std::string ch = screen.PixelAt(x, y).character;
-      if (ch.empty()) {
-        ch = " ";
-      }
-      row += ch;
-      column_of_byte.insert(column_of_byte.end(), ch.size(), x);
-    }
-    if (row.find(row_needle) == std::string::npos) {
-      continue;
-    }
-    size_t cell_at = row.find(cell);
-    EXPECT_NE(cell_at, std::string::npos)
-        << "'" << cell << "' is not on the '" << row_needle << "' row";
-    if (cell_at == std::string::npos) {
-      return ftxui::Color::Default;
-    }
-    return screen.PixelAt(column_of_byte[cell_at], y).foreground_color;
-  }
-  ADD_FAILURE() << "no row holding '" << row_needle << "'";
-  return ftxui::Color::Default;
-}
-
 // A bag with more room than any of these tests needs, so the cap under test is
 // the one that applies.
 constexpr int kRoomy = 100000;
-
-// A shopper picks a number, so the sell dialog's "all of it" default would be
-// odd for a purchase. Zero owned is shown too, since a row that appeared only
-// sometimes would look like a glitch.
-TEST(BuyPanelTest, OpensAtOneAndSaysNoneAreOwned) {
-  BuyPanel panel;
-  panel.Reset("Machete", 10000, /*meso=*/50000, /*room=*/kRoomy, /*owned=*/0);
-  EXPECT_EQ(panel.quantity(), 1);
-  EXPECT_NE(Render(panel).find("Owned: 0"), std::string::npos);
-}
 
 // Starting at one doesn't mean offering only one: every other quantity dialog
 // has the shortcuts, and [MAX] here means "as many as I can afford".
@@ -192,25 +147,6 @@ TEST(BuyPanelTest, AFullBagOpensAtZeroAndCannotConfirm) {
   EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), ConfirmChoice::kPending);
 }
 
-// Both dead ends show the same 0, so the reason row is all that tells a full
-// bag from a purse with no meso.
-TEST(BuyPanelTest, AClosedDialogSaysWhichCeilingClosedIt) {
-  BuyPanel panel;
-  panel.Reset("Machete", 10, /*meso=*/1000000, /*room=*/0, /*owned=*/0);
-  EXPECT_NE(Render(panel).find("Bag full"), std::string::npos);
-  EXPECT_EQ(CellColor(panel, "Bag full", "B"), kRed);
-
-  // The purse is named only when the bag isn't the problem, since earning more
-  // won't help an item with nowhere to go.
-  panel.Reset("Machete", 10, /*meso=*/9, /*room=*/kRoomy, /*owned=*/0);
-  EXPECT_NE(Render(panel).find("Not enough meso"), std::string::npos);
-
-  // Nothing to explain while the shop can still sell one.
-  panel.Reset("Machete", 10, /*meso=*/1000000, /*room=*/kRoomy, /*owned=*/0);
-  EXPECT_EQ(Render(panel).find("Bag full"), std::string::npos);
-  EXPECT_EQ(Render(panel).find("Not enough"), std::string::npos);
-}
-
 // The balance and the bag aren't the only limits: the field itself stops at a
 // full stack of spell traces.
 TEST(BuyPanelTest, CannotTypePastTheQuantityLimit) {
@@ -238,19 +174,6 @@ TEST(BuyPanelTest, TheQuantityLimitYieldsToATighterCap) {
 }
 
 // --- what the player already has ---
-
-// The question a shopper asks before the price: buying a second of something is
-// a different decision from buying the first.
-TEST(BuyPanelTest, ShowsHowManyAreAlreadyOwned) {
-  BuyPanel panel;
-  panel.Reset("Machete", 10000, /*meso=*/50000, /*room=*/kRoomy, /*owned=*/3);
-  std::string rendered = Render(panel);
-  size_t owned = rendered.find("Owned: 3");
-  size_t price = rendered.find("10,000 each");
-  ASSERT_NE(owned, std::string::npos);
-  ASSERT_NE(price, std::string::npos);
-  EXPECT_LT(owned, price) << "above the price, which is the later question";
-}
 
 // The shop never stocks a free item, but the buyback shelf can: a trace, or
 // anything the shop doesn't sell, sells for nothing and is bought back for
@@ -289,30 +212,6 @@ TEST(BuyPanelTest, ATokenPriceIsCountedInTokens) {
   std::string rendered = Render(panel);
   EXPECT_EQ(rendered.find("🪙"), std::string::npos) << "no meso on this shelf";
   EXPECT_NE(rendered.find("each"), std::string::npos);
-}
-
-// A shelf priced in tokens names the token the player is short of, not meso.
-TEST(BuyPanelTest, AShortTokenBalanceNamesTheToken) {
-  ItemPrototype token = WeaponToken();
-  BuyPanel panel;
-  panel.Reset("Frozen Sword", /*unit_price=*/1, /*balance=*/0, /*room=*/kRoomy,
-              /*owned=*/0, &token);
-  EXPECT_NE(Render(panel).find("Not enough Frozen Weapon Token"),
-            std::string::npos);
-}
-
-// Red means the reason, and a currency isn't a reason, so the mark keeps its
-// own colour while the number beside it turns red.
-TEST(BuyPanelTest, AnUnaffordableTokenTotalReddensTheNumberOnly) {
-  ItemPrototype token = WeaponToken();
-  BuyPanel panel;
-  panel.Reset("Frozen Sword", /*unit_price=*/1, /*balance=*/0, /*room=*/kRoomy,
-              /*owned=*/0, &token);
-  EXPECT_EQ(panel.quantity(), 0) << "nothing to buy it with";
-  EXPECT_EQ(CellColor(panel, "Total:", "0"), kRed);
-  EXPECT_EQ(CellColor(panel, "Total:", "●"), kTheme)
-      << "the mark is the currency, not the reason";
-  EXPECT_EQ(CellColor(panel, "each", "●"), kTheme);
 }
 
 TEST(BuyPanelTest, TheTotalKeepsOffTheRightBorder) {

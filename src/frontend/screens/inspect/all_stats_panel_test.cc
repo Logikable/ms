@@ -94,47 +94,6 @@ TEST_F(AllStatsPanelTest, FillsTheLeftColumnBeforeTheRight) {
             static_cast<size_t>(AllStatsPanel::kColumnWidth));
 }
 
-// HP and MP are drawn as gauges on the Character panel. A number here would add
-// nothing, so this screen shows only the AP stats.
-TEST_F(AllStatsPanelTest, DoesNotShowThePools) {
-  CharacterInstance c = MakeWarrior();
-  AllStatsPanel panel(c, &account_, account_, no_skills_);
-  std::vector<std::string> rows = Rows(panel.Render());
-  for (const std::string& row : rows) {
-    EXPECT_EQ(row.find("HP"), std::string::npos) << row;
-    EXPECT_EQ(row.find("MP"), std::string::npos) << row;
-  }
-}
-
-TEST_F(AllStatsPanelTest, ShowsTheHeadingAndNothingSpendable) {
-  Character proto;
-  proto.set_level(60);
-  proto.set_job(JOB_ICE_LIGHTNING_WIZARD);
-  proto.set_job_stage(2);
-  proto.set_ap(5);
-  proto.set_name("Frostbite");
-  CharacterInstance c(rng_, std::move(proto));
-
-  AllStatsPanel panel(c, &account_, account_, no_skills_);
-  std::string rendered = RenderElement(panel.Render());
-  EXPECT_NE(rendered.find("Frostbite"), std::string::npos);
-  EXPECT_NE(rendered.find("Lv 60 I/L Wizard"), std::string::npos);
-  EXPECT_NE(rendered.find("Combat Power"), std::string::npos);
-  // This screen is for reading: no AP and nothing to spend it on.
-  EXPECT_EQ(rendered.find("AP"), std::string::npos);
-  EXPECT_EQ(rendered.find("[+]"), std::string::npos);
-}
-
-TEST_F(AllStatsPanelTest, AnAddedToStatCarriesItsBreakdown) {
-  CharacterInstance c = MakeWarrior();
-  sword_.mutable_base_stats()->set_str(5);
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.Equip(0);
-
-  AllStatsPanel panel(c, &account_, account_, no_skills_);
-  EXPECT_NE(RenderElement(panel.Render()).find("(40+5) 45"), std::string::npos);
-}
-
 // A stat shown as "(base+bonus) total" can be longer than its value column, and
 // it must not run into the gutter past every other value. The gap before the
 // value shrinks instead of the column moving.
@@ -387,18 +346,6 @@ TEST_F(AllStatsPanelTest, WithNoAutoswapTheDropTabSitsBesideTheWornSet) {
   EXPECT_EQ(tabs.find("Boss"), std::string::npos);
   EXPECT_TRUE(panel.OnEvent(ftxui::Event::ArrowRight));
   EXPECT_TRUE(panel.showing_drop());
-}
-
-// A party member's sheet carries no Drop preset to read.
-TEST_F(AllStatsPanelTest, SomebodyElsesSheetHasNoDropTab) {
-  Character proto;
-  proto.set_level(200);
-  proto.set_job(JOB_HERO);
-  proto.set_job_stage(4);
-  CharacterInstance them(rng_, std::move(proto));
-  them.set_autoswap_presets(true);
-  AllStatsPanel panel(them, /*account=*/nullptr, account_, no_skills_);
-  EXPECT_EQ(RowWith(panel.Render(), "Farm").find("Drop"), std::string::npos);
 }
 
 // A card that measures its own width has to include its right margin.

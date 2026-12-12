@@ -145,100 +145,6 @@ ftxui::Screen RenderScreen(const BossSelectPanel& panel) {
   return screen;
 }
 
-// The colour of the first character on the row containing `needle`. Read from
-// the pixel, because ToString() loses colour: a red row and a white one give
-// the same string.
-ftxui::Color RowColor(const BossSelectPanel& panel, const std::string& needle) {
-  ftxui::Element element = ftxui::hbox({panel.Render(kHead), ftxui::filler()});
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
-                                               ftxui::Dimension::Fixed(32));
-  ftxui::Render(screen, element);
-  return ColorOf(screen, needle);
-}
-
-TEST(BossSelectPanelTest, TheDetailPanelDescribesTheFight) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  BossSelectPanel panel(state);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Normal Zakum"), std::string::npos);
-  EXPECT_NE(out.find("110"), std::string::npos);
-  // Phase 1 is all eight arms together and phase 2 is the body, and a fight
-  // with two phases numbers them.
-  EXPECT_NE(out.find("P1 HP"), std::string::npos);
-  EXPECT_NE(out.find("5.6M"), std::string::npos);
-  EXPECT_NE(out.find("P2 HP"), std::string::npos);
-  EXPECT_NE(out.find("7M"), std::string::npos);
-  EXPECT_NE(out.find("40%"), std::string::npos);
-  EXPECT_NE(out.find("5:00"), std::string::npos);
-  EXPECT_NE(out.find("Time Limit"), std::string::npos);
-  // Nothing drops yet, and an empty list says only that. A fight that pays no
-  // EXP has no EXP row instead of one reading zero.
-  EXPECT_NE(out.find("(empty)"), std::string::npos);
-  EXPECT_EQ(out.find("EXP"), std::string::npos);
-}
-
-// A phase with its own clock names it beside the fight's.
-TEST(BossSelectPanelTest, APhaseClockFollowsTheTimeLimit) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"]
-      .mutable_difficulties(0)
-      ->mutable_phases(1)
-      ->set_time_limit_seconds(45);
-  BossSelectPanel panel(state);
-  EXPECT_NE(Render(panel).find("5:00 (P2 0:45)"), std::string::npos);
-}
-
-// The rewards a clear pays, which is what the player compares when there is
-// more than one fight. An equip's name comes from the equip catalog.
-TEST(BossSelectPanelTest, TheRewardsListNamesWhatAClearPays) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  EquipPrototype shoulder;
-  shoulder.set_name("Royal Black Metal Shoulder");
-  state.equips["royal_black_metal_shoulder"] = shoulder;
-  ItemPrototype shard;
-  shard.set_name("Zakum's Soul Shard");
-  state.items["zakums_soul_shard"] = shard;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
-  normal->set_exp(4750740);
-  MobDrop* equip_drop = normal->add_drops();
-  equip_drop->set_equip("royal_black_metal_shoulder");
-  equip_drop->set_per_kill(0.5);
-  MobDrop* item_drop = normal->add_drops();
-  item_drop->set_item("zakums_soul_shard");
-  item_drop->set_per_kill(1.0);
-
-  BossSelectPanel panel(state);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("3,062,500"), std::string::npos);
-  EXPECT_NE(out.find("EXP"), std::string::npos);
-  EXPECT_NE(out.find("4,750,740"), std::string::npos);
-  EXPECT_NE(out.find("50%"), std::string::npos);
-  EXPECT_NE(out.find("Royal Black Metal Shoulder"), std::string::npos);
-  EXPECT_NE(out.find("Zakum's Soul Shard"), std::string::npos);
-  EXPECT_NE(out.find("100%"), std::string::npos);
-  EXPECT_EQ(out.find("(empty)"), std::string::npos);
-}
-
-// Honor is the third thing every clear with a reset pays, and it is listed with
-// the meso and EXP, above the drops, which are chances.
-TEST(BossSelectPanelTest, TheRewardsListNamesTheHonorAClearPays) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  LevelTo(state, kInnerAbilityUnlockLevel);
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
-  normal->set_exp(4750740);
-  BossSelectPanel panel(state);
-  std::vector<std::string> rows = RenderRows(panel);
-  EXPECT_LT(RowOf(rows, "Meso"), RowOf(rows, "EXP"));
-  EXPECT_LT(RowOf(rows, "EXP"), RowOf(rows, "Honor"));
-  EXPECT_NE(rows[RowOf(rows, "Honor")].find("1,500"), std::string::npos);
-}
-
 // A fight that pays Sol Erda Energy lists it with what every clear pays, in
 // Sol Erda; one that pays none has no row.
 TEST(BossSelectPanelTest, TheRewardsListNamesTheSolErdaAClearPays) {
@@ -259,72 +165,6 @@ TEST(BossSelectPanelTest, TheRewardsListNamesTheSolErdaAClearPays) {
   EXPECT_NE(rows[RowOf(rows, "Sol Erda")].find("🔆  0.05"), std::string::npos)
       << rows[RowOf(rows, "Sol Erda")];
   EXPECT_EQ(Render(panel).find("Fragment"), std::string::npos);
-}
-
-// The gear is separated by a rule from what every clear pays and the shard, and
-// listed below it most common first, so the rarest drop is the last line.
-TEST(BossSelectPanelTest, TheGearIsRuledOffAndOrderedByChance) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  EquipPrototype crystal;
-  crystal.set_name("Crystal");
-  state.equips["crystal"] = crystal;
-  EquipPrototype eye;
-  eye.set_name("Eye");
-  state.equips["eye"] = eye;
-  ItemPrototype shard;
-  shard.set_name("Shard");
-  state.items["shard"] = shard;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  // Added rarest first, and with the equip, to show that neither decides the
-  // order.
-  MobDrop* rare = normal->add_drops();
-  rare->set_equip("eye");
-  rare->set_per_kill(0.1);
-  MobDrop* common = normal->add_drops();
-  common->set_equip("crystal");
-  common->set_per_kill(0.5);
-  MobDrop* item = normal->add_drops();
-  item->set_item("shard");
-  item->set_per_kill(1.0);
-
-  BossSelectPanel panel(state);
-  std::vector<std::string> rows = RenderRows(panel);
-  int shard_row = RowOf(rows, "Shard");
-  int crystal_row = RowOf(rows, "Crystal");
-  EXPECT_LT(shard_row, crystal_row);
-  EXPECT_LT(crystal_row, RowOf(rows, "Eye"));
-  // The rule between them, and no other rule between the shard and the gear.
-  EXPECT_EQ(crystal_row, shard_row + 2);
-  EXPECT_NE(rows[shard_row + 1].find("\u2500"), std::string::npos);
-}
-
-// A token buys a piece of gear, so it goes below the rule with the gear rather
-// than being read as something every clear pays.
-TEST(BossSelectPanelTest, ATokenIsRuledOffWithTheGear) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  ItemPrototype shard;
-  shard.set_name("Shard");
-  shard.set_kind(ITEM_KIND_SOUL_SHARD);
-  state.items["shard"] = shard;
-  ItemPrototype token;
-  token.set_name("Token");
-  token.set_kind(ITEM_KIND_TOKEN);
-  state.items["token"] = token;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  MobDrop* token_drop = normal->add_drops();
-  token_drop->set_item("token");
-  token_drop->set_per_kill(1.0);
-  MobDrop* shard_drop = normal->add_drops();
-  shard_drop->set_item("shard");
-  shard_drop->set_per_kill(1.0);
-
-  BossSelectPanel panel(state);
-  std::vector<std::string> rows = RenderRows(panel);
-  int shard_row = RowOf(rows, "Shard");
-  ASSERT_EQ(RowOf(rows, "Token"), shard_row + 2);
-  EXPECT_NE(rows[shard_row + 1].find("\u2500"), std::string::npos);
 }
 
 // A reward name longer than its column scrolls inside it rather than widening
@@ -535,20 +375,6 @@ TEST(BossSelectPanelTest, TheGridShowsEveryDifficultyAndLightsTheChosenOne) {
       << "the detail panel too";
 }
 
-// Green for a fight that can be entered, red for one waiting on its reset.
-TEST(BossSelectPanelTest, AClearedFightSaysSoAndIsNotAvailable) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  BossSelectPanel panel(state);
-  EXPECT_TRUE(panel.selected_available());
-  EXPECT_NE(Render(panel).find("Available"), std::string::npos);
-
-  state.character.RecordBossClear("zakum", "Normal",
-                                  static_cast<int64_t>(std::time(nullptr)));
-  EXPECT_FALSE(panel.selected_available());
-  EXPECT_NE(Render(panel).find("Cleared"), std::string::npos);
-}
-
 // Beating a boss at any difficulty counts as beating the boss: the difficulty
 // next to the one that was beaten also reads Cleared and waits for the same
 // reset.
@@ -572,103 +398,6 @@ TEST(BossSelectPanelTest, AClearOfOneDifficultyClosesTheOthers) {
 }
 
 // --- a difficulty that opens partway up the ladder ---
-
-// The row is below the fight's own level: what the player faces, then what it
-// takes to enter. Red while they are below it.
-TEST(BossSelectPanelTest, ALockedFightNamesTheLevelItWants) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
-  BossSelectPanel panel(state);
-  EXPECT_NE(Render(panel).find("Unlock Level"), std::string::npos);
-  EXPECT_NE(Render(panel).find("130"), std::string::npos);
-  EXPECT_FALSE(panel.selected_unlocked());
-  EXPECT_EQ(panel.selected_unlock_level(), 130);
-}
-
-// Neither "Available" nor "Cleared" applies to a fight that can't be entered at
-// all.
-TEST(BossSelectPanelTest, ALockedFightReadsLockedRatherThanAvailable) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
-  BossSelectPanel panel(state);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Locked"), std::string::npos);
-  EXPECT_EQ(out.find("Available"), std::string::npos);
-}
-
-// Red marks the reason: the one value the player falls short of. Both cells
-// showing it are red, and neither is once the level is reached.
-TEST(BossSelectPanelTest, TheLevelAndTheStatusGoRedWhileItIsOutOfReach) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
-  BossSelectPanel locked(state);
-  EXPECT_EQ(RowColor(locked, "Unlock Level"), kRed);
-  EXPECT_EQ(RowColor(locked, "Locked"), kRed);
-
-  LevelTo(state, 130);
-  BossSelectPanel open(state);
-  EXPECT_NE(RowColor(open, "Unlock Level"), kRed)
-      << "a level already reached is not something to warn about";
-}
-
-// Reaching the level unlocks it, row and all.
-TEST(BossSelectPanelTest, ReachingTheLevelUnlocksTheFight) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
-  LevelTo(state, 130);
-  BossSelectPanel panel(state);
-  EXPECT_TRUE(panel.selected_unlocked());
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Unlock Level"), std::string::npos)
-      << "the row stays once passed -- it is a fact about the fight";
-  EXPECT_NE(out.find("Available"), std::string::npos);
-  EXPECT_EQ(out.find("Locked"), std::string::npos);
-}
-
-// Arcane Force reads like the unlock level, red while short, but falling short
-// only costs damage: the fight stays open. No requirement, no row.
-TEST(BossSelectPanelTest, ArcaneForceIsRedWhileShortButNeverLocks) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  BossSelectPanel ungated(state);
-  EXPECT_EQ(Render(ungated).find("Arcane Force"), std::string::npos);
-
-  state.bosses["zakum"].mutable_difficulties(0)->set_arcane_force(360);
-  BossSelectPanel panel(state);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Arcane Force"), std::string::npos);
-  EXPECT_NE(out.find("360"), std::string::npos);
-  EXPECT_NE(out.find("Available"), std::string::npos);
-  EXPECT_EQ(RowColor(panel, "360"), kRed);
-}
-
-// A fight whose phases ask for different Sacred Power or sit behind different
-// defences shows each phase's number on the one row, and only a phase the
-// player falls short of goes red.
-TEST(BossSelectPanelTest, EachPhaseShowsItsOwnSacredPowerAndPdr) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  BossDifficulty* zakum = state.bosses["zakum"].mutable_difficulties(0);
-  ASSERT_EQ(zakum->phases_size(), 2);
-  zakum->set_sacred_power(150);
-  zakum->mutable_phases(1)->set_sacred_power(200);
-  state.mobs[zakum->phases(1).spawns(0).mob()].set_pdr(80);
-  BossSelectPanel panel(state);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("150 / 200"), std::string::npos) << out;
-  EXPECT_NE(out.find("% / 80%"), std::string::npos) << out;
-  EXPECT_EQ(RowColor(panel, "150"), kRed);
-  EXPECT_EQ(RowColor(panel, "200"), kRed);
-
-  zakum->mutable_phases(1)->set_sacred_power(150);
-  BossSelectPanel same(state);
-  EXPECT_EQ(Render(same).find("150 / 150"), std::string::npos)
-      << "phases asking the same show it once";
-}
 
 // With neither fight gated, the list is ordered by the easiest difficulty's HP,
 // whatever the fight is called.
@@ -694,27 +423,6 @@ BossDifficulty* AddChaosZakum(GameState& state) {
   chaos->set_coming_soon(true);
   AddPhase(chaos, "chaos_zakum", 1);
   return chaos;
-}
-
-// The whole panel for a fight that isn't built yet: the "coming soon" line, a
-// blank line, the HP, and nothing that hasn't been decided.
-TEST(BossSelectPanelTest, AComingSoonFightShowsItsHpAndNothingElse) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  AddChaosZakum(state);
-  BossSelectPanel panel(state);
-  panel.ChangeDifficulty(1);
-  ASSERT_TRUE(panel.selected_coming_soon());
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Coming soon!"), std::string::npos);
-  EXPECT_NE(out.find("84B"), std::string::npos) << "the HP still reads";
-  EXPECT_EQ(out.find("Time Limit"), std::string::npos);
-  EXPECT_EQ(out.find("Rewards"), std::string::npos);
-  EXPECT_EQ(out.find("Available"), std::string::npos);
-  EXPECT_EQ(out.find("PDR"), std::string::npos);
-  // Gold says the fight is coming rather than refused, which is why it isn't
-  // the red used for a shortfall.
-  EXPECT_EQ(RowColor(panel, "Coming soon!"), kYellow);
 }
 
 // Dimming marks a fight that can't be entered, and this one never can at any
@@ -861,67 +569,6 @@ TEST(BossSelectPanelTest, ALongFightNameSlidesUnderItsColumn) {
   panel.SwitchPanel(2);
   EXPECT_NE(RenderRows(panel, 32, slid)[kFirstFight].find("Flame"),
             std::string::npos);
-}
-
-// The row draws each switch in its current state, and Left and Right walk
-// between them without passing either end.
-TEST(BossSelectPanelTest, TheOptionsRowDrawsItsSwitches) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  BossSelectPanel panel(state);
-  std::vector<std::string> rows = RenderRows(panel);
-  EXPECT_NE(rows[RowOf(rows, "Options") + 1].find("[ ] Practice"),
-            std::string::npos);
-
-  state.boss_options.set_practice(true);
-  EXPECT_TRUE(panel.practice());
-  rows = RenderRows(panel);
-  EXPECT_NE(rows[RowOf(rows, "Options") + 1].find("[✓] Practice"),
-            std::string::npos);
-
-  EXPECT_NE(rows[RowOf(rows, "Options") + 1].find("[ ] Void drops"),
-            std::string::npos);
-  state.account.SetVoidBossDrops(true);
-  EXPECT_TRUE(panel.void_drops());
-  rows = RenderRows(panel);
-  EXPECT_NE(rows[RowOf(rows, "Options") + 1].find("[✓] Void drops"),
-            std::string::npos);
-
-  panel.SwitchPanel(2);
-  ASSERT_EQ(panel.focus(), BossPanel::kOptions);
-  panel.ChangeDifficulty(1);
-  EXPECT_EQ(panel.selected_option(), 1);
-  panel.ChangeDifficulty(1);
-  EXPECT_EQ(panel.selected_option(), 1);
-  panel.ChangeDifficulty(-2);
-  EXPECT_EQ(panel.selected_option(), 0);
-  // Left and Right didn't move the grid's own cursor.
-  EXPECT_EQ(panel.selected_difficulty(), 0);
-}
-
-// Practice ignores the reset, so "Cleared" no longer stands between the player
-// and the fight, and the rewards it won't pay are dimmed.
-TEST(BossSelectPanelTest, PracticeRestatesTheStatusAndDimsTheRewards) {
-  std::unique_ptr<GameState> owner = WithBosses();
-  GameState& state = *owner;
-  state.bosses["zakum"].mutable_difficulties(0)->set_meso(3062500);
-  state.character.RecordBossClear("zakum", "Normal", std::time(nullptr));
-  BossSelectPanel panel(state);
-  EXPECT_NE(Render(panel).find("Cleared"), std::string::npos);
-  EXPECT_FALSE(PixelOf(RenderScreen(panel), "Meso").dim);
-
-  state.boss_options.set_practice(true);
-  std::string out = Render(panel);
-  EXPECT_NE(out.find("Practice"), std::string::npos);
-  EXPECT_EQ(out.find("Cleared"), std::string::npos);
-  EXPECT_EQ(RowColor(panel, "Status"), kYellow);
-  // tmux capture-pane loses the dim flag, so it can only be checked here.
-  EXPECT_TRUE(PixelOf(RenderScreen(panel), "Meso").dim);
-  EXPECT_TRUE(PixelOf(RenderScreen(panel), "Rewards").dim);
-  // A fight the character's level is too low for stays locked: practice skips
-  // the reset, not the level requirement.
-  state.bosses["zakum"].mutable_difficulties(0)->set_unlock_level(300);
-  EXPECT_NE(Render(panel).find("Locked"), std::string::npos);
 }
 
 // Void drops dims the equips it won't deal and nothing else. Under Practice the

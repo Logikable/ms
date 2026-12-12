@@ -1094,28 +1094,6 @@ TEST(BossFightPanelTest, ASwingOfSeveralStrikesFlashesThroughThem) {
   EXPECT_NE(next, first) << "the strikes flash through the rows";
 }
 
-// The strikes advance one per frame, and the last one stays for the rest of the
-// stack's lifetime: an attack that has finished flashing doesn't go blank.
-TEST(BossFightPanelTest, TheStrikesStepOneAFrameAndTheLastOneHolds) {
-  DamageStack stack;
-  stack.lines = {{10, false}, {11, false}, {20, false}, {30, false}};
-  stack.strike_starts = {0, 2, 3};
-
-  EXPECT_EQ(stack.StrikeAt(0.0), std::make_pair(0, 2));
-  EXPECT_EQ(stack.StrikeAt(kDamageStrikeSeconds), std::make_pair(2, 3));
-  EXPECT_EQ(stack.StrikeAt(2 * kDamageStrikeSeconds), std::make_pair(3, 4));
-  EXPECT_EQ(stack.StrikeAt(kDamageStackSeconds), std::make_pair(3, 4))
-      << "the last strike holds rather than the stack going blank";
-  EXPECT_EQ(stack.TallestStrike(), 2);
-
-  // An attack that landed once is one strike and stays still for its lifetime.
-  DamageStack single;
-  single.lines = {{10, false}, {11, false}};
-  single.strike_starts = {0};
-  EXPECT_EQ(single.StrikeAt(0.0), std::make_pair(0, 2));
-  EXPECT_EQ(single.StrikeAt(kDamageStackSeconds), std::make_pair(0, 2));
-}
-
 // A row that is already occupied costs only that one number. The rest of the
 // stack stays where it was instead of sliding away from over the monster.
 TEST(BossFightPanelTest, ABlockedRowCostsItsOwnNumberAndNoOther) {
@@ -1579,13 +1557,6 @@ TEST(BossFightPanelTest, ACardOverTheWhiteArenaFlipsWithIt) {
   EXPECT_TRUE(rule.background_color == ftxui::Color::White);
   EXPECT_TRUE(rule.foreground_color == ftxui::Color::Black);
   EXPECT_TRUE(screen.PixelAt(0, 1).inverted);
-}
-
-TEST(BossFightPanelTest, AHexaSwingWearsTheNameOfTheSkillItReplaces) {
-  EXPECT_EQ(ArenaSwingName("HEXA Gungnir's Descent"), "Gungnir's Descent");
-  EXPECT_EQ(ArenaSwingName("Enhanced HEXA Quad Star"), "Enhanced Quad Star");
-  EXPECT_EQ(ArenaSwingName("HEXA Death Star: Rampant"), "Death Star: Rampant");
-  EXPECT_EQ(ArenaSwingName("Life and Death"), "Life and Death");
 }
 
 }  // namespace

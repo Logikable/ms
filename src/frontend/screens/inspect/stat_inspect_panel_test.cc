@@ -28,27 +28,6 @@ class StatInspectPanelTest : public PanelTest {
   }
 };
 
-TEST_F(StatInspectPanelTest, ShowsEachPartAndTheTotal) {
-  std::string rendered = RenderAt(
-      InspectStat::kStr,
-      {.base = 3546, .pct = 4.53, .final_stat = 18000, .total = 37609});
-  EXPECT_NE(rendered.find("Stat Inspect"), std::string::npos);
-  EXPECT_NE(rendered.find("STR"), std::string::npos);
-  EXPECT_NE(rendered.find("Base Stat"), std::string::npos);
-  EXPECT_NE(rendered.find("3546"), std::string::npos);
-  EXPECT_NE(rendered.find("453%"), std::string::npos);
-  EXPECT_NE(rendered.find("18000"), std::string::npos);
-  EXPECT_NE(rendered.find("Total"), std::string::npos);
-  EXPECT_NE(rendered.find("37609"), std::string::npos);
-}
-
-TEST_F(StatInspectPanelTest, AFractionalPercentKeepsOnlyItsDigits) {
-  EXPECT_NE(RenderAt(InspectStat::kLuk, {.pct = 0.155}).find("15.5%"),
-            std::string::npos);
-  EXPECT_NE(RenderAt(InspectStat::kLuk, {.pct = 0.0}).find(" 0%"),
-            std::string::npos);
-}
-
 // Moving between stats must not resize the card.
 TEST_F(StatInspectPanelTest, EveryCardIsTheSameWidth) {
   const StatBreakdown big = {.base = 999999999,

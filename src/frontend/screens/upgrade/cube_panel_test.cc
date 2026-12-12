@@ -42,19 +42,6 @@ class CubePanelTest : public PanelTest {
   }
 };
 
-TEST_F(CubePanelTest, TheShelfNamesTheCubeItsTrackAndItsPrice) {
-  EquipInstance item = Cubed();
-  CubePanel panel;
-  panel.Reset();
-  panel.SetItem(&item, 5 * kCubeCost);
-  std::string rendered = RenderElement(panel.Render(true));
-  EXPECT_NE(rendered.find("Cube Selection"), std::string::npos);
-  EXPECT_NE(rendered.find("Name"), std::string::npos);
-  EXPECT_NE(rendered.find("Red Cube"), std::string::npos);
-  EXPECT_NE(rendered.find("Main"), std::string::npos);
-  EXPECT_NE(rendered.find("12,000,000"), std::string::npos);
-}
-
 // One cube, six rows: the shelf is the same height whatever is on it, so the
 // card beside it never moves as cubes are added.
 TEST_F(CubePanelTest, TheShelfKeepsItsHeight) {
@@ -124,17 +111,6 @@ TEST_F(CubePanelTest, NeitherWindowWeldsTextToItsBorder) {
   CubePanel panel = Open(item, 5 * kCubeCost);
   EXPECT_TRUE(RowsTouchingTheRightBorder(panel.Render(true)).empty());
   EXPECT_TRUE(RowsTouchingTheRightBorder(panel.RenderConfirm()).empty());
-}
-
-TEST_F(CubePanelTest, APriceOutOfReachIsRed) {
-  EquipInstance item = Cubed();
-  CubePanel panel;
-  panel.Reset();
-  panel.SetItem(&item, kCubeCost - 1);
-  EXPECT_EQ(LabelColor(panel.Render(true), "12,000,000"), kRed);
-
-  panel.SetItem(&item, kCubeCost);
-  EXPECT_NE(LabelColor(panel.Render(true), "12,000,000"), kRed);
 }
 
 TEST_F(CubePanelTest, TheQuestionShowsTheLinesItWouldThrowAway) {

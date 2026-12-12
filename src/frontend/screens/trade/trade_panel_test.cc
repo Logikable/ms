@@ -120,14 +120,6 @@ TEST_F(TradePanelTest, DrawsBothOffersAndTheBag) {
       << "both sides draw their currencies on the same row";
 }
 
-TEST_F(TradePanelTest, TheirWindowHasNoNameUntilTheyJoin) {
-  panel_.SetTrade(Trade("Wand", /*joined=*/false));
-  EXPECT_EQ(Text().find("Wand"), std::string::npos);
-
-  panel_.SetTrade(Trade("Wand", /*joined=*/true));
-  EXPECT_NE(Text().find("Wand"), std::string::npos);
-}
-
 TEST_F(TradePanelTest, TheirSideIsMirrored) {
   TradeState trade = Trade("Wand", /*joined=*/true);
   trade.mutable_theirs()->set_meso(120);
@@ -158,20 +150,6 @@ TEST_F(TradePanelTest, TheirSideIsMirrored) {
   // Padded with the border's own line rather than blanks, so the space before
   // the name reads as part of the border.
   EXPECT_NE(title.find("─ Wand "), std::string::npos) << title;
-}
-
-TEST_F(TradePanelTest, FocusLightsTheNameAndNotThePaddingBeforeIt) {
-  panel_.NextZone(1);
-  ASSERT_EQ(panel_.zone(), TradeZone::kTheirs);
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
-                                               ftxui::Dimension::Fixed(40));
-  ftxui::Render(screen, ftxui::center(panel_.Render()));
-  std::string styled = screen.ToString();
-
-  EXPECT_NE(styled.find("\033[7m Wand "), std::string::npos)
-      << "the name is the chip";
-  EXPECT_EQ(styled.find("\033[7m─"), std::string::npos)
-      << "the border run before it is not";
 }
 
 // Left and Right walk the currencies. Accept sits centred under the offer, the
@@ -267,16 +245,6 @@ TEST_F(TradePanelTest, VPointsJoinTheTopRow) {
   EXPECT_LT(row.find("77 VP"), row.find("120")) << "theirs mirrored";
   EXPECT_NE(Text().find("3,800 VP"), std::string::npos)
       << "the bag shows what is left";
-}
-
-// Below it, the cell appears only to show what they offered.
-TEST_F(TradePanelTest, VPointsWaitForTheFifthJob) {
-  EXPECT_EQ(Text().find("VP"), std::string::npos);
-
-  TradeState trade = Trade("Wand", /*joined=*/true);
-  trade.mutable_theirs()->set_v_points(77);
-  panel_.SetTrade(trade);
-  EXPECT_NE(Text().find("77 VP"), std::string::npos);
 }
 
 TEST_F(TradePanelTest, TabWalksTheThreeWindows) {

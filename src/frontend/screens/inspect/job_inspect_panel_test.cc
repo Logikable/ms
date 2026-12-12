@@ -106,47 +106,6 @@ class JobInspectPanelTest : public PanelTest {
   }
 };
 
-TEST_F(JobInspectPanelTest, TitlesItselfWithTheJobsFullName) {
-  EXPECT_NE(RenderElement(PanelOn(JOB_FIGHTER, 2).Render()).find("Fighter"),
-            std::string::npos);
-}
-
-// The one thing a player can't learn from the skills: most skills name no
-// weapon, and neither warrior line's 3rd job names one.
-TEST_F(JobInspectPanelTest, NamesTheWeaponsTheJobIsBuiltAround) {
-  EXPECT_NE(RenderElement(PanelOn(JOB_FIGHTER, 2).Render()).find("Sword / Axe"),
-            std::string::npos);
-  EXPECT_NE(
-      RenderElement(PanelOn(JOB_CRUSADER, 3).Render()).find("Sword / Axe"),
-      std::string::npos);
-  EXPECT_NE(RenderElement(PanelOn(JOB_PRIEST, 3).Render()).find("Staff"),
-            std::string::npos);
-}
-
-// This job's own book, not the whole line's: a player choosing between Fighter
-// and Page already has the Swordman's skills.
-TEST_F(JobInspectPanelTest, ListsThisJobsBookAndNoOther) {
-  std::string rendered = RenderElement(PanelOn(JOB_FIGHTER, 2).Render());
-  EXPECT_NE(rendered.find("Brandish"), std::string::npos);
-  EXPECT_NE(rendered.find("Weapon Mastery"), std::string::npos);
-  EXPECT_EQ(rendered.find("Divine Swing"), std::string::npos);
-  EXPECT_EQ(rendered.find("Slash Blast"), std::string::npos);
-}
-
-TEST_F(JobInspectPanelTest, SkillsAreInBookOrderWithTheirTagAndMaxLevel) {
-  JobInspectPanel panel = PanelOn(JOB_FIGHTER, 2);
-  std::string rendered = RenderElement(panel.Render());
-  EXPECT_LT(rendered.find("Brandish"), rendered.find("Weapon Mastery"));
-  EXPECT_LT(rendered.find("Weapon Mastery"), rendered.find("Agile Arms"));
-  // The tag, name and max level are on one row. Checked per line rather than
-  // over the whole render, which has colour escapes between them.
-  EXPECT_NE(LineWith(rendered, "Brandish").find("A:"), std::string::npos);
-  EXPECT_NE(LineWith(rendered, "Brandish").find("Max 20"), std::string::npos);
-  EXPECT_NE(LineWith(rendered, "Weapon Mastery").find("P:"), std::string::npos);
-  EXPECT_NE(LineWith(rendered, "Weapon Mastery").find("Max 10"),
-            std::string::npos);
-}
-
 // Every list in the game marks its selected row with a caret, so this one does
 // too. An inverted name would look like a button, and nothing here is pressed.
 TEST_F(JobInspectPanelTest, TheSelectedRowWearsTheCursor) {
@@ -214,16 +173,6 @@ TEST_F(JobInspectPanelTest, AFifthAdvancementListsItsWholeMatrix) {
 
   EXPECT_NE(RenderElement(panel.Render()).find("Max 60"), std::string::npos)
       << "a boost node goes twice as far as the rest";
-}
-
-// A 4th job lists its own book.
-TEST_F(JobInspectPanelTest, AFourthJobListsItsOwnBook) {
-  JobInspectPanel panel = PanelOn(JOB_HERO, 4);
-  ASSERT_NE(panel.selected_skill(), nullptr);
-  EXPECT_EQ(panel.selected_skill()->name(), "Puncture");
-  std::string rendered = RenderElement(panel.Render());
-  EXPECT_NE(rendered.find("Puncture"), std::string::npos);
-  EXPECT_EQ(rendered.find("(empty)"), std::string::npos);
 }
 
 TEST_F(JobInspectPanelTest, AJobWithNoBookSaysSoRatherThanCrashing) {

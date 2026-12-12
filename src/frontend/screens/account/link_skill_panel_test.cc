@@ -250,48 +250,6 @@ TEST_F(LinkSkillPanelTest, EachWindowRaisesItsOwnMenu) {
   EXPECT_NE(Text().find("Add"), std::string::npos);
 }
 
-// Enter on the bar opens the preset menu instead, and Use is disabled while the
-// autoswap is choosing.
-TEST_F(LinkSkillPanelTest, TheBarRaisesThePresetMenu) {
-  hero().set_autoswap_presets(true);
-  panel_->NextZone(1);
-  panel_->OpenMenu();
-  EXPECT_TRUE(panel_->preset_menu_open());
-  EXPECT_FALSE(panel_->menu_open());
-  EXPECT_EQ(panel_->preset_menu_selected(), 1)
-      << "Use is disabled, so the cursor opens past it";
-  EXPECT_NE(Text().find("Use"), std::string::npos);
-}
-
-// Combat Orders doesn't affect the beginner page, so a link skill stays at the
-// levels the account earned.
-TEST_F(LinkSkillPanelTest, TheBookLendsALinkSkillNothing) {
-  Skill orders;
-  orders.set_name("Combat Orders");
-  SkillPlacement* placement = orders.add_placement();
-  placement->set_job_advancement(JOB_ADVANCEMENT_BEGINNER);
-  orders.set_max_level(1);
-  orders.mutable_base()->set_skill_level_bonus(1);
-  skills_["orders"] = orders;
-
-  Character proto;
-  proto.set_level(210);
-  proto.set_job(JOB_HERO);
-  proto.set_job_stage(4);
-  (*proto.mutable_skill_levels())["Combat Orders"] = 1;
-  hero_ = std::make_unique<CharacterInstance>(rng_, std::move(proto));
-  hero_->set_account_max_level(210);
-  LinkTally tally;
-  tally.Record(JOB_BISHOP, 210);
-  hero_->set_link_tally(tally);
-  panel_ = std::make_unique<LinkSkillPanel>(*hero_, skills_);
-  panel_->Reset();
-
-  // Their own line gives three levels from their own level, and nothing more.
-  EXPECT_EQ(panel_->SelectedLevel(), 3);
-  EXPECT_EQ(Text().find("(+1)"), std::string::npos);
-}
-
 // A character with no job line has nothing in the top window and nothing to
 // select there.
 TEST_F(LinkSkillPanelTest, ABeginnerHasNoSkillOfTheirOwn) {

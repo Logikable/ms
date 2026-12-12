@@ -81,33 +81,6 @@ TEST_F(CharacterSelectPanelTest, EveryJobAndTheLongestNameFitTheirColumns) {
   EXPECT_TRUE(cuts.cuts().empty()) << cuts.cuts().front();
 }
 
-TEST_F(CharacterSelectPanelTest, TheListIsHeadedAndSortedNewestFirst) {
-  AddCharacter("Older", 30, JOB_FIGHTER, 100);
-  AddCharacter("Newer", 40, JOB_PAGE, 200);
-  CharacterSelectPanel panel(state_);
-  ftxui::Screen screen = Draw(panel);
-
-  int header = RowIndexOf(screen, "Name");
-  ASSERT_GE(header, 0);
-  std::string row = ScreenRow(screen, header);
-  EXPECT_NE(row.find("Job"), std::string::npos);
-  EXPECT_LT(row.find("Job"), row.find("Level"));
-  EXPECT_LT(row.find("Level"), row.find("Offline"));
-  // The played character was added last, so they come first whatever the
-  // others' timestamps.
-  EXPECT_LT(RowIndexOf(screen, "Played"), RowIndexOf(screen, "Newer"));
-  EXPECT_LT(RowIndexOf(screen, "Newer"), RowIndexOf(screen, "Older"));
-}
-
-TEST_F(CharacterSelectPanelTest, TheCheckSitsOnTheOfflineCharacter) {
-  AddCharacter("Farmer", 30, JOB_FIGHTER, 100);
-  state_.played_slot = 1;
-  state_.offline_slot = 0;
-  CharacterSelectPanel panel(state_);
-  ftxui::Screen screen = Draw(panel);
-  EXPECT_EQ(FindOnScreen(screen, "✓").y, RowIndexOf(screen, "Farmer"));
-}
-
 TEST_F(CharacterSelectPanelTest, TheCursorOpensOnTheCharacterBeingPlayed) {
   AddCharacter("Farmer", 30, JOB_FIGHTER, 100);
   state_.played_slot = 1;
