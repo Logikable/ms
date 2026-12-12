@@ -373,6 +373,56 @@ TEST(ComputeCombatParamsTest, AHeldSwingIsPricedAsAFullHold) {
               1e-6);
 }
 
+// HEXA Blizzard's points on Lightning Orb's finish reach the finish and leave
+// the pulses alone.
+TEST(ComputeCombatParamsTest, ABoostCanRaiseAHeldSwingsFinish) {
+  Skill orb;
+  orb.set_name("Lightning Orb");
+  orb.set_kind(SKILL_KIND_ATTACK);
+  PlaceIn(orb, JOB_ADVANCEMENT_SWORDMAN);
+  orb.set_max_level(1);
+  orb.set_lines(15);
+  orb.set_base_delay_ms(960);
+  orb.mutable_base()->set_skill_pct(1.35);
+  Channel* channel = orb.mutable_channel();
+  channel->set_pulse_interval_ms(150);
+  channel->set_max_pulses(12);
+  channel->mutable_finish()->set_lines(15);
+  channel->mutable_finish()->mutable_base()->set_skill_pct(7.02);
+  Skill blizzard;
+  blizzard.set_name("Blizzard");
+  blizzard.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(blizzard, JOB_ADVANCEMENT_SWORDMAN);
+  blizzard.set_max_level(1);
+  SkillBoost* boost = blizzard.add_boost();
+  boost->set_skill_name("Lightning Orb");
+  boost->set_finish_skill_pct(1.33);
+
+  auto price = [&](bool boosted) {
+    std::map<std::string, Skill> book = {{"lightning_orb", orb}};
+    if (boosted) {
+      book["blizzard"] = blizzard;
+    }
+    GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                    {{"field", TwoSnailMap()}}, book);
+    state.current_map = "field";
+    EquipSword(state);
+    GrantFirstJobSp(state, 2);
+    EXPECT_TRUE(state.character.LearnSkill(orb, 1));
+    if (boosted) {
+      EXPECT_TRUE(state.character.LearnSkill(blizzard, 1));
+    }
+    CombatParams params = ComputeCombatParams(state);
+    return params.attacks[IndexOfAttack(params.attacks, "Lightning Orb")];
+  };
+  AttackOption plain = price(false);
+  AttackOption raised = price(true);
+  ASSERT_EQ(raised.groups.size(), 2u);
+  EXPECT_DOUBLE_EQ(raised.groups[0].damage[0], plain.groups[0].damage[0]);
+  EXPECT_NEAR(raised.groups[1].damage[0] / plain.groups[1].damage[0],
+              (7.02 + 1.33) / 7.02, 1e-6);
+}
+
 // Trickblade's shape: a skill that defines a wound, names the attacks that
 // leave it, and has a stronger form used while the wound is active, priced as a
 // separate attack at the same level.

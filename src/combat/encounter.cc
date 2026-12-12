@@ -332,7 +332,7 @@ void AddSwingHit(const SwingHit& hit, const OffenseStats& offense, int level,
 // speed doesn't change the pulse rate, since it belongs to the skill.
 void AddChannel(const Skill& skill, const OffenseStats& offense, int level,
                 const std::vector<CombatType>& types, double speed_factor,
-                AttackOption& attack) {
+                double finish_bonus, AttackOption& attack) {
   const Channel& channel = skill.channel();
   if (channel.max_pulses() <= 0 || channel.pulse_interval_ms() <= 0) {
     return;
@@ -345,7 +345,10 @@ void AddChannel(const Skill& skill, const OffenseStats& offense, int level,
   // Some holds end without a strike; pricing an empty one would add a group
   // that deals a floor of 1 damage per enemy.
   if (channel.has_finish()) {
-    AddSwingHit(channel.finish(), offense, level, types, attack);
+    SwingHit finish = channel.finish();
+    finish.mutable_base()->set_skill_pct(finish.base().skill_pct() +
+                                         finish_bonus);
+    AddSwingHit(finish, offense, level, types, attack);
   }
   ChannelHold& hold = attack.channel;
   hold.hp_recover_pct = pulse_recover;
@@ -842,7 +845,9 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
     // SkillBoost::extra_hit.
     std::map<std::string, SkillBonus>::const_iterator aimed =
         derived.skill_bonus.find(skill->name());
+    double finish_bonus = 0.0;
     if (aimed != derived.skill_bonus.end()) {
+      finish_bonus = aimed->second.finish_skill_pct;
       for (const SwingHit& hit : aimed->second.extra_hit) {
         AddSwingHit(hit, offense, level, types, attack);
       }
@@ -852,7 +857,8 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
       attack.wound_max_stacks = aimed->second.wound_max_stacks;
       attack.wound_seconds = aimed->second.wound_seconds * speed_factor;
     }
-    AddChannel(*skill, offense, level, types, speed_factor, attack);
+    AddChannel(*skill, offense, level, types, speed_factor, finish_bonus,
+               attack);
     AddStrikeTimes(*skill, speed_factor, attack);
   }
   // The plain stats everything triggered by the attack is priced from: no

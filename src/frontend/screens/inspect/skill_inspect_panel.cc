@@ -822,6 +822,13 @@ std::string MarkBoostText(const SkillBoost& boost, int level) {
                    " DoT Damage per Tick",
                gains);
   }
+  double finish_pct = boost.finish_skill_pct() +
+                      boost.finish_skill_pct_per_level() * (level - 1);
+  if (finish_pct != 0.0) {
+    AppendGain((finish_pct > 0.0 ? "+" : "") + FormatPercent(finish_pct) +
+                   " Finishing Attack Damage",
+               gains);
+  }
   // Seconds rather than a percentage, which is how GMS states it and the only
   // readable way: the target's page shows the whole ladder.
   double dot_seconds = boost.dot_duration_seconds() +

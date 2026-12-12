@@ -450,6 +450,8 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   into.dot_duration_seconds +=
       boost.dot_duration_seconds() +
       boost.dot_duration_seconds_per_level() * (level - 1);
+  into.finish_skill_pct += boost.finish_skill_pct() +
+                           boost.finish_skill_pct_per_level() * (level - 1);
   // This multiplies rather than adds, so two would compound. Nothing grants
   // two; multiplying is what the lever means.
   if (boost.final_attack_chance_mult() > 0.0) {

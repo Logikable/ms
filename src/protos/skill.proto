@@ -1575,6 +1575,11 @@ message SkillBoost {
   // gives Life and Death's slashes 20% final damage under Throwing Star
   // Barrage, not its stars. Only final_dmg_pct is read this way.
   bool skips_pulse = 27;
+  // Points on the named skill's held finish (Channel.finish), which has its own
+  // multiplier, as dot_skill_pct is for a burn. HEXA Blizzard raises Lightning
+  // Orb's finishing attack this way.
+  double finish_skill_pct = 29;
+  double finish_skill_pct_per_level = 30;
 }
 
 // One of SkillBoost.step.

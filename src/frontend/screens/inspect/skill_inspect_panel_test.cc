@@ -741,6 +741,17 @@ TEST_F(SkillInspectPanelTest, AGatedBoostSaysNothingUntilItsLevel) {
                   "+60% DoT Damage per Tick"),
             std::string::npos);
 
+  // Points on a held skill's finish name the finish, not the pulses.
+  Skill blizzard = IronBody();
+  blizzard.set_max_level(30);
+  SkillBoost* orb = blizzard.add_boost();
+  orb->set_skill_name("Lightning Orb");
+  orb->set_finish_skill_pct(0.75);
+  orb->set_finish_skill_pct_per_level(0.02);
+  EXPECT_NE(RowIn(RenderAt(blizzard, 30), "Boosts Lightning Orb",
+                  "+133% Finishing Attack Damage"),
+            std::string::npos);
+
   // The burn's duration is shown in seconds, the only way it can be: GMS states
   // them, and the ladder they follow is on the named skill's own page.
   Skill aftermath = IronBody();

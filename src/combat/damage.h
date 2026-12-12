@@ -259,6 +259,8 @@ struct SkillBonus {
   // Seconds added to the named skill's burn, which has its own timer. See
   // SkillBoost::dot_duration_seconds.
   double dot_duration_seconds = 0.0;
+  // Points on the named skill's held finish. See SkillBoost::finish_skill_pct.
+  double finish_skill_pct = 0.0;
   // Extra hits added to the named skill's attack, already evaluated at the
   // granting skill's level, so each has its full damage in `base` and no
   // per-level value. See SkillBoost::extra_hit.
