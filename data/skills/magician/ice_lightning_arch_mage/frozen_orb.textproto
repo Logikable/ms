@@ -1,5 +1,5 @@
-# One swing of 19 lines, not a summon, so the player pays the 660ms throw; as a
-# summon those strikes would come free. The client gives the rate in attackDelay
+# One swing of 19 one-line shards, each rolling Blizzard, not a summon, so the
+# player pays the 660ms throw; as a summon those strikes would come free. The client gives the rate in attackDelay
 # and the lifetime in time.
 #
 # It freezes nothing: GMS says it slows, where every other ice skill states a
@@ -16,7 +16,9 @@ required_equip_type: EQUIP_TYPE_STAFF
 exceeds_master_level: true
 base_delay_ms: 660
 max_enemies: 8
-lines: 19
+lines: 1
+casts: 19
+final_attack_per_cast: true
 cooldown_seconds: 5.0
 base { skill_pct: 1.04 }
 per_level { skill_pct: 0.04 }

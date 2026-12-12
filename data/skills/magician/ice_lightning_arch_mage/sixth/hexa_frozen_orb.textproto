@@ -1,5 +1,7 @@
 # GMS (2241002): 264+7x% on 8, a shard every 160ms for 4s, at most 20 on an
-# enemy. It stops on a boss, so a boss takes all 20.
+# enemy. It stops on a boss, so a boss takes all 20. Each shard is an attack
+# of its own, rolling HEXA Blizzard: KMS counts a use per shard (1160-1280),
+# and only then do its 1448-1511 Blizzard procs add up.
 name: "HEXA Frozen Orb"
 description:
   "Create and throw a frozen orb that fires ice shards everywhere to deal ice "
@@ -16,7 +18,9 @@ inherits_boosts: true
 required_equip_type: EQUIP_TYPE_STAFF
 base_delay_ms: 660
 max_enemies: 8
-lines: 20
+lines: 1
+casts: 20
+final_attack_per_cast: true
 cooldown_seconds: 5.0
 base { skill_pct: 2.71 }
 per_level { skill_pct: 0.07 }
