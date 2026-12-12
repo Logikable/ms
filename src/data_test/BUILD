@@ -24,10 +24,42 @@ cc_test(
     ],
 )
 
+# The two slow cases (a level-190 search, a 280 HEXA buyout) are in
+# bis_slow_test, run by tools/deploy_web.py, so the suite stays fast.
 cc_test(
     name = "bis_test",
+    size = "small",
+    srcs = ["bis_test.cc"],
+    args = ["--gtest_filter=-BisSearchTest.*:BisSixthJobTest.*"],
+    deps = [
+        "//src:build_config",
+        "//src:embedded_data",
+        "//src:game_state",
+        "//src:proto_loader",
+        "//src/character",
+        "//src/character:inner_ability",
+        "//src/character:stat_preset",
+        "//src/character/account:familiar",
+        "//src/character/account:legion",
+        "//src/character/force:symbol",
+        "//src/character/matrix:hexa_matrix",
+        "//src/character/matrix:hexa_stat",
+        "//src/combat:bis_rate",
+        "//src/item",
+        "//src/item:equip_instance",
+        "//src/item/upgrade:flame",
+        "//src/item/upgrade:potential",
+        "//src/protos:bis_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "bis_slow_test",
     size = "medium",
     srcs = ["bis_test.cc"],
+    args = ["--gtest_filter=BisSearchTest.*:BisSixthJobTest.*"],
+    tags = ["manual"],
     deps = [
         "//src:build_config",
         "//src:embedded_data",

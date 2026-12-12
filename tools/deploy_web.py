@@ -251,6 +251,8 @@ def main():
     ap.add_argument("--site", help="where to assemble the site (kept)")
     args = ap.parse_args()
 
+    # Kept out of the suite for speed (see src/data_test/BUILD).
+    run(["bazelisk", "test", "//src/data_test:bis_slow_test"], cwd=ROOT)
     site_tar = build_site()
     encode_music()
     keep = args.site is not None
