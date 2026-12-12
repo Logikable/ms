@@ -1320,6 +1320,11 @@ std::vector<Row> SwingRiderRows(const Skill& skill, int level) {
     double per_hit =
         side.base().skill_pct() + side.per_level().skill_pct() * (level - 1);
     std::string text = SwingText(per_hit, side.lines(), casts);
+    if (side.chance() > 0.0) {
+      text = FormatPercent(std::min(
+                 1.0, side.chance() + side.chance_per_level() * (level - 1))) +
+             " for " + text;
+    }
     if (side.max_enemies() > 0 && side.max_enemies() != skill.max_enemies()) {
       text += ", " + std::to_string(side.max_enemies()) + " enemies";
     }

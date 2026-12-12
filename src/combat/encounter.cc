@@ -681,9 +681,13 @@ void AddSideStrike(const Character& proto, const EquipStats& equipped,
   strike.scatter_hits_per_dot = side.scatter().hits_per_dot();
   strike.scatter_max_hits = side.scatter().max_hits();
   strike.scatter_max_hits_per_enemy = side.scatter().max_hits_per_enemy();
+  double share =
+      side.chance() > 0.0
+          ? std::min(1.0, side.chance() + side.chance_per_level() * (level - 1))
+          : 1.0;
   std::vector<double> once;
   for (const CombatType& type : types) {
-    once.push_back(ExpectedAttackDamage(stats, *type.mob));
+    once.push_back(ExpectedAttackDamage(stats, *type.mob) * share);
   }
   // One group per strike, like extra hits: Mighty Mjolnir leaves a shockwave on
   // every enemy the hammer hits, and each rolls separately.

@@ -981,9 +981,9 @@ TEST(SkillDataTest, EveryAutoModeSaysWhenItFiresAndForHowMuch) {
   }
 }
 
-// A side strike needs all three things that make one: damage, a cooldown, and a
-// row on the skill page. With no cooldown it would fire on every swing, which
-// is what extra_hit already does.
+// A side strike needs all three things that make one: damage, a cooldown or a
+// chance, and a row on the skill page. With neither it would fire on every
+// swing, which is what extra_hit already does.
 TEST(SkillDataTest, EverySideStrikeSaysWhenItFiresAndForHowMuch) {
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     if (!entry.second.has_side_strike()) {
@@ -993,7 +993,7 @@ TEST(SkillDataTest, EverySideStrikeSaysWhenItFiresAndForHowMuch) {
     // Its own cooldown, or the swing's. A strike attached to a skill with no
     // cooldown would fire on every swing.
     EXPECT_TRUE(side.cooldown_seconds() > 0.0 ||
-                entry.second.cooldown_seconds() > 0.0)
+                entry.second.cooldown_seconds() > 0.0 || side.chance() > 0.0)
         << entry.first << "'s side strike would go out on every swing";
     EXPECT_GT(side.base().skill_pct(), 0.0)
         << entry.first << "'s side strike would go out for nothing";
@@ -1523,6 +1523,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
       {JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE, {{EQUIP_TYPE_STAFF}}},
       {JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE, {{EQUIP_TYPE_STAFF}}},
       {JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V, {{EQUIP_TYPE_STAFF}}},
+      {JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI, {{EQUIP_TYPE_STAFF}}},
       {JOB_ADVANCEMENT_FIRE_POISON_WIZARD, {{EQUIP_TYPE_STAFF}}},
       {JOB_ADVANCEMENT_FIRE_POISON_MAGE, {{EQUIP_TYPE_STAFF}}},
       {JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE, {{EQUIP_TYPE_STAFF}}},

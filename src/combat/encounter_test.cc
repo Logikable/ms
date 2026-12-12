@@ -3467,6 +3467,42 @@ TEST(ComputeCombatParamsTest, ASideStrikeCanBeLandedSeveralTimes) {
   EXPECT_DOUBLE_EQ(swing.side->cooldown_seconds, 0.0);
 }
 
+// HEXA Chain Lightning's current zones: a chance per swing, priced as its
+// average share of the strike and set off by every swing.
+TEST(ComputeCombatParamsTest, ASideStrikesChanceScalesItsDamage) {
+  Skill chain;
+  chain.set_name("HEXA Chain Lightning");
+  chain.set_kind(SKILL_KIND_ATTACK);
+  PlaceIn(chain, JOB_ADVANCEMENT_SWORDMAN);
+  chain.set_max_level(30);
+  chain.set_base_delay_ms(660);
+  chain.set_lines(10);
+  chain.mutable_base()->set_skill_pct(2.44);
+  SideStrike* side = chain.mutable_side_strike();
+  side->set_label("Current Zone");
+  side->set_lines(2);
+  side->set_casts(4);
+  side->set_chance(0.20);
+  side->set_chance_per_level(0.05);
+  side->mutable_base()->set_skill_pct(0.82);
+
+  GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                  {{"field", TwoSnailMap()}}, {{"chain", chain}});
+  state.current_map = "field";
+  EquipSword(state);
+  GrantFirstJobSp(state, 2);
+  ASSERT_TRUE(state.character.LearnSkill(chain, 2));
+
+  CombatParams params = ComputeCombatParams(state);
+  ASSERT_EQ(params.attacks.size(), 2u);
+  const AttackOption& swing = params.attacks[1];
+  ASSERT_NE(swing.side, nullptr);
+  // A quarter of eight lines of 82%, at level 2.
+  EXPECT_NEAR(swing.side->damage_per_hit[0] / (swing.damage_per_hit[0] / 10.0),
+              0.25 * 4.0 * 2.0 * 0.82 / 2.44, 0.01);
+  EXPECT_DOUBLE_EQ(swing.side->cooldown_seconds, 0.0);
+}
+
 // A bonus stated on the skill applies to its attack and stops there. GMS gives
 // Mighty Mjolnir's extra critical rate to the hammer that seeks a target, not
 // to the shockwave behind it. A strike states its own bonuses or has none.

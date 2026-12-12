@@ -1572,6 +1572,30 @@ TEST_F(SkillInspectPanelTest, ReadsASideStrikeWithItsWait) {
             std::string::npos);
 }
 
+// A side strike on a chance reads like a Final Attack: the chance, then what
+// it deals.
+TEST_F(SkillInspectPanelTest, ReadsASideStrikesChanceBeforeItsDamage) {
+  Skill skill;
+  skill.set_name("HEXA Chain Lightning");
+  skill.set_kind(SKILL_KIND_ATTACK);
+  PlaceIn(skill, JOB_ADVANCEMENT_HERMIT);
+  skill.set_max_level(30);
+  skill.set_description("Lightning.");
+  skill.set_max_enemies(7);
+  skill.set_lines(10);
+  skill.mutable_base()->set_skill_pct(2.44);
+  SideStrike* side = skill.mutable_side_strike();
+  side->set_label("Current Zone");
+  side->set_lines(2);
+  side->set_casts(4);
+  side->set_chance(0.205);
+  side->set_chance_per_level(0.005);
+  side->mutable_base()->set_skill_pct(0.82);
+  side->mutable_per_level()->set_skill_pct(0.02);
+
+  EXPECT_NE(RenderAt(skill, 30).find("35% for 140%"), std::string::npos);
+}
+
 // Neither half of Final Attack means anything alone, so they share a line.
 TEST_F(SkillInspectPanelTest, ReadsFinalAttackAsOneFact) {
   Skill skill;

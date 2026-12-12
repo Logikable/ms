@@ -1298,6 +1298,11 @@ message SideStrike {
   // Mjolnir's shockwave is part of the skill GMS's HEXA Enhancement raises,
   // where Showdown - Reinforce never touched Showdown's shuriken.
   bool takes_final_damage_boosts = 9;
+  // The share of swings it goes off on, as an average: the strike's damage is
+  // scaled by it, never rolled. HEXA Chain Lightning's current zones, which
+  // GMS also caps at four on the map; at one a cast they never reach it.
+  double chance = 10;
+  double chance_per_level = 11;
 }
 
 // A stronger version of a skill's attack that lands in place of every Nth
