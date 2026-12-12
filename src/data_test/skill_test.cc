@@ -1336,8 +1336,9 @@ TEST(SkillDataTest, ACutsceneTimesEveryStrike) {
     for (int i = 0; i < skill.strike_ms_size(); ++i) {
       EXPECT_GT(skill.strike_ms(i), i == 0 ? 0 : skill.strike_ms(i - 1))
           << entry.first << " strike " << i;
-      // Dark Halidom's last sweep is due 150ms past its cast.
-      EXPECT_LE(skill.strike_ms(i), skill.base_delay_ms() + 150)
+      // Frozen Lightning's second wave runs 780ms past its cast; those land at
+      // the cast's end.
+      EXPECT_LE(skill.strike_ms(i), skill.base_delay_ms() + 780)
           << entry.first << " strike " << i;
     }
   }

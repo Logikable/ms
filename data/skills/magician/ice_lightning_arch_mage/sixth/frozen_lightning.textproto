@@ -1,0 +1,55 @@
+# GMS (2241500, second wave 2241503, bloom 2241501): 32 shockwaves of 7 lines
+# and 24 of 12 at multiAttackInfo's times, the cast 6thFrozenLightning's 4020ms
+# (ndTime is that plus 1000); the last 24 fall after it and land at its end.
+# Then a bloom every 2s for 30s: KMS counts 15 (71 uses, 737 hits), so 1.98s
+# keeps the 15th inside the buff. 736,920% at 30, namu's figure.
+#
+# No element tag (the user's call): GMS keeps Jupiter Thunder's final damage
+# off it, and namu doesn't list it among Cryo Shock's triggers.
+# Invincibility during the cast is left out.
+name: "Frozen Lightning"
+description:
+  "Condenses high-pressure lightning with extreme cold then explodes it to "
+  "create a frozen landscape where lightning flows. The magic power of the "
+  "ice and lightning used on enemies within the frozen landscape periodically "
+  "blooms to deal additional damage."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_ORIGIN
+max_level: 30
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 4020
+fixed_delay: true
+cooldown_seconds: 360.0
+max_enemies: 15
+lines: 7
+casts: 32
+strike_ms: [1320, 1440, 1560, 1680, 1800, 1920, 2040, 2160, 2280, 2400, 2520,
+  2610, 2700, 2790, 2880, 2970, 3060, 3150, 3240, 3330, 3420, 3480, 3540, 3600,
+  3660, 3720, 3780, 3840, 3900, 3960, 4020, 4080, 4110, 4140, 4170, 4200, 4230,
+  4260, 4290, 4320, 4350, 4380, 4410, 4440, 4470, 4500, 4530, 4560, 4590, 4620,
+  4650, 4680, 4710, 4740, 4770, 4800]
+base { skill_pct: 3.72 }
+per_level { skill_pct: 0.12 }
+step { from_level: 10 base { ied_pct: 0.20 } }
+step { from_level: 20 base { boss_pct: 0.20 } }
+step { from_level: 30 base { ied_pct: 0.30 boss_pct: 0.30 } }
+extra_hit {
+  label: "Shockwave"
+  casts: 24
+  lines: 12
+  base { skill_pct: 4.03 }
+  per_level { skill_pct: 0.13 }
+}
+buff {
+  duration_seconds: 30.0
+  pulse {
+    label: "Magic Power Bloom"
+    cast_interval_seconds: 1.98
+    max_enemies: 15
+    lines: 15
+    max_pulses: 15
+    base { skill_pct: 8.06 }
+    per_level { skill_pct: 0.26 }
+  }
+}

@@ -7,7 +7,7 @@ description:
   "moves in a straight line even when reaching the end of terrain."
 kind: SKILL_KIND_ATTACK
 tags: SKILL_TAG_ICE
-placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 3 }
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 4 }
 hexa_node: HEXA_NODE_KIND_MASTERY
 max_level: 30
 required_skill { skill_name: "Frozen Orb Boost" level: 60 }
