@@ -1,0 +1,34 @@
+# GMS (2241005/10): 138+3x% pulses and five finishing attacks of 209+5x%, in
+# place of Lightning Orb's one of 702%. Fourteen enemies, as Lightning Orb.
+name: "HEXA Lightning Orb"
+description:
+  "Creates a large, unstable sphere of electricity to continuously zap "
+  "enemies."
+kind: SKILL_KIND_ATTACK
+tags: SKILL_TAG_LIGHTNING
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 5 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Lightning Orb Boost" level: 60 }
+supersedes_skill_name: "Lightning Orb"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 960
+max_enemies: 14
+lines: 15
+cooldown_seconds: 60.0
+base { skill_pct: 1.41 }
+per_level { skill_pct: 0.03 }
+channel {
+  pulse_interval_ms: 150
+  max_pulses: 12
+  finish_delay_ms: 200
+  damage_taken_pct: 0.50
+  finish {
+    label: "Final Attack"
+    lines: 15
+    casts: 5
+    base { skill_pct: 2.14 }
+    per_level { skill_pct: 0.05 }
+  }
+}
