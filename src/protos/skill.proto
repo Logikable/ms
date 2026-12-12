@@ -1975,6 +1975,10 @@ message Skill {
   // only against crowds: on a boss almost nothing dies, so it goes quiet
   // without needing to be told.
   int32 kills_per_cast = 35;
+  // The fourth: Freeze Stacks the character's lightning swings take off,
+  // counted exactly. Cryo Shock goes off on every tenth. Summons spend none
+  // (GMS's orbs and current zones), so only swings feed it.
+  int32 freeze_spent_per_cast = 112;
   // How many landed swings of this attack count as one toward attacks_per_cast.
   // Unset means one, the value of a normal swing.
   //

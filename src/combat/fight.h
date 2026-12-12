@@ -321,6 +321,7 @@ class CombatSim {
   // Updates the stack count: ice adds a stack per line, lightning spends one.
   // After the strike, so an attack is valued on the stacks it started with.
   void CreditFreeze(const CombatParams& params, const AttackOption& attack);
+  void CreditFreezeSpent(const CombatParams& params, int spent);
   // Hits that come with a strike rather than being part of it: the opening hit,
   // both Final Attack types, and the wide hit. Rolled after the main strike, so
   // they see the marks it consumed.
@@ -806,6 +807,8 @@ class CombatSim {
   std::vector<double> trigger_count_;
   // Kills credited toward the same casts. Whole numbers.
   std::vector<int> kill_count_;
+  // Freeze Stacks spent toward the same casts.
+  std::vector<int> freeze_spent_count_;
   // Kills since CreditKills last ran. Stored rather than read from
   // view_.kills_this_step, which resets every step, since the count belongs to
   // the skill's trigger rather than the step.

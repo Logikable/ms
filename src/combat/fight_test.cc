@@ -4642,6 +4642,28 @@ TEST(CombatSimTest, TheIceSwingBuildsThePileTheLightningSwingSpends) {
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.936, 1e-9);
 }
 
+// Cryo Shock: a strike on every fourth stack spent here, counted exactly, so
+// the first spend of two leaves it waiting and the second sets it off.
+TEST(CombatSimTest, ASkillCanFireOnFreezeStacksSpent) {
+  Mob snail = MakeMob("Snail", 1000);
+  CombatSim sim;
+  CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&snail, 0.0, 1)});
+  GiveFreezeStacks(params, /*cap=*/2);
+  AttackOption shock;
+  shock.name = "Cryo Shock";
+  shock.max_enemies = 1;
+  shock.freeze_spent_per_cast = 4;
+  shock.damage_per_hit.assign(params.types.size(), 100.0);
+  params.triggered_attacks.push_back(std::move(shock));
+
+  sim.Advance(params, 1.0);
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.968, 1e-9);
+  sim.Advance(params, 1.0);
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.836, 1e-9);
+}
+
 // Priced against every attack known, stacks would look worth building for a
 // storm two minutes from ready, and the fight would lay ice it never spends.
 TEST(CombatSimTest, FreezeIsNotLaidForASwingStillRecharging) {

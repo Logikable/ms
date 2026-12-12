@@ -1643,7 +1643,28 @@ void CombatSim::CreditFreeze(const CombatParams& params,
     // nothing would get the stack bonus for free every time.
     int lines = std::max(1, attack.lines);
     int spent = std::max(1, lines / std::max(1, attack.freeze_lines_per_spend));
+    int held = freeze_stacks_;
     freeze_stacks_ = std::max(0, freeze_stacks_ - spent);
+    CreditFreezeSpent(params, held - freeze_stacks_);
+  }
+}
+
+void CombatSim::CreditFreezeSpent(const CombatParams& params, int spent) {
+  if (spent <= 0) {
+    return;
+  }
+  const std::vector<AttackOption>& casts = TriggeredAttacks(params);
+  freeze_spent_count_.resize(casts.size(), 0);
+  for (int i = 0; i < static_cast<int>(casts.size()); ++i) {
+    const AttackOption& cast = casts[i];
+    if (cast.freeze_spent_per_cast <= 0) {
+      continue;
+    }
+    freeze_spent_count_[i] += spent;
+    while (freeze_spent_count_[i] >= cast.freeze_spent_per_cast) {
+      freeze_spent_count_[i] -= cast.freeze_spent_per_cast;
+      Strike(cast, {DamageOrigin::kSwingClock, i});
+    }
   }
 }
 

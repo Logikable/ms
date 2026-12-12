@@ -948,13 +948,14 @@ TEST(SkillDataTest, OnlyADamagingSkillStatesAKeptHalf) {
 }
 
 // An auto-attack with no timer never fires, so a skill that forgets to say when
-// silently does nothing. It can use one of three timers (seconds, swings landed
-// or enemies defeated) and needs exactly one.
+// silently does nothing. It can use one of four timers (seconds, swings landed,
+// enemies defeated or Freeze Stacks spent) and needs exactly one.
 TEST(SkillDataTest, EveryAutoAttackSaysWhenItFires) {
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     const Skill& skill = entry.second;
     int clocks = (skill.cast_interval_seconds() > 0.0) +
-                 (skill.attacks_per_cast() > 0) + (skill.kills_per_cast() > 0);
+                 (skill.attacks_per_cast() > 0) + (skill.kills_per_cast() > 0) +
+                 (skill.freeze_spent_per_cast() > 0);
     if (skill.kind() != SKILL_KIND_AUTO_ATTACK) {
       EXPECT_EQ(clocks, 0) << entry.first
                            << " sets a clock it will never be asked for";
