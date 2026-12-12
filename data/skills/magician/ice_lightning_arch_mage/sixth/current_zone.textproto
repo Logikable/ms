@@ -1,0 +1,18 @@
+# GMS (2241001): HEXA Chain Lightning's guaranteed current zone, one every 7s,
+# four attacks before it vanishes.
+name: "Current Zone"
+description:
+  "Lightning absorbed over time gathers into a current zone at the boss with "
+  "the highest Max HP."
+kind: SKILL_KIND_AUTO_ATTACK
+tags: SKILL_TAG_LIGHTNING
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 2 }
+hexa_core: "HEXA Chain Lightning"
+max_level: 30
+required_skill { skill_name: "Chain Lightning Boost" level: 60 }
+max_enemies: 6
+lines: 2
+casts: 4
+cast_interval_seconds: 7.0
+base { skill_pct: 0.82 }
+per_level { skill_pct: 0.02 }

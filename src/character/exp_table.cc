@@ -338,7 +338,7 @@ int64_t ExpToNextLevel(int level) {
 
 bool SixthJobWritten(Job job) {
   return job == JOB_BOW_MASTER || job == JOB_NIGHT_LORD ||
-         job == JOB_DARK_KNIGHT;
+         job == JOB_DARK_KNIGHT || job == JOB_ICE_LIGHTNING_ARCH_MAGE;
 }
 
 }  // namespace ms

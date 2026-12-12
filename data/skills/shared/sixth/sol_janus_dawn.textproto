@@ -20,7 +20,7 @@ placement { job_advancement: JOB_ADVANCEMENT_BOW_MASTER_VI skill_order: 15 }
 placement { job_advancement: JOB_ADVANCEMENT_MARKSMAN_VI skill_order: 5 }
 placement {
   job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI
-  skill_order: 5
+  skill_order: 7
 }
 placement {
   job_advancement: JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI

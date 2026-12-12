@@ -1,0 +1,41 @@
+# GMS (2241000/1): 242+2x% x10 on 7, +30% crit. A current zone (80+2x% x2 on
+# 6, four times) comes from 20+x/2% of casts and once every 7s; the chance is
+# averaged per cast (the user's call); the timed one is its own skill.
+name: "HEXA Chain Lightning"
+description:
+  "Attack the target with a high-voltage lightning-attribute attack that "
+  "jumps to nearby enemies, stunning them. On hit, there's a chance to create "
+  "a current zone at the location of an enemy within range. The power of "
+  "lightning is also steadily absorbed, creating guaranteed current zones "
+  "over time."
+kind: SKILL_KIND_ATTACK
+tags: SKILL_TAG_LIGHTNING
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 1 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Chain Lightning Boost" level: 60 }
+supersedes_skill_name: "Chain Lightning"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 660
+max_enemies: 7
+lines: 10
+stun {
+  duration_seconds: 5.0
+  chance: 1.0
+}
+base {
+  skill_pct: 2.44
+  crit_rate: 0.30
+}
+per_level { skill_pct: 0.02 }
+side_strike {
+  label: "Current Zone"
+  max_enemies: 6
+  lines: 2
+  casts: 4
+  chance: 0.205
+  chance_per_level: 0.005
+  base { skill_pct: 0.82 }
+  per_level { skill_pct: 0.02 }
+}
