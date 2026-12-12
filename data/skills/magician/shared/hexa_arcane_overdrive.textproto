@@ -13,7 +13,7 @@ placement {
 }
 placement {
   job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI
-  skill_order: 15
+  skill_order: 17
 }
 placement { job_advancement: JOB_ADVANCEMENT_BISHOP_VI skill_order: 9 }
 hexa_node: HEXA_NODE_KIND_ARCHETYPE

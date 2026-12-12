@@ -1,0 +1,31 @@
+# GMS (2241007/8): 319+5x% on 6, +170+x/3% against non-bosses, and Cryo
+# Shock +87+20x%p. Pinning the orb changes only its range, so one orb.
+name: "HEXA Thunder Sphere"
+description:
+  "Summon an orb of condensed lightning. The orb discharges a high-voltage "
+  "current at nearby enemies to deal lightning-based damage. The orb's attack "
+  "does not consume freezing stacks. Also, the damage of Cryo Shock increases."
+kind: SKILL_KIND_AUTO_ATTACK
+tags: SKILL_TAG_LIGHTNING
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 7 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Thunder Sphere Boost" level: 60 }
+supersedes_skill_name: "Thunder Sphere"
+inherits_boosts: true
+max_enemies: 6
+lines: 3
+cast_interval_seconds: 1.8
+base {
+  skill_pct: 3.24
+  normal_pct: 1.70
+}
+per_level {
+  skill_pct: 0.05
+  normal_pct: 0.0034483
+}
+boost {
+  skill_name: "Cryo Shock"
+  effect { skill_pct: 1.07 }
+  effect_per_level { skill_pct: 0.20 }
+}
