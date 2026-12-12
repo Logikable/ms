@@ -8,7 +8,7 @@ max_level: 1
 line_held: true
 line_overrides {
   line: JOB_SPEARMAN
-  skill { base { final_dmg_pct: 0.14 } }
+  skill { base { final_dmg_pct: 0.13 } }
 }
 line_overrides {
   line: JOB_HUNTER
@@ -17,4 +17,8 @@ line_overrides {
 line_overrides {
   line: JOB_ASSASSIN
   skill { base { final_dmg_pct: 0.14 } }
+}
+line_overrides {
+  line: JOB_ICE_LIGHTNING_WIZARD
+  skill { base { final_dmg_pct: 0.04 } }
 }
