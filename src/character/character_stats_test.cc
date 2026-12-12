@@ -2606,6 +2606,26 @@ TEST_F(DerivedStatsTest, TwoBoostsOnOneSkillSum) {
   EXPECT_NEAR(bonus.dot_duration_seconds, 4.0, 1e-9);
 }
 
+// Final damage aimed at one skill from two sources multiplies, as all final
+// damage does: a V Boost and a HEXA Enhancement on one attack.
+TEST_F(DerivedStatsTest, TwoFinalDamageBoostsOnOneSkillMultiply) {
+  CharacterInstance c = MakeCharacter(rng_, 15, 100);
+  Skill first = SpeedMirage();
+  Skill second = SpeedMirage();
+  second.set_name("Silhouette Mirage");
+  for (Skill* skill : {&first, &second}) {
+    skill->mutable_boost(0)->clear_effect_per_level();
+    skill->mutable_boost(0)->mutable_effect()->set_final_dmg_pct(0.50);
+  }
+  std::map<std::string, Skill> skills = {{"speed_mirage", first},
+                                         {"silhouette", second}};
+  ASSERT_TRUE(c.LearnSkill(first, 1));
+  ASSERT_TRUE(c.LearnSkill(second, 1));
+
+  DerivedStats derived = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(derived.skill_bonus.at("Wind Arrow").final_dmg_pct, 1.25, 1e-9);
+}
+
 TEST_F(DerivedStatsTest, TwoSourcesOfIgnoredDefenceCombineInReverse) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill first = Marksmanship();
