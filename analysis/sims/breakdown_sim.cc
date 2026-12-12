@@ -128,10 +128,17 @@ void Run() {
     DamageBreakdown played = Play(state, boss->first, difficulty);
     // Ascents go out as the HP falls, so the dummy gets the HP the first run
     // dealt: its marks then pass across the run, as in a real fight.
-    if (!dummy.empty()) {
-      state.mobs.at(dummy).set_max_hp(
-          static_cast<int64_t>(played.total() * 1.01));
+    // The Ascents' own damage ends that run early, so the HP grows until the
+    // run lasts the whole window.
+    const double seconds = absl::GetFlag(FLAGS_seconds);
+    double hp = played.total() * 1.01;
+    for (int tries = 0; !dummy.empty() && tries < 4; ++tries) {
+      state.mobs.at(dummy).set_max_hp(static_cast<int64_t>(hp));
       played = Play(state, boss->first, difficulty);
+      if (played.seconds() >= seconds - 1.0) {
+        break;
+      }
+      hp *= 1.01 * seconds / std::max(1.0, played.seconds());
     }
     PrintBreakdown(branch, played);
   }
