@@ -1,0 +1,39 @@
+# GMS (2241003/4): its Final Attack is a flat 70%. The Lightning Orb points
+# are 11+x/2 on the pulses and 73+2x on the finish, both additive.
+name: "HEXA Blizzard"
+description:
+  "Summon spears of ice from the sky, showering an enemy with a nasty "
+  "blizzard to freeze them. Upon attacking, grants a chance to damage a "
+  "single enemy with a Blizzard. Permanently enhances Lightning Orb."
+kind: SKILL_KIND_ATTACK
+tags: SKILL_TAG_ICE
+freeze_seconds: 8.0
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 4 }
+hexa_core: "HEXA Frozen Orb"
+max_level: 30
+final_attack_label: "Blizzard"
+required_skill { skill_name: "Frozen Orb Boost" level: 60 }
+supersedes_skill_name: "Blizzard"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 900
+max_enemies: 15
+lines: 12
+cooldown_seconds: 45.0
+final_attack_max_enemies: 1
+base {
+  skill_pct: 3.40
+  final_attack_chance: 0.70
+  final_attack_pct: 2.55
+}
+per_level {
+  skill_pct: 0.10
+  final_attack_pct: 0.05
+}
+boost {
+  skill_name: "Lightning Orb"
+  effect { skill_pct: 0.11 }
+  effect_per_level { skill_pct: 0.0051724 }
+  finish_skill_pct: 0.75
+  finish_skill_pct_per_level: 0.02
+}

@@ -1,0 +1,22 @@
+# GMS (2241002): 264+7x% on 8, a shard every 160ms for 4s, at most 20 on an
+# enemy. It stops on a boss, so a boss takes all 20.
+name: "HEXA Frozen Orb"
+description:
+  "Create and throw a frozen orb that fires ice shards everywhere to deal ice "
+  "damage. The orb slows significantly when it encounters a boss monster, and "
+  "moves in a straight line even when reaching the end of terrain."
+kind: SKILL_KIND_ATTACK
+tags: SKILL_TAG_ICE
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 3 }
+hexa_node: HEXA_NODE_KIND_MASTERY
+max_level: 30
+required_skill { skill_name: "Frozen Orb Boost" level: 60 }
+supersedes_skill_name: "Frozen Orb"
+inherits_boosts: true
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 660
+max_enemies: 8
+lines: 20
+cooldown_seconds: 5.0
+base { skill_pct: 2.71 }
+per_level { skill_pct: 0.07 }
