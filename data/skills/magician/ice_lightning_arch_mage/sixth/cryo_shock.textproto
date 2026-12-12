@@ -5,7 +5,7 @@ name: "Cryo Shock"
 description: "Flash-freeze enemies and deliver an electrifying pulse."
 kind: SKILL_KIND_AUTO_ATTACK
 tags: SKILL_TAG_LIGHTNING
-placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 7 }
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 8 }
 hexa_core: "HEXA Lightning Orb"
 max_level: 30
 required_skill { skill_name: "Lightning Orb Boost" level: 60 }

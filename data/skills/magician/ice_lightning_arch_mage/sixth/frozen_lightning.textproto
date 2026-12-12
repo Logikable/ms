@@ -1,6 +1,6 @@
 # GMS (2241500, second wave 2241503, bloom 2241501): 32 shockwaves of 7 lines
 # and 24 of 12 at multiAttackInfo's times, the cast 6thFrozenLightning's 4020ms
-# (ndTime is that plus 1000); the last 24 fall after it and land at its end.
+# (ndTime is that plus 1000); the last 25 land in the 780ms after it.
 # Then a bloom every 2s for 30s: KMS counts 15 (71 uses, 737 hits), so 1.98s
 # keeps the 15th inside the buff. 736,920% at 30, namu's figure.
 #

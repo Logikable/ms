@@ -2,7 +2,7 @@
 name: "Spirit of Snow Boost"
 description: "Boosts Spirit of Snow."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 12 }
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 13 }
 hexa_node: HEXA_NODE_KIND_ENHANCEMENT
 max_level: 30
 required_skill { skill_name: "Spirit of Snow" level: 30 }

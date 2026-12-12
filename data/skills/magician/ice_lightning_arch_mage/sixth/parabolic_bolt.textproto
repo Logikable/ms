@@ -1,0 +1,45 @@
+# GMS (2241505, sparks 2241506) at v272: one press of 2580ms
+# (6thParabolicVolt's frames; ndTime is that plus 1000), 13 discharges of 15
+# lines at multiAttackInfo's times. Then 8 swift sparks a boss bounce 10 times
+# (namu's count; 11 with the first hit is unchecked) of 5 lines. The client
+# gives no flight time: the user's call is a few seconds after the cast, so
+# from 3030ms (the client's u2) a round every 300ms, the sparks 30ms apart.
+# They reach what the discharge does, not only bosses: Ascents never farm.
+#
+# 3 uses a boss fight and no cooldown (6thCount). No element tag, as Frozen
+# Lightning. ignoreMobpdpR and bdR: 100 and 60 at 30, crit 100%.
+name: "Parabolic Bolt"
+description:
+  "Summons a bolt of primordial lightning to wash across the battlefield like "
+  "an electric tide. Swift sparks of electricity track the enemy, only to "
+  "bounce off and attack again."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI skill_order: 2 }
+hexa_node: HEXA_NODE_KIND_ASCENT
+max_level: 30
+required_equip_type: EQUIP_TYPE_STAFF
+base_delay_ms: 2580
+fixed_delay: true
+max_enemies: 15
+lines: 15
+casts: 13
+strike_ms: [600, 660, 720, 780, 840, 900, 960, 1020, 1080, 1800, 1830, 1860,
+  1890, 3030, 3060, 3090, 3120, 3150, 3180, 3210, 3240, 3330, 3360, 3390, 3420,
+  3450, 3480, 3510, 3540, 3630, 3660, 3690, 3720, 3750, 3780, 3810, 3840, 3930,
+  3960, 3990, 4020, 4050, 4080, 4110, 4140, 4230, 4260, 4290, 4320, 4350, 4380,
+  4410, 4440, 4530, 4560, 4590, 4620, 4650, 4680, 4710, 4740, 4830, 4860, 4890,
+  4920, 4950, 4980, 5010, 5040, 5130, 5160, 5190, 5220, 5250, 5280, 5310, 5340,
+  5430, 5460, 5490, 5520, 5550, 5580, 5610, 5640, 5730, 5760, 5790, 5820, 5850,
+  5880, 5910, 5940]
+base { skill_pct: 5.43 crit_rate: 1.0 ied_pct: 0.60 boss_pct: 0.40 }
+per_level { skill_pct: 0.95 }
+step { from_level: 10 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 20 base { ied_pct: 0.10 boss_pct: 0.10 } }
+step { from_level: 30 base { ied_pct: 0.20 } }
+extra_hit {
+  label: "Swift Spark"
+  casts: 80
+  lines: 5
+  base { skill_pct: 2.66 }
+  per_level { skill_pct: 0.41 }
+}
