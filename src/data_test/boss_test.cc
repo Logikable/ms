@@ -207,18 +207,26 @@ TEST_F(BossDataTest, EveryBuiltFightPaysFromItsOwnTable) {
   // which are the same case and are fought for their drops.
   EXPECT_EQ(unpaid, std::vector<std::string>({"bellona",
                                               "bellona",
+                                              "bellona",
+                                              "black_mage",
                                               "black_mage",
                                               "crimson_queen",
                                               "darknell",
                                               "darknell",
                                               "first_adversary",
                                               "first_adversary",
+                                              "first_adversary",
+                                              "first_adversary",
                                               "gloom",
                                               "gloom",
                                               "guardian_angel_slime",
                                               "guardian_angel_slime",
                                               "kaling",
                                               "kaling",
+                                              "kaling",
+                                              "kaling",
+                                              "kalos",
+                                              "kalos",
                                               "kalos",
                                               "kalos",
                                               "lotus",
@@ -227,6 +235,7 @@ TEST_F(BossDataTest, EveryBuiltFightPaysFromItsOwnTable) {
                                               "lucid",
                                               "lucid",
                                               "pierre",
+                                              "seren",
                                               "seren",
                                               "seren",
                                               "vellum",
@@ -256,11 +265,7 @@ TEST_F(BossDataTest, TheShellsStateTheirHpAndNothingElse) {
       EXPECT_EQ(difficulty.drops_size(), 0) << where;
     }
   }
-  EXPECT_EQ(shells,
-            std::vector<std::string>(
-                {"black_mage Extreme", "first_adversary Hard",
-                 "first_adversary Extreme", "kaling Hard", "kaling Extreme",
-                 "kalos Chaos", "kalos Extreme", "seren Extreme"}));
+  EXPECT_TRUE(shells.empty()) << shells.front();
 }
 
 // Each harder fight is its Normal with GMS's Hard or Chaos numbers (v272's
@@ -365,11 +370,12 @@ TEST_F(BossDataTest, BouncesAndFormGuardsHaveWhatTheyHangOn) {
   }
 }
 
-// A shell above a built Normal is that Normal cell for cell, its mobs the same
-// monsters at GMS's v272 HP, so building it means filling in the difficulty's
-// own fields.
-TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
-  // Each shell's HP over every phase, every spawn counted.
+// The tiers above Kalos, Kaling, the First Adversary, Seren, the Black Mage
+// and Bellona are their Normal cell for cell, their mobs the same monsters at
+// GMS's v272 HP; a shell must be one of them, so building it means filling in
+// the difficulty's own fields.
+TEST_F(BossDataTest, EveryLateHarderTierIsItsNormalAtGmsHp) {
+  // Each tier's HP over every phase, every spawn counted.
   const std::map<std::string, int64_t> kTotals = {
       {"kalos Chaos", 2284560000000000LL},
       {"kalos Extreme", 9625011600000000LL},
@@ -378,7 +384,8 @@ TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
       {"first_adversary Extreme", 22753200000000000LL},
       {"kaling Hard", 6873300000000000LL},
       {"kaling Extreme", 31915400000000000LL},
-      {"black_mage Extreme", 3257047000000000LL}};
+      {"black_mage Extreme", 3257047000000000LL},
+      {"bellona Hard", 13716000000000000LL}};
   // Drops the shell's own prefix from its monsters, and what only a built
   // difficulty carries, so what's left is the shape.
   auto shape = [](BossPhase phase, const std::string& prefix) {
@@ -397,6 +404,7 @@ TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
       }
       // A shield's size is a GMS number, like the HP.
       spawn.mutable_self_shield()->clear_percent();
+      spawn.mutable_self_shield()->clear_percent_per_second();
     }
     return phase.SerializeAsString();
   };
@@ -417,11 +425,12 @@ TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
                      base_prefix.begin(), ::tolower);
     }
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
-      if (!difficulty.coming_soon()) {
+      const std::string where = entry.first + " " + difficulty.name();
+      if (kTotals.count(where) == 0) {
+        EXPECT_FALSE(difficulty.coming_soon()) << where;
         continue;
       }
       ++shells;
-      const std::string where = entry.first + " " + difficulty.name();
       SCOPED_TRACE(where);
       int64_t total = 0;
       for (const BossPhase& phase : difficulty.phases()) {
@@ -521,13 +530,15 @@ TEST_F(BossDataTest, EveryBuiltFightDropsItsOwnSoulShard) {
           << where << " makes no soul";
     }
   }
-  EXPECT_EQ(fights, 45) << "Arkarium, Cygnus, Princess No, Papulatus, the "
+  EXPECT_EQ(fights, 53) << "Arkarium, Cygnus, Princess No, Papulatus, the "
                            "four of Root Abyss, both difficulties of "
                            "Zakum, Magnus, Pink Bean, Hilla, Horntail, "
                            "Damien, the Guardian Angel Slime, Lucid, Will, "
                            "Gloom, Darknell, Verus Hilla, Seren, Kalos, the "
-                           "First Adversary, Kaling and Bellona, and all "
-                           "three of Lotus";
+                           "First Adversary, Kaling and Bellona, all three "
+                           "of Lotus, both harder tiers of Kalos, Kaling "
+                           "and the First Adversary, Extreme Seren and Hard "
+                           "Bellona";
 }
 
 // A spawn that leaves with another monster names one standing beside it, at a
@@ -593,8 +604,12 @@ TEST_F(BossDataTest, NothingABossDropsIsWorthMeso) {
 TEST_F(BossDataTest, MaxModeKnowsWhenEveryBuiltFightFalls) {
   // Only one branch of the uncapped sweep of 2026-11-27 beat it.
   // Nor Normal Bellona in the sweep of 2026-12-19.
-  const std::set<std::string> kNeverBeaten = {"kaling Normal",
-                                              "bellona Normal"};
+  // Nor any tier above Normal built on 2026-12-19.
+  const std::set<std::string> kNeverBeaten = {
+      "kaling Normal",  "bellona Normal",       "bellona Hard",
+      "kalos Chaos",    "kalos Extreme",        "kaling Hard",
+      "kaling Extreme", "first_adversary Hard", "first_adversary Extreme",
+      "seren Extreme",  "black_mage Extreme"};
   for (const std::pair<const std::string, Boss>& entry : bosses_) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
       if (difficulty.coming_soon()) {
@@ -715,6 +730,10 @@ const std::map<std::string, TableDrop>& DropTable() {
          "life_boss_ring_box"},
         {0.005, 15});
     put({"immortal_legacy", "sanguinary_spirit"}, {0.03, 15});
+    put({"exceptional_hammer_belt", "exceptional_hammer_face_acc",
+         "exceptional_hammer_eye_acc", "exceptional_hammer_earrings",
+         "exceptional_hammer_medal"},
+        {0.005, 15});
     // The user's, 2026-12-19: a first guess, to tune from --drop_use.
     put({"grindstone_of_life", "grindstone_of_faith"}, {0.0025, 20});
     // Boxes the table doesn't list: 0.5%, no pity (the user's).

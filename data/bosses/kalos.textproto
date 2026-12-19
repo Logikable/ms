@@ -178,8 +178,6 @@ difficulties {
 }
 difficulties {
   name: "Chaos"
-  # GMS's Chaos at v272's HP, Normal's shape.
-  coming_soon: true
   phases {
     # Karote Summit (client map 410006020): the floor, a long platform over
     # columns 1-7 and a short one over 3-5. Every spot sits on an even column,
@@ -226,11 +224,57 @@ difficulties {
     arena_width: 9
     arena_height: 6
   }
+  time_limit_seconds: 1200
+  unlock_level: 265
+  # GMS asks the same of both phases.
+  sacred_power: 330
+  # Five Intense Power Crystals at GMS's price (520,000,000),
+  # divided by seven and rounded to the nearest 50k.
+  meso: 371450000
+  sol_erda_energy: 400
+  # GMS lists no EXP on the body.
+  exp: 0
+  # Rate and pity are the user's, the same at every difficulty.
+  drops {
+    item: "kalos_the_guardians_soul_shard"
+    per_kill: 1.0
+  }
+  drops {
+    item: "kalos_residual_determination"
+    per_kill: 0.05
+    pity: 1
+    pity_copies: 10
+  }
+  drops {
+    item: "divine_eternal_armor_box"
+    per_kill: 0.005
+  }
+  drops {
+    item: "life_boss_ring_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "grindstone_of_life"
+    per_kill: 0.0025
+    pity: 20
+  }
+  # The scroll rates are the user's (2026-11-25); GMS publishes none.
+  drops {
+    item: "premium_scroll_for_accessory"
+    per_kill: 0.03
+  }
+  drops {
+    item: "premium_scroll_for_pet"
+    per_kill: 0.01
+  }
+  drops {
+    item: "magical_scroll_for_weapon"
+    per_kill: 0.0025
+  }
 }
 difficulties {
   name: "Extreme"
-  # GMS's Extreme at v272's HP, Normal's shape.
-  coming_soon: true
   phases {
     # Karote Summit (client map 410006020): the floor, a long platform over
     # columns 1-7 and a short one over 3-5. Every spot sits on an even column,
@@ -276,5 +320,58 @@ difficulties {
     player_spots { x: 6 y: 1 }
     arena_width: 9
     arena_height: 6
+  }
+  time_limit_seconds: 1200
+  unlock_level: 265
+  # GMS asks the same of both phases.
+  sacred_power: 440
+  # Five Intense Power Crystals at GMS's price (1,040,000,000),
+  # divided by seven and rounded to the nearest 50k.
+  meso: 742850000
+  sol_erda_energy: 700
+  # GMS lists no EXP on the body.
+  exp: 0
+  # Rate and pity are the user's, the same at every difficulty.
+  drops {
+    item: "kalos_the_guardians_soul_shard"
+    per_kill: 1.0
+  }
+  drops {
+    item: "kalos_residual_determination"
+    per_kill: 0.05
+    pity: 1
+    pity_copies: 10
+  }
+  drops {
+    item: "divine_eternal_armor_box"
+    per_kill: 0.005
+  }
+  drops {
+    item: "life_boss_ring_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "grindstone_of_life"
+    per_kill: 0.0025
+    pity: 20
+  }
+  drops {
+    item: "exceptional_hammer_eye_acc"
+    per_kill: 0.005
+    pity: 15
+  }
+  # The scroll rates are the user's (2026-11-25); GMS publishes none.
+  drops {
+    item: "premium_scroll_for_accessory"
+    per_kill: 0.03
+  }
+  drops {
+    item: "premium_scroll_for_pet"
+    per_kill: 0.01
+  }
+  drops {
+    item: "magical_scroll_for_weapon"
+    per_kill: 0.0025
   }
 }

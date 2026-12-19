@@ -193,8 +193,6 @@ difficulties {
 }
 difficulties {
   name: "Extreme"
-  # GMS's Extreme at v272's HP, Normal's shape.
-  coming_soon: true
   phases {
     bgm: "AwakeningOfOldGod"
     spawns {
@@ -216,6 +214,7 @@ difficulties {
   }
   phases {
     bgm: "SolarDeity-NoonOfJustice"
+    sacred_power: 200
     # GMS's clock: 120s Noon, 130s Dusk, 40s Midnight and 130s Dawn, from Noon
     # (namu.wiki). GMS shrinks Midnight as players are cursed; nothing here
     # curses.
@@ -231,12 +230,12 @@ difficulties {
         range: RANGE_ROW_STEP
         dash { interval_ms: 30000 cells: 4 step_ms: 120 }
       }
-      # Dawn raises a shield of 10% of her HP that grows 0.0192% / 0.024% a
-      # second (Normal / Hard); what holds as Noon returns heals her (namu).
+      # Dawn raises a shield of 10% of her HP that grows 0.024% a second, Hard's:
+      # namu gives Extreme's as "?"; what holds as Noon returns heals her.
       self_shield {
         percent: 10
         form: "Dawn"
-        percent_per_second: 0.0192
+        percent_per_second: 0.024
       }
     }
     player_spots { x: 4 y: 5 }
@@ -246,5 +245,53 @@ difficulties {
     player_spots { x: 6 y: 5 }
     arena_width: 9
     arena_height: 6
+  }
+  time_limit_seconds: 1200
+  unlock_level: 260
+  # GMS asks 150 of phase 1 and 200 of phase 2, at every difficulty.
+  sacred_power: 150
+  # Five Intense Power Crystals at GMS's price (847,000,000),
+  # divided by seven and rounded to the nearest 50k.
+  meso: 605000000
+  sol_erda_energy: 560
+  # GMS lists no EXP on the body.
+  exp: 0
+  # Rate and pity are the user's, the same at every difficulty.
+  drops {
+    item: "serens_soul_shard"
+    per_kill: 1.0
+  }
+  drops {
+    equip: "daybreak_pendant"
+    per_kill: 0.03
+    pity: 10
+  }
+  drops {
+    item: "mitras_rage_selection_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "white_jade_boss_ring_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "exceptional_hammer_face_acc"
+    per_kill: 0.005
+    pity: 15
+  }
+  # The scroll rates are the user's (2026-11-25); GMS publishes none.
+  drops {
+    item: "premium_scroll_for_accessory"
+    per_kill: 0.03
+  }
+  drops {
+    item: "premium_scroll_for_pet"
+    per_kill: 0.01
+  }
+  drops {
+    item: "magical_scroll_for_weapon"
+    per_kill: 0.0025
   }
 }

@@ -414,8 +414,6 @@ difficulties {
 }
 difficulties {
   name: "Hard"
-  # GMS's Hard at v272's HP, Normal's shape.
-  coming_soon: true
   phases {
     # Three rooms side by side, nine columns each, one Peril alone in each:
     # Summer of Lost Light (Taowu), Autumn of Lost Color (Hundun) and Spring
@@ -580,11 +578,57 @@ difficulties {
     arena_width: 9
     arena_height: 6
   }
+  time_limit_seconds: 1200
+  unlock_level: 275
+  # GMS asks the same of every phase.
+  sacred_power: 350
+  # Five Intense Power Crystals at GMS's price (598,000,000),
+  # divided by seven and rounded to the nearest 50k.
+  meso: 427150000
+  sol_erda_energy: 500
+  # GMS lists no EXP on the body.
+  exp: 0
+  # Rate and pity are the user's, the same at every difficulty.
+  drops {
+    item: "kalings_soul_shard"
+    per_kill: 1.0
+  }
+  drops {
+    item: "ferocious_beast_entanglement_ring"
+    per_kill: 0.05
+    pity: 1
+    pity_copies: 10
+  }
+  drops {
+    item: "ferocious_beast_eternal_armor_box"
+    per_kill: 0.005
+  }
+  drops {
+    item: "life_boss_ring_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "grindstone_of_faith"
+    per_kill: 0.0025
+    pity: 20
+  }
+  # The scroll rates are the user's (2026-11-25); GMS publishes none.
+  drops {
+    item: "premium_scroll_for_accessory"
+    per_kill: 0.03
+  }
+  drops {
+    item: "premium_scroll_for_pet"
+    per_kill: 0.01
+  }
+  drops {
+    item: "magical_scroll_for_weapon"
+    per_kill: 0.0025
+  }
 }
 difficulties {
   name: "Extreme"
-  # GMS's Extreme at v272's HP, Normal's shape.
-  coming_soon: true
   phases {
     # Three rooms side by side, nine columns each, one Peril alone in each:
     # Summer of Lost Light (Taowu), Autumn of Lost Color (Hundun) and Spring
@@ -748,5 +792,58 @@ difficulties {
     zones { spots: [4, 5] }
     arena_width: 9
     arena_height: 6
+  }
+  time_limit_seconds: 1200
+  unlock_level: 275
+  # GMS asks the same of every phase.
+  sacred_power: 480
+  # Five Intense Power Crystals at GMS's price (1,205,200,000),
+  # divided by seven and rounded to the nearest 50k.
+  meso: 860850000
+  sol_erda_energy: 800
+  # GMS lists no EXP on the body.
+  exp: 0
+  # Rate and pity are the user's, the same at every difficulty.
+  drops {
+    item: "kalings_soul_shard"
+    per_kill: 1.0
+  }
+  drops {
+    item: "ferocious_beast_entanglement_ring"
+    per_kill: 0.05
+    pity: 1
+    pity_copies: 10
+  }
+  drops {
+    item: "ferocious_beast_eternal_armor_box"
+    per_kill: 0.005
+  }
+  drops {
+    item: "life_boss_ring_box"
+    per_kill: 0.005
+    pity: 15
+  }
+  drops {
+    item: "grindstone_of_faith"
+    per_kill: 0.0025
+    pity: 20
+  }
+  drops {
+    item: "exceptional_hammer_earrings"
+    per_kill: 0.005
+    pity: 15
+  }
+  # The scroll rates are the user's (2026-11-25); GMS publishes none.
+  drops {
+    item: "premium_scroll_for_accessory"
+    per_kill: 0.03
+  }
+  drops {
+    item: "premium_scroll_for_pet"
+    per_kill: 0.01
+  }
+  drops {
+    item: "magical_scroll_for_weapon"
+    per_kill: 0.0025
   }
 }
