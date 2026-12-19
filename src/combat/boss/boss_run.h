@@ -212,6 +212,16 @@ struct BossSlot {
   double next_jump_at = 0.0;
   double land_at = 0.0;
   double next_teleport_at = 0.0;
+  // A bounce (ArenaWalk.bounce): the spawn's invulnerable window it flies in,
+  // when the next starts, and while one runs, its heading, its next cell and
+  // its end. It returns to `ground_y`.
+  SpawnWindow bounce_window;
+  double next_bounce_at = 0.0;
+  bool bouncing = false;
+  int bounce_dx = 0;
+  int bounce_dy = 0;
+  double bounce_step_at = 0.0;
+  double bounce_end_at = 0.0;
   double hp_fraction = 0.0;
   // Its shield, as a fraction of its max HP, drawn past its HP.
   double shield_fraction = 0.0;
@@ -492,6 +502,11 @@ class BossRun {
   static void JumpSlot(BossSlot& slot);
   // When `slot`'s next teleport is due; kNeverMoves if it never teleports.
   static double NextTeleportAt(const BossSlot& slot);
+  // When `slot`'s bounce next starts, moves or ends; kNeverMoves if it never
+  // bounces.
+  static double NextBounceAt(const BossSlot& slot);
+  // Starts, moves or ends `slot`'s bounce, whichever is due.
+  void BounceSlot(const BossPhase& phase, BossSlot& slot);
   // When `slot` next goes home; kNeverMoves if it never does.
   static double NextHomeAt(const BossSlot& slot);
   // Whether `slot` may stand with its bottom middle cell on (x, y): every cell

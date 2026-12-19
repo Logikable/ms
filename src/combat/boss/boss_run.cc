@@ -563,6 +563,9 @@ void BossRun::FillSlots(const CombatParams& params) {
     if (phase != nullptr && spawn >= 0 && spawn < phase->spawns_size()) {
       bar.zone = phase->spawns(spawn).zone();
       bar.mob = phase->spawns(spawn).mob();
+      if (bar.walk.has_bounce()) {
+        bar.bounce_window = phase->spawns(spawn).invulnerable();
+      }
     }
     // All timers count from the start of the fight, not the phase, so a monster
     // that appears later picks up its walk where the fight's time already is.
@@ -574,6 +577,9 @@ void BossRun::FillSlots(const CombatParams& params) {
     bar.next_teleport_at = bar.walk.teleport().interval_ms() / 1000.0;
     // From the phase, as GMS's walls rise from the start of theirs.
     bar.next_home_at = phase_began_at_ + bar.walk.home_interval_ms() / 1000.0;
+    // As Invulnerable counts the window it flies in: one interval in.
+    bar.next_bounce_at =
+        phase_began_at_ + bar.bounce_window.interval_ms() / 1000.0;
     bar.ground_y = bar.y;
     bar.hp_fraction = mob.hp_fraction;
     slots_.push_back(std::move(bar));
@@ -656,8 +662,8 @@ double BossRun::NextTeleportAt(const BossSlot& slot) {
 
 void BossRun::TeleportSlot(const BossPhase& phase, BossSlot& slot) {
   slot.next_teleport_at += slot.walk.teleport().interval_ms() / 1000.0;
-  // Mid-dash, mid-fall or in the air, it skips this one.
-  if (slot.dash_left > 0 || slot.falling || slot.airborne) {
+  // Mid-dash, mid-fall, in the air or bouncing, it skips this one.
+  if (slot.dash_left > 0 || slot.falling || slot.airborne || slot.bouncing) {
     return;
   }
   ++slot.steps_taken;
@@ -684,6 +690,70 @@ void BossRun::TeleportSlot(const BossPhase& phase, BossSlot& slot) {
   std::optional<ArenaSpot> hunted = HuntedSpot(phase, slot);
   if (hunted && Free(phase, slot, hunted->x(), slot.y)) {
     slot.x = hunted->x();
+  }
+}
+
+double BossRun::NextBounceAt(const BossSlot& slot) {
+  if (slot.bouncing) {
+    return std::min(slot.bounce_step_at, slot.bounce_end_at);
+  }
+  const SpawnWindow& window = slot.bounce_window;
+  if (window.interval_ms() <= 0 || window.open_ms() <= 0 ||
+      slot.walk.bounce().step_ms() <= 0) {
+    return kNeverMoves;
+  }
+  return slot.next_bounce_at;
+}
+
+void BossRun::BounceSlot(const BossPhase& phase, BossSlot& slot) {
+  const double step = slot.walk.bounce().step_ms() / 1000.0;
+  if (!slot.bouncing) {
+    const double start = slot.next_bounce_at;
+    slot.next_bounce_at += slot.bounce_window.interval_ms() / 1000.0;
+    // Whatever it was doing ends, on the row it walks.
+    if (slot.falling || slot.airborne) {
+      slot.y = slot.ground_y;
+    }
+    slot.falling = false;
+    slot.airborne = false;
+    slot.dash_left = 0;
+    slot.ground_y = slot.y;
+    slot.bouncing = true;
+    slot.bounce_end_at = start + slot.bounce_window.open_ms() / 1000.0;
+    slot.bounce_step_at = start + step;
+    slot.bounce_dx = Mixed(slot.id, ++slot.steps_taken) % 2 == 0 ? 1 : -1;
+    slot.bounce_dy = -1;
+    return;
+  }
+  if (slot.bounce_step_at >= slot.bounce_end_at) {
+    slot.bouncing = false;
+    slot.y = slot.ground_y;
+    if (!Free(phase, slot, slot.x, slot.y)) {
+      slot.x = slot.home_x;
+    }
+    // The beats it missed in the air are skipped, as after a jump.
+    slot.next_move_at = slot.bounce_end_at + slot.walk.interval_ms() / 1000.0;
+    slot.next_special_at = std::max(slot.next_special_at, slot.next_move_at);
+    return;
+  }
+  slot.bounce_step_at += step;
+  const Bounds bounds = BoundsOf(phase, slot.zone);
+  auto inside = [&](int x, int y) {
+    return y >= 0 && y <= slot.ground_y && Free(phase, slot, x, y);
+  };
+  if (!inside(slot.x + slot.bounce_dx, slot.y) ||
+      slot.x + slot.bounce_dx < bounds.left ||
+      slot.x + slot.bounce_dx >= bounds.right) {
+    slot.bounce_dx = -slot.bounce_dx;
+  }
+  if (!inside(slot.x, slot.y + slot.bounce_dy)) {
+    slot.bounce_dy = -slot.bounce_dy;
+  }
+  const int x = slot.x + slot.bounce_dx;
+  const int y = slot.y + slot.bounce_dy;
+  if (inside(x, y)) {
+    slot.x = x;
+    slot.y = y;
   }
 }
 
@@ -852,15 +922,19 @@ void BossRun::MoveSlot(const BossPhase& phase, BossSlot& slot) {
 void BossRun::DriftSlot(const BossPhase& phase, BossSlot& slot,
                         double elapsed) {
   while (true) {
-    // Nothing walks while in the air.
-    double move = slot.airborne ? kNeverMoves : NextMoveAt(slot);
-    double jump = NextJumpAt(slot);
+    // Nothing walks while in the air or bouncing.
+    double move =
+        slot.airborne || slot.bouncing ? kNeverMoves : NextMoveAt(slot);
+    double jump = slot.bouncing ? kNeverMoves : NextJumpAt(slot);
     double teleport = NextTeleportAt(slot);
-    double home = NextHomeAt(slot);
-    if (std::min({move, jump, teleport, home}) > elapsed) {
+    double home = slot.bouncing ? kNeverMoves : NextHomeAt(slot);
+    double bounce = NextBounceAt(slot);
+    if (std::min({move, jump, teleport, home, bounce}) > elapsed) {
       return;
     }
-    if (home <= std::min({move, jump, teleport})) {
+    if (bounce <= std::min({move, jump, teleport, home})) {
+      BounceSlot(phase, slot);
+    } else if (home <= std::min({move, jump, teleport})) {
       // Whatever it was doing ends there.
       slot.next_home_at += slot.walk.home_interval_ms() / 1000.0;
       slot.x = slot.home_x;
@@ -886,7 +960,7 @@ void BossRun::DriftSlots() {
     if (slot.walk.interval_ms() <= 0 && slot.walk.jump().interval_ms() <= 0 &&
         slot.walk.teleport().interval_ms() <= 0 &&
         slot.walk.dash().interval_ms() <= 0 &&
-        slot.walk.home_interval_ms() <= 0) {
+        slot.walk.home_interval_ms() <= 0 && !slot.walk.has_bounce()) {
       continue;
     }
     DriftSlot(*phase, slot, elapsed);

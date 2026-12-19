@@ -80,6 +80,18 @@ message ArenaWalk {
   // start. GMS's Black Mage knights go back at every Shrieking Wall. 0 means
   // never.
   int32 home_interval_ms = 7;
+  // Flies about the arena while its spawn's invulnerable window is open.
+  // Unset means it never does.
+  ArenaBounce bounce = 8;
+}
+
+// GMS's Bellona's Rampage Pendulum: she flies corner to corner of a dome,
+// unhittable. Here she leaves her row diagonally, up first, turns off every
+// wall, the top row and her own row, and drops back to her row as the window
+// shuts. Nothing else moves her meanwhile.
+message ArenaBounce {
+  // Milliseconds per cell.
+  int32 step_ms = 1;
 }
 
 // GMS's Lotus teleports to a random player every 8 seconds.

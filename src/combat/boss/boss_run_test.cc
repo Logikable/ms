@@ -950,6 +950,59 @@ TEST(BossRunTest, AJumpLeavesTheRowAndLandsOnTheCellItLeft) {
   EXPECT_EQ(leap.slots()[0].x, run.slots()[0].x);
 }
 
+// Bellona's Rampage Pendulum: while her invulnerable window is open she flies
+// about above her row, turning off the walls, and drops back to it as it shuts.
+// A run advanced in one go ends where one advanced beat by beat does.
+TEST(BossRunTest, ABounceFliesTheWindowAndLandsOnItsRow) {
+  std::unique_ptr<GameState> state = MakeState(1000000000, 1);
+  std::unique_ptr<GameState> leap_state = MakeState(1000000000, 1);
+  Boss boss = TwoPhaseBoss();
+  BossPhase* phase = boss.mutable_difficulties(0)->mutable_phases(0);
+  phase->set_arena_width(9);
+  phase->set_arena_height(6);
+  Spawn* bellona = phase->mutable_spawns(0);
+  bellona->clear_spots();
+  ArenaSpot* spot = bellona->add_spots();
+  spot->set_x(4);
+  spot->set_y(4);
+  bellona->mutable_invulnerable()->set_interval_ms(60000);
+  bellona->mutable_invulnerable()->set_open_ms(4000);
+  ArenaWalk* walk = bellona->mutable_walk();
+  walk->set_interval_ms(100000);
+  walk->set_range(ArenaWalk::RANGE_ROW_STEP);
+  walk->mutable_bounce()->set_step_ms(150);
+  BossRun run("zakum", boss, 0);
+  BossRun leap("zakum", boss, 0);
+  run.Advance(*state, kBossCountdownSeconds);
+  leap.Advance(*leap_state, kBossCountdownSeconds);
+
+  run.Advance(*state, 59.9);
+  ASSERT_EQ(run.slots()[0].y, 4) << "she left her row before the window";
+  std::set<int> rows;
+  std::set<int> columns;
+  for (int beat = 0; beat < 26; ++beat) {
+    run.Advance(*state, 0.15);
+    rows.insert(run.slots()[0].y);
+    columns.insert(run.slots()[0].x);
+    EXPECT_LE(run.slots()[0].y, 4) << "she flew below her row";
+    // The frame reads the rules a step behind.
+    if (beat > 0) {
+      EXPECT_TRUE(run.slots()[0].invulnerable) << "beat " << beat;
+    }
+  }
+  EXPECT_GT(rows.count(0), 0u) << "she never reached the top";
+  EXPECT_TRUE(columns.count(0) > 0 || columns.count(8) > 0)
+      << "she never reached a wall";
+  run.Advance(*state, 0.3);
+  EXPECT_EQ(run.slots()[0].y, 4) << "she stayed up past the window";
+  run.Advance(*state, 0.1);
+  EXPECT_FALSE(run.slots()[0].invulnerable);
+
+  leap.Advance(*leap_state, 64.2);
+  EXPECT_EQ(leap.slots()[0].y, run.slots()[0].y);
+  EXPECT_EQ(leap.slots()[0].x, run.slots()[0].x);
+}
+
 // A jump runs on its own clock, so a monster that only jumps (with no walk
 // interval) still jumps.
 TEST(BossRunTest, AMonsterThatOnlyJumpsStillJumps) {
