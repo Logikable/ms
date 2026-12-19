@@ -4,3 +4,10 @@ description:
   "A grindstone containing the intense power of life. Use to consume the "
   "grindstone and Mesos to polish Level 4 Special Skill Rings for a chance to "
   "upgrade them to Level 5."
+# GMS: 10% and 500M a stone, ten at most.
+grindstone {
+  ring_level: 4
+  chance_per_stone: 0.10
+  meso_per_stone: 500000000
+  max_stones: 10
+}

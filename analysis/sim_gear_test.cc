@@ -350,6 +350,37 @@ TEST(WearSkillRingsTest, RestraintTakesTheSlotPowerLikesBest) {
   EXPECT_EQ(measured, 5) << "worn already, so nothing to weigh";
 }
 
+// Every grindstone goes into the worn ring of its level, all at once; a sure
+// polish needs ten Life stones, so twelve take it up and leave two that the
+// level 5 ring can't use.
+TEST(PolishRingsTest, StonesGoIntoTheWornRing) {
+  std::map<std::string, EquipPrototype> equips;
+  for (int level : {4, 5}) {
+    equips["c" + std::to_string(level)] =
+        SkillRing("Continuous Ring", level, EQUIP_SLOT_CONT_RING);
+  }
+  ItemPrototype life;
+  life.set_name("Grindstone of Life");
+  life.mutable_grindstone()->set_ring_level(4);
+  life.mutable_grindstone()->set_chance_per_stone(0.1);
+  life.mutable_grindstone()->set_meso_per_stone(10);
+  life.mutable_grindstone()->set_max_stones(10);
+  std::unique_ptr<GameState> owner = HeroWith(equips, {}, {{"life", life}});
+  GameState& state = *owner;
+  CharacterInstance& hero = state.character;
+  hero.PickUp(std::make_unique<EquipInstance>(equips.at("c4")));
+  ASSERT_TRUE(hero.Equip(0));
+  hero.AddItem(life, 12);
+  hero.AddMeso(1000);
+  const int64_t meso = hero.meso();
+
+  EXPECT_EQ(PolishRings(state), 1);
+  EXPECT_EQ(hero.WornAt(kFarmGear, EQUIP_SLOT_CONT_RING)->name(),
+            "Continuous Ring Lv. 5");
+  EXPECT_EQ(hero.CountItem(life), 2);
+  EXPECT_EQ(hero.meso(), meso - 100);
+}
+
 // Dropped scrolls fill open slots of what boss fights wear, the biggest first,
 // one item each.
 TEST(UseDroppedScrollsTest, TheBiggestScrollFillsOpenSlotsFirst) {

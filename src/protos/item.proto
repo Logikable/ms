@@ -68,6 +68,17 @@ message RingBox {
   repeated string items = 3;
 }
 
+// A grindstone polishes a Special Skill Ring one level up. One attempt spends
+// 1 to max_stones stones and that many times meso_per_stone; it succeeds with
+// chance_per_stone per stone spent. A failure keeps the ring as it was.
+message Grindstone {
+  // The ring level it polishes, to this plus one.
+  int32 ring_level = 1;
+  double chance_per_stone = 2;
+  int64 meso_per_stone = 3;
+  int32 max_stones = 4;
+}
+
 // The definition of a stackable item type, loaded from data/items at startup
 // and shared read-only by every stack of that type.
 message ItemPrototype {
@@ -124,6 +135,7 @@ message ItemPrototype {
   }
   // Set only on a soul shard: the tier of the soul 10 of them make.
   SoulTier soul_tier = 15;
+  Grindstone grindstone = 18;
 }
 
 // One stack on the Etc tab. It stores the catalog key and a count, not the

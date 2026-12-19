@@ -1,6 +1,7 @@
 #include "src/item/ring_box.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <random>
 #include <string>
@@ -66,6 +67,28 @@ std::string RingLevelRange(const RingBox& box) {
   }
   std::string text = "Lv. " + std::to_string(low);
   return low == high ? text : text + "-" + std::to_string(high);
+}
+
+bool GrindstonePolishes(const ItemPrototype& stone,
+                        const EquipPrototype& ring) {
+  return stone.has_grindstone() && ring.has_equipment_skill() &&
+         ring.equipment_skill().level() == stone.grindstone().ring_level();
+}
+
+namespace {
+
+int ClampStones(const Grindstone& stone, int stones) {
+  return std::clamp(stones, 1, std::max(1, stone.max_stones()));
+}
+
+}  // namespace
+
+double PolishChance(const Grindstone& stone, int stones) {
+  return std::min(1.0, ClampStones(stone, stones) * stone.chance_per_stone());
+}
+
+int64_t PolishCost(const Grindstone& stone, int stones) {
+  return ClampStones(stone, stones) * stone.meso_per_stone();
 }
 
 }  // namespace ms

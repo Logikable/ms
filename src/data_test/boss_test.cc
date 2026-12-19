@@ -711,10 +711,17 @@ const std::map<std::string, TableDrop>& DropTable() {
     put({"black_heart", "wills_cursed_spellbook_selection_box"}, {0.005, 10});
     put({"genesis_badge", "mitras_rage_selection_box"}, {0.005, 15});
     put({"total_control"}, {0.03, 15});
-    put({"black_jade_boss_ring_box", "white_jade_boss_ring_box"}, {0.005, 15});
+    put({"black_jade_boss_ring_box", "white_jade_boss_ring_box",
+         "life_boss_ring_box"},
+        {0.005, 15});
+    put({"immortal_legacy", "sanguinary_spirit"}, {0.03, 15});
+    // The user's, 2026-12-19: a first guess, to tune from --drop_use.
+    put({"grindstone_of_life", "grindstone_of_faith"}, {0.0025, 20});
     // Boxes the table doesn't list: 0.5%, no pity (the user's).
     put({"absolab_armor_box", "absolab_weapon_box", "arcane_umbra_armor_box",
-         "arcane_umbra_weapon_box"},
+         "arcane_umbra_weapon_box", "divine_eternal_armor_box",
+         "ferocious_beast_eternal_armor_box", "ancient_eternal_armor_box",
+         "berserk_eternal_armor_box"},
         {0.005});
     // The scroll rates are the user's (2026-11-25), cut from 50% and 10%
     // when thousands went unused.

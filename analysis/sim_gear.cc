@@ -962,6 +962,51 @@ int OpenBoxes(GameState& state) {
   return opened;
 }
 
+int PolishRings(GameState& state) {
+  int polished = 0;
+  CharacterInstance& character = state.character;
+  for (const auto& [key, stone] : state.items) {
+    if (!stone.has_grindstone()) {
+      continue;
+    }
+    const Grindstone& rule = stone.grindstone();
+    bool again = true;
+    while (again) {
+      again = false;
+      const int stones = static_cast<int>(
+          std::min<int64_t>(character.CountItem(stone), rule.max_stones()));
+      if (stones < 1 || character.meso() < PolishCost(rule, stones)) {
+        break;
+      }
+      PolishOutcome outcome = PolishOutcome::kRefused;
+      for (StatPreset preset : {kBossGear, kFarmGear}) {
+        for (const auto& [slot, worn] : character.equipped(preset)) {
+          if (GrindstonePolishes(stone, worn->prototype())) {
+            outcome =
+                character.PolishRing(slot, stone, stones, state.equips, preset);
+            break;
+          }
+        }
+        if (outcome != PolishOutcome::kRefused) {
+          break;
+        }
+      }
+      const InventoryInstance& bag = character.inventory();
+      for (int i = 0; outcome == PolishOutcome::kRefused && i < bag.size();
+           ++i) {
+        if (!bag[i].is_trace() &&
+            GrindstonePolishes(stone, bag[i].prototype())) {
+          outcome =
+              character.PolishInventoryRing(i, stone, stones, state.equips);
+        }
+      }
+      polished += outcome == PolishOutcome::kSucceeded ? 1 : 0;
+      again = outcome != PolishOutcome::kRefused;
+    }
+  }
+  return polished;
+}
+
 void WearSkillRings(GameState& state,
                     const std::function<double(GameState&)>& power,
                     std::string* memo) {

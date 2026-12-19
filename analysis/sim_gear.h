@@ -119,6 +119,12 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
 // how many were opened.
 int OpenBoxes(GameState& state);
 
+// Polishes Special Skill Rings with every grindstone held: each attempt spends
+// all the stones it may, since a stone's chance and price don't depend on how
+// many go in together. A worn ring goes first, then the bag's. Stops when meso
+// runs short. Returns how many rings moved up a level.
+int PolishRings(GameState& state);
+
 // Wears the best Special Skill Rings held. The best Continuous Ring goes in its
 // slot. The best Ring of Restraint goes on for boss fights in place of the ring
 // it beats by most, judged by `power`, since Combat Power leaves out its buff;

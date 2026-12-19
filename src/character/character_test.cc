@@ -2130,6 +2130,57 @@ TEST_F(CharacterTest, ARingBoxGivesThePickAtARolledLevel) {
   EXPECT_EQ(c.CountItem(box), 1);
 }
 
+// A grindstone polish spends its stones and meso win or lose; a win turns the
+// ring into the next level's and keeps its stars, and a ring of the wrong
+// level, or too few stones or meso, spends nothing.
+TEST_F(CharacterTest, AGrindstonePolishesARingOneLevelUp) {
+  CharacterInstance c = MakeCharacter(rng_);
+  ItemPrototype stone;
+  stone.set_name("Grindstone of Life");
+  Grindstone* rule = stone.mutable_grindstone();
+  rule->set_ring_level(4);
+  rule->set_chance_per_stone(0.5);
+  rule->set_meso_per_stone(100);
+  rule->set_max_stones(2);
+  std::map<std::string, EquipPrototype> equips;
+  for (int level : {3, 4, 5}) {
+    EquipPrototype ring;
+    ring.set_name("Ring of Restraint Lv. " + std::to_string(level));
+    ring.set_equip_slot(EQUIP_SLOT_RING);
+    ring.mutable_equipment_skill()->set_skill("Ring of Restraint");
+    ring.mutable_equipment_skill()->set_level(level);
+    equips[ring.name()] = ring;
+  }
+  Equip starred;
+  starred.set_stars(5);
+  c.PickUp(std::make_unique<EquipInstance>(equips["Ring of Restraint Lv. 3"]));
+  c.PickUp(std::make_unique<EquipInstance>(equips["Ring of Restraint Lv. 4"],
+                                           starred));
+  c.AddItem(stone, 3);
+  c.AddMeso(150);
+
+  EXPECT_EQ(c.PolishInventoryRing(0, stone, 1, equips), PolishOutcome::kRefused)
+      << "a level 3 ring";
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 3, equips), PolishOutcome::kRefused)
+      << "past max_stones";
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips), PolishOutcome::kRefused)
+      << "short of meso";
+  EXPECT_EQ(c.CountItem(stone), 3);
+
+  const int64_t before = c.meso() + 50;
+  c.AddMeso(50);
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips),
+            PolishOutcome::kSucceeded)
+      << "two stones are a sure thing";
+  EXPECT_EQ(c.CountItem(stone), 1);
+  EXPECT_EQ(c.meso(), before - 200);
+  const EquipInstance* polished = c.inventory().equip_instance(1);
+  ASSERT_NE(polished, nullptr);
+  EXPECT_EQ(polished->prototype().equipment_skill().level(), 5);
+  EXPECT_EQ(polished->name(), "Ring of Restraint Lv. 5");
+  EXPECT_EQ(polished->equip_state().stars(), 5);
+}
+
 // --- Buy, stackable ---
 
 class BuyStackableTest : public CharacterTest {

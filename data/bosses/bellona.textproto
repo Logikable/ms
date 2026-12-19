@@ -200,6 +200,11 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
+  drops {
+    item: "grindstone_of_life"
+    per_kill: 0.0025
+    pity: 20
+  }
   # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"

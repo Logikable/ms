@@ -1,6 +1,7 @@
 #ifndef MS_SRC_ITEM_RING_BOX_H_
 #define MS_SRC_ITEM_RING_BOX_H_
 
+#include <cstdint>
 #include <map>
 #include <random>
 #include <string>
@@ -27,6 +28,15 @@ int RollRingLevel(const RingBox& box, std::mt19937& rng);
 
 // "Lv. 1-4": the levels `box` can roll.
 std::string RingLevelRange(const RingBox& box);
+
+// Whether `stone` is a grindstone that polishes `ring`, a Special Skill Ring at
+// the level it works on.
+bool GrindstonePolishes(const ItemPrototype& stone, const EquipPrototype& ring);
+
+// The chance a polish with `stones` of `stone` succeeds, and its meso cost.
+// `stones` is clamped to 1..max_stones.
+double PolishChance(const Grindstone& stone, int stones);
+int64_t PolishCost(const Grindstone& stone, int stones);
 
 }  // namespace ms
 

@@ -3099,6 +3099,50 @@ const EquipPrototype* CharacterInstance::OpenRingBox(
   return ring;
 }
 
+PolishOutcome CharacterInstance::PolishFound(
+    EquipInstance* ring, const ItemPrototype& stone, int stones,
+    const std::map<std::string, EquipPrototype>& equips) {
+  if (ring == nullptr || !GrindstonePolishes(stone, ring->prototype()) ||
+      stones < 1 || stones > stone.grindstone().max_stones()) {
+    return PolishOutcome::kRefused;
+  }
+  const EquipmentSkill& granted = ring->prototype().equipment_skill();
+  const EquipPrototype* next =
+      RingAt(granted.skill(), granted.level() + 1, equips);
+  const int64_t cost = PolishCost(stone.grindstone(), stones);
+  if (next == nullptr || CountItem(stone.name()) < stones ||
+      character_.meso() < cost) {
+    return PolishOutcome::kRefused;
+  }
+  SpendItem(stone.name(), stones);
+  character_.set_meso(character_.meso() - cost);
+  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
+      PolishChance(stone.grindstone(), stones)) {
+    return PolishOutcome::kFailed;
+  }
+  ms::Equip state = ring->equip_state();
+  state.set_equip_name(next->name());
+  *ring = EquipInstance(*next, state);
+  return PolishOutcome::kSucceeded;
+}
+
+PolishOutcome CharacterInstance::PolishRing(
+    EquipSlot slot, const ItemPrototype& stone, int stones,
+    const std::map<std::string, EquipPrototype>& equips, StatPreset preset) {
+  const PolishOutcome outcome =
+      PolishFound(WornIn(preset, slot), stone, stones, equips);
+  if (outcome == PolishOutcome::kSucceeded) {
+    RecomputeEquipStats();
+  }
+  return outcome;
+}
+
+PolishOutcome CharacterInstance::PolishInventoryRing(
+    int index, const ItemPrototype& stone, int stones,
+    const std::map<std::string, EquipPrototype>& equips) {
+  return PolishFound(inventory_.equip_instance(index), stone, stones, equips);
+}
+
 bool CharacterInstance::OpenBox(const ItemPrototype& box,
                                 const std::string& item_key,
                                 const ItemPrototype& item) {
