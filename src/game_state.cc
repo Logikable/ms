@@ -1948,6 +1948,16 @@ int OwnedFromLevel(const EquipPrototype& proto) {
     const int cleared = MaxClearLevel("lotus", "Extreme");
     return cleared > 0 ? cleared : kNeverOwned;
   }
+  // The Brilliant pieces come only from Hard fights, which count from max
+  // mode's first clear.
+  if (proto.name() == "Immortal Legacy") {
+    const int cleared = MaxClearLevel("first_adversary", "Hard");
+    return cleared > 0 ? cleared : kNeverOwned;
+  }
+  if (proto.name() == "Sanguinary Spirit") {
+    const int cleared = MaxClearLevel("bellona", "Hard");
+    return cleared > 0 ? cleared : kNeverOwned;
+  }
   // The Black Mage opens at 255, so the badge counts from max mode's first
   // clear of him.
   if (proto.name() == "Genesis Badge") {

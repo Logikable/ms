@@ -1,0 +1,77 @@
+name: EQUIP_SET_NAME_BRILLIANT_BOSS
+# GMS's six slots; only the First Adversary's medal and Bellona's eye
+# accessory have their bosses built.
+complete_pieces: 6
+members {
+  slot: EQUIP_SLOT_EYE_ACCESSORY
+  items { name: "Sanguinary Spirit" }
+}
+members {
+  slot: EQUIP_SLOT_MEDAL
+  items { name: "Immortal Legacy" }
+}
+tiers {
+  pieces: 2
+  effect {
+    str: 20
+    dex: 20
+    int: 20
+    luk: 20
+    max_hp: 500
+    attack: 20
+    magic_attack: 20
+    boss_pct: 0.15
+  }
+}
+tiers {
+  pieces: 3
+  effect {
+    str: 20
+    dex: 20
+    int: 20
+    luk: 20
+    max_hp: 500
+    attack: 20
+    magic_attack: 20
+    ied_pct: 0.15
+  }
+}
+tiers {
+  pieces: 4
+  effect {
+    str: 20
+    dex: 20
+    int: 20
+    luk: 20
+    max_hp: 500
+    attack: 20
+    magic_attack: 20
+    crit_dmg: 0.05
+  }
+}
+tiers {
+  pieces: 5
+  effect {
+    str: 20
+    dex: 20
+    int: 20
+    luk: 20
+    max_hp: 500
+    attack: 20
+    magic_attack: 20
+    boss_pct: 0.15
+  }
+}
+tiers {
+  pieces: 6
+  effect {
+    str: 20
+    dex: 20
+    int: 20
+    luk: 20
+    max_hp: 500
+    attack: 20
+    magic_attack: 20
+    crit_dmg: 0.075
+  }
+}

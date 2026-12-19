@@ -38,6 +38,7 @@ enum EquipSetName {
   EQUIP_SET_NAME_ETERNAL_BOWMAN = 20;
   EQUIP_SET_NAME_ETERNAL_MAGICIAN = 21;
   EQUIP_SET_NAME_ETERNAL_THIEF = 22;
+  EQUIP_SET_NAME_BRILLIANT_BOSS = 23;
 }
 
 // What wearing several pieces of one set is worth. Each tier is a SkillEffect

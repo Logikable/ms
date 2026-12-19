@@ -332,6 +332,8 @@ std::string FormatEquipSet(EquipSetName set) {
       return "Arcane Umbra Set (Thief)";
     case EQUIP_SET_NAME_PITCHED_BOSS:
       return "Pitched Boss Set";
+    case EQUIP_SET_NAME_BRILLIANT_BOSS:
+      return "Brilliant Boss Set";
     case EQUIP_SET_NAME_ANTIQUE_TOTEM:
       return "Antique Totem Set";
     case EQUIP_SET_NAME_ETERNAL_WARRIOR:
