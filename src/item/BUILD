@@ -8,6 +8,7 @@ cc_library(
     hdrs = ["item.h"],
     deps = [
         ":equip_stats",
+        "//src/item/upgrade:exceptional",
         "//src/item/upgrade:flame",
         "//src/item/upgrade:soul",
         "//src/protos:equip_proto_cc",

@@ -2159,18 +2159,17 @@ TEST_F(CharacterTest, AGrindstonePolishesARingOneLevelUp) {
   c.AddItem(stone, 3);
   c.AddMeso(150);
 
-  EXPECT_EQ(c.PolishInventoryRing(0, stone, 1, equips), PolishOutcome::kRefused)
+  EXPECT_EQ(c.PolishInventoryRing(0, stone, 1, equips), RollOutcome::kRefused)
       << "a level 3 ring";
-  EXPECT_EQ(c.PolishInventoryRing(1, stone, 3, equips), PolishOutcome::kRefused)
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 3, equips), RollOutcome::kRefused)
       << "past max_stones";
-  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips), PolishOutcome::kRefused)
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips), RollOutcome::kRefused)
       << "short of meso";
   EXPECT_EQ(c.CountItem(stone), 3);
 
   const int64_t before = c.meso() + 50;
   c.AddMeso(50);
-  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips),
-            PolishOutcome::kSucceeded)
+  EXPECT_EQ(c.PolishInventoryRing(1, stone, 2, equips), RollOutcome::kSucceeded)
       << "two stones are a sure thing";
   EXPECT_EQ(c.CountItem(stone), 1);
   EXPECT_EQ(c.meso(), before - 200);
@@ -2179,6 +2178,36 @@ TEST_F(CharacterTest, AGrindstonePolishesARingOneLevelUp) {
   EXPECT_EQ(polished->prototype().equipment_skill().level(), 5);
   EXPECT_EQ(polished->name(), "Ring of Restraint Lv. 5");
   EXPECT_EQ(polished->equip_state().stars(), 5);
+}
+
+// The first Exceptional Enhancement is sure and free; past it a hammer and
+// meso are spent win or lose, and the item's limit ends it.
+TEST_F(CharacterTest, ExceptionalHammersRaiseStagesUpToTheLimit) {
+  CharacterInstance c = MakeCharacter(rng_);
+  ItemPrototype hammer;
+  hammer.set_name("Exceptional Hammer (Belt)");
+  EquipPrototype belt;
+  belt.set_name("Dreamy Belt");
+  belt.set_equip_slot(EQUIP_SLOT_BELT);
+  belt.mutable_exceptional()->set_hammer(hammer.name());
+  belt.mutable_exceptional()->set_limit(2);
+  belt.mutable_exceptional()->mutable_per_stage()->set_attack(15);
+  c.PickUp(std::make_unique<EquipInstance>(belt));
+  c.AddItem(hammer, 5);
+
+  EXPECT_EQ(c.EnhanceInventoryExceptional(0, 2), RollOutcome::kRefused)
+      << "the first stage takes one";
+  EXPECT_EQ(c.EnhanceInventoryExceptional(0, 1), RollOutcome::kSucceeded);
+  EXPECT_EQ(c.inventory().equip_instance(0)->stats().attack(), 15);
+  EXPECT_EQ(c.EnhanceInventoryExceptional(0, 2), RollOutcome::kRefused)
+      << "no meso for the second";
+  c.AddMeso(5'000'000'000);
+  EXPECT_EQ(c.EnhanceInventoryExceptional(0, 2), RollOutcome::kSucceeded)
+      << "two hammers are a sure thing";
+  EXPECT_EQ(c.inventory().equip_instance(0)->stats().attack(), 30);
+  EXPECT_EQ(c.CountItem(hammer), 2);
+  EXPECT_EQ(c.EnhanceInventoryExceptional(0, 1), RollOutcome::kRefused)
+      << "at the limit";
 }
 
 // --- Buy, stackable ---

@@ -509,6 +509,17 @@ message EquipPrototype {
   // What a weapon grants while worn, beside equipment_skill, which stays the
   // Special Skill Rings' own: the code that reads it treats it as a ring.
   repeated EquipmentSkill weapon_skills = 23;
+  ExceptionalEnhancement exceptional = 24;
+}
+
+// GMS's Exceptional Enhancement, on a Pitched or Brilliant Boss piece: each
+// stage adds per_stage, up to `limit` stages, paid in the named hammer and
+// meso (see ExceptionalTryAt).
+message ExceptionalEnhancement {
+  // The hammer's display name.
+  string hammer = 1;
+  int32 limit = 2;
+  EquipStats per_stage = 3;
 }
 
 // A skill a worn item grants. See Skill.granted_by_equip.
@@ -547,4 +558,6 @@ message Equip {
   repeated FlameLine flame = 12;
   // Unset until 10 of a boss's soul shards are applied; weapons only.
   Soul soul = 13;
+  // Exceptional Enhancement stages won; see ExceptionalEnhancement.
+  int32 exceptional_stages = 14;
 }

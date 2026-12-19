@@ -94,3 +94,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "exceptional",
+    srcs = ["exceptional.cc"],
+    hdrs = ["exceptional.h"],
+    deps = [
+        "//src/item:equip_stats",
+        "//src/protos:equip_proto_cc",
+    ],
+)
+
+cc_test(
+    name = "exceptional_test",
+    size = "small",
+    srcs = ["exceptional_test.cc"],
+    deps = [
+        ":exceptional",
+        "//src/protos:equip_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)

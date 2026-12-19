@@ -381,6 +381,30 @@ TEST(PolishRingsTest, StonesGoIntoTheWornRing) {
   EXPECT_EQ(hero.meso(), meso - 100);
 }
 
+// Hammers go into the worn piece until they or the meso run out.
+TEST(UseExceptionalHammersTest, TheWornPieceTakesTheHammers) {
+  ItemPrototype hammer;
+  hammer.set_name("Exceptional Hammer (Belt)");
+  EquipPrototype belt = Accessory("Dreamy Belt", 200, EQUIP_SLOT_BELT);
+  belt.mutable_exceptional()->set_hammer(hammer.name());
+  belt.mutable_exceptional()->set_limit(3);
+  belt.mutable_exceptional()->mutable_per_stage()->set_attack(15);
+  std::unique_ptr<GameState> owner =
+      HeroWith({{"belt", belt}}, {}, {{"hammer", hammer}});
+  GameState& state = *owner;
+  CharacterInstance& hero = state.character;
+  hero.PickUp(std::make_unique<EquipInstance>(belt));
+  ASSERT_TRUE(hero.Equip(0));
+  hero.AddItem(hammer, 1);
+
+  EXPECT_EQ(UseExceptionalHammers(state), 1) << "the free first stage";
+  EXPECT_EQ(hero.CountItem(hammer), 0);
+  EXPECT_EQ(hero.WornAt(kFarmGear, EQUIP_SLOT_BELT)
+                ->equip_state()
+                .exceptional_stages(),
+            1);
+}
+
 // Dropped scrolls fill open slots of what boss fights wear, the biggest first,
 // one item each.
 TEST(UseDroppedScrollsTest, TheBiggestScrollFillsOpenSlotsFirst) {

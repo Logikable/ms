@@ -171,8 +171,10 @@ inline constexpr int kBuyBackSlots = 32;
 // The most V Points a character holds. The bank has no limit.
 inline constexpr int64_t kMaxVPoints = 999'999;
 
-enum class PolishOutcome {
-  // Nothing spent: no ring the stone works on, or too few stones or meso.
+// A paid upgrade that can fail: a grindstone polish, an Exceptional
+// Enhancement.
+enum class RollOutcome {
+  // Nothing spent: nothing the item works on, or too little to pay with.
   kRefused,
   kFailed,
   kSucceeded,
@@ -421,14 +423,19 @@ class CharacterInstance {
   // rolls. Returns that ring, or nullptr, spending nothing, when the box
   // doesn't offer `skill`, the catalog lacks the rolled level or the equip tab
   // is full.
+  // One Exceptional Enhancement of the item worn in `slot` with `hammers` of
+  // its Exceptional Hammer, paying them and the meso ExceptionalTry names.
+  // A failure keeps the item as it was.
+  RollOutcome EnhanceExceptional(EquipSlot slot, int hammers,
+                                 StatPreset preset = StatPreset::kFirst);
+  RollOutcome EnhanceInventoryExceptional(int index, int hammers);
   // Polishes the Special Skill Ring worn in `slot` with `stones` of `stone`
   // (see Grindstone): pays the stones and meso, then rolls. On success the
   // ring becomes the next level's, keeping its stars and potential.
-  PolishOutcome PolishRing(EquipSlot slot, const ItemPrototype& stone,
-                           int stones,
-                           const std::map<std::string, EquipPrototype>& equips,
-                           StatPreset preset = StatPreset::kFirst);
-  PolishOutcome PolishInventoryRing(
+  RollOutcome PolishRing(EquipSlot slot, const ItemPrototype& stone, int stones,
+                         const std::map<std::string, EquipPrototype>& equips,
+                         StatPreset preset = StatPreset::kFirst);
+  RollOutcome PolishInventoryRing(
       int index, const ItemPrototype& stone, int stones,
       const std::map<std::string, EquipPrototype>& equips);
   const EquipPrototype* OpenRingBox(
@@ -1085,10 +1092,11 @@ class CharacterInstance {
   // PayForCube's twin, then a roll against `from`.
   // ApplySoul's work once the item is found; it doesn't recompute.
   bool SpendOnSoul(EquipInstance* item, const ItemPrototype& shard);
+  RollOutcome EnhanceFound(EquipInstance* item, int hammers);
   // The polish once the ring is found; the caller recomputes on success.
-  PolishOutcome PolishFound(
-      EquipInstance* ring, const ItemPrototype& stone, int stones,
-      const std::map<std::string, EquipPrototype>& equips);
+  RollOutcome PolishFound(EquipInstance* ring, const ItemPrototype& stone,
+                          int stones,
+                          const std::map<std::string, EquipPrototype>& equips);
   std::optional<FlameLines> BuyFlameRoll(const EquipInstance* item,
                                          FlameType flame,
                                          const FlameLines& from);

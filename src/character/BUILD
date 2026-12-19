@@ -53,6 +53,7 @@ cc_library(
         "//src/item:ring_box",
         "//src/item:shop",
         "//src/item:stack_tab",
+        "//src/item/upgrade:exceptional",
         "//src/item/upgrade:flame",
         "//src/item/upgrade:soul",
         "//src/item/upgrade:star_force_cost",

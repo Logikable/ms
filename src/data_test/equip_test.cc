@@ -439,6 +439,27 @@ TEST(EquipDataTest, EveryTokenPriceNamesATokenThatExists) {
   EXPECT_GT(seen, 0) << "nothing in the catalog is bought with a token";
 }
 
+// An Exceptional Enhancement names a hammer that exists, by display name, and
+// stages that add something.
+TEST(EquipDataTest, EveryExceptionalHammerExists) {
+  std::set<std::string> names;
+  for (const auto& [key, item] : LoadItems()) {
+    names.insert(item.name());
+  }
+  int seen = 0;
+  for (const auto& [key, proto] : LoadEquips()) {
+    if (!proto.has_exceptional()) {
+      continue;
+    }
+    ++seen;
+    EXPECT_EQ(names.count(proto.exceptional().hammer()), 1u)
+        << key << " names " << proto.exceptional().hammer();
+    EXPECT_GE(proto.exceptional().limit(), 1) << key;
+    EXPECT_GT(proto.exceptional().per_stage().attack(), 0) << key;
+  }
+  EXPECT_EQ(seen, 6);
+}
+
 // Every token must buy something, or FillTokenShelves gives it no shelf and the
 // bag sorts it last.
 TEST(EquipDataTest, EveryTokenBuysSomething) {

@@ -978,7 +978,7 @@ int PolishRings(GameState& state) {
       if (stones < 1 || character.meso() < PolishCost(rule, stones)) {
         break;
       }
-      PolishOutcome outcome = PolishOutcome::kRefused;
+      RollOutcome outcome = RollOutcome::kRefused;
       for (StatPreset preset : {kBossGear, kFarmGear}) {
         for (const auto& [slot, worn] : character.equipped(preset)) {
           if (GrindstonePolishes(stone, worn->prototype())) {
@@ -987,24 +987,44 @@ int PolishRings(GameState& state) {
             break;
           }
         }
-        if (outcome != PolishOutcome::kRefused) {
+        if (outcome != RollOutcome::kRefused) {
           break;
         }
       }
       const InventoryInstance& bag = character.inventory();
-      for (int i = 0; outcome == PolishOutcome::kRefused && i < bag.size();
-           ++i) {
+      for (int i = 0; outcome == RollOutcome::kRefused && i < bag.size(); ++i) {
         if (!bag[i].is_trace() &&
             GrindstonePolishes(stone, bag[i].prototype())) {
           outcome =
               character.PolishInventoryRing(i, stone, stones, state.equips);
         }
       }
-      polished += outcome == PolishOutcome::kSucceeded ? 1 : 0;
-      again = outcome != PolishOutcome::kRefused;
+      polished += outcome == RollOutcome::kSucceeded ? 1 : 0;
+      again = outcome != RollOutcome::kRefused;
     }
   }
   return polished;
+}
+
+int UseExceptionalHammers(GameState& state) {
+  int won = 0;
+  CharacterInstance& character = state.character;
+  for (StatPreset preset : {kBossGear, kFarmGear}) {
+    std::vector<EquipSlot> slots;
+    for (const auto& [slot, worn] : character.equipped(preset)) {
+      if (worn->prototype().has_exceptional()) {
+        slots.push_back(slot);
+      }
+    }
+    for (EquipSlot slot : slots) {
+      RollOutcome outcome = RollOutcome::kFailed;
+      while (outcome != RollOutcome::kRefused) {
+        outcome = character.EnhanceExceptional(slot, 1, preset);
+        won += outcome == RollOutcome::kSucceeded ? 1 : 0;
+      }
+    }
+  }
+  return won;
 }
 
 void WearSkillRings(GameState& state,

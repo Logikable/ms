@@ -36,6 +36,7 @@
 #include "src/item/projectile.h"
 #include "src/item/ring_box.h"
 #include "src/item/shop.h"
+#include "src/item/upgrade/exceptional.h"
 #include "src/item/upgrade/flame.h"
 #include "src/item/upgrade/soul.h"
 #include "src/item/upgrade/star_force_cost.h"
@@ -3099,12 +3100,50 @@ const EquipPrototype* CharacterInstance::OpenRingBox(
   return ring;
 }
 
-PolishOutcome CharacterInstance::PolishFound(
+RollOutcome CharacterInstance::EnhanceFound(EquipInstance* item, int hammers) {
+  if (item == nullptr || !item->prototype().has_exceptional()) {
+    return RollOutcome::kRefused;
+  }
+  const ExceptionalEnhancement& rule = item->prototype().exceptional();
+  const int stage = item->equip_state().exceptional_stages();
+  const std::optional<ExceptionalTry> attempt =
+      ExceptionalTryAt(stage, hammers);
+  if (stage >= rule.limit() || !attempt.has_value() ||
+      CountItem(rule.hammer()) < hammers || character_.meso() < attempt->meso) {
+    return RollOutcome::kRefused;
+  }
+  SpendItem(rule.hammer(), hammers);
+  character_.set_meso(character_.meso() - attempt->meso);
+  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
+      attempt->chance) {
+    return RollOutcome::kFailed;
+  }
+  ms::Equip state = item->equip_state();
+  state.set_exceptional_stages(stage + 1);
+  *item = EquipInstance(item->prototype(), state);
+  return RollOutcome::kSucceeded;
+}
+
+RollOutcome CharacterInstance::EnhanceExceptional(EquipSlot slot, int hammers,
+                                                  StatPreset preset) {
+  const RollOutcome outcome = EnhanceFound(WornIn(preset, slot), hammers);
+  if (outcome == RollOutcome::kSucceeded) {
+    RecomputeWornTotals();
+  }
+  return outcome;
+}
+
+RollOutcome CharacterInstance::EnhanceInventoryExceptional(int index,
+                                                           int hammers) {
+  return EnhanceFound(inventory_.equip_instance(index), hammers);
+}
+
+RollOutcome CharacterInstance::PolishFound(
     EquipInstance* ring, const ItemPrototype& stone, int stones,
     const std::map<std::string, EquipPrototype>& equips) {
   if (ring == nullptr || !GrindstonePolishes(stone, ring->prototype()) ||
       stones < 1 || stones > stone.grindstone().max_stones()) {
-    return PolishOutcome::kRefused;
+    return RollOutcome::kRefused;
   }
   const EquipmentSkill& granted = ring->prototype().equipment_skill();
   const EquipPrototype* next =
@@ -3112,32 +3151,32 @@ PolishOutcome CharacterInstance::PolishFound(
   const int64_t cost = PolishCost(stone.grindstone(), stones);
   if (next == nullptr || CountItem(stone.name()) < stones ||
       character_.meso() < cost) {
-    return PolishOutcome::kRefused;
+    return RollOutcome::kRefused;
   }
   SpendItem(stone.name(), stones);
   character_.set_meso(character_.meso() - cost);
   if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
       PolishChance(stone.grindstone(), stones)) {
-    return PolishOutcome::kFailed;
+    return RollOutcome::kFailed;
   }
   ms::Equip state = ring->equip_state();
   state.set_equip_name(next->name());
   *ring = EquipInstance(*next, state);
-  return PolishOutcome::kSucceeded;
+  return RollOutcome::kSucceeded;
 }
 
-PolishOutcome CharacterInstance::PolishRing(
+RollOutcome CharacterInstance::PolishRing(
     EquipSlot slot, const ItemPrototype& stone, int stones,
     const std::map<std::string, EquipPrototype>& equips, StatPreset preset) {
-  const PolishOutcome outcome =
+  const RollOutcome outcome =
       PolishFound(WornIn(preset, slot), stone, stones, equips);
-  if (outcome == PolishOutcome::kSucceeded) {
+  if (outcome == RollOutcome::kSucceeded) {
     RecomputeEquipStats();
   }
   return outcome;
 }
 
-PolishOutcome CharacterInstance::PolishInventoryRing(
+RollOutcome CharacterInstance::PolishInventoryRing(
     int index, const ItemPrototype& stone, int stones,
     const std::map<std::string, EquipPrototype>& equips) {
   return PolishFound(inventory_.equip_instance(index), stone, stones, equips);

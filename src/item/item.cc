@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/item/equip_stats.h"
+#include "src/item/upgrade/exceptional.h"
 #include "src/item/upgrade/flame.h"
 #include "src/item/upgrade/soul.h"
 #include "src/protos/equip.pb.h"
@@ -530,8 +531,12 @@ EquipStats EquipTabItem::FlameStatGains() const {
 
 EquipStats EquipTabItem::stats() const {
   const EquipStats stat_sources[] = {
-      prototype_.base_stats(), state_.scroll_stats(), StarForceStatGains(),
-      FlameStatGains(), SoulStats(state_.soul())};
+      prototype_.base_stats(),
+      state_.scroll_stats(),
+      StarForceStatGains(),
+      FlameStatGains(),
+      SoulStats(state_.soul()),
+      ExceptionalStats(prototype_.exceptional(), state_.exceptional_stages())};
   return SumEquipStats(stat_sources);
 }
 

@@ -1015,6 +1015,7 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   purse.Note(state.character);
   ledger.boxes_opened += OpenBoxes(state);
   PolishRings(state);
+  UseExceptionalHammers(state);
   // Wear dropped gear before buying, so the weapon measurement sees the rest of
   // the outfit. Spare symbols are absorbed at the same time to free bag rows.
   WearBestFromBag(state.character);
@@ -3102,6 +3103,7 @@ void RestockAtCap(Session& run, const CombatParams& params,
   // so the endgame must spend them as the climb's Retool does.
   run.climb.ledger.boxes_opened += OpenBoxes(run.state);
   PolishRings(run.state);
+  UseExceptionalHammers(run.state);
   WearBestFromBag(run.state.character);
   CollectSymbols(run.state.character);
   // Before the shelf, for the same reason the climb does it before Retool.
