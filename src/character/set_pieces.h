@@ -40,8 +40,11 @@ std::vector<std::string> ArcaneUmbraArmour(Job job);
 std::string ArcaneUmbraWeapon(Job job);
 
 // The four Eternal pieces Kalos's Residual Determination buys: hat, top,
-// bottom and shoulder. The shoes, gloves and cape have no source yet.
+// bottom and shoulder.
 std::vector<std::string> EternalArmour(Job job);
+
+// The three Bellona's Enduring Vengeance buys: shoes, gloves and cape.
+std::vector<std::string> EternalLimbArmour(Job job);
 
 // The branch's Cygnus shoulder, sold on the shop's Equips shelf.
 std::string CygnusShoulder(Job job);
@@ -55,7 +58,7 @@ enum class SetFamily {
   kArcaneUmbra,
   kCygnus,           // the shoulder
   kMitrasRage,       // the emblem
-  kEternal,          // hat, top, bottom and shoulder
+  kEternal,          // hat, top, bottom, shoulder, shoes, gloves, cape
   kCursedSpellbook,  // the pocket
 };
 

@@ -203,6 +203,31 @@ std::vector<std::string> EternalArmour(Job job) {
   }
 }
 
+std::vector<std::string> EternalLimbArmour(Job job) {
+  std::string branch;
+  switch (BranchOf(job)) {
+    case JobBranch::kWarrior:
+      branch = "knight";
+      break;
+    case JobBranch::kArcher:
+      branch = "archer";
+      break;
+    case JobBranch::kMagician:
+      branch = "mage";
+      break;
+    case JobBranch::kRogue:
+      branch = "thief";
+      break;
+    default:
+      return {};
+  }
+  std::vector<std::string> names;
+  for (const char* piece : {"shoes", "gloves", "cape"}) {
+    names.push_back("eternal_" + branch + "_" + piece);
+  }
+  return names;
+}
+
 std::string CygnusShoulder(Job job) {
   switch (BranchOf(job)) {
     case JobBranch::kWarrior:
@@ -294,9 +319,14 @@ std::string SetPieceFor(SetFamily family, EquipSlot slot, Job job) {
     case SetFamily::kCursedSpellbook:
       return slot == EQUIP_SLOT_POCKET ? CursedSpellbook(job) : "";
     case SetFamily::kEternal: {
-      const std::vector<std::string> armour = EternalArmour(job);
-      const EquipSlot kSlots[] = {EQUIP_SLOT_HAT, EQUIP_SLOT_TOP,
-                                  EQUIP_SLOT_BOTTOM, EQUIP_SLOT_SHOULDER};
+      std::vector<std::string> armour = EternalArmour(job);
+      for (std::string& limb : EternalLimbArmour(job)) {
+        armour.push_back(std::move(limb));
+      }
+      const EquipSlot kSlots[] = {EQUIP_SLOT_HAT,    EQUIP_SLOT_TOP,
+                                  EQUIP_SLOT_BOTTOM, EQUIP_SLOT_SHOULDER,
+                                  EQUIP_SLOT_SHOES,  EQUIP_SLOT_GLOVES,
+                                  EQUIP_SLOT_CAPE};
       for (size_t i = 0; i < armour.size() && i < std::size(kSlots); ++i) {
         if (kSlots[i] == slot) {
           return armour[i];

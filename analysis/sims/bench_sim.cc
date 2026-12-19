@@ -407,15 +407,16 @@ double PlanRate(GameState& state, const Fight& fight) {
 
 // The tokens AbsoLab's shelf and every shelf above it are priced in, and the
 // one thing the endowed character isn't given: Lotus, Damien, Lucid, Will,
-// Kalos, the First Adversary and Kaling drop them, so a character just
+// Kalos, the First Adversary, Kaling and Bellona drop them, so a character just
 // entering those fights has none.
-constexpr std::array<std::string_view, 6> kBossCoins = {
+constexpr std::array<std::string_view, 7> kBossCoins = {
     "absolab_coin",
     "phantasma_coin",
     "arachno_coin",
     "kalos_residual_determination",
     "echo_of_ancient_resolve",
-    "ferocious_beast_entanglement_ring"};
+    "ferocious_beast_entanglement_ring",
+    "enduring_vengeance"};
 
 bool IsBossCoin(std::string_view token) {
   return std::find(kBossCoins.begin(), kBossCoins.end(), token) !=

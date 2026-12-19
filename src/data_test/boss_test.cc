@@ -110,8 +110,11 @@ TEST_F(BossDataTest, SacredSymbolsNameRealBosses) {
   }
   EXPECT_EQ(keys.size(), 8u) << "one boss per Sacred Symbol";
   EXPECT_EQ(unbuilt, kUnbuiltSymbolBosses);
+  // Solatum, Bellona's region, has no Sacred Symbol here (the user's call).
+  const std::set<std::string> kNoSymbol = {"bellona"};
   for (const std::pair<const std::string, Boss>& entry : bosses_) {
-    if (LowestUnlockLevel(entry.second) >= kGrandisLevel) {
+    if (LowestUnlockLevel(entry.second) >= kGrandisLevel &&
+        kNoSymbol.count(entry.first) == 0) {
       EXPECT_GT(keys.count(entry.first), 0u)
           << entry.first << " is a Grandis boss no Sacred Symbol names";
     }
@@ -200,9 +203,11 @@ TEST_F(BossDataTest, EveryBuiltFightPaysFromItsOwnTable) {
   // The four Root Abyss bosses, which open at 200 and pay in pieces instead;
   // Chaos Zakum, for whom GMS gives no EXP; and every difficulty of Lotus,
   // the Guardian Angel Slime, Lucid, Will, Gloom, Darknell, Verus Hilla,
-  // the Black Mage, Seren, Kalos, the First Adversary and Kaling, which are
-  // the same case and are fought for their drops.
-  EXPECT_EQ(unpaid, std::vector<std::string>({"black_mage",
+  // the Black Mage, Seren, Kalos, the First Adversary, Kaling and Bellona,
+  // which are the same case and are fought for their drops.
+  EXPECT_EQ(unpaid, std::vector<std::string>({"bellona",
+                                              "bellona",
+                                              "black_mage",
                                               "crimson_queen",
                                               "darknell",
                                               "darknell",
@@ -251,11 +256,11 @@ TEST_F(BossDataTest, TheShellsStateTheirHpAndNothingElse) {
       EXPECT_EQ(difficulty.drops_size(), 0) << where;
     }
   }
-  EXPECT_EQ(shells, std::vector<std::string>(
-                        {"bellona Easy", "bellona Normal", "black_mage Extreme",
-                         "first_adversary Hard", "first_adversary Extreme",
-                         "kaling Hard", "kaling Extreme", "kalos Chaos",
-                         "kalos Extreme", "seren Extreme"}));
+  EXPECT_EQ(shells,
+            std::vector<std::string>(
+                {"black_mage Extreme", "first_adversary Hard",
+                 "first_adversary Extreme", "kaling Hard", "kaling Extreme",
+                 "kalos Chaos", "kalos Extreme", "seren Extreme"}));
 }
 
 // Each harder fight is its Normal with GMS's Hard or Chaos numbers (v272's
@@ -328,9 +333,41 @@ TEST_F(BossDataTest, EveryHarderFightIsItsNormalShapeAtGmsNumbers) {
   EXPECT_EQ(mobs_.at("chaos_guardian_angel_slime").level(), 250);
 }
 
+// A bounce flies only in its spawn's invulnerable window, and a guard on a form
+// has no clock of its own: each needs what it hangs on.
+TEST_F(BossDataTest, BouncesAndFormGuardsHaveWhatTheyHangOn) {
+  for (const std::pair<const std::string, Boss>& entry : bosses_) {
+    for (const BossDifficulty& difficulty : entry.second.difficulties()) {
+      for (const BossPhase& phase : difficulty.phases()) {
+        for (const Spawn& spawn : phase.spawns()) {
+          SCOPED_TRACE(entry.first + " " + difficulty.name() + " " +
+                       spawn.mob());
+          if (spawn.walk().has_bounce()) {
+            EXPECT_GT(spawn.walk().bounce().step_ms(), 0);
+            EXPECT_GT(spawn.invulnerable().open_ms(), 0);
+            EXPECT_GT(spawn.invulnerable().interval_ms(),
+                      spawn.invulnerable().open_ms());
+          }
+          const SpawnGuard& guard = spawn.guard();
+          if (guard.form().empty()) {
+            continue;
+          }
+          EXPECT_EQ(guard.interval_ms(), 0);
+          EXPECT_TRUE(guard.hp_opens().empty());
+          EXPECT_TRUE(std::any_of(phase.forms().begin(), phase.forms().end(),
+                                  [&](const PhaseForm& form) {
+                                    return form.name() == guard.form();
+                                  }))
+              << "no form " << guard.form();
+        }
+      }
+    }
+  }
+}
+
 // A shell above a built Normal is that Normal cell for cell, its mobs the same
 // monsters at GMS's v272 HP, so building it means filling in the difficulty's
-// own fields. Bellona has no Normal built and stands on her own floor.
+// own fields.
 TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
   // Each shell's HP over every phase, every spawn counted.
   const std::map<std::string, int64_t> kTotals = {
@@ -341,8 +378,6 @@ TEST_F(BossDataTest, EveryShellIsItsNormalAtGmsHp) {
       {"first_adversary Extreme", 22753200000000000LL},
       {"kaling Hard", 6873300000000000LL},
       {"kaling Extreme", 31915400000000000LL},
-      {"bellona Easy", 779000000000000LL},
-      {"bellona Normal", 4122000000000000LL},
       {"black_mage Extreme", 3257047000000000LL}};
   // Drops the shell's own prefix from its monsters, and what only a built
   // difficulty carries, so what's left is the shape.
@@ -486,13 +521,13 @@ TEST_F(BossDataTest, EveryBuiltFightDropsItsOwnSoulShard) {
           << where << " makes no soul";
     }
   }
-  EXPECT_EQ(fights, 43) << "Arkarium, Cygnus, Princess No, Papulatus, the "
+  EXPECT_EQ(fights, 45) << "Arkarium, Cygnus, Princess No, Papulatus, the "
                            "four of Root Abyss, both difficulties of "
                            "Zakum, Magnus, Pink Bean, Hilla, Horntail, "
                            "Damien, the Guardian Angel Slime, Lucid, Will, "
                            "Gloom, Darknell, Verus Hilla, Seren, Kalos, the "
-                           "First Adversary and Kaling, and all three of "
-                           "Lotus";
+                           "First Adversary, Kaling and Bellona, and all "
+                           "three of Lotus";
 }
 
 // A spawn that leaves with another monster names one standing beside it, at a
@@ -557,7 +592,9 @@ TEST_F(BossDataTest, NothingABossDropsIsWorthMeso) {
 // never beat is named here instead, and max mode never clears it.
 TEST_F(BossDataTest, MaxModeKnowsWhenEveryBuiltFightFalls) {
   // Only one branch of the uncapped sweep of 2026-11-27 beat it.
-  const std::set<std::string> kNeverBeaten = {"kaling Normal"};
+  // Bellona until the first sweep with her in it.
+  const std::set<std::string> kNeverBeaten = {"kaling Normal", "bellona Easy",
+                                              "bellona Normal"};
   for (const std::pair<const std::string, Boss>& entry : bosses_) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
       if (difficulty.coming_soon()) {
@@ -662,7 +699,8 @@ const std::map<std::string, TableDrop>& DropTable() {
     put({"kannas_treasure", "guardian_angel_ring"}, {0.03, 3});
     put({"captivating_fragment"}, {0.01, 1, 5});
     put({"absolab_coin", "kalos_residual_determination",
-         "echo_of_ancient_resolve", "ferocious_beast_entanglement_ring"},
+         "echo_of_ancient_resolve", "ferocious_beast_entanglement_ring",
+         "enduring_vengeance"},
         {0.05, 1, 10});
     put({"phantasma_coin"}, {0.05, 1, 6});
     put({"arachno_coin"}, {0.05, 1, 4});
@@ -952,6 +990,12 @@ TEST_F(BossDataTest, GiantsAndTimedSpotsLeaveTheirArenasDrawable) {
           }
           const SpawnGuard& guard = spawn.guard();
           EXPECT_GT(guard.damage_pct(), 0) << where;
+          // A form's guard opens a weakness instead of lifting a cut;
+          // BouncesAndFormGuardsHaveWhatTheyHangOn checks its form.
+          if (!guard.form().empty()) {
+            EXPECT_GT(guard.open_damage_pct(), guard.damage_pct()) << where;
+            continue;
+          }
           EXPECT_LT(guard.damage_pct(), 100) << where;
           EXPECT_GT(guard.open_ms(), 0) << where;
           EXPECT_LT(guard.open_ms(), guard.interval_ms())
@@ -1065,7 +1109,8 @@ TEST_F(BossDataTest, EveryFightOffersTheSpotsItWasDesignedWith) {
       {"seren", {5, 5}},
       {"kalos", {9, 10}},
       {"kaling", {25, 12, 6}},
-      {"first_adversary", {5, 9, 5}}};
+      {"first_adversary", {5, 9, 5}},
+      {"bellona", {5, 5}}};
   // A difficulty with a phase its Normal lacks.
   const std::map<std::string, std::vector<int>> kOwnShape = {
       {"lucid Hard", {5, 5, 5}}};

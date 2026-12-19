@@ -29,8 +29,11 @@ constexpr Title kTitles[] = {
     {"AncientMove", "Ancient Move"},
     {"AwakeningOfOldGod", "Awakening of the Old God"},
     {"BattleOnTheDeck", "Battle on the Deck"},
-    {"Bellona-Phase1", "Bellona Phase 1"},
-    {"Bellona-Phase2", "Bellona Phase 2"},
+    // Bellona's titles are namu.wiki's.
+    {"Bellona-Phase1", "Fractured Sanctum"},
+    {"Bellona-Phase1-Insane", "Insane & Hazard"},
+    {"Bellona-Phase2", "Hymn of Bellona (Arrange)"},
+    {"Bellona-Phase2-Insane", "Insane & Rapture"},
     {"BigMachine", "Big Machine"},
     {"BlackDungeon", "Black Dungeon"},
     {"BloodCage", "Blood Cage"},

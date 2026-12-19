@@ -1,0 +1,9 @@
+name: "Enduring Vengeance"
+kind: ITEM_KIND_TOKEN
+description:
+  "Traces of a cursed soul left behind by Bellona. The shop trades ten for "
+  "Eternal shoes, gloves or a cape."
+# Every Eternal currency is a pentagon in its boss's colour: Bellona's cursed
+# souls.
+currency_mark: "⬟"
+currency_color: CURRENCY_COLOR_PURPLE

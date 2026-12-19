@@ -1,0 +1,5 @@
+name: "Bellona's Soul Shard"
+kind: ITEM_KIND_SOUL_SHARD
+short_name: "Bellona"
+description: "A fragment that contains a piece of Bellona's Soul."
+soul_tier: SOUL_TIER_SS

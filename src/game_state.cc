@@ -532,6 +532,10 @@ constexpr int kFirstAdversaryLevel = 270;
 // same four.
 constexpr int kKalingLevel = 275;
 
+// The level Bellona opens at, whose Enduring Vengeance buys the Eternal shoes,
+// gloves and cape.
+constexpr int kBellonaLevel = 280;
+
 // The pitched pieces Hard Damien and Hard Lotus drop, both opening with the
 // AbsoLab tier. Berserked outclasses the Twilight Mark in the face slot, so the
 // workbench never wears the Mark.
@@ -857,6 +861,9 @@ void WearWorkbenchTiers(GameState& state, const GearSetup& equips) {
   }
   if (level >= kKalosLevel) {
     WearAll(state, EternalArmour(job), equips);
+  }
+  if (level >= kBellonaLevel) {
+    WearAll(state, EternalLimbArmour(job), equips);
   }
   if (level >= kSerenLevel) {
     std::map<std::string, EquipPrototype>::const_iterator emblem =
@@ -1891,6 +1898,9 @@ int TokenLevel(const std::string& token) {
   if (token == "ferocious_beast_entanglement_ring") {
     return kKalingLevel;
   }
+  if (token == "enduring_vengeance") {
+    return kBellonaLevel;
+  }
   // The four Chaos Root Abyss Pieces, the only tokens named this way, and
   // Princess No's fragment, from a fight opening at the same level. The Frozen
   // and Cygnus tokens come from fights open well below the gear they buy, so
@@ -1911,10 +1921,6 @@ int OwnedFromLevel(const EquipPrototype& proto) {
       level = std::min(level, TokenLevel(price.token_item()));
     }
     return std::max(level, proto.required_level());
-  }
-  // The Eternal shoes, gloves and cape come from bosses not built yet.
-  if (proto.name().rfind("Eternal ", 0) == 0) {
-    return kNeverOwned;
   }
   // Gear a fight drops directly instead of through a token, from a fight that
   // opens above the level it's worn at.
