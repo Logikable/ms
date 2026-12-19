@@ -1,0 +1,19 @@
+name: "Berserk Eternal Armor Box"
+sell_price: 0
+description: "An armor box marred with a cursed soul. Open the box to select Eternal shoes, gloves or a cape."
+pick_box {
+  equips: [
+    "Eternal Knight Shoes",
+    "Eternal Knight Cape",
+    "Eternal Knight Gloves",
+    "Eternal Archer Shoes",
+    "Eternal Archer Cape",
+    "Eternal Archer Gloves",
+    "Eternal Mage Shoes",
+    "Eternal Mage Cape",
+    "Eternal Mage Gloves",
+    "Eternal Thief Shoes",
+    "Eternal Thief Cape",
+    "Eternal Thief Gloves"
+  ]
+}

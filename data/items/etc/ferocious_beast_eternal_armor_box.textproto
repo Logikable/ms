@@ -1,0 +1,23 @@
+name: "Ferocious Beast Eternal Armor Box"
+sell_price: 0
+description: "An armor box that still holds faint traces of ferocious beasts. Open the box to select an Eternal hat, top, bottom or shoulder."
+pick_box {
+  equips: [
+    "Eternal Knight Pants",
+    "Eternal Knight Helm",
+    "Eternal Knight Shoulder",
+    "Eternal Knight Armor",
+    "Eternal Archer Pants",
+    "Eternal Archer Hat",
+    "Eternal Archer Shoulder",
+    "Eternal Archer Hood",
+    "Eternal Mage Pants",
+    "Eternal Mage Hat",
+    "Eternal Mage Shoulder",
+    "Eternal Mage Robe",
+    "Eternal Thief Pants",
+    "Eternal Thief Bandana",
+    "Eternal Thief Shoulder",
+    "Eternal Thief Shirt"
+  ]
+}
