@@ -592,8 +592,8 @@ TEST_F(BossDataTest, NothingABossDropsIsWorthMeso) {
 // never beat is named here instead, and max mode never clears it.
 TEST_F(BossDataTest, MaxModeKnowsWhenEveryBuiltFightFalls) {
   // Only one branch of the uncapped sweep of 2026-11-27 beat it.
-  // Bellona until the first sweep with her in it.
-  const std::set<std::string> kNeverBeaten = {"kaling Normal", "bellona Easy",
+  // Nor Normal Bellona in the sweep of 2026-12-19.
+  const std::set<std::string> kNeverBeaten = {"kaling Normal",
                                               "bellona Normal"};
   for (const std::pair<const std::string, Boss>& entry : bosses_) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {

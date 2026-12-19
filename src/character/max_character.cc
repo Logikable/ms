@@ -360,6 +360,7 @@ constexpr Clear kClears[] = {
     {"kaling", "Easy", 275},
     {"kalos", "Normal", 272},
     {"first_adversary", "Normal", 279},
+    {"bellona", "Easy", 280},
     {"lotus", "Extreme", 281},
 };
 
