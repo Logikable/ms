@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "src/protos/boss.pb.h"
@@ -160,10 +162,67 @@ bool GuardOpen(const SpawnGuard& guard, double opened_at,
          fight_seconds - opened_at < guard.open_ms() / 1000.0;
 }
 
+namespace {
+
+double OpenFactor(const SpawnGuard& guard) {
+  return guard.open_damage_pct() > 0 ? guard.open_damage_pct() / 100.0 : 1.0;
+}
+
+// Where the phase's form `name` sits in its cycle of forms, in seconds.
+struct FormPlace {
+  double offset = 0.0;
+  double length = 0.0;
+  double cycle = 0.0;
+};
+
+std::optional<FormPlace> PlaceOfForm(const BossPhase& phase,
+                                     const std::string& name) {
+  FormPlace place;
+  bool found = false;
+  for (const PhaseForm& form : phase.forms()) {
+    if (!found && form.name() == name) {
+      place.offset = place.cycle;
+      place.length = std::max(0, form.seconds());
+      found = true;
+    }
+    place.cycle += std::max(0, form.seconds());
+  }
+  if (!found || place.cycle <= 0.0 || place.length <= 0.0) {
+    return std::nullopt;
+  }
+  return place;
+}
+
+// A guard that opens with a form (SpawnGuard.form): the form's clock, from the
+// phase's start, is the guard's.
+GuardTimes FormGuardTimes(const BossPhase& phase, const SpawnGuard& guard,
+                          double phase_began, double fight_seconds) {
+  GuardTimes times;
+  times.cut = guard.damage_pct() / 100.0;
+  times.open = OpenFactor(guard);
+  const std::optional<FormPlace> place = PlaceOfForm(phase, guard.form());
+  if (!place) {
+    return times;
+  }
+  times.open_seconds = place->length;
+  times.interval_seconds = place->cycle;
+  const double into =
+      std::fmod(std::max(0.0, fight_seconds - phase_began), place->cycle);
+  if (into >= place->offset && into < place->offset + place->length) {
+    times.open_left = place->offset + place->length - into;
+  }
+  times.opens_in = into < place->offset ? place->offset - into
+                                        : place->cycle - into + place->offset;
+  return times;
+}
+
+}  // namespace
+
 GuardTimes GuardTimesAt(const SpawnGuard& guard, const GuardState& state,
                         double fight_seconds) {
   GuardTimes times;
   times.cut = guard.damage_pct() / 100.0;
+  times.open = OpenFactor(guard);
   times.open_seconds = guard.open_ms() / 1000.0;
   times.interval_seconds = guard.interval_ms() / 1000.0;
   if (GuardOpen(guard, state.opened_at, fight_seconds)) {
@@ -321,10 +380,16 @@ std::vector<SlotRule> SlotRules(const BossPhase& phase,
     const GuardState state =
         slot < static_cast<int>(guards.size()) ? guards[slot] : GuardState();
     if (spawn->has_guard()) {
-      rule.guard = GuardTimesAt(spawn->guard(), state, fight_seconds);
-      if (!GuardOpen(spawn->guard(), state.opened_at, fight_seconds)) {
-        rule.damage_taken *= rule.guard.cut;
+      const SpawnGuard& guard = spawn->guard();
+      bool open = false;
+      if (guard.form().empty()) {
+        rule.guard = GuardTimesAt(guard, state, fight_seconds);
+        open = GuardOpen(guard, state.opened_at, fight_seconds);
+      } else {
+        rule.guard = FormGuardTimes(phase, guard, phase_began, fight_seconds);
+        open = rule.guard.open_left > 0.0;
       }
+      rule.damage_taken *= open ? rule.guard.open : rule.guard.cut;
     }
     if (spawn->self_shield().damage_pct() > 0 &&
         slot < static_cast<int>(shields_left.size()) &&

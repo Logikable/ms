@@ -235,6 +235,38 @@ TEST(PhaseRulesTest, AGuardSaysWhenItNextOpens) {
       10.0);
 }
 
+// Bellona's Insane Mode: the second 30s of every minute of her phase, at 130%.
+TEST(PhaseRulesTest, AFormsGuardOpensWithItsFormAndCanRaiseDamage) {
+  BossPhase phase;
+  PhaseForm* calm = phase.add_forms();
+  calm->set_name("Calm");
+  calm->set_seconds(30);
+  PhaseForm* insane = phase.add_forms();
+  insane->set_name("Insane");
+  insane->set_seconds(30);
+  SpawnGuard* guard = phase.add_spawns()->mutable_guard();
+  guard->set_damage_pct(100);
+  guard->set_open_damage_pct(130);
+  guard->set_form("Insane");
+  std::vector<GuardState> guards;
+  AdvanceGuards(phase, {0}, {1.0}, 110.0, guards);
+  // The phase began at 100.
+  SlotRule calm_rule =
+      SlotRules(phase, {0}, {true}, guards, {}, 110.0, 100.0, -1, {})[0];
+  EXPECT_DOUBLE_EQ(calm_rule.damage_taken, 1.0);
+  EXPECT_DOUBLE_EQ(calm_rule.guard.opens_in, 20.0);
+  EXPECT_DOUBLE_EQ(calm_rule.guard.open_left, 0.0);
+  EXPECT_DOUBLE_EQ(calm_rule.guard.open_seconds, 30.0);
+  EXPECT_DOUBLE_EQ(calm_rule.guard.interval_seconds, 60.0);
+  SlotRule insane_rule =
+      SlotRules(phase, {0}, {true}, guards, {}, 135.0, 100.0, -1, {})[0];
+  EXPECT_DOUBLE_EQ(insane_rule.damage_taken, 1.3);
+  EXPECT_DOUBLE_EQ(insane_rule.guard.open_left, 25.0);
+  EXPECT_DOUBLE_EQ(insane_rule.guard.opens_in, 55.0);
+  EXPECT_DOUBLE_EQ(insane_rule.guard.cut, 1.0);
+  EXPECT_DOUBLE_EQ(insane_rule.guard.open, 1.3);
+}
+
 TEST(PhaseRulesTest, TheFirstGuardedSlotSaysWhenThePhaseOpened) {
   BossPhase phase = GuardedPhase();
   *phase.add_spawns() = Spawn();

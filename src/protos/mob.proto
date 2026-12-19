@@ -236,6 +236,13 @@ message SpawnGuard {
   // It also opens when its HP falls to each of these percents of max, highest
   // first, one strike each, on a clock apart from the interval's.
   repeated int32 hp_opens = 4;
+  // Or open while the phase's form of this name holds, in place of the
+  // interval and the HP marks: GMS's Bellona in Insane Mode.
+  string form = 5;
+  // Hits deal this percent while it is open; 0 means 100. Above 100, the
+  // opening is a weakness rather than a gap in a guard: Bellona takes 30% more
+  // in Insane Mode, and `damage_pct` 100 leaves her whole the rest of the time.
+  int32 open_damage_pct = 6;
 }
 
 // A shield a monster raises over itself, soaking hits before its HP; what is

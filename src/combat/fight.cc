@@ -25,7 +25,7 @@ constexpr double kCountEpsilon = 1e-9;
 // Whether there's a fight to advance. The basic attack is always first, so
 // check its interval.
 // The damage taken over `seconds` from `from`, in seconds at full damage:
-// 1 a second while the guard is open, its cut while shut.
+// the guard's open factor a second while it is open, its cut while shut.
 double GuardCover(const GuardTimes& guard, double from, double seconds) {
   const double to = from + seconds;
   double open = std::max(0.0, std::min(to, guard.open_left) - from);
@@ -39,7 +39,7 @@ double GuardCover(const GuardTimes& guard, double from, double seconds) {
       }
     }
   }
-  return guard.cut * seconds + (1.0 - guard.cut) * open;
+  return guard.cut * seconds + (guard.open - guard.cut) * open;
 }
 
 // The same per second over a whole cycle: what a use lands at on average.
@@ -48,14 +48,14 @@ double GuardMean(const GuardTimes& guard) {
     return guard.cut;
   }
   const double open = std::min(guard.open_seconds, guard.interval_seconds);
-  return guard.cut + (1.0 - guard.cut) * open / guard.interval_seconds;
+  return guard.cut + (guard.open - guard.cut) * open / guard.interval_seconds;
 }
 
 // Seconds to deal `hp` at `rate` before a guard's cut: shut until it opens,
 // then at its mean. The estimate measures nothing, so it must see the cut, or a
 // shut boss looks dead before its first opening and nothing is saved for it.
 double GuardedSeconds(double hp, double rate, const GuardTimes& guard) {
-  if (guard.cut >= 1.0 || guard.open_left > 0.0 ||
+  if (guard.cut >= guard.open || guard.open_left > 0.0 ||
       !std::isfinite(guard.opens_in)) {
     return hp / (rate * GuardMean(guard));
   }
@@ -799,7 +799,7 @@ double CombatSim::GuardWait(const CombatParams& params) const {
     return 0.0;
   }
   const GuardTimes& guard = queue_.front().guard;
-  if (guard.cut >= 1.0 || guard.open_left > 0.0 ||
+  if (guard.cut >= guard.open || guard.open_left > 0.0 ||
       !std::isfinite(guard.opens_in) || guard.opens_in >= SecondsLeft(params)) {
     return 0.0;
   }
@@ -821,11 +821,11 @@ bool CombatSim::GuardHoldPays(const CombatParams& params, int index, int filler,
     return true;  // charges lose nothing by waiting; HoldSaves prevents
                   // overflow
   }
-  // A use now lands at the cut and one inside at full; waiting loses
+  // A use now lands at the cut and one inside at the open factor; waiting loses
   // wait/cooldown of a use, valued at an average one, unlike HoldPays: the use
   // in hand is the shut one, worth far less than the one lost.
   const GuardTimes& guard = queue_.front().guard;
-  return 1.0 - guard.cut >
+  return guard.open - guard.cut >
          GuardMean(guard) * wait / options[index].cooldown_seconds;
 }
 
@@ -837,7 +837,7 @@ double CombatSim::BuffGuardWait(const CombatParams& params, int i) const {
     return 0.0;
   }
   const GuardTimes& guard = queue_.front().guard;
-  if (guard.cut >= 1.0 || !std::isfinite(guard.opens_in)) {
+  if (guard.cut >= guard.open || !std::isfinite(guard.opens_in)) {
     return 0.0;
   }
   const double wait = guard.opens_in;

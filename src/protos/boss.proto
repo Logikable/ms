@@ -36,7 +36,8 @@ message BossPhase {
   bool reset_cooldowns = 8;
   // Forms the boss takes in turn on the phase's own clock, from the first,
   // looping until the phase ends. Each recolours the HP bar and changes the
-  // music; nothing about the fight changes.
+  // music; nothing about the fight changes unless a guard or self shield
+  // names the form.
   repeated PhaseForm forms = 9;
   // This phase's Sacred Power, in place of the difficulty's. GMS's Seren and
   // Normal Kalos ask more of their second phase. 0 keeps the difficulty's.
@@ -94,7 +95,8 @@ message ZoneCrowding {
 
 // One of a phase's forms: GMS's Seren cycles Noon, Dusk, Midnight and Dawn.
 message PhaseForm {
-  // Shown in the fight's heading after the phase.
+  // Shown in the fight's heading after the phase; empty shows nothing, as
+  // Bellona's calm between her Insane Modes has no name.
   string name = 1;
   int32 seconds = 2;
   HpBarColor hp_bar = 3;

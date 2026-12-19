@@ -810,7 +810,8 @@ std::string FightHeading(const BossRun& run) {
       // one-room boss adds nothing.
       std::string phase =
           run.phase_count() > 1 ? " - P" + std::to_string(run.phase()) : "";
-      if (run.current_form() != nullptr) {
+      if (run.current_form() != nullptr &&
+          !run.current_form()->name().empty()) {
         phase += (phase.empty() ? " - " : " ") + run.current_form()->name();
       }
       return practice + run.title() + phase + " - " +

@@ -199,20 +199,24 @@ TEST(FightRulesTest, ARevivedMonsterKeepsItsIdAndTakesHitsAgain) {
 }
 
 // Gloom's guard: shut at a tenth until `opens_at`, then open for 30s, opening
-// again 55s after. What the boss rules would set at `now`.
-MobRule GuardRule(double opens_at, double now) {
+// again 55s after. What the boss rules would set at `now`. With `weakness`,
+// Bellona's Insane Mode instead: whole while shut, taking that factor open.
+MobRule GuardRule(double opens_at, double now, double weakness = 0.0) {
   MobRule rule;
-  rule.guard.cut = 0.1;
+  const double shut = weakness > 0.0 ? 1.0 : 0.1;
+  const double open = weakness > 0.0 ? weakness : 1.0;
+  rule.guard.cut = shut;
+  rule.guard.open = open;
   rule.guard.open_seconds = 30.0;
   rule.guard.interval_seconds = 55.0;
+  rule.damage_taken = shut;
   if (now < opens_at) {
-    rule.damage_taken = 0.1;
     rule.guard.opens_in = opens_at - now;
   } else {
     rule.guard.open_left = std::max(0.0, opens_at + 30.0 - now);
     rule.guard.opens_in = opens_at + 55.0 - now;
-    if (rule.guard.open_left <= 0.0) {
-      rule.damage_taken = 0.1;
+    if (rule.guard.open_left > 0.0) {
+      rule.damage_taken = open;
     }
   }
   return rule;
@@ -257,13 +261,13 @@ void GiveDoubling(CombatParams& params, double duration, double cooldown,
 // unless `ruled` brings them in first, as BossRun::FillBeforeTheStep does.
 std::vector<double> Times(const CombatParams& params, double opens_at,
                           double seconds, int index, bool buff = false,
-                          bool ruled = false) {
+                          bool ruled = false, double weakness = 0.0) {
   const double step = 0.05;
   CombatSim sim;
   if (ruled) {
     sim.Begin(params);
-    sim.SetMobRules(params,
-                    {{sim.view().roster.front().id, GuardRule(opens_at, 0.0)}});
+    sim.SetMobRules(params, {{sim.view().roster.front().id,
+                              GuardRule(opens_at, 0.0, weakness)}});
   }
   sim.Advance(params, 0.0);
   const int id = sim.view().roster.front().id;
@@ -275,7 +279,7 @@ std::vector<double> Times(const CombatParams& params, double opens_at,
     was_up = true;
   }
   for (int n = 0; n * step < seconds; ++n) {
-    sim.SetMobRules(params, {{id, GuardRule(opens_at, n * step)}});
+    sim.SetMobRules(params, {{id, GuardRule(opens_at, n * step, weakness)}});
     sim.Advance(params, step);
     const bool up = (sim.buff_mask() & 1) != 0;
     if (buff && up && !was_up) {
@@ -329,6 +333,29 @@ TEST(FightRulesTest, ABurstBuffWaitsForTheGuardToOpen) {
   std::vector<double> times = Times(params, /*opens_at=*/25.0, 30.0, 0, true);
   ASSERT_EQ(times.size(), 2u);
   EXPECT_NEAR(times[1], 25.0, 0.06);
+}
+
+// Bellona's Insane Mode: a 5s burst back at 15 gains 0.3 of its length by
+// waiting ten seconds for the 1.3 window, against 1.16 x 10/120 of a use lost.
+TEST(FightRulesTest, ABurstBuffWaitsForAWeaknessToOpen) {
+  Mob boss = MakeMob("Bellona", 100000000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/600.0);
+  GiveDoubling(params, /*duration=*/5.0, /*cooldown=*/120.0);
+  std::vector<double> times =
+      Times(params, /*opens_at=*/10.0, 15.0, 0, true, true, 1.3);
+  ASSERT_EQ(times.size(), 1u);
+  EXPECT_NEAR(times[0], 10.0, 0.06);
+}
+
+// Forty seconds off, the wait costs more of a use than the window gives.
+TEST(FightRulesTest, AWeaknessFarOffIsNotWaitedFor) {
+  Mob boss = MakeMob("Bellona", 100000000);
+  CombatParams params = MakeGuardFight(boss, /*cooldown=*/600.0);
+  GiveDoubling(params, /*duration=*/5.0, /*cooldown=*/120.0);
+  std::vector<double> times =
+      Times(params, /*opens_at=*/40.0, 5.0, 0, true, true, 1.3);
+  ASSERT_EQ(times.size(), 1u);
+  EXPECT_NEAR(times[0], 0.0, 0.06);
 }
 
 // A buff that also guards the player is wanted whatever the boss takes.

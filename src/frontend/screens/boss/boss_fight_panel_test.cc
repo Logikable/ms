@@ -412,6 +412,20 @@ TEST(BossFightPanelTest, TheHeadingNamesThePhaseAndWhatIsLeftOfIt) {
   EXPECT_EQ(FightHeading(run), "Normal Zakum - Left");
 }
 
+// Bellona's calm between Insane Modes is a form with no name, and the heading
+// reads as if there were none.
+TEST(BossFightPanelTest, AnUnnamedFormAddsNothingToTheHeading) {
+  std::unique_ptr<GameState> state = MakeState(1000000000, 1);
+  const Boss zakum = Zakum();
+  BossRun plain("zakum", zakum, 0);
+  plain.Advance(*state, kBossCountdownSeconds);
+  Boss boss = Zakum();
+  boss.mutable_difficulties(0)->mutable_phases(0)->add_forms()->set_seconds(30);
+  BossRun calm("zakum", boss, 0);
+  calm.Advance(*state, kBossCountdownSeconds);
+  EXPECT_EQ(FightHeading(calm), FightHeading(plain));
+}
+
 // A phase with forms names the form after the phase, and the heading and the
 // monster's own bar take its colour.
 TEST(BossFightPanelTest, AFormIsNamedAndColoursTheBars) {
