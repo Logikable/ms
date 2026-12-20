@@ -456,12 +456,15 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   // ends all farming and bossing, so nothing would ever earn the copy.
   const double copies = CopiesFor(state, item->prototype()) +
                         (slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
-  // A piece no shop stocks costs more to lose than its sale price: until a copy
-  // drops, the slot loses everything the piece gives, which is what the shelf
-  // would charge for that much power. Priced at its sale price, a sweep boomed
-  // three Eternal Helms and fought a year in a level-90 hat and bare hands.
+  // A piece no shop stocks, with no copy in hand to restore it from, costs more
+  // to lose than its sale price: until a copy drops, the slot loses everything
+  // it gives, which is what the shelf would charge for that much power. Priced
+  // at its sale price, a sweep boomed three Eternal Helms and fought a year in
+  // a level-90 hat and bare hands. With a copy held (copies counts one more,
+  // the boom risked without one), a boom only spends the copy.
   double spare = static_cast<double>(SpareCost(item->prototype()));
-  if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0) {
+  if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
+      copies < 2.0) {
     const double without = PowerWith(state, basis.yard, basis.derived,
                                      Minus(basis.worn, item->stats()));
     spare = std::max(spare,
