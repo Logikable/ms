@@ -8,8 +8,9 @@
  *
  * An upgrade column (scroll, stars and both potentials) appears once the
  * account unlocks its mechanic, or earlier if an item in the list already
- * carries it. The level and job columns appear only in the bag, since a worn
- * item already meets both.
+ * carries it. Exceptional Enhancement has no unlock: its column appears once
+ * a listed item can take a hammer. The level and job columns appear only in the
+ * bag, since a worn item already meets both.
  */
 #ifndef MS_SRC_FRONTEND_WIDGETS_ITEM_COLUMNS_H_
 #define MS_SRC_FRONTEND_WIDGETS_ITEM_COLUMNS_H_
@@ -29,11 +30,12 @@ enum class ItemColumn {
   kStats,
   kScroll,
   kStars,
+  kExceptional,
   kPotential,
   kBonusPotential,
   kFlame,
 };
-inline constexpr int kNumItemColumns = 10;
+inline constexpr int kNumItemColumns = 11;
 
 // One step in filling an item list: showing `column` (`lines` 1), or widening
 // an effect column to hold `lines` effects.
@@ -47,14 +49,23 @@ struct ItemColumnStep {
 // scroll count. The level and job gates and the stats can be read on the
 // item's card, and a flame's third and fourth lines rarely matter.
 inline constexpr ItemColumnStep kItemColumnRanking[] = {
-    {ItemColumn::kName, 1},      {ItemColumn::kSlot, 1},
-    {ItemColumn::kPotential, 1}, {ItemColumn::kBonusPotential, 1},
-    {ItemColumn::kStars, 1},     {ItemColumn::kFlame, 1},
-    {ItemColumn::kPotential, 2}, {ItemColumn::kBonusPotential, 2},
-    {ItemColumn::kFlame, 2},     {ItemColumn::kScroll, 1},
-    {ItemColumn::kPotential, 3}, {ItemColumn::kBonusPotential, 3},
-    {ItemColumn::kLevel, 1},     {ItemColumn::kJob, 1},
-    {ItemColumn::kStats, 1},     {ItemColumn::kFlame, 3},
+    {ItemColumn::kName, 1},
+    {ItemColumn::kSlot, 1},
+    {ItemColumn::kPotential, 1},
+    {ItemColumn::kBonusPotential, 1},
+    {ItemColumn::kStars, 1},
+    {ItemColumn::kFlame, 1},
+    {ItemColumn::kExceptional, 1},
+    {ItemColumn::kPotential, 2},
+    {ItemColumn::kBonusPotential, 2},
+    {ItemColumn::kFlame, 2},
+    {ItemColumn::kScroll, 1},
+    {ItemColumn::kPotential, 3},
+    {ItemColumn::kBonusPotential, 3},
+    {ItemColumn::kLevel, 1},
+    {ItemColumn::kJob, 1},
+    {ItemColumn::kStats, 1},
+    {ItemColumn::kFlame, 3},
     {ItemColumn::kFlame, 4},
 };
 
@@ -119,6 +130,8 @@ struct ItemListOptions {
   bool potential = false;
   bool bonus_potential = false;
   bool flame = false;
+  // No unlock: on once a listed item takes an Exceptional Hammer.
+  bool exceptional = false;
   // What the rows hold, so a column takes no room its rows don't use.
   EffectWidths potential_effects;
   EffectWidths bonus_potential_effects;

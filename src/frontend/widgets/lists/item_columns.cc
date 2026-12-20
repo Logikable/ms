@@ -18,6 +18,8 @@ constexpr int kJobWidth = 8;
 constexpr int kStatsWidth = 20;
 constexpr int kScrollWidth = 6;
 constexpr int kStarsWidth = 5;
+// "EX" over "1/3".
+constexpr int kExceptionalWidth = 3;
 
 // Whether the mechanic behind `column` is unlocked. The name and slot columns
 // always show, since every item has both.
@@ -36,6 +38,8 @@ bool Eligible(ItemColumn column, const ItemListOptions& options) {
       return options.bonus_potential;
     case ItemColumn::kFlame:
       return options.flame;
+    case ItemColumn::kExceptional:
+      return options.exceptional;
     default:
       return true;
   }
@@ -134,6 +138,8 @@ int ItemColumns::Width(ItemColumn column) const {
       return kScrollWidth;
     case ItemColumn::kStars:
       return kStarsWidth;
+    case ItemColumn::kExceptional:
+      return kExceptionalWidth;
     case ItemColumn::kPotential:
       return potential_width;
     case ItemColumn::kBonusPotential:
@@ -160,6 +166,8 @@ const char* ItemColumns::Header(ItemColumn column) const {
       return "Scroll";
     case ItemColumn::kStars:
       return "Stars";
+    case ItemColumn::kExceptional:
+      return "EX";
     case ItemColumn::kPotential:
       return Shows(ItemColumn::kBonusPotential) ? "Main Potential"
                                                 : "Potential";

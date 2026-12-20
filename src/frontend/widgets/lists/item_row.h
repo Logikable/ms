@@ -38,6 +38,7 @@ struct ItemCells {
   std::string stats;
   std::string scroll;
   std::string stars;
+  std::string exceptional;
   std::string potential;
   std::string bonus_potential;
   std::string flame;

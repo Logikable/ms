@@ -14,9 +14,11 @@ namespace ms {
 namespace {
 
 ItemListOptions AllUnlocked() {
-  return {
+  ItemListOptions options = {
       /*bag=*/false,      /*scrolling=*/true,       /*star_force=*/true,
       /*potential=*/true, /*bonus_potential=*/true, /*flame=*/true};
+  options.exceptional = true;
+  return options;
 }
 
 ItemListOptions Bag() {
@@ -39,12 +41,13 @@ std::vector<ItemColumn> Drawn(const ItemColumns& columns) {
 
 TEST(ItemColumnsTest, WideEnoughForEverything) {
   ItemColumns columns = FitItemColumns(250, Bag());
-  EXPECT_EQ(Drawn(columns),
-            (std::vector<ItemColumn>{
-                ItemColumn::kName, ItemColumn::kSlot, ItemColumn::kLevel,
-                ItemColumn::kJob, ItemColumn::kStats, ItemColumn::kScroll,
-                ItemColumn::kStars, ItemColumn::kPotential,
-                ItemColumn::kBonusPotential, ItemColumn::kFlame}));
+  EXPECT_EQ(
+      Drawn(columns),
+      (std::vector<ItemColumn>{
+          ItemColumn::kName, ItemColumn::kSlot, ItemColumn::kLevel,
+          ItemColumn::kJob, ItemColumn::kStats, ItemColumn::kScroll,
+          ItemColumn::kStars, ItemColumn::kExceptional, ItemColumn::kPotential,
+          ItemColumn::kBonusPotential, ItemColumn::kFlame}));
   // The stretchable columns stop at their widest: three potential effects, four
   // flame ones, and the longest name in the game.
   EXPECT_EQ(columns.potential_width, kItemPotentialMax);
@@ -75,9 +78,10 @@ TEST(ItemColumnsTest, DropsInPriorityOrder) {
   // columns can't hold a name and a slot together.
   EXPECT_EQ(lost, (std::vector<ItemColumn>{
                       ItemColumn::kStats, ItemColumn::kJob, ItemColumn::kLevel,
-                      ItemColumn::kScroll, ItemColumn::kFlame,
-                      ItemColumn::kStars, ItemColumn::kBonusPotential,
-                      ItemColumn::kPotential, ItemColumn::kSlot}));
+                      ItemColumn::kScroll, ItemColumn::kExceptional,
+                      ItemColumn::kFlame, ItemColumn::kStars,
+                      ItemColumn::kBonusPotential, ItemColumn::kPotential,
+                      ItemColumn::kSlot}));
 }
 
 // A column ranked below one that didn't fit stays out, however narrow it is.

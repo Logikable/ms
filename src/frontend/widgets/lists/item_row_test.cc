@@ -170,6 +170,15 @@ TEST(EquipUpgradeCellsTest, ReadsBothUpgradesAndThePotentialOffTheItem) {
   EXPECT_FALSE(cells.closed[static_cast<int>(ItemColumn::kFlame)]);
   EXPECT_FALSE(cells.closed[static_cast<int>(ItemColumn::kPotential)]);
 
+  // A piece that takes hammers counts its stages against its limit.
+  EquipPrototype legacy = proto;
+  legacy.mutable_exceptional()->set_limit(3);
+  Equip hammered = state;
+  hammered.set_exceptional_stages(1);
+  cells = EquipUpgradeCells(legacy, hammered, JOB_HERO, OneEffect());
+  EXPECT_EQ(cells.exceptional, "1/3");
+  EXPECT_FALSE(cells.closed[static_cast<int>(ItemColumn::kExceptional)]);
+
   // One it can't take reads a closed "×", not "None" and not blank.
   proto.set_upgrade_slots(0);
   proto.add_unsupported_upgrades(UPGRADE_SCROLL);
@@ -177,9 +186,9 @@ TEST(EquipUpgradeCellsTest, ReadsBothUpgradesAndThePotentialOffTheItem) {
   proto.add_unsupported_upgrades(UPGRADE_CUBE);
   proto.add_unsupported_upgrades(UPGRADE_FLAME);
   cells = EquipUpgradeCells(proto, state, JOB_HERO, OneEffect());
-  for (ItemColumn column :
-       {ItemColumn::kScroll, ItemColumn::kStars, ItemColumn::kPotential,
-        ItemColumn::kBonusPotential, ItemColumn::kFlame}) {
+  for (ItemColumn column : {ItemColumn::kScroll, ItemColumn::kStars,
+                            ItemColumn::kExceptional, ItemColumn::kPotential,
+                            ItemColumn::kBonusPotential, ItemColumn::kFlame}) {
     EXPECT_EQ(cells.Get(column), "×");
     EXPECT_TRUE(cells.closed[static_cast<int>(column)]);
   }

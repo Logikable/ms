@@ -28,10 +28,11 @@ constexpr char kClosedCell[] = "×";
 }  // namespace
 
 const std::string& ItemCells::Get(ItemColumn column) const {
-  static_assert(kNumItemColumns == 10, "a new column needs a cell");
+  static_assert(kNumItemColumns == 11, "a new column needs a cell");
   const std::string* const cells[kNumItemColumns] = {
-      &name,  &slot,      &level,           &job,  &stats, &scroll,
-      &stars, &potential, &bonus_potential, &flame};
+      &name,   &slot,  &level,       &job,       &stats,
+      &scroll, &stars, &exceptional, &potential, &bonus_potential,
+      &flame};
   return *cells[static_cast<int>(column)];
 }
 
@@ -84,6 +85,8 @@ ItemCells EquipUpgradeCells(const EquipPrototype& proto, const Equip& state,
   cells.scroll =
       std::to_string(state.scroll_successes()) + "/" + std::to_string(slots);
   cells.stars = std::to_string(state.stars()) + "★";
+  cells.exceptional = std::to_string(state.exceptional_stages()) + "/" +
+                      std::to_string(proto.exceptional().limit());
   cells.potential = PotentialCell(
       state.main_potential(), proto.required_level(), PrimaryStatField(job),
       SecondaryStatField(job), columns.Width(ItemColumn::kPotential));
@@ -115,6 +118,7 @@ ItemCells EquipUpgradeCells(const EquipPrototype& proto, const Equip& state,
   close(ItemColumn::kBonusPotential, cells.bonus_potential,
         !cubes && state.bonus_potential().lines().empty());
   close(ItemColumn::kFlame, cells.flame, !flames && state.flame().empty());
+  close(ItemColumn::kExceptional, cells.exceptional, !proto.has_exceptional());
   return cells;
 }
 
@@ -170,6 +174,7 @@ ItemListOptions ItemListOptionsFor(
     options.bonus_potential |=
         item->bonus_potential().rank() != POTENTIAL_RANK_UNSPECIFIED;
     options.flame |= !item->flame().empty();
+    options.exceptional |= proto.has_exceptional();
   }
   return options;
 }
