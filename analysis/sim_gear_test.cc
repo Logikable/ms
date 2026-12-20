@@ -350,9 +350,8 @@ TEST(WearSkillRingsTest, RestraintTakesTheSlotPowerLikesBest) {
   EXPECT_EQ(measured, 5) << "worn already, so nothing to weigh";
 }
 
-// Every grindstone goes into the worn ring of its level, all at once; a sure
-// polish needs ten Life stones, so twelve take it up and leave two that the
-// level 5 ring can't use.
+// Grindstones go one at a time into the worn ring of their level until it
+// moves up; what is left can't polish the level 5 ring.
 TEST(PolishRingsTest, StonesGoIntoTheWornRing) {
   std::map<std::string, EquipPrototype> equips;
   for (int level : {4, 5}) {
@@ -362,7 +361,7 @@ TEST(PolishRingsTest, StonesGoIntoTheWornRing) {
   ItemPrototype life;
   life.set_name("Grindstone of Life");
   life.mutable_grindstone()->set_ring_level(4);
-  life.mutable_grindstone()->set_chance_per_stone(0.1);
+  life.mutable_grindstone()->set_chance_per_stone(1.0);
   life.mutable_grindstone()->set_meso_per_stone(10);
   life.mutable_grindstone()->set_max_stones(10);
   std::unique_ptr<GameState> owner = HeroWith(equips, {}, {{"life", life}});
@@ -377,8 +376,8 @@ TEST(PolishRingsTest, StonesGoIntoTheWornRing) {
   EXPECT_EQ(PolishRings(state), 1);
   EXPECT_EQ(hero.WornAt(kFarmGear, EQUIP_SLOT_CONT_RING)->name(),
             "Continuous Ring Lv. 5");
-  EXPECT_EQ(hero.CountItem(life), 2);
-  EXPECT_EQ(hero.meso(), meso - 100);
+  EXPECT_EQ(hero.CountItem(life), 11);
+  EXPECT_EQ(hero.meso(), meso - 10);
 }
 
 // Hammers go into the worn piece until they or the meso run out.

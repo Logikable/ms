@@ -119,9 +119,8 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
 // how many were opened.
 int OpenBoxes(GameState& state);
 
-// Polishes Special Skill Rings with every grindstone held: each attempt spends
-// all the stones it may, since a stone's chance and price don't depend on how
-// many go in together. A worn ring goes first, then the bag's. Stops when meso
+// Polishes Special Skill Rings with every grindstone held, one stone an
+// attempt as the game allows. A worn ring goes first, then the bag's. Stops when meso
 // runs short. Returns how many rings moved up a level.
 int PolishRings(GameState& state);
 

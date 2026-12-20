@@ -973,9 +973,9 @@ int PolishRings(GameState& state) {
     bool again = true;
     while (again) {
       again = false;
-      const int stones = static_cast<int>(
-          std::min<int64_t>(character.CountItem(stone), rule.max_stones()));
-      if (stones < 1 || character.meso() < PolishCost(rule, stones)) {
+      const int stones = 1;
+      if (character.CountItem(stone) < 1 ||
+          character.meso() < PolishCost(rule, stones)) {
         break;
       }
       RollOutcome outcome = RollOutcome::kRefused;
