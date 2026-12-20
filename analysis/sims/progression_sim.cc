@@ -304,6 +304,10 @@ ABSL_FLAG(bool, policy_boss_tracking, true,
           "preset, retry lost bosses on boss-DPS/SAC/AF upgrades, aim at the "
           "next uncleared progression boss, and run Sol Erda + Restock before "
           "bossing at cap.");
+ABSL_FLAG(bool, policy_endgame_tuning, true,
+          "Policy fix 9: tighten Bossing Unique IA sublines to top-2, retry "
+          "lost bosses at 2% power gain, remeasure Hyper/Legion/IA at 5% "
+          "power growth, and allow post-Lv285 Lv140->200 Legion mule upgrades.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -3066,8 +3070,10 @@ void SpendHyperPoints(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
+  const double remeasure =
+      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.hyper_measured || aim != run.hyper_aim ||
-      power >= run.hyper_power * kRemeasureGrowth) {
+      power >= run.hyper_power * remeasure) {
     // One basis for the whole table: a Hyper Stat point changes the character's
     // damage, not what a kill drops.
     DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
@@ -3101,8 +3107,10 @@ void SpendLegionPlan(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
+  const double remeasure =
+      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.legion_measured || aim != run.legion_aim ||
-      power >= run.legion_power * kRemeasureGrowth ||
+      power >= run.legion_power * remeasure ||
       summary.points != run.legion_points || summary.rank != run.legion_rank) {
     DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                    run.shopper.yardstick());
@@ -3157,8 +3165,10 @@ void SpendHonor(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
+  const double remeasure =
+      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.ability_measured || aim != run.ability_aim ||
-      power >= run.ability_power * kRemeasureGrowth) {
+      power >= run.ability_power * remeasure) {
     DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                    run.shopper.yardstick());
     // Measured over a buff cycle rather than the ten seconds the book uses.
@@ -3250,12 +3260,14 @@ bool WorthATry(const Session& run, const FightState& fight, bool levelled,
   if (!fight.lost) {
     return true;
   }
-  if (levelled || power >= fight.power_at_last_try * kRetryPowerGain) {
+  const double retry_gain =
+      Policy().endgame_tuning ? 1.02 : kRetryPowerGain;
+  if (levelled || power >= fight.power_at_last_try * retry_gain) {
     return true;
   }
   if (Policy().boss_tracking &&
       ((fight.yard_power_at_last_try > 0.0 &&
-        yard_power >= fight.yard_power_at_last_try * kRetryPowerGain) ||
+        yard_power >= fight.yard_power_at_last_try * retry_gain) ||
        sacred_power > fight.sacred_at_last_try ||
        arcane_force > fight.arcane_at_last_try)) {
     return true;
@@ -4443,6 +4455,45 @@ void ConsiderAlts(Session& run) {
             best = nullptr;
             best_mule = std::move(batch);
           }
+        }
+      }
+    }
+    if (Policy().endgame_tuning && summary.rank >= 12 && summary.rank < 16 &&
+        main_level >= 285) {
+      int best_idx = -1;
+      double best_dt = std::numeric_limits<double>::max();
+      for (std::size_t i = 0; i < run.legion_mules.size(); ++i) {
+        const LegionMember& m = run.legion_mules[i];
+        if (m.level < 140 || m.level >= 200 || ladders.count(m.job) == 0) {
+          continue;
+        }
+        const AltLadder& ladder = ladders.at(m.job);
+        if (ladder.seconds_200 <= ladder.seconds_140) {
+          continue;
+        }
+        const double dt = ladder.seconds_200 - ladder.seconds_140;
+        if (dt < best_dt) {
+          best_dt = dt;
+          best_idx = static_cast<int>(i);
+        }
+      }
+      if (best_idx >= 0) {
+        MuleBatch batch;
+        batch.next_mules = run.legion_mules;
+        LegionMember& target = batch.next_mules[best_idx];
+        const AltLadder& ladder = ladders.at(target.job);
+        target.level = 200;
+        batch.seconds = ladder.seconds_200 - ladder.seconds_140;
+        batch.meso = std::max<int64_t>(0, ladder.meso_200 - ladder.meso_140);
+        batch.label_line = target.job;
+        batch.label_level = 200;
+        const double worth = EvaluateRosterWorth(
+            run, basis, run.alts, batch.next_mules, batch.seconds, batch.meso,
+            rate, boss, power);
+        if (worth > best_worth) {
+          best_worth = worth;
+          best = nullptr;
+          best_mule = std::move(batch);
         }
       }
     }
@@ -5943,6 +5994,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_policy_familiar_guard), ";",
       absl::GetFlag(FLAGS_policy_roi_budget), ";",
       absl::GetFlag(FLAGS_policy_boss_tracking), ";",
+      absl::GetFlag(FLAGS_policy_endgame_tuning), ";",
       absl::GetFlag(FLAGS_econ_meso_mult), ";",
       absl::GetFlag(FLAGS_econ_unlimited_meso), ";",
       absl::GetFlag(FLAGS_econ_max_rolls_per_offer), ";",
@@ -9110,6 +9162,7 @@ int main(int argc, char** argv) {
   policy.familiar_guard = absl::GetFlag(FLAGS_policy_familiar_guard);
   policy.roi_budget = absl::GetFlag(FLAGS_policy_roi_budget);
   policy.boss_tracking = absl::GetFlag(FLAGS_policy_boss_tracking);
+  policy.endgame_tuning = absl::GetFlag(FLAGS_policy_endgame_tuning);
   ms::SetPolicy(policy);
   {
     ms::FidelityConfig cfg;

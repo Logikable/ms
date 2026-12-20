@@ -22,6 +22,7 @@ struct PolicyConfig {
   bool familiar_guard = true;
   bool roi_budget = true;
   bool boss_tracking = true;
+  bool endgame_tuning = true;
 };
 
 const PolicyConfig& Policy();

@@ -60,7 +60,8 @@ UniqueTargets UniqueTargetsFor(const AbilityWorth& worth,
     return {};
   }
   std::sort(values.rbegin(), values.rend());
-  const int k = std::min<int>(3, static_cast<int>(values.size()));
+  const int k = std::min<int>(Policy().endgame_tuning ? 2 : 3,
+                              static_cast<int>(values.size()));
   UniqueTargets out;
   out.needed = std::min<int>(2, static_cast<int>(values.size()));
   out.threshold = values[k - 1] * 0.999;
