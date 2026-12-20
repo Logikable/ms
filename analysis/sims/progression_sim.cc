@@ -89,6 +89,7 @@
 #include "analysis/meso_rate.h"
 #include "analysis/parallel.h"
 #include "analysis/policy_config.h"
+#include "analysis/power_ablation.h"
 #include "analysis/plan/ability_plan.h"
 #include "analysis/plan/alt_plan.h"
 #include "analysis/plan/buff_plan.h"
@@ -357,6 +358,23 @@ ABSL_FLAG(bool, fid_trace_restore, false,
           "Enable GMS-only Core Restoration (Star Specks) and Trace "
           "Restoration (weekly solo boss mission points) when no spare copy "
           "is held.");
+ABSL_FLAG(std::string, power_tier, "year1", "");
+ABSL_FLAG(bool, power_legion, false, "");
+ABSL_FLAG(bool, power_links, false, "");
+ABSL_FLAG(bool, power_consumables, false, "");
+ABSL_FLAG(bool, power_artifact, false, "");
+ABSL_FLAG(bool, power_champion, false, "");
+ABSL_FLAG(bool, power_noblesse, false, "");
+ABSL_FLAG(bool, power_event, false, "");
+ABSL_FLAG(bool, power_misc, false, "");
+ABSL_FLAG(bool, power_v273_hexa, false, "");
+ABSL_FLAG(bool, power_heroic_fd, false, "");
+ABSL_FLAG(bool, power_all, false, "");
+ABSL_FLAG(std::string, power_schedule, "immediate", "");
+ABSL_FLAG(double, power_start_day, 0.0, "");
+ABSL_FLAG(bool, power_conservative, false, "");
+ABSL_FLAG(bool, power_telemetry, false, "");
+ABSL_FLAG(std::string, power_decompose_out, "", "");
 
 namespace ms {
 namespace {
@@ -1713,6 +1731,15 @@ struct Climb {
   std::vector<PotentialRow> potentials;
   // The final character, printed as a character sheet for the weakest branch.
   Character final_character;
+  bool has_power_flags = false;
+  Legion final_legion;
+  std::vector<LegionMember> final_legion_roster;
+  LinkTally final_link_tally;
+  int final_noblesse_sp = 0;
+  PowerBonus final_always_bonus;
+  PowerBonus final_boss_bonus;
+  PowerBonus final_consumables_bonus;
+  std::string decompose_rows;
   std::string money_map;
   // Level each Frozen piece first dropped at, or 0 if it never did. Drop rates
   // are set so every piece arrives before the level cap; this checks that by
@@ -2369,7 +2396,60 @@ struct Session {
   int fid_last_exp_day = -1;
   int fid_last_eternal_day = -1;
   int fid_last_trace_day = -1;
+  PowerConfig power;
+  std::string branch_name;
+  bool capture_decompose = false;
+  bool decomposed_120 = false;
+  int64_t peak_cp = 0;
+  int64_t peak_farm_cp = 0;
+  int peak_cp_day = 0;
+  int bag_full_day = 0;
+  Character peak_character;
+  Legion peak_legion;
+  std::vector<LegionMember> peak_legion_roster;
+  LinkTally peak_link_tally;
+  int peak_noblesse_sp = 0;
+  int peak_account_level = 0;
+  AltLevels peak_alts;
+  std::vector<LegionMember> peak_mules;
+  std::map<int, int> legion_at_day;
+  std::map<int, double> always_boss_at_day;
+  std::map<int, int> boss_att_at_day;
+  std::map<int, int> nob_at_day;
 };
+
+PowerConfig PowerConfigFromFlags() {
+  const PowerTier tier = ParsePowerTier(absl::GetFlag(FLAGS_power_tier));
+  PowerConfig cfg =
+      absl::GetFlag(FLAGS_power_all) ? AllMissingPower(tier) : PowerConfig{};
+  cfg.tier = tier;
+  cfg.schedule = ParsePowerSchedule(absl::GetFlag(FLAGS_power_schedule));
+  cfg.start_day = absl::GetFlag(FLAGS_power_start_day);
+  cfg.conservative = absl::GetFlag(FLAGS_power_conservative);
+  cfg.legion |= absl::GetFlag(FLAGS_power_legion);
+  cfg.links |= absl::GetFlag(FLAGS_power_links);
+  cfg.consumables |= absl::GetFlag(FLAGS_power_consumables);
+  cfg.artifact |= absl::GetFlag(FLAGS_power_artifact);
+  cfg.champion |= absl::GetFlag(FLAGS_power_champion);
+  cfg.noblesse |= absl::GetFlag(FLAGS_power_noblesse);
+  cfg.event_buff |= absl::GetFlag(FLAGS_power_event);
+  cfg.misc |= absl::GetFlag(FLAGS_power_misc);
+  cfg.v273_hexa |= absl::GetFlag(FLAGS_power_v273_hexa);
+  cfg.heroic_fd |= absl::GetFlag(FLAGS_power_heroic_fd);
+  return cfg;
+}
+
+void SyncPower(Session& run, double day) {
+  if (!run.power.any()) {
+    return;
+  }
+  if (ApplyPowerConfig(run.state, run.alts, run.power, day,
+                       &run.legion_mules)) {
+    for (std::pair<const std::string, FightState>& entry : run.fights) {
+      entry.second.lost = false;
+    }
+  }
+}
 
 // Converts the --buffs flag to a BuffMode.
 BuffMode BuffModeFromFlag() {
@@ -2459,6 +2539,7 @@ void PlanBuffsFor(Session& run, const CombatParams& params,
   }
   const BuffPolicy buff_policy = BuffPolicyFor(run);
   PlanBuffs(run.state, buff_policy, rates, &run.climb.ledger.buffs);
+  SyncPower(run, run.seconds / kDaySeconds);
   run.meso_reserve =
       (Policy().fix_frenzy_purchase && run.stop_level == kMaxLevel)
           ? BuffMesoReserve(run.state, buff_policy)
@@ -2685,6 +2766,7 @@ void SpendLegionPlan(Session& run) {
 // the aimed fight's rate most. What is already bought stays: re-planning from
 // nothing would cost a measured fight per skill per point at every clear.
 void SpendNoblessePoints(Session& run) {
+  SyncPower(run, run.seconds / kDaySeconds);
   if (run.state.character.noblesse_sp() <= 0) {
     return;
   }
@@ -3310,19 +3392,14 @@ void LoadRng(const std::string& saved, std::mt19937* rng) {
 // what it opens, and puts the alts in the Legion. An alt is named by its line,
 // which is all its job effect reads.
 void WearAlts(GameState& state, const AltLevels& alts,
-              const std::vector<LegionMember>* mules = nullptr) {
-  state.character.set_link_tally(AltTally(alts));
+              const std::vector<LegionMember>* mules = nullptr,
+              const PowerConfig& power = PowerConfig{}, double day = 365.0) {
+  const int level = state.character.account_max_level();
+  const Job job = state.character.proto().job();
+  state.character.set_link_tally(BuildLinkTally(alts, job, level, power, day));
   state.character.ReconcileLinkSkills(state.skills);
-  std::vector<LegionMember> legion;
-  for (const auto& [line, level] : alts) {
-    legion.push_back({line, level});
-  }
-  if (mules != nullptr) {
-    for (const LegionMember& mule : *mules) {
-      legion.push_back(mule);
-    }
-  }
-  state.character.set_legion_roster(std::move(legion));
+  state.character.set_legion_roster(
+      BuildLegionRoster(alts, job, level, power, day, mules));
 }
 
 // Pays what the alts are owed out of a stretch of `seconds`, and returns what
@@ -3468,7 +3545,8 @@ void LoadRun(const SimCheckpoint& saved, Session& run, ClimbCursor* cursor) {
   run.alt_debt = saved.alt_debt();
   run.next_alt_look = saved.next_alt_look();
   // The tally lives on the account, not the character the checkpoint holds.
-  WearAlts(run.state, run.alts);
+  WearAlts(run.state, run.alts, nullptr, run.power, run.seconds / kDaySeconds);
+  SyncPower(run, run.seconds / kDaySeconds);
   cursor->level = saved.level();
   cursor->level_began = saved.level_began();
   cursor->stint = LoadStint(saved.stint());
@@ -3635,7 +3713,8 @@ double EvaluateRosterWorth(Session& run, const DropBasis& basis,
                            double boss, double power) {
   const Legion prev_legion = run.state.character.legion();
   const LegionSummary old_summary = run.state.character.legion_summary();
-  WearAlts(run.state, next_alts, &next_mules);
+  WearAlts(run.state, next_alts, &next_mules, run.power,
+           run.seconds / kDaySeconds);
   if (Policy().hexa_ia_legion && run.state.character.legion_unlocked()) {
     const LegionSummary new_summary = run.state.character.legion_summary();
     const bool new_outer =
@@ -3667,7 +3746,8 @@ double EvaluateRosterWorth(Session& run, const DropBasis& basis,
   });
   const double rate_after = after[0];
   const double boss_after = after[1];
-  WearAlts(run.state, run.alts, &run.legion_mules);
+  WearAlts(run.state, run.alts, &run.legion_mules, run.power,
+           run.seconds / kDaySeconds);
   if (Policy().hexa_ia_legion) {
     run.state.character.set_legion(prev_legion);
   }
@@ -3857,7 +3937,8 @@ void ConsiderAlts(Session& run) {
   }
   if (best_mule.has_value()) {
     run.legion_mules = std::move(best_mule->next_mules);
-    WearAlts(run.state, run.alts, &run.legion_mules);
+    WearAlts(run.state, run.alts, &run.legion_mules, run.power,
+           run.seconds / kDaySeconds);
     run.legion_measured = false;
     run.alt_debt += best_mule->seconds;
     const int64_t kept = std::max<int64_t>(0, best_mule->meso);
@@ -3872,7 +3953,8 @@ void ConsiderAlts(Session& run) {
     return;
   }
   run.alts[best->line] = best->level;
-  WearAlts(run.state, run.alts, &run.legion_mules);
+  WearAlts(run.state, run.alts, &run.legion_mules, run.power,
+           run.seconds / kDaySeconds);
   run.alt_debt += best->seconds;
   int64_t kept = std::max<int64_t>(0, best->meso);
   run.state.character.AddMeso(kept);
@@ -3898,6 +3980,60 @@ void NoteFarmed(Session& run, double farmed) {
     run.climb.fragments_spent_by_day.push_back(ledger.hexa_fragments_spent);
     run.climb.energy_spent_by_day.push_back(ledger.hexa_energy_spent);
     run.climb.level_by_day.push_back(character.proto().level());
+    const int day_num = static_cast<int>(days.size());
+    if (run.power.any() &&
+        ApplyPowerConfig(run.state, run.alts, run.power,
+                         static_cast<double>(day_num), &run.legion_mules)) {
+      for (std::pair<const std::string, FightState>& entry : run.fights) {
+        entry.second.lost = false;
+      }
+      SpendNoblessePoints(run);
+      SpendLegionPlan(run);
+      SpendHyperPoints(run);
+    }
+    const bool track_power = run.power.any() ||
+                             absl::GetFlag(FLAGS_power_telemetry) ||
+                             run.capture_decompose;
+    if (track_power) {
+      if (day_num == 29 || day_num == 30 || day_num == 60 || day_num == 119 ||
+          day_num == 120 || day_num == 239 || day_num == 240) {
+        run.legion_at_day[day_num] = character.legion_summary().legion_level;
+        run.always_boss_at_day[day_num] =
+            character.always_power_bonus().boss_pct;
+        run.boss_att_at_day[day_num] = character.boss_power_bonus().attack;
+        run.nob_at_day[day_num] = character.noblesse_sp_earned();
+      }
+      if (run.bag_full_day == 0 &&
+          character.inventory().size() >= kTabCapacity) {
+        run.bag_full_day = day_num;
+      }
+      const int64_t farm_cp = PowerNow(run.state);
+      if (farm_cp > run.peak_farm_cp) {
+        run.peak_farm_cp = farm_cp;
+      }
+      const int64_t boss_cp = CharacterCombatPower(character, run.state.skills,
+                                                   Activity::kBossing);
+      if (boss_cp > run.peak_cp) {
+        run.peak_cp = boss_cp;
+        run.peak_cp_day = day_num;
+        if (run.capture_decompose) {
+          run.peak_character = character.ToProto();
+          run.peak_legion = character.legion();
+          run.peak_legion_roster = character.legion_roster();
+          run.peak_link_tally = character.link_tally();
+          run.peak_noblesse_sp = character.noblesse_sp_earned();
+          run.peak_account_level = character.account_max_level();
+          run.peak_alts = run.alts;
+          run.peak_mules = run.legion_mules;
+        }
+      }
+      if (run.capture_decompose && !run.decomposed_120 && day_num == 120) {
+        run.decomposed_120 = true;
+        AppendPowerDecomposition(run.state, run.alts, run.branch_name, run.seed,
+                                 120, &run.climb.decompose_rows,
+                                 &run.legion_mules);
+      }
+    }
   }
 }
 
@@ -5422,6 +5558,97 @@ RunStats StatsOf(const Catalogs& catalogs, const Session& run,
       }
     }
   }
+  if (run.power.any() || absl::GetFlag(FLAGS_power_telemetry)) {
+    const LegionSummary leg = character.legion_summary();
+    stats.Add("power/level", character.proto().level());
+    stats.Add("power/legion_level", leg.legion_level);
+    stats.Add("power/legion_rank", leg.rank);
+    stats.Add("power/legion_points", leg.points);
+    stats.Add("power/noblesse_sp_earned", character.noblesse_sp_earned());
+    stats.Add("power/sac", character.sacred_power(Activity::kBossing));
+    stats.Add("power/af", OwnedArcaneForce(character, run.state.skills,
+                                           Activity::kBossing));
+    stats.Add("power/cp", static_cast<double>(CharacterCombatPower(
+                              character, run.state.skills, Activity::kBossing)));
+    stats.Add("power/gms_cp",
+              static_cast<double>(GmsCharacterCombatPower(
+                  character, run.state.skills, Activity::kBossing)));
+    stats.Add("power/bag_used", character.inventory().size());
+    stats.Add("power/bag_cap", kTabCapacity);
+    stats.Add("power/bag_full_day", run.bag_full_day);
+    stats.Add("power/peak_cp", static_cast<double>(run.peak_cp));
+    stats.Add("power/peak_farm_cp", static_cast<double>(run.peak_farm_cp));
+    stats.Add("power/peak_cp_day", run.peak_cp_day);
+    const PowerBonus& ab = character.always_power_bonus();
+    const PowerBonus& bb = character.boss_power_bonus();
+    const PowerBonus& cb = character.consumables_power_bonus();
+    const bool oc_on =
+        character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+    stats.Add("power/always_attack", ab.attack);
+    stats.Add("power/always_boss_pct", ab.boss_pct);
+    stats.Add("power/always_dmg_pct", ab.damage_pct);
+    stats.Add("power/always_cd_pct", ab.crit_dmg);
+    stats.Add("power/always_ied_pct", ab.ied);
+    stats.Add("power/always_fd_pct", ab.final_dmg_pct);
+    stats.Add("power/boss_attack", bb.attack);
+    stats.Add("power/boss_att_pct", bb.attack_pct);
+    stats.Add("power/boss_boss_pct", bb.boss_pct);
+    stats.Add("power/boss_cd_pct", bb.crit_dmg);
+    stats.Add("power/boss_ied_pct", bb.ied);
+    stats.Add("power/other_consumables_in_effect", oc_on ? 1 : 0);
+    stats.Add("power/cons_active_attack", oc_on ? 0 : cb.attack);
+    stats.Add("power/exclude_vip", bb.exclude_vip ? 1 : 0);
+    for (const auto& [d, v] : run.legion_at_day) {
+      stats.Add(absl::StrCat("power/legion_d", d), v);
+    }
+    for (const auto& [d, v] : run.always_boss_at_day) {
+      stats.Add(absl::StrCat("power/always_boss_d", d), v);
+    }
+    for (const auto& [d, v] : run.boss_att_at_day) {
+      stats.Add(absl::StrCat("power/boss_att_d", d), v);
+    }
+    for (const auto& [d, v] : run.nob_at_day) {
+      stats.Add(absl::StrCat("power/nob_d", d), v);
+    }
+    const std::pair<const char*, const char*> targets[] = {
+        {"kalos", "Chaos"},
+        {"seren", "Extreme"},
+        {"black_mage", "Extreme"},
+        {"kaling", "Hard"},
+        {"first_adversary", "Hard"},
+    };
+    for (const auto& [bkey, bdiff] : targets) {
+      auto bit = catalogs.bosses.find(bkey);
+      if (bit == catalogs.bosses.end()) {
+        continue;
+      }
+      const int didx = BossDifficultyIndex(bit->second, bdiff);
+      if (didx < 0) {
+        continue;
+      }
+      auto lit = climb.bosses.find(FightKey(bkey, didx));
+      if (lit != climb.bosses.end()) {
+        stats.Add(absl::StrCat("power/boss_best_done_", bkey, "_", bdiff),
+                  lit->second.best_done);
+      }
+      const BossDifficulty& diff = bit->second.difficulties(didx);
+      const int phase = BossObjectivePhase(catalogs.mobs, diff);
+      CombatParams params = ComputeBossParams(run.state, bkey, diff, phase);
+      if (!params.active) {
+        continue;
+      }
+      Sequence played = MeasureFight(params, 1200.0);
+      if (played.seconds <= 0.0) {
+        continue;
+      }
+      const int64_t body = BossTotalHp(catalogs.mobs, diff);
+      const double asc = MeasureAscents(params, 1200.0, played.damage);
+      const double dps = WithAscents(played.damage / played.seconds,
+                                     static_cast<double>(body), asc,
+                                     diff.time_limit_seconds());
+      stats.Add(absl::StrCat("power/dpm_", bkey, "_", bdiff), dps * 60.0);
+    }
+  }
   return stats;
 }
 
@@ -5484,6 +5711,10 @@ Climb Play(const Catalogs& catalogs, Job branch,
         ParseDayList(absl::GetFlag(FLAGS_boss_gap_days));
     run.baseline_gap_days.insert(gap_days.begin(), gap_days.end());
   }
+  run.power = PowerConfigFromFlags();
+  run.branch_name = BranchName(branch);
+  run.capture_decompose = !absl::GetFlag(FLAGS_power_decompose_out).empty();
+  SyncPower(run, run.seconds / kDaySeconds);
   const std::chrono::steady_clock::time_point began =
       std::chrono::steady_clock::now();
   ClimbToCap(run);
@@ -5536,9 +5767,49 @@ Climb Play(const Catalogs& catalogs, Job branch,
   }
   climb.ability_farming = state.character.ability(StatPreset::kFirst);
   climb.ability_bossing = state.character.ability(StatPreset::kSecond);
+  SyncPower(run, run.seconds / kDaySeconds);
+  if (run.capture_decompose) {
+    const int end_day =
+        static_cast<int>(std::llround(run.seconds / kDaySeconds));
+    AppendPowerDecomposition(run.state, run.alts, run.branch_name, run.seed,
+                             end_day, &climb.decompose_rows, &run.legion_mules);
+    if (run.peak_cp > 0 && run.peak_cp_day != end_day &&
+        run.peak_cp_day != 120) {
+      TestOptions peak_opts;
+      peak_opts.autoswap_presets = state.character.autoswap_presets();
+      GameState peak(state.equips, state.scrolls, state.items, state.mobs,
+                     state.maps, state.skills, GameMode::kPlay, peak_opts, 1,
+                     state.character.equip_sets(), state.bosses);
+      peak.account = state.account;
+      peak.current_map = state.current_map;
+      peak.character.RestoreFrom(run.peak_character, peak.equips, peak.items);
+      peak.character.set_account_max_level(run.peak_account_level);
+      peak.character.set_noblesse_sp_earned(run.peak_noblesse_sp);
+      peak.character.set_link_tally(run.peak_link_tally);
+      peak.character.set_legion(run.peak_legion);
+      peak.character.set_legion_roster(run.peak_legion_roster);
+      if (run.power.any()) {
+        ApplyPowerConfig(peak, run.peak_alts, run.power,
+                         static_cast<double>(run.peak_cp_day), &run.peak_mules);
+      }
+      AppendPowerDecomposition(peak, run.peak_alts, run.branch_name, run.seed,
+                               run.peak_cp_day, &climb.decompose_rows,
+                               &run.peak_mules);
+    }
+  }
   // Use ToProto, not proto(). The live containers hold the gear, and the
   // backing message has none of it.
   climb.final_character = state.character.ToProto();
+  climb.has_power_flags = run.power.any();
+  if (climb.has_power_flags) {
+    climb.final_legion = state.character.legion();
+    climb.final_legion_roster = state.character.legion_roster();
+    climb.final_link_tally = state.character.link_tally();
+    climb.final_noblesse_sp = state.character.noblesse_sp_earned();
+    climb.final_always_bonus = state.character.always_power_bonus();
+    climb.final_boss_bonus = state.character.boss_power_bonus();
+    climb.final_consumables_bonus = state.character.consumables_power_bonus();
+  }
   climb.endgame_earned_total = run.purse.earned;
   climb.meso_held = state.character.meso();
   if (!absl::GetFlag(FLAGS_stats_out).empty()) {
@@ -6425,13 +6696,28 @@ const FightRow* HardestFight(const Catalogs& catalogs,
 // limit, long enough for every cooldown to come around several times.
 constexpr double kDpmSeconds = 30.0 * 60.0;
 
+void RestoreFinalCharacter(const Catalogs& catalogs, const Climb& climb,
+                           GameState& state) {
+  state.bosses = catalogs.bosses;
+  state.character.RestoreFrom(climb.final_character, state.equips, state.items);
+  if (!climb.has_power_flags) {
+    return;
+  }
+  state.character.set_legion(climb.final_legion);
+  state.character.set_legion_roster(climb.final_legion_roster);
+  state.character.set_link_tally(climb.final_link_tally);
+  state.character.set_noblesse_sp_earned(climb.final_noblesse_sp);
+  state.character.set_power_bonus(climb.final_always_bonus,
+                                  climb.final_boss_bonus,
+                                  climb.final_consumables_bonus);
+}
+
 // Damage per minute one branch's final build deals to `fight`, or 0 if it can't
 // fight at all.
 double FinalDpm(const Catalogs& catalogs, const FightRow& fight,
                 const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.bosses = catalogs.bosses;
-  state.character.RestoreFrom(climb.final_character, state.equips, state.items);
+  RestoreFinalCharacter(catalogs, climb, state);
   int phase = BossObjectivePhase(state.mobs, *fight.difficulty);
   CombatParams params =
       ComputeBossParams(state, fight.boss, *fight.difficulty, phase);
@@ -6514,9 +6800,7 @@ void PrintDefence(const Catalogs& catalogs, const std::vector<Job>& branches,
   std::printf("  %s\n", std::string(74, '-').c_str());
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     GameState state = NewState(catalogs, 1);
-    state.bosses = catalogs.bosses;
-    state.character.RestoreFrom(climbs[i].final_character, state.equips,
-                                state.items);
+    RestoreFinalCharacter(catalogs, climbs[i], state);
     DerivedStats derived = DerivedStatsFor(state.character, state.skills, {},
                                            state.party, Activity::kBossing);
     std::pair<std::string, int> fight;
@@ -7141,8 +7425,7 @@ void PrintHyperRow(const char* label, const HyperStatPreset& preset) {
 void PrintCharacterSheet(const Catalogs& catalogs, Job branch,
                          const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.bosses = catalogs.bosses;
-  state.character.RestoreFrom(climb.final_character, state.equips, state.items);
+  RestoreFinalCharacter(catalogs, climb, state);
   const Character& proto = state.character.proto();
   DerivedStats derived = DerivedStatsFor(state.character, state.skills);
 
@@ -7820,6 +8103,17 @@ void Run() {
       }
     }
     std::ofstream(stats_out) << rows;
+  }
+
+  const std::string decompose_out = absl::GetFlag(FLAGS_power_decompose_out);
+  if (!decompose_out.empty()) {
+    std::string rows = PowerDecompositionHeader();
+    for (const std::vector<Climb>& branch : runs) {
+      for (const Climb& climb : branch) {
+        rows.append(climb.decompose_rows);
+      }
+    }
+    std::ofstream(decompose_out) << rows;
   }
 
   std::vector<Climb> typical;

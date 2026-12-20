@@ -188,6 +188,7 @@ sim_binary(
         "//analysis:meso_rate",
         "//analysis:parallel",
         "//analysis:policy_config",
+        "//analysis:power_ablation",
         "//analysis:run_stats",
         "//analysis:sim_boss",
         "//analysis:sim_checkpoint_proto_cc",

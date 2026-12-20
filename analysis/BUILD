@@ -413,6 +413,59 @@ cc_test(
 )
 
 cc_library(
+    name = "power_ablation",
+    srcs = ["power_ablation.cc"],
+    hdrs = ["power_ablation.h"],
+    deps = [
+        ":sim_boss",
+        "//analysis/plan:alt_plan",
+        "//analysis/plan:legion_plan",
+        "//src:game_state",
+        "//src:map_force",
+        "//src/character",
+        "//src/character:character_stats",
+        "//src/character:consumables",
+        "//src/character:exp_table",
+        "//src/character:job_branch",
+        "//src/character:stat_preset",
+        "//src/character/account:guild",
+        "//src/character/account:legion",
+        "//src/character/account:link",
+        "//src/character/account:noblesse_plan",
+        "//src/character/matrix:hexa_matrix",
+        "//src/combat:constants",
+        "//src/combat:damage",
+        "//src/combat:encounter",
+        "//src/combat:measure",
+        "//src/item:equip_instance",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:character_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:str_format",
+    ],
+)
+
+cc_test(
+    name = "power_ablation_test",
+    size = "small",
+    srcs = ["power_ablation_test.cc"],
+    deps = [
+        ":power_ablation",
+        ":sim_world",
+        "//src/character:character_stats",
+        "//src/character/account:legion",
+        "//src/combat:damage",
+        "//src/item:equip_instance",
+        "//src/protos:character_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "run_stats",
     srcs = ["run_stats.cc"],
     hdrs = ["run_stats.h"],
