@@ -217,14 +217,13 @@ const char* PrimaryStatName(Job job) {
 }
 
 // The charm the bonus flags use, carrying only the stat and the attack. It
-// sits in Carcion's symbol slot, which nothing fills yet: a real item's slot
-// would swap that item out of the row being measured.
+// takes the worn medal's place, carrying the medal's own stats.
 constexpr char kCharm[] = "__sim_charm";
 
 EquipPrototype Charm(Job job, int stat, int attack, int boss_pct, int ied_pct) {
   EquipPrototype proto;
   proto.set_name("Sim Charm");
-  proto.set_equip_slot(EQUIP_SLOT_SYMBOL_CARCION);
+  proto.set_equip_slot(EQUIP_SLOT_MEDAL);
   proto.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
   proto.add_unsupported_upgrades(UPGRADE_SCROLL);
   proto.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
@@ -783,9 +782,34 @@ bool Outfit(const Catalogs& catalogs, int level, const Build& build,
   int bonus_boss = absl::GetFlag(FLAGS_bonus_boss_pct);
   int bonus_ied = CharmIed();
   if (bonus_stat > 0 || bonus_attack > 0 || bonus_boss > 0 || bonus_ied > 0) {
-    state.equips[kCharm] =
+    EquipPrototype charm =
         Charm(build.job, bonus_stat, bonus_attack, bonus_boss, bonus_ied);
-    Wear(state, kCharm);
+    // Every slot is filled now, so the charm becomes the worn medal with the
+    // bonus on top. It sat in Carcion's symbol slot until that symbol shipped,
+    // and swapping the symbol out halved a Dark Knight's Bellona damage.
+    const EquipInstance* medal =
+        state.character.WornAt(StatPreset::kFirst, EQUIP_SLOT_MEDAL);
+    Equip kept;
+    if (medal != nullptr) {
+      EquipStats bonus = charm.base_stats();
+      kept = medal->equip_state();
+      charm = medal->prototype();
+      EquipStats* stats = charm.mutable_base_stats();
+      const EquipStats& base = medal->prototype().base_stats();
+      stats->set_attack(base.attack() + bonus.attack());
+      stats->set_magic_attack(base.magic_attack() + bonus.magic_attack());
+      stats->set_boss_damage(base.boss_damage() + bonus.boss_damage());
+      stats->set_ignore_enemy_defense(base.ignore_enemy_defense() +
+                                      bonus.ignore_enemy_defense());
+      stats->set_str(base.str() + bonus.str());
+      stats->set_dex(base.dex() + bonus.dex());
+      stats->set_int_(base.int_() + bonus.int_());
+      stats->set_luk(base.luk() + bonus.luk());
+    }
+    state.equips[kCharm] = charm;
+    state.character.Unequip(EQUIP_SLOT_MEDAL);
+    state.character.PickUp(std::make_unique<EquipInstance>(charm, kept));
+    state.character.Equip(state.character.inventory().size() - 1);
   }
   return true;
 }
