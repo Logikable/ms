@@ -53,8 +53,7 @@ TEST(FidelityTest, ApplyFidelityBossMinorFixesPdrShieldAndDamien) {
 }
 
 TEST(FidelityTest, EmblemNoBossRemovesBossLinesFromEmblemOnly) {
-  auto has = [](const std::vector<PotentialLineType>& v,
-                PotentialLineType t) {
+  auto has = [](const std::vector<PotentialLineType>& v, PotentialLineType t) {
     return std::find(v.begin(), v.end(), t) != v.end();
   };
   EXPECT_EQ(PotentialGroupOf(EQUIP_SLOT_EMBLEM), PotentialGroup::kWeaponry);
@@ -70,12 +69,14 @@ TEST(FidelityTest, EmblemNoBossRemovesBossLinesFromEmblemOnly) {
   EXPECT_FALSE(has(emb_main, POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40));
   EXPECT_TRUE(has(emb_main, POTENTIAL_LINE_TYPE_ATTACK_PCT));
   EXPECT_TRUE(has(emb_main, POTENTIAL_LINE_TYPE_IGNORE_DEFENSE_40));
-  auto emb_bonus = PotentialPool(
-      PotentialTrack::kBonus, PotentialGroup::kEmblem, POTENTIAL_RANK_LEGENDARY);
+  auto emb_bonus =
+      PotentialPool(PotentialTrack::kBonus, PotentialGroup::kEmblem,
+                    POTENTIAL_RANK_LEGENDARY);
   EXPECT_FALSE(has(emb_bonus, POTENTIAL_LINE_TYPE_BONUS_BOSS_DAMAGE));
   EXPECT_TRUE(has(emb_bonus, POTENTIAL_LINE_TYPE_ATTACK_PCT));
-  auto wpn_main = PotentialPool(
-      PotentialTrack::kMain, PotentialGroup::kWeaponry, POTENTIAL_RANK_LEGENDARY);
+  auto wpn_main =
+      PotentialPool(PotentialTrack::kMain, PotentialGroup::kWeaponry,
+                    POTENTIAL_RANK_LEGENDARY);
   EXPECT_TRUE(has(wpn_main, POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40));
 }
 
@@ -109,10 +110,13 @@ TEST(FidelityTest, EternalSupplyTrackerAccruesWeeklyFixedRates) {
     EXPECT_EQ(g.htbs, 0);
     EXPECT_EQ(g.sgc, 0);
   }
-  // Lv 285, 500 SAC, N Kaling + N Bellona (1000s): Malefic (1/wk) + Limbo (1/wk).
+  // Lv 285, 500 SAC, N Kaling + N Bellona (1000s): Malefic (1/wk) + Limbo
+  // (1/wk).
   s.level = 285;
   s.best_normal_bellona_sec = 1000.0;
-  for (int d = 0; d < 7; ++d) tracker.AdvanceDay(s);
+  for (int d = 0; d < 7; ++d) {
+    tracker.AdvanceDay(s);
+  }
   EXPECT_EQ(tracker.total_htbs, 1);
   EXPECT_EQ(tracker.total_sgc, 1);
   EXPECT_EQ(tracker.days_malefic, 7);
@@ -124,7 +128,9 @@ TEST(FidelityTest, EternalSupplyTrackerAccruesWeeklyFixedRates) {
   s.sacred_power = 810;
   s.best_hard_bellona_sec = 1000.0;
   s.best_extreme_kaling_sec = 1100.0;
-  for (int d = 0; d < 7; ++d) tracker.AdvanceDay(s);
+  for (int d = 0; d < 7; ++d) {
+    tracker.AdvanceDay(s);
+  }
   EXPECT_EQ(tracker.total_htbs, 3);
   EXPECT_EQ(tracker.total_sgc, 7);
 }

@@ -427,8 +427,8 @@ int MinWornLevelForSlot(const CharacterInstance& character, EquipSlot slot) {
   for (EquipSlot fam : SlotFamily(slot)) {
     for (StatPreset gear : {kFarmGear, kBossGear}) {
       const EquipInstance* eq = character.WornAt(gear, fam);
-      min_level =
-          std::min(min_level, eq == nullptr ? 0 : eq->prototype().required_level());
+      min_level = std::min(
+          min_level, eq == nullptr ? 0 : eq->prototype().required_level());
     }
   }
   return min_level == std::numeric_limits<int>::max() ? 0 : min_level;
@@ -603,16 +603,16 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       }
     }
   }
-  const double extra_copies =
-      trace_restore_ != nullptr
-          ? trace_restore_->AvailableRestores(item->prototype(),
-                                              state.equip_sets)
-          : 0.0;
+  const double extra_copies = trace_restore_ != nullptr
+                                  ? trace_restore_->AvailableRestores(
+                                        item->prototype(), state.equip_sets)
+                                  : 0.0;
   const double raw_copies = CopiesFor(state, item->prototype()) + extra_copies;
   const double copies =
       plan_.free_star_replacement
           ? std::numeric_limits<double>::infinity()
-          : raw_copies + (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
+          : raw_copies +
+                (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
   double spare = plan_.free_star_replacement
                      ? 0.0
                      : static_cast<double>(SpareCost(item->prototype()));
@@ -637,9 +637,9 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       BestStarRun(level, stars, ceiling, spare, copies, gain_fn);
   if (!plan_.free_star_replacement && basis.gear == kBossGear &&
       std::isfinite(copies) && CanEverDestroy(item->prototype())) {
-    const StarRunChoice uncapped = BestStarRun(
-        level, stars, ceiling, spare, std::numeric_limits<double>::infinity(),
-        gain_fn);
+    const StarRunChoice uncapped =
+        BestStarRun(level, stars, ceiling, spare,
+                    std::numeric_limits<double>::infinity(), gain_fn);
     if (run.to == 0 && uncapped.to > 0) {
       ++pending_star_blocked_no_spare_;
     } else if (run.to > 0 && uncapped.to > run.to) {
@@ -707,9 +707,8 @@ std::optional<GearShopper::Candidate> GearShopper::SymbolOffer(
     const bool aimed_boss =
         yard_.Aimed(state, &fight) &&
         fight.first == item->prototype().sacred_symbol().boss();
-    offer.gain += basis.power *
-                  (aimed_boss ? kSacredMaxBossDamagePct
-                              : 0.25 * kSacredMaxBossDamagePct);
+    offer.gain += basis.power * (aimed_boss ? kSacredMaxBossDamagePct
+                                            : 0.25 * kSacredMaxBossDamagePct);
   }
   offer.stats = added;
   return offer;
@@ -812,8 +811,9 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
   // damage over the current factor; the run's is put in the same units.
   const double now = force.factors.damage_dealt;
   const double top =
-      sacred ? SacredFactorsFor(force.required + 50, force.required).damage_dealt
-             : ArcaneFactorsFor(force.required * 2, force.required).damage_dealt;
+      sacred
+          ? SacredFactorsFor(force.required + 50, force.required).damage_dealt
+          : ArcaneFactorsFor(force.required * 2, force.required).damage_dealt;
   const double base_boss_bonus =
       sacred ? SymbolBossDamagePct(state.character, fight.first, kBossGear)
              : 0.0;
@@ -968,10 +968,9 @@ std::optional<GearShopper::Candidate> GearShopper::FarmForceRunOffer(
       continue;
     }
     factor = reached;
-    run.gain =
-        (PowerWith(state, farm.yard, farm.derived, worn) * factor / now -
-         farm.power) *
-        farm.scale;
+    run.gain = (PowerWith(state, farm.yard, farm.derived, worn) * factor / now -
+                farm.power) *
+               farm.scale;
     if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
       run.stats = Minus(worn, farm.worn);
       best = run;
@@ -987,8 +986,7 @@ std::optional<GearShopper::Candidate> GearShopper::ConsumableOffer(
   }
   const ConsumableInfo* info =
       ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
-  if (info == nullptr ||
-      state.character.proto().level() < info->unlock_level ||
+  if (info == nullptr || state.character.proto().level() < info->unlock_level ||
       info->permanent_price <= 0 ||
       state.character.ConsumableOwned(info->type) ||
       state.character.ConsumableActive(info->type)) {
@@ -1099,15 +1097,12 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
         continue;
       }
       const int level = SymbolLevel(item->equip_state());
-      const double d_meso =
-          GrandSymbolMesoPct(item->prototype(), level + 1) -
-          GrandSymbolMesoPct(item->prototype(), level);
-      const double d_drop =
-          GrandSymbolDropPct(item->prototype(), level + 1) -
-          GrandSymbolDropPct(item->prototype(), level);
-      const double after_rate =
-          income_.rate(std::min(base_meso + d_meso, kMesoHardCap),
-                       base_drop + d_drop);
+      const double d_meso = GrandSymbolMesoPct(item->prototype(), level + 1) -
+                            GrandSymbolMesoPct(item->prototype(), level);
+      const double d_drop = GrandSymbolDropPct(item->prototype(), level + 1) -
+                            GrandSymbolDropPct(item->prototype(), level);
+      const double after_rate = income_.rate(
+          std::min(base_meso + d_meso, kMesoHardCap), base_drop + d_drop);
       const double extra_meso =
           std::max(0.0, after_rate - before_rate) * income_.seconds_left;
       if (extra_meso > 0.0) {
@@ -1763,8 +1758,7 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
   }
   if (plan_.free_star_replacement) {
     const bool bag_full = state.character.inventory().full();
-    const bool had_spare =
-        spare_index >= 0 || CopiesFor(state, proto) >= 1.0;
+    const bool had_spare = spare_index >= 0 || CopiesFor(state, proto) >= 1.0;
     state.character.RecoverTraceInPlace(trace_index);
     ++spend.booms;
     ++spend.free_replacements;
@@ -1874,8 +1868,9 @@ bool IsWaitingStale(const CharacterInstance& character, StatPreset owner,
   int min_owner_level = std::numeric_limits<int>::max();
   for (EquipSlot fam : SlotFamily(proto.equip_slot())) {
     const EquipInstance* worn = Owned(character, owner, fam);
-    min_owner_level = std::min(
-        min_owner_level, worn == nullptr ? 0 : worn->prototype().required_level());
+    min_owner_level =
+        std::min(min_owner_level,
+                 worn == nullptr ? 0 : worn->prototype().required_level());
   }
   if (min_owner_level != std::numeric_limits<int>::max() &&
       proto.required_level() < min_owner_level) {
@@ -1945,8 +1940,8 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
             ++spares_held[proto.name()];
           }
         } else {
-          keep = KeepsBoomSpares(proto, WornStars(state.character, proto.name()),
-                                 ceiling);
+          keep = KeepsBoomSpares(
+              proto, WornStars(state.character, proto.name()), ceiling);
         }
       }
       if (item == nullptr || keep || state.character.inventory().full()) {
@@ -1971,7 +1966,8 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
     const EquipInstance* item = state.character.inventory().equip_instance(i);
     if (item == nullptr) {
       if (Policy().fix_bag_overflow) {
-        const EquipPrototype& tproto = state.character.inventory()[i].prototype();
+        const EquipPrototype& tproto =
+            state.character.inventory()[i].prototype();
         const bool obsolete =
             tproto.required_level() <
             MinWornLevelForSlot(state.character, tproto.equip_slot());
@@ -2076,8 +2072,8 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
       }
       // With the bank full, a spare stays in the bag only while enough room
       // is left for drops.
-      const int min_room = Policy().fix_bag_overflow ? kSafeBagRoomForDrops
-                                                     : kBagRoomForDrops;
+      const int min_room =
+          Policy().fix_bag_overflow ? kSafeBagRoomForDrops : kBagRoomForDrops;
       if (state.character.inventory().room() >= min_room) {
         ++spares_held[proto.name()];
         ++i;
@@ -2259,9 +2255,9 @@ GearSpend GearShopper::Spend(GameState& state) {
       continue;
     }
     const EquipSlot slot = bought->slot;
-    const bool everything =
-        bought->symbol || !bought->symbol_run.empty() || bought->split ||
-        bought->consumable != CONSUMABLE_TYPE_UNSPECIFIED;
+    const bool everything = bought->symbol || !bought->symbol_run.empty() ||
+                            bought->split ||
+                            bought->consumable != CONSUMABLE_TYPE_UNSPECIFIED;
     if (everything) {
       shelf.clear();
       continue;

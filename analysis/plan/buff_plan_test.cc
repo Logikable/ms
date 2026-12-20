@@ -107,8 +107,8 @@ TEST_F(BuffPlanTest, BuffMesoReserveSavesForPermanentFrenzyTotem) {
   if (On(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
     EXPECT_EQ(BuffMesoReserve(state_, policy), wap);
     state_.character.AddMeso(wap);
-    ASSERT_TRUE(
-        state_.character.BuyConsumable(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
+    ASSERT_TRUE(state_.character.BuyConsumable(
+        CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
   }
   EXPECT_EQ(BuffMesoReserve(state_, policy), frenzy);
   state_.character.AddMeso(frenzy);

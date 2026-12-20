@@ -30,14 +30,12 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
   character.set_legion(empty);
   const double base = rate(state);
   if (Policy().hexa_ia_legion) {
-    const Activity activity = preset == StatPreset::kSecond
-                                  ? Activity::kBossing
-                                  : Activity::kFarming;
+    const Activity activity =
+        preset == StatPreset::kSecond ? Activity::kBossing : Activity::kFarming;
     const DerivedStats d =
         DerivedStatsFor(character, state.skills, {}, {}, activity);
-    worth.crit_cap =
-        std::max(0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 -
-                                               1e-9)));
+    worth.crit_cap = std::max(
+        0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 - 1e-9)));
   }
   for (int i = LegionStat_MIN + 1; i <= LegionStat_MAX; ++i) {
     const LegionStat stat = static_cast<LegionStat>(i);

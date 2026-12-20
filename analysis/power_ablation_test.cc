@@ -3,8 +3,8 @@
 #include <random>
 #include <string>
 
-#include "gtest/gtest.h"
 #include "analysis/sim_world.h"
+#include "gtest/gtest.h"
 #include "src/character/account/legion.h"
 #include "src/character/character_stats.h"
 #include "src/combat/damage.h"
@@ -54,12 +54,13 @@ TEST(PowerAblationTest, StackingRulesFlatVsFinalAndMultiplicative) {
   line->set_rank(POTENTIAL_RANK_LEGENDARY);
   hat.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
   proto.mutable_equip_presets()->clear_presets();
-  (*proto.mutable_equip_presets()->add_presets()->mutable_equipped())
-      [EQUIP_SLOT_HAT] = hat;
+  (*proto.mutable_equip_presets()
+        ->add_presets()
+        ->mutable_equipped())[EQUIP_SLOT_HAT] = hat;
   state.character.RestoreFrom(proto, state.equips, state.items);
 
-  const DerivedStats base =
-      DerivedStatsFor(state.character, state.skills, {}, {}, Activity::kBossing);
+  const DerivedStats base = DerivedStatsFor(state.character, state.skills, {},
+                                            {}, Activity::kBossing);
 
   PowerBonus bonus;
   bonus.flat_stat[0] = 100;
@@ -68,8 +69,8 @@ TEST(PowerAblationTest, StackingRulesFlatVsFinalAndMultiplicative) {
   bonus.final_dmg_pct = 0.50;
   state.character.set_power_bonus(bonus, PowerBonus());
 
-  const DerivedStats after =
-      DerivedStatsFor(state.character, state.skills, {}, {}, Activity::kBossing);
+  const DerivedStats after = DerivedStatsFor(state.character, state.skills, {},
+                                             {}, Activity::kBossing);
   // 100 flat * (1 + 0.13) = 113 on Lv250 Legendary, plus 100 final = 213.
   EXPECT_NEAR(after.skill_stats.str() - base.skill_stats.str(), 213, 1);
   EXPECT_NEAR(after.ied, CombineIgnoredDefense(base.ied, 0.20), 1e-12);
@@ -101,9 +102,8 @@ TEST(PowerAblationTest, ConsumablesBossOnlyAndNetSharpEyes) {
   // much less incremental CD than on Night Lord (DSE 8% CD).
   EXPECT_LT(bm_b.consumables.crit_dmg, nl_b.consumables.crit_dmg - 0.05);
   // I/L has Meditation, which reduces Collector's Elixir net ATT.
-  GameState il =
-      NewMaxState(SharedCatalogs(), JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE,
-                  260, 1);
+  GameState il = NewMaxState(SharedCatalogs(),
+                             JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE, 260, 1);
   if (il.character.ConsumableActive(CONSUMABLE_TYPE_OTHER_CONSUMABLES)) {
     il.character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
   }
@@ -289,9 +289,8 @@ TEST(PowerAblationTest, ConservativeDropsOverGrantsAndStripsVip) {
 }
 
 TEST(PowerAblationTest, LegionRosterPreservesMulesWhenOffAndCapsWhenOn) {
-  const std::vector<LegionMember> mules = {{JOB_FIGHTER, 140},
-                                           {JOB_FIGHTER, 140},
-                                           {JOB_FIGHTER, 140}};
+  const std::vector<LegionMember> mules = {
+      {JOB_FIGHTER, 140}, {JOB_FIGHTER, 140}, {JOB_FIGHTER, 140}};
   PowerConfig off;
   EXPECT_EQ(BuildLegionRoster({}, JOB_HUNTER, 280, off, 365.0, &mules).size(),
             3u);

@@ -21,9 +21,9 @@
 #include <utility>
 #include <vector>
 
+#include "analysis/fidelity.h"
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/flame_plan.h"
-#include "analysis/fidelity.h"
 #include "analysis/yardstick.h"
 #include "src/character/character_stats.h"
 #include "src/game_state.h"
@@ -220,7 +220,9 @@ class GearShopper {
   explicit GearShopper(const GearPlan& plan) : plan_(plan) {
   }
 
-  void SetTraceRestore(TraceRestorePool* pool) { trace_restore_ = pool; }
+  void SetTraceRestore(TraceRestorePool* pool) {
+    trace_restore_ = pool;
+  }
 
   // Time left in the run and the current income, which decide what a %meso or
   // %drop potential line is worth (see CubeIncome). Without it, cubes are

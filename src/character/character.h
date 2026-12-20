@@ -66,8 +66,8 @@ struct PowerBonus {
            attack == o.attack && all_stat_pct == o.all_stat_pct &&
            attack_pct == o.attack_pct && damage_pct == o.damage_pct &&
            boss_pct == o.boss_pct && normal_pct == o.normal_pct &&
-           crit_rate == o.crit_rate && crit_dmg == o.crit_dmg &&
-           ied == o.ied && final_dmg_pct == o.final_dmg_pct &&
+           crit_rate == o.crit_rate && crit_dmg == o.crit_dmg && ied == o.ied &&
+           final_dmg_pct == o.final_dmg_pct &&
            buff_duration_pct == o.buff_duration_pct &&
            exclude_vip == o.exclude_vip;
   }

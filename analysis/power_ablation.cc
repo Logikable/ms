@@ -43,11 +43,16 @@ namespace ms {
 namespace {
 
 constexpr std::array<Job, 10> kExplorerLines = {
-    JOB_FIGHTER,           JOB_PAGE,
-    JOB_SPEARMAN,          JOB_FIRE_POISON_WIZARD,
-    JOB_ICE_LIGHTNING_WIZARD, JOB_CLERIC,
-    JOB_HUNTER,            JOB_CROSSBOWMAN,
-    JOB_ASSASSIN,          JOB_BANDIT,
+    JOB_FIGHTER,
+    JOB_PAGE,
+    JOB_SPEARMAN,
+    JOB_FIRE_POISON_WIZARD,
+    JOB_ICE_LIGHTNING_WIZARD,
+    JOB_CLERIC,
+    JOB_HUNTER,
+    JOB_CROSSBOWMAN,
+    JOB_ASSASSIN,
+    JOB_BANDIT,
 };
 
 struct TargetBoss {
@@ -193,8 +198,9 @@ void AddLegionEffects(bool is_max, int stage, PowerBonus& always) {
   // Mechanic: buff duration.
   full.buff_duration_pct += is_max ? 0.25 : 0.20;
   // Flat final stats from non-ms GMS classes + Xenon (STR/DEX/LUK). Each class
-  // only reads its own primary + secondary + Xenon (<=12 blocks), fitting inside
-  // the 15-18 slots left after the 10 Explorers + 12 special blocks above.
+  // only reads its own primary + secondary + Xenon (<=12 blocks), fitting
+  // inside the 15-18 slots left after the 10 Explorers + 12 special blocks
+  // above.
   const int stat_unit = is_max ? 100 : 80;
   const int xenon = is_max ? 50 : 40;
   full.final_stat[0] += 6 * stat_unit + xenon;
@@ -203,7 +209,8 @@ void AddLegionEffects(bool is_max, int stage, PowerBonus& always) {
   full.final_stat[3] += 5 * stat_unit + xenon;
   const double scale = stage == 1 ? 0.30 : (stage == 2 ? 0.65 : 1.0);
   AddScaled(full, scale, always);
-  // Special event Legion blocks (Abyssal Expedition / Ride or Die / Lab, max 2).
+  // Special event Legion blocks (Abyssal Expedition / Ride or Die / Lab, max
+  // 2).
   if (stage >= 4) {
     always.attack += is_max ? 70 : 35;
   }
@@ -249,11 +256,11 @@ void AddConsumableEffects(const CharacterInstance& character,
   const int bonus_levels = BonusSkillLevels(character, skills);
   double se_cr = 0.0;
   double se_cd = 0.0;
-  if (const int se = ActiveSkillLevel(character, skills, "sharp_eyes",
-                                      bonus_levels);
+  if (const int se =
+          ActiveSkillLevel(character, skills, "sharp_eyes", bonus_levels);
       se > 0) {
-    const SkillEffect eff = SkillEffectAt(*FindSkillByKey(skills, "sharp_eyes"),
-                                          se);
+    const SkillEffect eff =
+        SkillEffectAt(*FindSkillByKey(skills, "sharp_eyes"), se);
     se_cr = std::max(se_cr, eff.crit_rate());
     se_cd = std::max(se_cd, eff.crit_dmg());
   } else if (ActiveSkillLevel(character, skills, "decent_sharp_eyes",
@@ -274,17 +281,17 @@ void AddConsumableEffects(const CharacterInstance& character,
   } else if (const int bl =
                  ActiveSkillLevel(character, skills, "bless", bonus_levels);
              bl > 0) {
-    bless_att =
-        WholeValue(SkillEffectAt(*FindSkillByKey(skills, "bless"), bl).attack());
+    bless_att = WholeValue(
+        SkillEffectAt(*FindSkillByKey(skills, "bless"), bl).attack());
   }
   int med_att = 0;
   if (SwingsOnMagic(character.proto().job())) {
     if (const int med =
             ActiveSkillLevel(character, skills, "meditation", bonus_levels);
         med > 0) {
-      med_att = WholeValue(
-          SkillEffectAt(*FindSkillByKey(skills, "meditation"), med)
-              .magic_attack());
+      med_att =
+          WholeValue(SkillEffectAt(*FindSkillByKey(skills, "meditation"), med)
+                         .magic_attack());
     }
   }
 
@@ -298,7 +305,8 @@ void AddConsumableEffects(const CharacterInstance& character,
 
   // Collector's Elixir (+100 ATT, +30 all stat; 8m, cannot be used inside boss
   // maps -> 40% uptime over a 20m fight), highest-of with Meditation / DCO.
-  boss.attack += static_cast<int>(std::lround(0.40 * std::max(0, 100 - med_att)));
+  boss.attack +=
+      static_cast<int>(std::lround(0.40 * std::max(0, 100 - med_att)));
   AddAllFinal(boss, 12);
 
   // Stackable flat ATT buffs (Greater Blessing of the Guild is NOT added: v269
@@ -484,7 +492,8 @@ struct BossMeasure {
 BossMeasure MeasureTargetBoss(const GameState& state, const TargetBoss& target,
                               double horizon) {
   BossMeasure m;
-  std::map<std::string, Boss>::const_iterator it = state.bosses.find(target.key);
+  std::map<std::string, Boss>::const_iterator it =
+      state.bosses.find(target.key);
   if (it == state.bosses.end()) {
     return m;
   }
@@ -494,13 +503,13 @@ BossMeasure MeasureTargetBoss(const GameState& state, const TargetBoss& target,
   }
   const BossDifficulty& diff = it->second.difficulties(diff_idx);
   const int64_t body = BossTotalHp(state.mobs, diff);
-  m.req_dpm = diff.time_limit_seconds() > 0
-                  ? static_cast<double>(body) /
-                        (diff.time_limit_seconds() / 60.0)
-                  : 0.0;
+  m.req_dpm =
+      diff.time_limit_seconds() > 0
+          ? static_cast<double>(body) / (diff.time_limit_seconds() / 60.0)
+          : 0.0;
   const int phase = BossObjectivePhase(state.mobs, diff);
-  m.force_factor =
-      BossForceFor(diff, phase, state.character, state.skills).factors.damage_dealt;
+  m.force_factor = BossForceFor(diff, phase, state.character, state.skills)
+                       .factors.damage_dealt;
   CombatParams params = ComputeBossParams(state, target.key, diff, phase);
   if (!params.active) {
     return m;
@@ -511,9 +520,8 @@ BossMeasure MeasureTargetBoss(const GameState& state, const TargetBoss& target,
   }
   const double base_dps = played.damage / played.seconds;
   const double ascents = MeasureAscents(params, horizon, played.damage);
-  const double eff_dps =
-      WithAscents(base_dps, static_cast<double>(body), ascents,
-                  diff.time_limit_seconds());
+  const double eff_dps = WithAscents(base_dps, static_cast<double>(body),
+                                     ascents, diff.time_limit_seconds());
   m.dpm = eff_dps * 60.0;
   if (eff_dps > 0.0) {
     m.ascent_share = std::max(0.0, 1.0 - base_dps / eff_dps);
@@ -566,16 +574,13 @@ void ClearScrolls(Character& c, bool pets, bool gear) {
 void ReallocateOnClone(GameState& clone, const TargetBoss& ref_boss,
                        bool realloc_legion, bool alloc_noblesse) {
   if (alloc_noblesse && clone.character.noblesse_sp() > 0) {
-    SpendNoblesseSp(clone.character, clone.skills,
-                    [&](CharacterInstance&) {
-                      return MeasureTargetBoss(clone, ref_boss,
-                                               kPlanHorizonSeconds)
-                          .dpm;
-                    });
+    SpendNoblesseSp(clone.character, clone.skills, [&](CharacterInstance&) {
+      return MeasureTargetBoss(clone, ref_boss, kPlanHorizonSeconds).dpm;
+    });
   }
   if (realloc_legion && clone.character.legion_unlocked()) {
-    const LegionWorth worth = MeasureLegionWorth(
-        clone, StatPreset::kSecond, [&](GameState& s) {
+    const LegionWorth worth =
+        MeasureLegionWorth(clone, StatPreset::kSecond, [&](GameState& s) {
           return MeasureTargetBoss(s, ref_boss, kPlanHorizonSeconds).dpm;
         });
     SpendLegionByWorth(clone.character, StatPreset::kSecond, worth);
@@ -599,7 +604,8 @@ double MeanBossStars(const CharacterInstance& character) {
   int sum = 0;
   int count = 0;
   for (const auto& [slot, item] : character.equipped(gear)) {
-    if (item->max_stars() > 0 && Supports(item->prototype(), UPGRADE_STAR_FORCE)) {
+    if (item->max_stars() > 0 &&
+        Supports(item->prototype(), UPGRADE_STAR_FORCE)) {
       sum += item->stars();
       ++count;
     }
@@ -668,7 +674,8 @@ PowerBonusPair ComputePowerBonus(const CharacterInstance& character,
   if (config.links && account_level >= kLinkSkillsLevel) {
     double scale = 1.0;
     if (realistic) {
-      scale = day < 30.0 ? 0.0 : (day < 60.0 ? 0.45 : (day < 120.0 ? 0.75 : 1.0));
+      scale =
+          day < 30.0 ? 0.0 : (day < 60.0 ? 0.45 : (day < 120.0 ? 0.75 : 1.0));
     }
     AddLinkEffects(job, is_max, cons, scale, out.always);
   }
@@ -680,12 +687,15 @@ PowerBonusPair ComputePowerBonus(const CharacterInstance& character,
     if (realistic) {
       scale = day < 30.0
                   ? 0.0
-                  : (day < 60.0 ? 0.25 : (day < 120.0 ? 0.55 : (day < 240.0 ? 0.80 : 1.0)));
+                  : (day < 60.0
+                         ? 0.25
+                         : (day < 120.0 ? 0.55 : (day < 240.0 ? 0.80 : 1.0)));
     }
     AddArtifactEffects(is_max, scale, out.always);
   }
   if (config.champion && level >= kSixthJobLevel) {
-    AddChampionEffects(is_max, cons, config.schedule, day, out.always, out.boss);
+    AddChampionEffects(is_max, cons, config.schedule, day, out.always,
+                       out.boss);
   }
   if (config.event_buff && account_level >= kLegionLevel) {
     const double scale =
@@ -873,18 +883,18 @@ void AppendPowerDecomposition(const GameState& state, const AltLevels& alts,
                               int day, std::string* out,
                               const std::vector<LegionMember>* mules) {
   const CharacterInstance& ch = state.character;
-  const DerivedStats d = DerivedStatsFor(ch, state.skills, {}, {},
-                                         Activity::kBossing);
-  const OffenseStats off = CharacterOffense(ch, state.skills,
-                                            Activity::kBossing);
+  const DerivedStats d =
+      DerivedStatsFor(ch, state.skills, {}, {}, Activity::kBossing);
+  const OffenseStats off =
+      CharacterOffense(ch, state.skills, Activity::kBossing);
   const LegionSummary leg = ch.legion_summary();
   const int64_t cp = CharacterCombatPower(ch, state.skills, Activity::kBossing);
   const int64_t gms_cp =
       GmsCharacterCombatPower(ch, state.skills, Activity::kBossing);
   const int af = OwnedArcaneForce(ch, state.skills, Activity::kBossing);
   const int sac = ch.sacred_power(Activity::kBossing);
-  const double att_pct = SwingsOnMagic(ch.proto().job()) ? d.magic_attack_pct
-                                                         : d.attack_pct;
+  const double att_pct =
+      SwingsOnMagic(ch.proto().job()) ? d.magic_attack_pct : d.attack_pct;
   const std::string sheet = absl::StrFormat(
       "lvl=%d pri=%d sec=%d att=%d att%%=%.1f dmg%%=%.1f boss%%=%.1f "
       "cr%%=%.1f cd%%=%.2f ied%%=%.3f fd%%=%.2f af=%d sac=%d "
@@ -898,26 +908,28 @@ void AppendPowerDecomposition(const GameState& state, const AltLevels& alts,
       leg.points, ch.noblesse_sp_earned(), MeanBossStars(ch),
       SumHexaLevels(ch, state.skills), ch.hexa_stats().nodes_size(),
       static_cast<long long>(cp), static_cast<long long>(gms_cp));
-  out->append(absl::StrFormat("%s\t%u\t%d\t-\tSHEET\t0\t0\t0\t1.0000\t0\t1\t%s\n",
-                              branch, seed, day, sheet));
+  out->append(
+      absl::StrFormat("%s\t%u\t%d\t-\tSHEET\t0\t0\t0\t1.0000\t0\t1\t%s\n",
+                      branch, seed, day, sheet));
 
   std::array<BossMeasure, 5> base_m;
   for (int i = 0; i < 5; ++i) {
-    base_m[i] = MeasureTargetBoss(state, kTargetBosses[i],
-                                  kMeasureHorizonSeconds);
-    const double gap = base_m[i].dpm > 0.0 ? base_m[i].req_dpm / base_m[i].dpm
-                                           : 0.0;
+    base_m[i] =
+        MeasureTargetBoss(state, kTargetBosses[i], kMeasureHorizonSeconds);
+    const double gap =
+        base_m[i].dpm > 0.0 ? base_m[i].req_dpm / base_m[i].dpm : 0.0;
     out->append(absl::StrFormat(
         "%s\t%u\t%d\t%s\tbaseline\t%.3e\t%.3e\t%.4f\t1.0000\t%.4f\t%.4f\t\n",
         branch, seed, day, kTargetBosses[i].label, base_m[i].dpm,
-        base_m[i].req_dpm, gap, base_m[i].ascent_share, base_m[i].force_factor));
+        base_m[i].req_dpm, gap, base_m[i].ascent_share,
+        base_m[i].force_factor));
   }
 
   auto record = [&](const std::string& name, const GameState& variant,
                     bool invert_ratio, const std::string& note = "") {
     for (int i = 0; i < 5; ++i) {
-      const BossMeasure m = MeasureTargetBoss(variant, kTargetBosses[i],
-                                              kMeasureHorizonSeconds);
+      const BossMeasure m =
+          MeasureTargetBoss(variant, kTargetBosses[i], kMeasureHorizonSeconds);
       const double gap = m.dpm > 0.0 ? m.req_dpm / m.dpm : 0.0;
       double mult = 0.0;
       if (base_m[i].dpm > 0.0 && m.dpm > 0.0) {
@@ -1138,7 +1150,8 @@ void AppendPowerDecomposition(const GameState& state, const AltLevels& alts,
     run_add(absl::StrFormat("add_legion_links_%s", tag), leg_links);
     PowerConfig leg_links_art = leg_links;
     leg_links_art.artifact = true;
-    run_add(absl::StrFormat("add_legion_links_artifact_%s", tag), leg_links_art);
+    run_add(absl::StrFormat("add_legion_links_artifact_%s", tag),
+            leg_links_art);
     PowerConfig no_event = AllMissingPower(tier);
     no_event.event_buff = false;
     run_add(absl::StrFormat("add_all_no_event_%s", tag), no_event);

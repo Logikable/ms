@@ -1825,11 +1825,10 @@ int DotSlotsNeeded(const CombatParams& params) {
 // Liberation's sealed missions).
 AttackSet BuildAttackSet(const CharacterInstance& wearer,
                          const LearnedBook& book, const DerivedStats& derived,
-                         EquipType weapon_type,
-                         AttackSpeed weapon_attack_speed, double speed_factor,
+                         EquipType weapon_type, AttackSpeed weapon_attack_speed,
+                         double speed_factor,
                          const std::vector<CombatType>& types) {
-  int attack_speed =
-      AttackSpeedStageFor(wearer, weapon_attack_speed, derived);
+  int attack_speed = AttackSpeedStageFor(wearer, weapon_attack_speed, derived);
   AttackSet set;
   AddAttacks(wearer, book, derived, weapon_type, attack_speed, speed_factor,
              types, set);
@@ -2280,13 +2279,12 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
       up.push_back(source.ally_buffs[i]);
     }
   }
-  const CharacterInstance& wearer = source.character != nullptr
-                                        ? *source.character
-                                        : source.state->character;
+  const CharacterInstance& wearer =
+      source.character != nullptr ? *source.character : source.state->character;
   if (source.derived == nullptr) {
     source.derived = std::make_shared<const DerivedBasis>(
-        wearer, source.state->skills,
-        absl::MakeConstSpan(source.state->party), source.preset);
+        wearer, source.state->skills, absl::MakeConstSpan(source.state->party),
+        source.preset);
   }
   DerivedStats derived = source.derived->With(absl::MakeConstSpan(up));
   derived.force_damage_factor = source.force_damage_factor;
@@ -2296,9 +2294,9 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
     source.book = std::make_shared<const LearnedBook>(
         LearnBook(wearer, source.state->skills, derived.activity));
   }
-  AttackSet set = BuildAttackSet(
-      wearer, *source.book, derived, source.weapon_type,
-      source.weapon_attack_speed, source.speed_factor, params.types);
+  AttackSet set = BuildAttackSet(wearer, *source.book, derived,
+                                 source.weapon_type, source.weapon_attack_speed,
+                                 source.speed_factor, params.types);
   TagBuffGatedPulses(params.buffs, source.buff_skills, set.auto_attacks);
   TagBuffSilencedSummons(params.buffs, source.buff_skills, set.auto_attacks);
   TagBuffSilencedCasts(params.buffs, set.triggered_attacks);
@@ -2400,9 +2398,9 @@ void AddAttacks(const GameState& state, const DerivedStats& derived,
                 Activity preset, CombatParams& params) {
   std::shared_ptr<const LearnedBook> book = std::make_shared<const LearnedBook>(
       LearnBook(state.character, state.skills, derived.activity));
-  AttackSet base = BuildAttackSet(state.character, *book, derived,
-                                  weapon.equip_type(), weapon.attack_speed(),
-                                  speed_factor, params.types);
+  AttackSet base =
+      BuildAttackSet(state.character, *book, derived, weapon.equip_type(),
+                     weapon.attack_speed(), speed_factor, params.types);
   params.buffed_source.book = std::move(book);
   params.attacks = std::move(base.attacks);
   params.auto_attacks = std::move(base.auto_attacks);
@@ -2562,10 +2560,9 @@ void PriceAscentsBare(const GameState& state, const std::string& boss_key,
   DerivedStats derived =
       BossDerived(state, bare, boss_key, difficulty, phase, rules);
   derived.final_dmg_pct = 0.0;
-  AttackSet set =
-      BuildAttackSet(bare, *params.buffed_source.book, derived,
-                     weapon.equip_type(), weapon.attack_speed(), 1.0,
-                     params.types);
+  AttackSet set = BuildAttackSet(bare, *params.buffed_source.book, derived,
+                                 weapon.equip_type(), weapon.attack_speed(),
+                                 1.0, params.types);
   for (int i = 0; i < static_cast<int>(params.attacks.size()); ++i) {
     if (!params.attacks[i].held) {
       continue;

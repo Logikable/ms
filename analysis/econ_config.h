@@ -45,7 +45,8 @@ void ApplyBossEconomy(const EconConfig& config,
                       const std::map<std::string, ItemPrototype>& items,
                       std::map<std::string, Boss>& bosses);
 
-// Extra amount to add so `base + ExtraScaled(base, mult) == round(base * mult)`.
+// Extra amount to add so `base + ExtraScaled(base, mult) == round(base *
+// mult)`.
 int64_t ExtraScaled(int64_t base, double mult);
 
 }  // namespace ms

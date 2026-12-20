@@ -3870,7 +3870,8 @@ TEST_F(DerivedStatsTest, TheGreenPotionIsAStageInABossFightAlone) {
             kGreenPotionAttackSpeed);
 }
 
-TEST_F(DerivedStatsTest, OtherConsumablesAppliesBossOnlyFinalStatsAndDoubleIed) {
+TEST_F(DerivedStatsTest,
+       OtherConsumablesAppliesBossOnlyFinalStatsAndDoubleIed) {
   std::mt19937 rng(1);
   Character proto;
   proto.set_job(JOB_HERO);
@@ -3919,10 +3920,10 @@ TEST_F(DerivedStatsTest, OtherConsumablesAppliesBossOnlyFinalStatsAndDoubleIed) 
               kOtherConsumablesAttackPct, 1e-12);
   EXPECT_NEAR(boss_after.magic_attack_pct - boss_before.magic_attack_pct,
               kOtherConsumablesAttackPct, 1e-12);
-  EXPECT_NEAR(boss_after.boss_pct - boss_before.boss_pct, kOtherConsumablesBossPct,
-              1e-12);
-  EXPECT_NEAR(boss_after.crit_dmg - boss_before.crit_dmg, kOtherConsumablesCritDmg,
-              1e-12);
+  EXPECT_NEAR(boss_after.boss_pct - boss_before.boss_pct,
+              kOtherConsumablesBossPct, 1e-12);
+  EXPECT_NEAR(boss_after.crit_dmg - boss_before.crit_dmg,
+              kOtherConsumablesCritDmg, 1e-12);
   const double expected_ied = CombineIgnoredDefense(
       CombineIgnoredDefense(boss_before.ied, kOtherConsumablesIedA),
       kOtherConsumablesIedB);

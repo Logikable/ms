@@ -1,5 +1,4 @@
 #include "analysis/sim_gear.h"
-#include "analysis/policy_config.h"
 
 #include <algorithm>
 #include <functional>
@@ -9,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "analysis/policy_config.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
 #include "src/combat/encounter.h"
@@ -20,8 +20,8 @@
 #include "src/item/projectile.h"
 #include "src/item/ring_box.h"
 #include "src/item/shop.h"
-#include "src/item/upgrade/spell_trace_cost.h"
 #include "src/item/upgrade/potential.h"
+#include "src/item/upgrade/spell_trace_cost.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
@@ -763,8 +763,7 @@ std::vector<EquipSlot> MissingArcaneSymbolSlots(const GameState& state) {
   for (int i = 0; i < bag.size(); ++i) {
     const EquipInstance* item = bag.equip_instance(i);
     if (item != nullptr && IsArcaneSymbol(item->prototype())) {
-      highest_owned =
-          std::max(highest_owned, item->prototype().equip_slot());
+      highest_owned = std::max(highest_owned, item->prototype().equip_slot());
     }
   }
   std::set<EquipSlot> missing;
@@ -798,8 +797,8 @@ bool MapDropsAnySymbolSlot(const GameState& state, const MapData& map_data,
       std::map<std::string, EquipPrototype>::const_iterator eq_it =
           state.equips.find(drop.equip());
       if (eq_it != state.equips.end() &&
-          std::find(slots.begin(), slots.end(),
-                    eq_it->second.equip_slot()) != slots.end()) {
+          std::find(slots.begin(), slots.end(), eq_it->second.equip_slot()) !=
+              slots.end()) {
         return true;
       }
     }
@@ -1101,9 +1100,8 @@ const EquipPrototype* BoxPick(const GameState& state,
       continue;
     }
     if (Policy().smart_equip &&
-        !ReadyToReplaceStarred(state,
-                               character.WornAt(kBossGear, piece->equip_slot()),
-                               *piece)) {
+        !ReadyToReplaceStarred(
+            state, character.WornAt(kBossGear, piece->equip_slot()), *piece)) {
       continue;
     }
     const int tier = worn == nullptr ? 0 : worn->prototype().required_level();
@@ -1245,8 +1243,7 @@ int OpenBoxes(GameState& state) {
                 wanted = true;
               }
             }
-            if (wanted &&
-                state.character.OpenBox(box, item_key, it->second)) {
+            if (wanted && state.character.OpenBox(box, item_key, it->second)) {
               again = true;
               break;
             }
