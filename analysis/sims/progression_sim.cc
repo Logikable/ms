@@ -3338,7 +3338,7 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
   double total_seconds = outcome.seconds;
   // If unowned Other Consumables is available and Liberation got past the
   // early missions (failing on Will, Lucid, or Verus Hilla), rent it once:
-  // the Genesis Weapon is worth far more than the 40M entry cost.
+  // the Genesis Weapon is worth far more than the 10M entry cost.
   const ConsumableInfo* other = nullptr;
   if (!outcome.won && CanRentOtherConsumables(state, level, &other) &&
       state.character.meso() >= other->price &&

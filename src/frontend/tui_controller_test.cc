@@ -4978,7 +4978,7 @@ TEST_F(TuiControllerTest, OtherConsumablesIsChargedOnTheWayIntoAFight) {
 
   EnterFight();
   ASSERT_EQ(controller_->screen(), kBossFight);
-  EXPECT_EQ(state_->character.meso(), 60'000'000);
+  EXPECT_EQ(state_->character.meso(), 90'000'000);
 }
 
 TEST_F(TuiControllerTest, ConfirmingEntersTheFight) {
