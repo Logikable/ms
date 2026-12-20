@@ -1758,24 +1758,64 @@ void AddMesoStrike(const PassiveTotals& passives, DerivedStats& stats) {
 
 namespace {
 
+void AddPowerBonusPreStat(const PowerBonus& bonus, PassiveTotals& totals) {
+  if (bonus.empty()) {
+    return;
+  }
+  totals.str += bonus.flat_stat[0];
+  totals.dex += bonus.flat_stat[1];
+  totals.int_ += bonus.flat_stat[2];
+  totals.luk += bonus.flat_stat[3];
+  totals.stat_pct += bonus.all_stat_pct;
+}
+
+void AddPowerBonusPostStat(const PowerBonus& bonus, PassiveTotals& totals) {
+  if (bonus.empty()) {
+    return;
+  }
+  totals.str += bonus.final_stat[0];
+  totals.dex += bonus.final_stat[1];
+  totals.int_ += bonus.final_stat[2];
+  totals.luk += bonus.final_stat[3];
+  totals.attack += bonus.attack;
+  totals.magic_attack += bonus.attack;
+  totals.attack_pct += bonus.attack_pct;
+  totals.magic_attack_pct += bonus.attack_pct;
+  totals.damage_pct += bonus.damage_pct;
+  totals.boss_pct += bonus.boss_pct;
+  totals.normal_pct += bonus.normal_pct;
+  totals.crit_rate += bonus.crit_rate;
+  totals.crit_dmg += bonus.crit_dmg;
+  totals.ied = CombineIgnoredDefense(totals.ied, bonus.ied);
+  totals.final_dmg_pct =
+      (1.0 + totals.final_dmg_pct) * (1.0 + bonus.final_dmg_pct) - 1.0;
+  totals.buff_duration_pct += bonus.buff_duration_pct;
+}
+
 void AddOtherConsumables(const CharacterInstance& character, Activity preset,
                          PassiveTotals& totals) {
   if (preset != Activity::kBossing ||
       !character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES)) {
     return;
   }
-  totals.str += kOtherConsumablesFinalStat;
-  totals.dex += kOtherConsumablesFinalStat;
-  totals.int_ += kOtherConsumablesFinalStat;
-  totals.luk += kOtherConsumablesFinalStat;
-  totals.attack += kOtherConsumablesAttack;
-  totals.magic_attack += kOtherConsumablesAttack;
+  const bool strip_vip = character.boss_power_bonus().exclude_vip;
+  const int final_stat = kOtherConsumablesFinalStat - (strip_vip ? 15 : 0);
+  const int attack = kOtherConsumablesAttack - (strip_vip ? 15 : 0);
+  const double boss_pct = kOtherConsumablesBossPct - (strip_vip ? 0.15 : 0.0);
+  totals.str += final_stat;
+  totals.dex += final_stat;
+  totals.int_ += final_stat;
+  totals.luk += final_stat;
+  totals.attack += attack;
+  totals.magic_attack += attack;
   totals.attack_pct += kOtherConsumablesAttackPct;
   totals.magic_attack_pct += kOtherConsumablesAttackPct;
-  totals.boss_pct += kOtherConsumablesBossPct;
+  totals.boss_pct += boss_pct;
   totals.crit_dmg += kOtherConsumablesCritDmg;
   totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedA);
-  totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedB);
+  if (!strip_vip) {
+    totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedB);
+  }
 }
 
 // Everything DerivedStatsFor does once the passives are summed.
@@ -1789,6 +1829,15 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   if (character.legion_unlocked()) {
     legion = character.legion_summary();
     AddLegionPoints(character, *legion, preset, passives);
+  }
+  const bool suppress_power_consumables =
+      character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+  AddPowerBonusPreStat(character.always_power_bonus(), passives);
+  if (preset == Activity::kBossing) {
+    AddPowerBonusPreStat(character.boss_power_bonus(), passives);
+    if (!suppress_power_consumables) {
+      AddPowerBonusPreStat(character.consumables_power_bonus(), passives);
+    }
   }
   // Maple Warrior first: GMS counts its grant with the stats %stat multiplies.
   FoldApStats(allocated, passives);
@@ -1805,6 +1854,13 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
     AddLegionJobEffects(*legion, passives);
   }
   AddOtherConsumables(character, preset, passives);
+  AddPowerBonusPostStat(character.always_power_bonus(), passives);
+  if (preset == Activity::kBossing) {
+    AddPowerBonusPostStat(character.boss_power_bonus(), passives);
+    if (!suppress_power_consumables) {
+      AddPowerBonusPostStat(character.consumables_power_bonus(), passives);
+    }
+  }
   // Last of all, because it uses crit rate once nothing more will add to it. It
   // reads the rate uncapped and with the base rate included, as the stats page
   // shows it.
