@@ -121,5 +121,47 @@ TEST(SpellTraceCostTest, AStatScrollIgnoresItsWrittenPrice) {
   EXPECT_EQ(TraceCost(scroll, 70), 8);
 }
 
+// Every sold (category, rate) cell must be non-zero in every band; a 0 cell
+// makes both SpendItem(0) in the TUI and Buy(trace, 0) in the sim reject the
+// scroll, locking items like Lv 250 Eternal Gloves at 0 stars.
+TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
+  constexpr int kBands[] = {0,   20,  30,  40,  50,  60,  70,  80,  90,
+                            100, 110, 120, 130, 140, 150, 160, 200, 250};
+  constexpr TraceCategory kCategories[] = {
+      TraceCategory::kArmor, TraceCategory::kGloves, TraceCategory::kWeapon,
+      TraceCategory::kAccessory};
+  for (int level : kBands) {
+    for (TraceCategory category : kCategories) {
+      for (int rate : {100, 70, 30}) {
+        EXPECT_GT(SpellTraceCost(level, category, rate), 0)
+            << "level=" << level << " category=" << static_cast<int>(category)
+            << " rate=" << rate;
+      }
+      if (category == TraceCategory::kWeapon ||
+          (level >= 200 && category != TraceCategory::kAccessory)) {
+        EXPECT_GT(SpellTraceCost(level, category, 15), 0)
+            << "level=" << level << " category=" << static_cast<int>(category)
+            << " rate=15";
+      }
+    }
+    for (int rate : {100, 70, 30}) {
+      EXPECT_LE(SpellTraceCost(level, TraceCategory::kArmor, rate),
+                SpellTraceCost(level, TraceCategory::kWeapon, rate))
+          << "level=" << level << " rate=" << rate;
+    }
+  }
+  // Lv 250 must strictly exceed Lv 200 across every sold (category, rate).
+  for (TraceCategory category : kCategories) {
+    for (int rate : {100, 70, 30, 15}) {
+      if (rate == 15 && category == TraceCategory::kAccessory) {
+        continue;
+      }
+      EXPECT_GT(SpellTraceCost(250, category, rate),
+                SpellTraceCost(200, category, rate))
+          << "category=" << static_cast<int>(category) << " rate=" << rate;
+    }
+  }
+}
+
 }  // namespace
 }  // namespace ms

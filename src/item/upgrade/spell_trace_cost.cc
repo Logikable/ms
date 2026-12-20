@@ -14,10 +14,16 @@ struct Band {
   int cost[4][4];
 };
 
-// Two judgement calls on cells the wiki marks "?": level 20-29 accessories use
-// 2/3/3, the only values that keep the column increasing between neighbouring
-// rows, and 250+ is left at 0. Bands the wiki skips use the band below, as GMS
-// does.
+// Two judgement calls on cells StrategyWiki marks "?": level 20-29 accessories
+// use 2/3/3, the only values that keep the column increasing between
+// neighbouring rows; level 250-259 publishes only Armor (850/1100/1325/1560)
+// and marks Gloves/Weapon/Accessory "?" (rev 1117739, 2025-04-06). Those three
+// columns follow the exact category-to-armor ratios of the Lv 150-200 rows,
+// rounded to the nearest 5 (Gloves = 4/3, Weapon = 5/3, Accessory = 5/6; and
+// 15% Gloves/Weapon = 1.2 * 30%, matching Lv 150-200; no 15% accessory scroll
+// exists in GMS). Leaving them 0 rejected scrolling in both the TUI
+// (SpendItem(0) returns false) and the sim (Buy(trace, 0) returns false).
+// Bands the wiki skips use the band below, as GMS does.
 const Band kBands[] = {
     {0, {{1, 1, 1, 1}, {2, 1, 2, 2}, {2, 2, 3, 2}, {0, 0, 4, 0}}},
     {20, {{2, 1, 2, 2}, {2, 2, 3, 3}, {3, 2, 4, 3}, {0, 0, 5, 0}}},
@@ -62,7 +68,11 @@ const Band kBands[] = {
       {565, 750, 940, 470},
       {675, 900, 1125, 560},
       {910, 1080, 1350, 0}}},
-    {250, {{850, 0, 0, 0}, {1100, 0, 0, 0}, {1325, 0, 0, 0}, {1560, 0, 0, 0}}},
+    {250,
+     {{850, 1135, 1415, 710},
+      {1100, 1465, 1835, 915},
+      {1325, 1765, 2210, 1105},
+      {1560, 2120, 2650, 0}}},
 };
 
 // -1 for a rate GMS doesn't sell, which is priced the same as a blank cell: no

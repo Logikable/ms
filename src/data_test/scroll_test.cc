@@ -60,6 +60,15 @@ TEST_F(ScrollDataTest, EveryScrollIsTieredAndPriced) {
     EXPECT_GT(CostOf(scroll), 0)
         << entry.first << " costs nothing to use on an item of its own tier, "
         << "which means GMS sells no such scroll";
+    // Tier 3 scrolls also apply to Lv 160/200/250 equipment; verify every
+    // endgame level band has a positive trace cost too (so Lv 250 Eternal
+    // Gloves / Brilliant accessories can never silently evaluate to 0).
+    if (scroll.tier() == SCROLL_TIER_3) {
+      for (int level : {160, 200, 250}) {
+        EXPECT_GT(TraceCost(scroll, level), 0)
+            << entry.first << " costs nothing at required_level " << level;
+      }
+    }
   }
 }
 
