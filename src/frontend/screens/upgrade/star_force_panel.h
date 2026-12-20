@@ -12,6 +12,7 @@
 #define MS_SRC_FRONTEND_SCREENS_STAR_FORCE_PANEL_H_
 
 #include <cstdint>
+#include <vector>
 
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
@@ -20,6 +21,12 @@
 #include "src/item/equip_instance.h"
 
 namespace ms {
+
+// One row per stat that grows from `before` to `after`, names aligned left and
+// gains right, centred together. The Hammer screen lists its stage's gains the
+// same way.
+std::vector<ftxui::Element> StatGainRows(const EquipStats& before,
+                                         const EquipStats& after);
 
 class StarForcePanel {
  public:

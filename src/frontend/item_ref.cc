@@ -50,6 +50,13 @@ StarForceOutcome StarForceItem(CharacterInstance& character, ItemRef ref) {
   return character.StarForceInventory(ref.index());
 }
 
+RollOutcome HammerItem(CharacterInstance& character, ItemRef ref) {
+  if (ref.equipped()) {
+    return character.EnhanceExceptional(ref.slot(), 1, ref.preset());
+  }
+  return character.EnhanceInventoryExceptional(ref.index(), 1);
+}
+
 bool CubeItem(CharacterInstance& character, ItemRef ref, CubeType cube) {
   if (ref.equipped()) {
     return character.CubeEquipped(ref.slot(), cube, ref.preset());

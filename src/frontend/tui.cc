@@ -989,6 +989,49 @@ ftxui::Element Tui::StarForceColumns() {
   return SideBySide(std::move(cards));
 }
 
+// Star Force's layout: the item as it is, the panel, and the item a stage on.
+// Nothing an attempt does can lose the item, so the cards are drawn live.
+ftxui::Element Tui::RenderHammer() {
+  const EquipInstance* item = controller_.hammer_item();
+  HammerPanel& panel = controller_.hammer_panel();
+  if (item == nullptr) {
+    panel.SetItem(nullptr, 0, 0);
+    return Centred(panel.Render());
+  }
+  panel.SetItem(
+      item, state_.character.meso(),
+      state_.character.CountItem(item->prototype().exceptional().hammer()));
+  const int stage = item->equip_state().exceptional_stages();
+  hammer_after_.reset();
+  if (stage < item->prototype().exceptional().limit()) {
+    Equip next = item->equip_state();
+    next.set_exceptional_stages(stage + 1);
+    hammer_after_.emplace(item->prototype(), next);
+  }
+  const int rows = ftxui::Terminal::Size().dimy;
+  const bool right = controller_.right_card_focused();
+  const bool two_cards = hammer_after_.has_value();
+  inspect_panel_.SetItem(item);
+  inspect_panel_.SetMaxRows(rows);
+  ftxui::Elements cards;
+  cards.push_back(
+      inspect_panel_.RenderItemOnly(two_cards && !right, " Before "));
+  cards.push_back(panel.Render());
+  if (two_cards) {
+    preview_inspect_panel_.SetItem(&*hammer_after_);
+    preview_inspect_panel_.SetMaxRows(rows);
+    cards.push_back(preview_inspect_panel_.RenderItemOnly(right, " After "));
+  }
+  return SideBySide(std::move(cards));
+}
+
+ftxui::Element Tui::RenderHammerResult() {
+  ftxui::Element result =
+      controller_.hammer_panel().RenderResult(controller_.hammer_result());
+  return Overlay(Centred(controller_.hammer_panel().Render()),
+                 std::move(result));
+}
+
 // The cube shelf and the item's card side by side, in two columns of similar
 // width. An open confirmation is centred over both, since it is about the cube
 // on the left and the lines on the right.
@@ -1356,6 +1399,10 @@ ftxui::Element Tui::RenderScreen() {
       return RenderSouling();
     case kStarForceResult:
       return RenderStarForceResult();
+    case kHammer:
+      return RenderHammer();
+    case kHammerResult:
+      return RenderHammerResult();
     case kTraceRecover:
       return RenderTraceRecover();
     case kTraceRecoverResult:

@@ -73,6 +73,9 @@ enum Screen : int {
   kJobAdvance,
   kStarForce,
   kStarForceResult,
+  // Hammer from an item menu, laid out like Star Force.
+  kHammer,
+  kHammerResult,
   // Cubing from an item menu: the cube shelf and the item's card, with the
   // cube's confirmation between them. The only screen whose Confirm doesn't
   // close the screen under it.
@@ -253,13 +256,15 @@ enum MenuItem : int {
   // The last upgrades a piece gets, after the two that shape it.
   kMenuCube = 5,
   kMenuFlame = 6,
+  // A Pitched or Brilliant Boss piece's alone.
+  kMenuHammer = 7,
   // A weapon's alone.
-  kMenuSoul = 7,
-  kMenuRecover = 8,
+  kMenuSoul = 8,
+  kMenuRecover = 9,
   // The two entries that get rid of the item, above Close. The cursor doesn't
   // start on them, since they can't be undone.
-  kMenuSell = 9,
-  kMenuMultiSell = 10,
+  kMenuSell = 10,
+  kMenuMultiSell = 11,
 };
 // Entries of the worn-gear context menu, from Enter in the Equipped panel's
 // Gear tab. Shorter than the bag's: worn items can't be sold or combined, and
@@ -274,8 +279,9 @@ enum GearMenuItem : int {
   kGearMenuStarForce = 3,
   kGearMenuCube = 4,
   kGearMenuFlame = 5,
-  kGearMenuSoul = 6,
-  kGearMenuClose = 7,
+  kGearMenuHammer = 6,
+  kGearMenuSoul = 7,
+  kGearMenuClose = 8,
 };
 // Entries of the Arcane Symbol context menu, from Enter in the Symbols tab. The
 // first two are at the same positions as on the item menu, so the unequip and
@@ -386,6 +392,12 @@ struct StarForceResult {
   std::string equip_name;
   int stars_before = 0;
   int stars_after = 0;
+};
+
+struct HammerResult {
+  RollOutcome outcome = RollOutcome::kFailed;
+  std::string equip_name;
+  int stage_before = 0;
 };
 
 struct TraceRecoveryResult {

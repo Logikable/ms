@@ -56,6 +56,15 @@ struct StarForceRate {
 std::unique_ptr<EquipTabItem> EquipItemFromState(const EquipPrototype& proto,
                                                  const Equip& state);
 
+// A paid upgrade that can fail: a grindstone polish, an Exceptional
+// Enhancement.
+enum class RollOutcome {
+  // Nothing spent: nothing the item works on, or too little to pay with.
+  kRefused,
+  kFailed,
+  kSucceeded,
+};
+
 class EquipInstance : public EquipTabItem {
  public:
   // Constructs from a prototype and optional existing state. When state is

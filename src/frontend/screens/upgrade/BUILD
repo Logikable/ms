@@ -293,3 +293,39 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "hammer_panel",
+    srcs = ["hammer_panel.cc"],
+    hdrs = ["hammer_panel.h"],
+    deps = [
+        ":star_force_panel",
+        "//src/frontend:types",
+        "//src/frontend/widgets:chrome",
+        "//src/frontend/widgets/prompts:confirm_prompt",
+        "//src/frontend/widgets/text:colors",
+        "//src/frontend/widgets/text:format",
+        "//src/frontend/widgets/text:keys",
+        "//src/item:equip_instance",
+        "//src/item/upgrade:exceptional",
+        "@ftxui//:component",
+        "@ftxui//:dom",
+    ],
+)
+
+cc_test(
+    name = "hammer_panel_test",
+    size = "small",
+    srcs = ["hammer_panel_test.cc"],
+    deps = [
+        ":hammer_panel",
+        "//src/frontend/testing:panel_test_base",
+        "//src/frontend/widgets/text:keys",
+        "//src/item:equip_instance",
+        "//src/protos:equip_proto_cc",
+        "@ftxui//:component",
+        "@ftxui//:dom",
+        "@ftxui//:screen",
+        "@googletest//:gtest_main",
+    ],
+)

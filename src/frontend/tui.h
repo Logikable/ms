@@ -176,6 +176,8 @@ class Tui {
   // window, by which time a destroyed item is no longer in the bag.
   ftxui::Element RenderStarForce();
   ftxui::Element RenderStarForceResult();
+  ftxui::Element RenderHammer();
+  ftxui::Element RenderHammerResult();
   // The three columns, from the cache. Both callers draw it.
   ftxui::Element StarForceColumns();
   // The cubing screen: the cube shelf beside the item's card, with the
@@ -270,6 +272,7 @@ class Tui {
   // two cards, and a destroyed item is no longer in the bag.
   std::optional<EquipInstance> star_force_before_;
   std::optional<EquipInstance> star_force_after_;
+  std::optional<EquipInstance> hammer_after_;
   TraceRecoverPanel trace_recover_panel_;
   SellPanel sell_panel_;
   SellEquipPanel sell_equip_panel_;

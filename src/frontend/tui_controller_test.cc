@@ -2237,6 +2237,49 @@ TEST_F(TuiControllerTest, BagScrollWithNoSlotsShowsThatOutcome) {
   EXPECT_EQ(controller_->scroll_result().outcome, kScrollNoSlots);
 }
 
+// --- Hammer via equip panel ---
+
+// A worn piece that takes hammers offers Hammer after the upgrades it refuses;
+// confirming spends one and opens the result, and Enter goes back to the
+// screen.
+TEST_F(TuiControllerTest, AHammerFromTheMenuWinsTheFirstStage) {
+  EquipPrototype belt;
+  belt.set_name("Dreamy Belt");
+  belt.set_equip_slot(EQUIP_SLOT_BELT);
+  belt.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+  for (Upgrade refused :
+       {UPGRADE_SCROLL, UPGRADE_STAR_FORCE, UPGRADE_CUBE, UPGRADE_FLAME}) {
+    belt.add_unsupported_upgrades(refused);
+  }
+  belt.mutable_exceptional()->set_hammer("Exceptional Hammer (Belt)");
+  belt.mutable_exceptional()->set_limit(1);
+  belt.mutable_exceptional()->mutable_per_stage()->set_attack(15);
+  ItemPrototype hammer;
+  hammer.set_name("Exceptional Hammer (Belt)");
+  state_->character.AddItem(hammer, 1);
+  state_->character.PickUp(std::make_unique<EquipInstance>(belt));
+  ASSERT_TRUE(state_->character.Equip(0));
+  RenderEquipPanel();
+
+  controller_->OpenEquipMenu();
+  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
+  controller_->OnEvent(ftxui::Event::ArrowDown);  // Hammer
+  controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kHammer);
+  controller_->OnEvent(ftxui::Event::Return);  // open confirm bar
+  controller_->OnEvent(ftxui::Event::Return);  // confirm
+
+  ASSERT_EQ(controller_->screen(), kHammerResult);
+  EXPECT_EQ(controller_->hammer_result().outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(state_->character.CountItem(hammer), 0);
+  EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_BELT)
+                ->equip_state()
+                .exceptional_stages(),
+            1);
+  controller_->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kHammer);
+}
+
 // --- Star Force via equip panel ---
 
 TEST_F(TuiControllerTest, StarForceActionGoesToStarForce) {

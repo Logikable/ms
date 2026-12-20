@@ -171,15 +171,6 @@ inline constexpr int kBuyBackSlots = 32;
 // The most V Points a character holds. The bank has no limit.
 inline constexpr int64_t kMaxVPoints = 999'999;
 
-// A paid upgrade that can fail: a grindstone polish, an Exceptional
-// Enhancement.
-enum class RollOutcome {
-  // Nothing spent: nothing the item works on, or too little to pay with.
-  kRefused,
-  kFailed,
-  kSucceeded,
-};
-
 class CharacterInstance {
  public:
   CharacterInstance(std::mt19937& rng, Character character);

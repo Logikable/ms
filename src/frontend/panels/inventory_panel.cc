@@ -53,7 +53,8 @@ InventoryPanel::InventoryPanel(CharacterInstance& character,
       account_(account),
       panel_focus_(panel_focus),
       menu_({"Equip", "Inspect", "Combine", "Scroll", "Star Force", "Cube",
-             "Flame", "Soul", "Recover", "Sell", "Multi-Sell", "Close"}),
+             "Flame", "Hammer", "Soul", "Recover", "Sell", "Multi-Sell",
+             "Close"}),
       stack_menu_({"Open", "Inspect", "Sell", "Multi-Sell", "Close"}),
       tab_menu_({"Sort", "Close"}) {
 }
@@ -235,6 +236,7 @@ void InventoryPanel::OpenSymbolMenu(const EquipInstance& symbol) {
   menu_.Hide(kMenuStarForce);
   menu_.Hide(kMenuCube);
   menu_.Hide(kMenuFlame);
+  menu_.Hide(kMenuHammer);
   menu_.Hide(kMenuSoul);
   auto worn = character_.equipped().find(symbol.prototype().equip_slot());
   if (worn != character_.equipped().end()) {
@@ -303,6 +305,13 @@ void InventoryPanel::HideRefusedUpgrades(const EquipInstance& equip) {
   if (!equip.CanTakeSoul()) {
     menu_.Hide(kMenuSoul);
   }
+  // Grey once every stage is won, as Star Force is at max stars.
+  if (!equip.prototype().has_exceptional()) {
+    menu_.Hide(kMenuHammer);
+  } else if (equip.equip_state().exceptional_stages() >=
+             equip.prototype().exceptional().limit()) {
+    menu_.Disable(kMenuHammer);
+  }
   if (!Supports(equip.prototype(), UPGRADE_STAR_FORCE)) {
     menu_.Hide(kMenuStarForce);
   } else if (!equip.CanStarForce()) {
@@ -344,6 +353,7 @@ void InventoryPanel::OpenEquipMenu() {
     menu_.Hide(kMenuStarForce);
     menu_.Hide(kMenuCube);
     menu_.Hide(kMenuFlame);
+    menu_.Hide(kMenuHammer);
     menu_.Hide(kMenuSoul);
     return;
   }
@@ -467,6 +477,9 @@ Screen InventoryPanel::OnEquipMenuEvent(ftxui::Event event,
   if (menu_.selected() == kMenuFlame) {
     FollowedToAction(Feature::kFlame, account_);
     return kFlaming;
+  }
+  if (menu_.selected() == kMenuHammer) {
+    return kHammer;
   }
   if (menu_.selected() == kMenuSoul) {
     FollowedToAction(Feature::kSoul, account_);

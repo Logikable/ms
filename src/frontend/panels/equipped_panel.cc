@@ -53,7 +53,7 @@ EquippedPanel::EquippedPanel(CharacterInstance& character,
       account_(account),
       panel_focus_(panel_focus),
       menu_({"Unequip", "Inspect", "Scroll", "Star Force", "Cube", "Flame",
-             "Soul", "Close"}),
+             "Hammer", "Soul", "Close"}),
       symbol_menu_({"Unequip", "Inspect", "Level Up", "Close"}),
       familiar_menu_(
           {"Inspect", "Switch", "Rename", "Level Up", "Cube", "Close"}) {
@@ -275,6 +275,7 @@ void EquippedPanel::HideLockedEntries() {
 void EquippedPanel::HideRefusedEntries(EquipSlot slot) {
   if (slot == EQUIP_SLOT_UNSPECIFIED) {
     menu_.Hide(kGearMenuSoul);
+    menu_.Hide(kGearMenuHammer);
     return;
   }
   // A preset can only unequip its own items. An inherited item belongs to the
@@ -297,6 +298,13 @@ void EquippedPanel::HideRefusedEntries(EquipSlot slot) {
   }
   if (!item.CanTakeSoul()) {
     menu_.Hide(kGearMenuSoul);
+  }
+  // Grey once every stage is won, as Star Force is at max stars.
+  if (!item.prototype().has_exceptional()) {
+    menu_.Hide(kGearMenuHammer);
+  } else if (item.equip_state().exceptional_stages() >=
+             item.prototype().exceptional().limit()) {
+    menu_.Disable(kGearMenuHammer);
   }
   if (!Supports(item.prototype(), UPGRADE_STAR_FORCE)) {
     menu_.Hide(kGearMenuStarForce);
@@ -439,6 +447,9 @@ Screen EquippedPanel::OnMenuEvent(ftxui::Event event,
   if (open.selected() == kGearMenuFlame) {
     FollowedToAction(Feature::kFlame, account_);
     return kFlaming;
+  }
+  if (open.selected() == kGearMenuHammer) {
+    return kHammer;
   }
   if (open.selected() == kGearMenuSoul) {
     FollowedToAction(Feature::kSoul, account_);

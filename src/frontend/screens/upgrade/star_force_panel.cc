@@ -68,8 +68,6 @@ bool StarForcePanel::OnCancel() const {
   return cancel_selected_ || !Affordable();
 }
 
-// One row per stat the next star adds, in two columns: names aligned left in
-// theirs, gains aligned right in theirs.
 std::vector<ftxui::Element> StatGainRows(const EquipStats& before,
                                          const EquipStats& after) {
   std::vector<std::pair<std::string, std::string>> gains;

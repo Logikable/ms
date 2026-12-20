@@ -61,6 +61,7 @@
 #include "src/frontend/screens/upgrade/cube_panel.h"
 #include "src/frontend/screens/upgrade/familiar_cube_panel.h"
 #include "src/frontend/screens/upgrade/flame_panel.h"
+#include "src/frontend/screens/upgrade/hammer_panel.h"
 #include "src/frontend/screens/upgrade/scroll_panel.h"
 #include "src/frontend/screens/upgrade/soul_panel.h"
 #include "src/frontend/screens/upgrade/star_force_panel.h"
@@ -708,6 +709,15 @@ class TuiController {
   const StarForceResult& star_force_result() const {
     return star_force_result_;
   }
+  const HammerResult& hammer_result() const {
+    return hammer_result_;
+  }
+  // The Hammer screen's panel, which only this controller opens.
+  HammerPanel& hammer_panel() {
+    return hammer_panel_;
+  }
+  // The item on the Hammer screen while in kHammer, or nullptr otherwise.
+  const EquipInstance* hammer_item() const;
   const TraceRecoveryResult& trace_recovery_result() const {
     return trace_recovery_result_;
   }
@@ -865,6 +875,8 @@ class TuiController {
   // character select's Quit button use this.
   void OpenQuit();
   bool OnStarForceEvent(ftxui::Event event);
+  bool OnHammerEvent(ftxui::Event event);
+  bool OnHammerResultEvent(ftxui::Event event);
   bool OnCubeEvent(ftxui::Event event);
   // Buys one use of `cube` on the cubing screen's item: applied, or for a
   // choosing cube, offered as After.
@@ -1361,6 +1373,8 @@ class TuiController {
   bool quit_requested_ = false;
   ScrollResult scroll_result_;
   StarForceResult star_force_result_;
+  HammerPanel hammer_panel_;
+  HammerResult hammer_result_;
   TraceRecoveryResult trace_recovery_result_;
 };
 

@@ -1335,6 +1335,10 @@ bool TuiController::OnScreenEvent(ftxui::Event event) {
       return OnSoulEvent(event);
     case kStarForceResult:
       return OnStarForceResultEvent(event);
+    case kHammer:
+      return OnHammerEvent(event);
+    case kHammerResult:
+      return OnHammerResultEvent(event);
     case kTraceRecover:
       return OnTraceRecoverEvent(event);
     case kTraceRecoverResult:
@@ -1508,13 +1512,18 @@ void TuiController::EnsureFocusIsVisible() {
 
 Screen TuiController::SeedUpgradeScreen(Screen next) {
   if (next != kScrollSelect && next != kStarForce && next != kCubing &&
-      next != kFlaming && next != kSouling) {
+      next != kFlaming && next != kSouling && next != kHammer) {
     return next;
   }
   // All four act on the item under the cursor. It is resolved here so nothing
   // later needs to check which panel had focus.
   subject_ = SelectedItem();
   if (next == kScrollSelect) {
+    OpenInspectCards();
+  }
+  if (next == kHammer) {
+    hammer_panel_.ResetConfirm();
+    preview_inspect_panel_.Reset();
     OpenInspectCards();
   }
   if (next == kStarForce) {
@@ -2538,6 +2547,62 @@ bool TuiController::OnBoxConfirmEvent(ftxui::Event event) {
     // The level was the box's to choose, so the player is told which.
     OpenNotice(kBoxResult, {"You received a", ring->name() + "."},
                /*refusal=*/false, "Close");
+  }
+  return true;
+}
+
+const EquipInstance* TuiController::hammer_item() const {
+  if (screen_ != kHammer) {
+    return nullptr;
+  }
+  return subject_.GetInstance(state_.character);
+}
+
+// Star Force's keys: Tab picks the card the arrows scroll, and the panel takes
+// the rest.
+bool TuiController::OnHammerEvent(ftxui::Event event) {
+  const bool busy = hammer_panel_.IsConfirming();
+  if (IsBack(event) && !busy) {
+    screen_ = kMain;
+    return true;
+  }
+  const EquipInstance* item = hammer_item();
+  const int stage = item->equip_state().exceptional_stages();
+  const bool has_after = stage < item->prototype().exceptional().limit();
+  if (!busy && has_after && IsSwitchPanel(event)) {
+    right_card_focused_ = !right_card_focused_;
+    return true;
+  }
+  if (!busy &&
+      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
+    const int delta = event == ftxui::Event::ArrowUp ? -1 : 1;
+    (right_card_focused_ ? preview_inspect_panel_ : inspect_panel_)
+        .ScrollBy(delta);
+    return true;
+  }
+  if (!has_after) {
+    return true;
+  }
+  hammer_panel_.SetItem(
+      item, state_.character.meso(),
+      state_.character.CountItem(item->prototype().exceptional().hammer()));
+  const ConfirmChoice choice = hammer_panel_.OnEvent(event);
+  if (choice == ConfirmChoice::kCancelled) {
+    screen_ = kMain;
+    return true;
+  }
+  if (choice == ConfirmChoice::kConfirmed) {
+    hammer_result_ = {HammerItem(state_.character, subject_),
+                      item->prototype().name(), stage};
+    OpenNotice(kHammerResult);
+  }
+  return true;
+}
+
+bool TuiController::OnHammerResultEvent(ftxui::Event event) {
+  if (notice_prompt_.OnEvent(event)) {
+    hammer_panel_.ResetConfirm();
+    screen_ = kHammer;
   }
   return true;
 }
