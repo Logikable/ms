@@ -1821,7 +1821,7 @@ void AddOtherConsumables(const CharacterInstance& character, Activity preset,
 // Everything DerivedStatsFor does once the passives are summed.
 DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
                          StatPreset worn, PassiveTotals passives,
-                         bool with_familiars = true) {
+                         bool with_familiars = true, bool with_buffs = true) {
   const Character& proto = character.proto();
   const AllocatedStats& allocated = proto.allocated_stats();
   const EquipStats& equipped = character.equip_stats(worn);
@@ -1830,10 +1830,11 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
     legion = character.legion_summary();
     AddLegionPoints(character, *legion, preset, passives);
   }
+  const bool apply_boss_buffs = with_buffs && preset == Activity::kBossing;
   const bool suppress_power_consumables =
       character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
   AddPowerBonusPreStat(character.always_power_bonus(), passives);
-  if (preset == Activity::kBossing) {
+  if (apply_boss_buffs) {
     AddPowerBonusPreStat(character.boss_power_bonus(), passives);
     if (!suppress_power_consumables) {
       AddPowerBonusPreStat(character.consumables_power_bonus(), passives);
@@ -1853,9 +1854,11 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   if (legion) {
     AddLegionJobEffects(*legion, passives);
   }
-  AddOtherConsumables(character, preset, passives);
+  if (with_buffs) {
+    AddOtherConsumables(character, preset, passives);
+  }
   AddPowerBonusPostStat(character.always_power_bonus(), passives);
-  if (preset == Activity::kBossing) {
+  if (apply_boss_buffs) {
     AddPowerBonusPostStat(character.boss_power_bonus(), passives);
     if (!suppress_power_consumables) {
       AddPowerBonusPostStat(character.consumables_power_bonus(), passives);
@@ -2139,7 +2142,7 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
                                  Activity preset,
                                  std::optional<StatPreset> gear) {
   // GMS counts no skill but Blessing of the Fairy, the one whose level the
-  // account sets, and no familiar.
+  // account sets, no familiar, and no consumables or temporary boss buffs.
   std::map<std::string, Skill> kept;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     if (entry.second.account_levels_per_level() > 0) {
@@ -2154,7 +2157,7 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
           character,
           LearnedBeforeBuffs(character, kept, /*allies=*/{}, preset, worn),
           /*buffs_up=*/{}),
-      /*with_familiars=*/false);
+      /*with_familiars=*/false, /*with_buffs=*/false);
   const EquipStats sources[] = {character.equip_stats(derived.gear),
                                 derived.skill_stats};
   EquipStats total = SumEquipStats(absl::MakeConstSpan(sources));

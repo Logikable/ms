@@ -4834,6 +4834,88 @@ TEST(GmsCharacterOffenseTest, CountsNoFamiliar) {
   EXPECT_EQ(with.attack, without.attack);
 }
 
+// GMS's Combat Power counts no consumable buff, whether rented or owned, while
+// CharacterCombatPower keeps counting it for the character's own bossing sheet.
+TEST(GmsCharacterOffenseTest, CountsNoConsumableRentedOrOwned) {
+  std::mt19937 rng(1);
+  Character proto;
+  proto.set_level(240);
+  proto.set_job(JOB_SWORDMAN);
+  proto.set_job_stage(1);
+  proto.mutable_allocated_stats()->set_str(500);
+  proto.set_meso(100'000'000'000);
+  CharacterInstance c(rng, std::move(proto));
+  c.set_account_max_level(240);
+  EquipAttackWeapon(c);
+  const OffenseStats boss_before =
+      GmsCharacterOffense(c, {}, Activity::kBossing);
+  const int64_t gms_boss_before =
+      GmsCharacterCombatPower(c, {}, Activity::kBossing);
+  const int64_t gms_farm_before =
+      GmsCharacterCombatPower(c, {}, Activity::kFarming);
+  const int64_t own_boss_before =
+      CharacterCombatPower(c, {}, Activity::kBossing);
+
+  for (ConsumableType type : {CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION,
+                              CONSUMABLE_TYPE_EXTREME_GREEN_POTION,
+                              CONSUMABLE_TYPE_WILD_TOTEM,
+                              CONSUMABLE_TYPE_OTHER_CONSUMABLES,
+                              CONSUMABLE_TYPE_FRENZY_TOTEM}) {
+    ASSERT_TRUE(c.ToggleConsumable(type));
+  }
+  ASSERT_GT(CharacterCombatPower(c, {}, Activity::kBossing), own_boss_before);
+  const OffenseStats boss_rented =
+      GmsCharacterOffense(c, {}, Activity::kBossing);
+  EXPECT_EQ(boss_rented.primary, boss_before.primary);
+  EXPECT_EQ(boss_rented.attack, boss_before.attack);
+  EXPECT_DOUBLE_EQ(boss_rented.boss_pct, boss_before.boss_pct);
+  EXPECT_DOUBLE_EQ(boss_rented.crit_dmg, boss_before.crit_dmg);
+  EXPECT_EQ(GmsCharacterCombatPower(c, {}, Activity::kBossing),
+            gms_boss_before);
+  EXPECT_EQ(GmsCharacterCombatPower(c, {}, Activity::kFarming),
+            gms_farm_before);
+
+  ASSERT_TRUE(c.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  ASSERT_TRUE(c.BuyConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION));
+  EXPECT_EQ(GmsCharacterCombatPower(c, {}, Activity::kBossing),
+            gms_boss_before);
+}
+
+// Temporary boss and consumable counterfactual bonuses are excluded from GMS
+// Combat Power, while permanent bonuses stay.
+TEST(GmsCharacterOffenseTest, ExcludesTemporaryBossAndConsumablePowerBonuses) {
+  std::mt19937 rng(1);
+  Character proto;
+  proto.set_level(260);
+  proto.set_job(JOB_SWORDMAN);
+  proto.set_job_stage(1);
+  proto.mutable_allocated_stats()->set_str(500);
+  CharacterInstance c(rng, std::move(proto));
+  EquipAttackWeapon(c);
+  const int64_t gms_before = GmsCharacterCombatPower(c, {}, Activity::kBossing);
+  const int64_t own_before = CharacterCombatPower(c, {}, Activity::kBossing);
+
+  PowerBonus boss;
+  boss.final_stat = {50, 50, 50, 50};
+  boss.attack = 40;
+  boss.boss_pct = 0.20;
+  boss.crit_dmg = 0.05;
+  PowerBonus consumables;
+  consumables.flat_stat = {100, 100, 100, 100};
+  consumables.attack = 200;
+  consumables.attack_pct = 0.14;
+  consumables.boss_pct = 0.60;
+  consumables.crit_dmg = 0.11;
+  c.set_power_bonus(/*always=*/{}, boss, consumables);
+  ASSERT_GT(CharacterCombatPower(c, {}, Activity::kBossing), own_before);
+  EXPECT_EQ(GmsCharacterCombatPower(c, {}, Activity::kBossing), gms_before);
+
+  PowerBonus permanent;
+  permanent.attack = 25;
+  c.set_power_bonus(permanent, boss, consumables);
+  EXPECT_GT(GmsCharacterCombatPower(c, {}, Activity::kBossing), gms_before);
+}
+
 // Every weapon is priced as the bow of its level: base, stars and flame scale
 // by the bow's base over the weapon's, and a magician's Magic ATT does too.
 TEST(GmsCharacterOffenseTest, PricesTheWeaponAsItsBow) {

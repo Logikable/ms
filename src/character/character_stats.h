@@ -566,7 +566,8 @@ int64_t CharacterCombatPower(const CharacterInstance& character,
                              std::optional<StatPreset> gear = std::nullopt);
 
 // The character's offence on GMS's Combat Power terms: no skill but Blessing of
-// the Fairy, and the weapon priced as the bow of its level. See GmsCombatPower.
+// the Fairy, no familiar, no consumables or temporary boss buffs, and the
+// weapon priced as the bow of its level. See GmsCombatPower.
 OffenseStats GmsCharacterOffense(const CharacterInstance& character,
                                  const std::map<std::string, Skill>& skills,
                                  Activity preset = Activity::kFarming,

@@ -353,7 +353,8 @@ int64_t CombatPower(const OffenseStats& offense, bool vs_boss);
 // GMS's own Combat Power, which compares characters across jobs: every crit
 // lands at base crit damage plus the bonus, damage and boss damage always add,
 // and mastery and shadows are left out. Build `offense` with
-// GmsCharacterOffense, which removes skills and prices the weapon as a bow;
+// GmsCharacterOffense, which removes skills, familiars, consumables and
+// temporary boss buffs, and prices the weapon as a bow;
 // `weapon_constant` there is GMS's ratio of the current weapon's constant to
 // the job's best.
 int64_t GmsCombatPower(const OffenseStats& offense);
