@@ -200,6 +200,11 @@ class GearShopper {
     income_.power_per_meso = rate;
   }
 
+  // Meso held back from gear spending (e.g. saving for a permanent buff).
+  void SetMesoReserve(int64_t reserve) {
+    meso_reserve_ = reserve;
+  }
+
   // Spends what the character can spare on what they wear, buying the best
   // value on offer until nothing is affordable or worthwhile. First sells bag
   // items worth nothing to keep, so the next drop doesn't land in a full bag.
@@ -408,6 +413,7 @@ class GearShopper {
   // belongs to. Their traces wait in the bag until a copy can be had.
   std::vector<std::pair<StatPreset, EquipPrototype>> waiting_;
   CubeIncome income_;
+  int64_t meso_reserve_ = 0;
   // The best gain per meso off the last shelf, scrolls aside; see ScrollOffer.
   std::optional<double> slot_rate_;
   // The yardstick every offer in a pass is judged against. Computing it plays a

@@ -92,5 +92,29 @@ TEST_F(BuffPlanTest, AnOwnedWildTotemBeatsARentedFrenzyThatDoesntPay) {
   EXPECT_FALSE(On(CONSUMABLE_TYPE_FRENZY_TOTEM));
 }
 
+TEST_F(BuffPlanTest, BuffMesoReserveSavesForPermanentFrenzyTotem) {
+  Plan(1.0, 2.0, 10.0);
+  ASSERT_TRUE(On(CONSUMABLE_TYPE_FRENZY_TOTEM));
+  BuffPolicy policy;
+  policy.mode = BuffMode::kAuto;
+  policy.seconds_left = 100.0 * 86400.0;
+  // WAP may also be active and cheaper; once owned, Frenzy (50B) is reserved.
+  const int64_t wap =
+      ConsumableInfoFor(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)
+          ->permanent_price;
+  const int64_t frenzy =
+      ConsumableInfoFor(CONSUMABLE_TYPE_FRENZY_TOTEM)->permanent_price;
+  if (On(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
+    EXPECT_EQ(BuffMesoReserve(state_, policy), wap);
+    state_.character.AddMeso(wap);
+    ASSERT_TRUE(
+        state_.character.BuyConsumable(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
+  }
+  EXPECT_EQ(BuffMesoReserve(state_, policy), frenzy);
+  state_.character.AddMeso(frenzy);
+  ASSERT_TRUE(state_.character.BuyConsumable(CONSUMABLE_TYPE_FRENZY_TOTEM));
+  EXPECT_EQ(BuffMesoReserve(state_, policy), 0);
+}
+
 }  // namespace
 }  // namespace ms

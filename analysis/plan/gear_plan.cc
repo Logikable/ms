@@ -1030,10 +1030,11 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
   // Move down the list when an offer is refused. One piece's refusal shouldn't
   // stop buying for every other piece. It once did, and a full Etc tab silently
   // ended shopping for the rest of the run.
+  const int64_t spendable =
+      std::max<int64_t>(0, state.character.meso() - meso_reserve_);
   for (const Candidate& offer : offers) {
     if (offer.gain <= 0.0 || offer.cost <= 0 ||
-        (offer.outlay > 0 ? offer.outlay : offer.cost) >
-            state.character.meso()) {
+        (offer.outlay > 0 ? offer.outlay : offer.cost) > spendable) {
       continue;
     }
     if (BuyOffer(state, offer, spend)) {
@@ -1065,6 +1066,9 @@ bool GearShopper::BuyCube(GameState& state, EquipSlot slot, StatPreset gear,
                                state.character.WornAt(kFarmGear, slot);
   bool bought = false;
   do {
+    if (state.character.meso() - shelf.cost < meso_reserve_) {
+      break;
+    }
     std::optional<Potential> rolled = state.character.BuyCube(slot, cube, gear);
     if (!rolled.has_value()) {
       break;  // refused for meso or by the item
@@ -1081,7 +1085,8 @@ bool GearShopper::BuyCube(GameState& state, EquipSlot slot, StatPreset gear,
       spend.farm_cubes_kept += farm;
     }
   } while (run.Continues(state) &&
-           !(!shelf.choose && state.character.meso() < program.cost &&
+           !(!shelf.choose &&
+             state.character.meso() - meso_reserve_ < program.cost &&
              run.Ahead(state)));
   return bought;
 }
@@ -1096,6 +1101,9 @@ bool GearShopper::BuyFlame(GameState& state, EquipSlot slot, FlameType flame,
   const int which = static_cast<int>(flame);
   bool bought = false;
   do {
+    if (state.character.meso() - shelf.cost < meso_reserve_) {
+      break;
+    }
     const EquipInstance* item = state.character.WornAt(kBossGear, slot);
     if (item == nullptr) {
       break;
@@ -1114,7 +1122,8 @@ bool GearShopper::BuyFlame(GameState& state, EquipSlot slot, FlameType flame,
       ++spend.kept_by_flame[which];
     }
   } while (run.Continues(state) &&
-           !(!shelf.choose && state.character.meso() < program.cost &&
+           !(!shelf.choose &&
+             state.character.meso() - meso_reserve_ < program.cost &&
              run.Ahead(state)));
   return bought;
 }
@@ -1134,7 +1143,7 @@ bool GearShopper::BuyScroll(GameState& state, const Candidate& candidate,
   // A grind attempts only with the meso for the slate a failure needs, so a
   // short purse leaves the slot open rather than spent.
   bool bought = false;
-  while (state.character.meso() >=
+  while (state.character.meso() - meso_reserve_ >=
          static_cast<int64_t>(traces + slates) * trace->shop_price()) {
     if (!state.character.Buy(*trace, traces) ||
         !state.character.SpendItem(kSpellTraceName, traces)) {
@@ -1196,7 +1205,7 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
     }
     int64_t attempt =
         StarForceCost(item->prototype().required_level(), item->stars());
-    if (attempt <= 0 || attempt > state.character.meso()) {
+    if (attempt <= 0 || attempt > state.character.meso() - meso_reserve_) {
       break;
     }
     StarForceOutcome outcome = state.character.StarForceEquipped(slot, owner);
@@ -1223,7 +1232,8 @@ bool GearShopper::BuySymbol(GameState& state, EquipSlot slot,
   }
   int64_t cost =
       SymbolLevelUpCost(item->prototype(), SymbolLevel(item->equip_state()));
-  if (!state.character.LevelUpSymbol(slot, kBossGear)) {
+  if (state.character.meso() - cost < meso_reserve_ ||
+      !state.character.LevelUpSymbol(slot, kBossGear)) {
     return false;
   }
   spend.symbols += cost;
@@ -1251,7 +1261,8 @@ bool GearShopper::BuySplit(GameState& state, EquipSlot slot, GearSpend& spend) {
   }
   const EquipPrototype proto = worn->prototype();
   const bool bought = SparesInBag(state.character, proto.name()) == 0;
-  if (bought && !state.character.Buy(proto, 1)) {
+  if (bought && (state.character.meso() - proto.shop_price() < meso_reserve_ ||
+                 !state.character.Buy(proto, 1))) {
     return false;
   }
   if (SplitFarmPiece(state.character, slot) == EQUIP_SLOT_UNSPECIFIED) {

@@ -163,6 +163,33 @@ void PlanBuffs(GameState& state, const BuffPolicy& policy,
   }
 }
 
+int64_t BuffMesoReserve(const GameState& state, const BuffPolicy& policy) {
+  if (policy.mode == BuffMode::kRent || policy.mode == BuffMode::kOff) {
+    return 0;
+  }
+  const CharacterInstance& character = state.character;
+  const int level = character.proto().level();
+  int64_t reserve = 0;
+  for (const ConsumableInfo& info : AllConsumables()) {
+    if (level < info.unlock_level || info.permanent_price <= 0 ||
+        !character.ConsumableActive(info.type) ||
+        character.ConsumableOwned(info.type)) {
+      continue;
+    }
+    const double rent = info.per_second
+                            ? info.price
+                            : info.price * policy.boss_entries_per_second;
+    if (policy.mode == BuffMode::kAuto &&
+        !WorthBuying(rent, policy.seconds_left, info.permanent_price)) {
+      continue;
+    }
+    if (reserve == 0 || info.permanent_price < reserve) {
+      reserve = info.permanent_price;
+    }
+  }
+  return reserve;
+}
+
 void DrinkBuffs(GameState& state, double seconds, BuffSpend* spend) {
   if (seconds <= 0.0) {
     return;

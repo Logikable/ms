@@ -460,7 +460,9 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
       if (DropCounts(book, main) && HoldsDrop(*FindFamiliar(book, main))) {
         held += prices.drop_line_power;
       }
-      if (held >= reserve || !state.character.CubeFamiliar(main)) {
+      if (held >= reserve ||
+          state.character.meso() - kFamiliarCubeMeso < prices.meso_reserve ||
+          !state.character.CubeFamiliar(main)) {
         break;
       }
       ++cubes;
@@ -472,6 +474,7 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
         DropRolls(state, state.character.familiars(), prices), prices);
     for (int rolled = 0; rolled < kMaxCubesPerLook; ++rolled) {
       if (DropHeld(state.character.familiars(), prices) >= reserve ||
+          state.character.meso() - kFamiliarCubeMeso < prices.meso_reserve ||
           !state.character.CubeFamiliar(DropFamiliar())) {
         break;
       }

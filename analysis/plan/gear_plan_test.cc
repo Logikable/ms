@@ -658,5 +658,15 @@ TEST_F(GearPlanTest, FixBagOverflowCapsSparesPerItemAndSkipsFarmOnlySpares) {
   EXPECT_EQ(character.inventory().size(), 0);
 }
 
+TEST_F(GearPlanTest, MesoReserveBlocksGearSpendBelowTarget) {
+  Grow(200);
+  state_->character.AddMeso(10'000'000'000LL - state_->character.meso());
+  GearShopper shopper{GearPlan()};
+  shopper.SetMesoReserve(50'000'000'000LL);
+  GearSpend spend = shopper.Spend(*state_);
+  EXPECT_EQ(spend.meso(), 0);
+  EXPECT_EQ(state_->character.meso(), 10'000'000'000LL);
+}
+
 }  // namespace
 }  // namespace ms

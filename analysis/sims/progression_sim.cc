@@ -247,6 +247,10 @@ ABSL_FLAG(bool, fix_accessory_overwrite, true,
           "Corrected-baseline fix (b): never let BuyAccessories buy or equip "
           "a shop/token item over an equal-or-higher-level worn piece (e.g. "
           "Gold Maple Leaf Emblem over Mitra's Rage).");
+ABSL_FLAG(bool, fix_frenzy_purchase, true,
+          "Corrected-baseline fix (c): hold back meso from gear and familiar "
+          "spending to buy permanent-worthy rented buffs (notably Frenzy "
+          "Totem at 50B) outright instead of renting indefinitely.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -1894,6 +1898,8 @@ struct Session {
   int stop_level = kMaxLevel;
   // The Special Skill Rings last weighed; see WearSkillRings.
   std::string ring_memo;
+  // Meso reserved for purchasing an active permanent-worthy rented buff.
+  int64_t meso_reserve = 0;
 };
 
 // Converts the --buffs flag to a BuffMode.
@@ -1982,7 +1988,13 @@ void PlanBuffsFor(Session& run, const CombatParams& params,
       }
     }
   }
-  PlanBuffs(run.state, BuffPolicyFor(run), rates, &run.climb.ledger.buffs);
+  const BuffPolicy buff_policy = BuffPolicyFor(run);
+  PlanBuffs(run.state, buff_policy, rates, &run.climb.ledger.buffs);
+  run.meso_reserve =
+      (Policy().fix_frenzy_purchase && run.stop_level == kMaxLevel)
+          ? BuffMesoReserve(run.state, buff_policy)
+          : 0;
+  run.shopper.SetMesoReserve(run.meso_reserve);
 }
 
 // What one more 100% of the Drop preset's rate adds to the boss loot over the
@@ -2053,6 +2065,7 @@ FamiliarPrices FamiliarPricesFor(Session& run) {
   prices.drop_line_power =
       LootPerDrop(run, std::max(0.0, run.horizon - run.seconds)) *
       prices.power_per_meso;
+  prices.meso_reserve = run.meso_reserve;
   return prices;
 }
 
@@ -3274,6 +3287,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_checkpoint_at), ";",
       absl::GetFlag(FLAGS_fix_bag_overflow), ";",
       absl::GetFlag(FLAGS_fix_accessory_overwrite), ";",
+      absl::GetFlag(FLAGS_fix_frenzy_purchase), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -5549,6 +5563,7 @@ int main(int argc, char** argv) {
   policy.fix_bag_overflow = absl::GetFlag(FLAGS_fix_bag_overflow);
   policy.fix_accessory_overwrite =
       absl::GetFlag(FLAGS_fix_accessory_overwrite);
+  policy.fix_frenzy_purchase = absl::GetFlag(FLAGS_fix_frenzy_purchase);
   ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);

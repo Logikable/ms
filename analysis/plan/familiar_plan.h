@@ -37,6 +37,8 @@ struct FamiliarPrices {
   // Damage the boss drop line is worth: the loot +100% drop rate earns over
   // the rest of the run, at power_per_meso. Zero values it at nothing.
   double drop_line_power = 0.0;
+  // Meso held back from familiar cubing (e.g. saving for a permanent buff).
+  int64_t meso_reserve = 0;
 };
 
 struct FamiliarSpend {

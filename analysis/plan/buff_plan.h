@@ -77,6 +77,11 @@ struct BuffYield {
 void PlanBuffs(GameState& state, const BuffPolicy& policy,
                const BuffYield& yield, BuffSpend* spend);
 
+// Meso to hold back from gear and familiar spending so an active rented buff
+// that is worth buying outright (such as the permanent Frenzy Totem) can be
+// purchased instead of rented indefinitely. Returns 0 when nothing qualifies.
+int64_t BuffMesoReserve(const GameState& state, const BuffPolicy& policy);
+
 // Charges the buffs for `seconds` of farming. The sim skips ahead in whole
 // stretches rather than ticking, so it pays here rather than through
 // AdvanceCombat.
