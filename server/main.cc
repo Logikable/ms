@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
   std::map<std::string, ms::Mob> mobs =
       ms::LoadTextProtoMap<ms::Mob>(ms::EmbeddedMobs());
   ms::Server server(std::move(*listener), bosses, mobs);
-  LOG(INFO) << "Listening on port " << port << ", protocol version "
+  LOG(INFO) << "Listening on port " << port << ", multiplayer stamp "
             << ms::kMultiplayerVersion;
 
   std::signal(SIGTERM, OnStopSignal);

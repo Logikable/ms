@@ -265,6 +265,31 @@ std::optional<Socket> Listen(int port) {
   return listener;
 }
 
+std::string PeerAddress(const Socket& socket) {
+  sockaddr_storage address = {};
+  SockLen length = sizeof(address);
+  if (getpeername(socket.handle(), reinterpret_cast<sockaddr*>(&address),
+                  &length) != 0) {
+    return "";
+  }
+  char text[INET6_ADDRSTRLEN] = {};
+  const void* raw =
+      address.ss_family == AF_INET6
+          ? static_cast<const void*>(
+                &reinterpret_cast<const sockaddr_in6&>(address).sin6_addr)
+          : static_cast<const void*>(
+                &reinterpret_cast<const sockaddr_in&>(address).sin_addr);
+  if (inet_ntop(address.ss_family, raw, text, sizeof(text)) == nullptr) {
+    return "";
+  }
+  // A dual-stack listener sees IPv4 clients as ::ffff:a.b.c.d.
+  std::string peer = text;
+  if (peer.rfind("::ffff:", 0) == 0 && peer.find('.') != std::string::npos) {
+    peer.erase(0, 7);
+  }
+  return peer;
+}
+
 int LocalPort(const Socket& socket) {
   sockaddr_storage address = {};
   SockLen length = sizeof(address);

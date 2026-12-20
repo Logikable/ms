@@ -58,3 +58,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "proxy_line",
+    srcs = ["proxy_line.cc"],
+    hdrs = ["proxy_line.h"],
+    deps = ["@abseil-cpp//absl/strings"],
+)
+
+cc_test(
+    name = "proxy_line_test",
+    size = "small",
+    srcs = ["proxy_line_test.cc"],
+    deps = [
+        ":proxy_line",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -65,6 +65,10 @@ std::optional<Socket> Listen(int port);
 // Which port `socket` is bound to, or 0 if that cannot be read.
 int LocalPort(const Socket& socket);
 
+// The address at the other end of `socket`, as text ("203.0.113.5", "::1"),
+// or "" when it can't be read.
+std::string PeerAddress(const Socket& socket);
+
 // Takes the next waiting connection off `listener`. Returns nothing if there's
 // none, which is normal for a socket that isn't readable.
 std::optional<Socket> Accept(const Socket& listener);

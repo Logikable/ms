@@ -125,6 +125,7 @@ cc_library(
         "//src/character:job_name",
         "//src/combat/boss:boss_timing",
         "//src/multiplayer:protocol",
+        "//src/net:proxy_line",
         "//src/net:socket",
         "//src/net:websocket",
         "//src/protos:boss_proto_cc",
@@ -207,6 +208,7 @@ cc_test(
     srcs = ["server_test.cc"],
     deps = [
         ":server",
+        ":test_server",
         "//src:embedded_data",
         "//src:proto_loader",
         "//src/character",

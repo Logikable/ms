@@ -2,8 +2,23 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 package(default_visibility = ["//visibility:public"])
 
+# The stamp both ends must share: a hash of every source the server is built
+# from, which tools/multiplayer_stamp.py computes and the deploys pass as
+# --define=MULTIPLAYER_STAMP=<n>. .bazelrc makes it 0 everywhere else. It is
+# compiled alone, so a new stamp rebuilds one file.
+genrule(
+    name = "version_cc",
+    outs = ["version.cc"],
+    cmd = "printf '%s\\n' " +
+          "'#include \"src/multiplayer/protocol.h\"' " +
+          "'namespace ms {' " +
+          "'const int kMultiplayerVersion = $(MULTIPLAYER_STAMP);' " +
+          "'}' > $@",
+)
+
 cc_library(
     name = "protocol",
+    srcs = [":version_cc"],
     hdrs = ["protocol.h"],
     deps = [
         "//src:build_config",

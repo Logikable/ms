@@ -22,6 +22,7 @@
 #include "src/character/job_name.h"
 #include "src/combat/boss/boss_timing.h"
 #include "src/multiplayer/protocol.h"
+#include "src/net/proxy_line.h"
 #include "src/net/socket.h"
 #include "src/net/websocket.h"
 #include "src/protos/multiplayer.pb.h"
@@ -32,6 +33,10 @@ namespace {
 // Shown to a player whose game version does not match the server's.
 constexpr char kUpdateMessage[] =
     "This version of the game cannot play with others. Update it to join.";
+// The retired desktop game shows a REASON_MALFORMED message as sent and stops
+// retrying, where it would word any mismatch itself and try every 30s.
+constexpr char kDesktopRetiredMessage[] =
+    "The desktop game is retired. Play at msidle.logikable.com.";
 constexpr char kMaintenanceMessage[] = "The server went down.";
 
 // Account ids are short enough to read in logs. Tokens are long enough that
@@ -109,6 +114,40 @@ std::string Became(PartyFightState state) {
     default:
       return "abandoned";
   }
+}
+
+// One line for a fight's end: the boss, how long it took, and each player
+// with what they got. "cleared Normal bellona in 4:31: Ana got
+// arcane_symbol x3, enduring_vengeance; Bo left".
+std::string FightSummary(const PartyFight& fight) {
+  const BossDifficulty* difficulty = fight.difficulty();
+  std::string line = absl::StrCat(
+      Became(fight.state()), " ",
+      difficulty == nullptr ? "" : difficulty->name(), " ", fight.boss_key());
+  if (difficulty != nullptr) {
+    const int seconds = static_cast<int>(difficulty->time_limit_seconds() -
+                                         fight.seconds_left());
+    absl::StrAppend(&line, " in ", seconds / 60, ":",
+                    absl::Dec(seconds % 60, absl::kZeroPad2));
+  }
+  std::vector<std::string> players;
+  for (const FightPlayer& player : fight.players()) {
+    if (!player.present) {
+      players.push_back(absl::StrCat(player.name, " left"));
+      continue;
+    }
+    std::vector<std::string> drops;
+    for (const FightAward& award : player.awards) {
+      const std::string& key = award.has_item() ? award.item() : award.equip();
+      drops.push_back(award.count() > 1 ? absl::StrCat(key, " x", award.count())
+                                        : key);
+    }
+    players.push_back(drops.empty() ? player.name
+                                    : absl::StrCat(player.name, " got ",
+                                                   absl::StrJoin(drops, ", ")));
+  }
+  absl::StrAppend(&line, ": ", absl::StrJoin(players, "; "));
+  return line;
 }
 
 // Describes a lobby or trade request for the log.
@@ -236,7 +275,7 @@ void Server::DropFinished(std::chrono::steady_clock::time_point now) {
       // Says how far a connection that never said hello got, since a browser
       // whose WebSocket fails shows nothing more than "Cannot reach".
       session->farewell_logged = true;
-      LOG(INFO) << "Session " << session->id
+      LOG(INFO) << "Session " << session->id << " from " << session->address
                 << " closed before hello: " << WireName(session->wire)
                 << (session->handshaken ? ", handshake answered" : "") << ", "
                 << session->wire_in.size() << " byte(s) unread";
@@ -390,8 +429,7 @@ void Server::PublishFight(PartyFight& fight) {
 }
 
 void Server::CloseFight(const std::string& party_id, const PartyFight& fight) {
-  LOG(INFO) << "Party " << party_id << " " << Became(fight.state()) << " "
-            << fight.boss_key();
+  LOG(INFO) << "Party " << party_id << " " << FightSummary(fight);
   for (const FightPlayer& player : fight.players()) {
     Session* session = FindSession(player.account_id);
     if (!player.present || session == nullptr || session->closing) {
@@ -549,7 +587,7 @@ void Server::AcceptWaiting(std::chrono::steady_clock::time_point now) {
     session->socket = std::move(*accepted);
     session->id = next_session_id_++;
     session->last_heard = now;
-    LOG(INFO) << "Session " << session->id << " connected";
+    session->address = PeerAddress(session->socket);
     sessions_.push_back(std::move(session));
   }
 }
@@ -577,6 +615,16 @@ bool Server::HasOutput(const Session& session) {
 
 bool Server::Unwrap(Session& session) {
   if (session.wire == Wire::kUnknown) {
+    switch (TakeProxyLine(session.wire_in, session.address)) {
+      case ProxyLine::kIncomplete:
+        return true;
+      case ProxyLine::kBroken:
+        LOG(INFO) << "Session " << session.id << " sent a broken PROXY line";
+        return false;
+      case ProxyLine::kTaken:
+      case ProxyLine::kNone:
+        break;
+    }
     if (session.wire_in.size() < 4) {
       return true;
     }
@@ -868,12 +916,17 @@ void Server::PublishTrades() {
 
 void Server::HandleHello(Session& session, const Hello& hello) {
   if (hello.protocol_version() != protocol_version_) {
-    // Log both versions, since this log is the only record of a refused
-    // client.
-    LOG(INFO) << Describe(session) << " speaks version "
-              << hello.protocol_version() << ", this server speaks "
-              << protocol_version_;
-    Reject(session, Rejected::REASON_UPDATE_REQUIRED, kUpdateMessage);
+    const bool desktop =
+        hello.protocol_version() > 0 && hello.protocol_version() < kFirstStamp;
+    // Who it was goes in the log line, since it is the only record of them.
+    session.player = hello.player();
+    Reject(
+        session,
+        desktop ? Rejected::REASON_MALFORMED : Rejected::REASON_UPDATE_REQUIRED,
+        desktop ? kDesktopRetiredMessage : kUpdateMessage,
+        absl::StrCat(
+            desktop ? "the desktop game, version " : "another build, stamp ",
+            hello.protocol_version()));
     return;
   }
   if (draining_) {
@@ -907,7 +960,8 @@ void Server::HandleHello(Session& session, const Hello& hello) {
   // the new player included.
   online_changed_ = true;
   LOG(INFO) << Describe(session) << " arrived at level "
-            << session.player.level();
+            << session.player.level() << " from " << session.address << " on "
+            << WireName(session.wire);
 }
 
 void Server::SendListing(Session& session) {
@@ -931,11 +985,20 @@ void Server::Refuse(Session& session, Refused::Reason reason,
 }
 
 void Server::Reject(Session& session, Rejected::Reason reason,
-                    const std::string& message) {
+                    const std::string& message, const std::string& why) {
   if (session.closing) {
     return;
   }
-  LOG(INFO) << Describe(session) << " turned away: " << message;
+  // One line says it all: who, from where, on what, and why. Its close is not
+  // logged again.
+  const PlayerInfo& player = session.player;
+  LOG(INFO) << "Session " << session.id
+            << (player.name().empty() ? "" : " " + player.name())
+            << (player.account_id().empty() ? ""
+                                            : " (" + player.account_id() + ")")
+            << " from " << session.address << " on " << WireName(session.wire)
+            << " turned away: " << (why.empty() ? message : why);
+  session.farewell_logged = true;
   ServerMessage rejection;
   rejection.mutable_rejected()->set_reason(reason);
   rejection.mutable_rejected()->set_server_protocol_version(protocol_version_);

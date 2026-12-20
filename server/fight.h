@@ -164,9 +164,9 @@ class PartyFight {
   int difficulty_index() const {
     return difficulty_index_;
   }
+  const BossDifficulty* difficulty() const;
 
  private:
-  const BossDifficulty* difficulty() const;
   // Returns the current phase, or null if there is none.
   const BossPhase* current_phase() const;
   // Returns the player with `account_id`, or null.

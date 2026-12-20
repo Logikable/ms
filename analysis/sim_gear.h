@@ -120,8 +120,8 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
 int OpenBoxes(GameState& state);
 
 // Polishes Special Skill Rings with every grindstone held, one stone an
-// attempt as the game allows. A worn ring goes first, then the bag's. Stops when meso
-// runs short. Returns how many rings moved up a level.
+// attempt as the game allows. A worn ring goes first, then the bag's. Stops
+// when meso runs short. Returns how many rings moved up a level.
 int PolishRings(GameState& state);
 
 // Spends Exceptional Hammers on the worn pieces that take them, boss gear

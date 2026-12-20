@@ -17,22 +17,16 @@
 
 namespace ms {
 
-// The version both client and server must be built from, covering both the
-// messages and the game data behind them. Increase it when either changes; a
-// client that doesn't match is rejected.
-//
-// The data part is easy to forget, and forgetting it fails silently: a release
-// once ran for days against a server giving Cygnus a fifteen-minute limit where
-// clients gave her ten. A bump is needed for any fight both sides know by name
-// but could disagree on: a changed time limit, phase, drop or mob.
-//
-// Adding a fight doesn't need one, nor does a mob that only a new fight spawns.
-// Only the key crosses the network, so a missing one fails loudly by name.
-//
-// It is one above the live server's until the next deploy, however many changes
-// land in between: check the server's log (journalctl, "protocol version")
-// before raising it.
-inline constexpr int kMultiplayerVersion = 8;
+// The stamp both client and server must be built with. It hashes every source
+// the server is built from (tools/multiplayer_stamp.py), so any change to the
+// messages or the game data behind them changes it, and a client that doesn't
+// match is turned away. Deploys pass it in; every other build carries 0, so a
+// local game plays only with a local server.
+extern const int kMultiplayerVersion;
+
+// Every stamp is at least this. The retired desktop game sent small numbers
+// (1 to 8), so anything below is one, told where the game went.
+inline constexpr int kFirstStamp = 1 << 29;
 
 // The server's address. The client's --server flag overrides both. A build
 // without multiplayer includes no address at all: nothing in it would connect,

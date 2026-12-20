@@ -34,21 +34,17 @@ constexpr std::chrono::milliseconds kRetrySleep(50);
 constexpr char kUnreachableMessage[] = "Cannot reach the server.";
 constexpr char kLostMessage[] = "Lost connection.";
 
-// The text to show for a rejection. A version mismatch is worded here instead
-// of taken from the server, because the client knows both versions, and which
-// one is behind decides what the player can do. The two versions go on a second
-// line, since that's the first thing anyone asks.
-std::string RejectionMessage(const Rejected& rejected, int our_version) {
+// The text to show for a rejection. A mismatch is worded here, not taken from
+// the server: the server deploys first, so a browser behind it needs only a
+// reload, and any other build was made for a local server.
+std::string RejectionMessage(const Rejected& rejected) {
   if (rejected.reason() != Rejected::REASON_UPDATE_REQUIRED) {
     return rejected.message();
   }
-  std::string versions = "\nClient: v" + std::to_string(our_version) +
-                         ", Server: v" +
-                         std::to_string(rejected.server_protocol_version());
-  if (rejected.server_protocol_version() > our_version) {
-    return "Update the game to play with others." + versions;
+  if (kWebBuild) {
+    return "A new version is out. Reload the page to play with others.";
   }
-  return "The server is running an older version. Trying again." + versions;
+  return "This build plays only with a server built from the same code.";
 }
 
 // Sends all of `outgoing`, waiting whenever the socket is full. Only the Hello
@@ -420,15 +416,15 @@ void MultiplayerClient::Handle(const ServerMessage& message, bool& keep) {
       ++snapshot_.notice_serial;
       return;
     case ServerMessage::kRejected:
-      // Only a message the server couldn't read is final, since that means this
-      // build is wrong. Every other reason is a condition on the server that
-      // may change: the server updated, came back up, or the other session
-      // released the account.
+      // A mismatch or a message the server couldn't read is final: this build
+      // is wrong, and retrying only fills the server's log (a stale page once
+      // asked 286 times). Every other reason may pass: the server comes back
+      // up, or the other session releases the account.
       snapshot_.server_protocol_version =
           message.rejected().server_protocol_version();
-      snapshot_.message =
-          RejectionMessage(message.rejected(), protocol_version_);
-      if (message.rejected().reason() == Rejected::REASON_MALFORMED) {
+      snapshot_.message = RejectionMessage(message.rejected());
+      if (message.rejected().reason() == Rejected::REASON_MALFORMED ||
+          message.rejected().reason() == Rejected::REASON_UPDATE_REQUIRED) {
         snapshot_.state = ConnectionState::kRefused;
         outcome_ = Attempt::kFinal;
       } else {

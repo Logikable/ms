@@ -141,7 +141,7 @@ bool Act(ms::MultiplayerClient& client, const std::string& action) {
 }
 
 // Waits for the connection to settle and reports whether the server accepts
-// this build. Use it to spot a version mismatch after a deploy, since the
+// this build. Use it to spot a stamp mismatch after a deploy, since the
 // server refuses every client then. Returns 0 if accepted, 1 otherwise.
 int CheckServer(ms::MultiplayerClient& client, int seconds) {
   std::chrono::steady_clock::time_point deadline =
@@ -149,15 +149,15 @@ int CheckServer(ms::MultiplayerClient& client, int seconds) {
   while (std::chrono::steady_clock::now() < deadline) {
     ms::MultiplayerSnapshot snapshot = client.Snapshot();
     if (snapshot.state == ms::ConnectionState::kConnected) {
-      std::printf("ok: the server took a client built from version %d\n",
+      std::printf("ok: the server took a client with stamp %d\n",
                   ms::kMultiplayerVersion);
       return 0;
     }
     if (snapshot.state == ms::ConnectionState::kRefused) {
       std::printf("REFUSED: %s\n", snapshot.message.c_str());
-      std::printf("  this build speaks version %d", ms::kMultiplayerVersion);
+      std::printf("  this build's stamp is %d", ms::kMultiplayerVersion);
       if (snapshot.server_protocol_version != 0) {
-        std::printf(", the server speaks %d", snapshot.server_protocol_version);
+        std::printf(", the server's %d", snapshot.server_protocol_version);
       }
       std::printf("\n");
       return 1;

@@ -1482,35 +1482,18 @@ TEST_F(PartyControllerTest, TheEntrySaysSoWhenThereIsNoConnection) {
   EXPECT_FALSE(client.controller->party_notice().empty());
 }
 
-TEST_F(PartyControllerTest, PartyOpensOnceTheServerCatchesUp) {
-  // The server is the outdated side, which is what a missed deploy looks like
-  // to a player.
-  TestServer behind(TestBosses(), TestMobs(), kMultiplayerVersion - 1);
-  ASSERT_TRUE(behind.Start());
-  Client player("Dagger", behind.port());
+TEST_F(PartyControllerTest, AnotherBuildsServerSaysWhy) {
+  TestServer other(TestBosses(), TestMobs(), OtherStamp());
+  ASSERT_TRUE(other.Start());
+  Client player("Dagger", other.port());
   player.session.Start(*player.state);
   ASSERT_TRUE(WaitFor({&player}, [&]() {
-    return player.session.Snapshot().state == ConnectionState::kUnavailable;
+    return player.session.Snapshot().state == ConnectionState::kRefused;
   }));
 
   OpenMultiplayer(player, MultiplayerEntry::kParty);
-  ASSERT_NE(player.controller->screen(), kPartySelect);
-  // Wrapped to the dialog's width on arrival, keeping the message's own line
-  // break: the two versions stay on their own line.
-  EXPECT_EQ(
-      player.controller->party_notice(),
-      "The server is running an\nolder version. Trying again.\nClient: v" +
-          std::to_string(kMultiplayerVersion) + ", Server: v" +
-          std::to_string(kMultiplayerVersion - 1));
-
-  // The server is deployed. Pressing Party again makes the connection retry now
-  // rather than after its backoff, so the player gets in without restarting.
-  ASSERT_TRUE(behind.RestartSpeaking(kMultiplayerVersion));
-  OpenMultiplayer(player, MultiplayerEntry::kParty);
-  ASSERT_TRUE(WaitFor({&player}, [&]() {
-    return player.session.Snapshot().state == ConnectionState::kConnected;
-  }));
-  OpenParty(player);
+  EXPECT_NE(player.controller->screen(), kPartySelect);
+  EXPECT_FALSE(player.controller->party_notice().empty());
 }
 
 }  // namespace

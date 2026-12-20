@@ -87,6 +87,9 @@ class Server {
     std::string wire_out;
     bool handshaken = false;
     bool farewell_logged = false;
+    // Where the connection comes from: the PROXY line Caddy sends ahead of the
+    // client's bytes, or the socket's own peer when there is none.
+    std::string address;
     // False until a Hello is accepted. Any other message before that is
     // rejected.
     bool greeted = false;
@@ -175,8 +178,9 @@ class Server {
   void Refuse(Session& session, Refused::Reason reason,
               const std::string& message);
   // Queues a rejection and closes the connection once it has gone out.
+  // `why` is the log's reason when it says more than `message`.
   void Reject(Session& session, Rejected::Reason reason,
-              const std::string& message);
+              const std::string& message, const std::string& why = "");
 
   // Queues the open party list for a newly arrived `session`.
   void SendListing(Session& session);

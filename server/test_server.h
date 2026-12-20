@@ -60,6 +60,11 @@ inline std::map<std::string, Mob> TestMobs() {
   return mobs;
 }
 
+// A stamp that isn't this build's, as another deploy's would be.
+inline int OtherStamp() {
+  return kMultiplayerVersion == kFirstStamp ? kFirstStamp + 1 : kFirstStamp;
+}
+
 class TestServer {
  public:
   explicit TestServer(std::map<std::string, Boss> bosses = TestBosses(),
@@ -84,19 +89,6 @@ class TestServer {
       return false;
     }
     port_ = LocalPort(*listener);
-    Serve(std::move(*listener));
-    return true;
-  }
-
-  // Restarts on the same port with `protocol_version`, as a deploy would. Lets
-  // a test check that a refused client gets in after the update.
-  bool RestartSpeaking(int protocol_version) {
-    Stop();
-    protocol_version_ = protocol_version;
-    std::optional<Socket> listener = Listen(port_);
-    if (!listener.has_value()) {
-      return false;
-    }
     Serve(std::move(*listener));
     return true;
   }

@@ -14,6 +14,7 @@
 #include "absl/log/log_entry.h"
 #include "absl/log/log_sink.h"
 #include "absl/log/log_sink_registry.h"
+#include "server/test_server.h"
 #include "src/character/character.h"
 #include "src/multiplayer/protocol.h"
 #include "src/net/socket.h"
@@ -424,10 +425,11 @@ TEST_F(ServerTest, TurnsAwayASecondSessionOnTheSameAccount) {
   EXPECT_EQ(server_->player_count(), 1);
 }
 
-TEST_F(ServerTest, TurnsAwayAnotherVersion) {
+TEST_F(ServerTest, TurnsAwayAnotherBuild) {
+  LogSpy log;
   TestClient client;
   ASSERT_TRUE(client.Open(port_));
-  client.SayHello("Dagger", "", "", kMultiplayerVersion + 1);
+  client.SayHello("Dagger", "", "", OtherStamp());
 
   ServerMessage message = Await(client);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
@@ -435,8 +437,26 @@ TEST_F(ServerTest, TurnsAwayAnotherVersion) {
   EXPECT_EQ(message.rejected().server_protocol_version(), kMultiplayerVersion);
   EXPECT_FALSE(message.rejected().message().empty());
 
-  // The server also closes the connection.
+  // The server also closes the connection, and the one line it logs names
+  // who it was.
   EXPECT_TRUE(StepUntil([&]() { return server_->session_count() == 0; }));
+  EXPECT_TRUE(log.Saw("Dagger"));
+  EXPECT_TRUE(log.Saw("from 127.0.0.1 on desktop turned away: another build"));
+  EXPECT_FALSE(log.Saw("closed before hello"));
+}
+
+// The retired desktop game sent small version numbers. It words a mismatch
+// itself and retries; a "malformed" rejection is the one it shows as sent and
+// gives up on.
+TEST_F(ServerTest, SendsTheDesktopGameToTheWeb) {
+  TestClient client;
+  ASSERT_TRUE(client.Open(port_));
+  client.SayHello("Dagger", "", "", 7);
+
+  ServerMessage message = Await(client);
+  ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
+  EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
+  EXPECT_FALSE(message.rejected().message().empty());
 }
 
 TEST_F(ServerTest, WantsHelloFirst) {
@@ -636,7 +656,7 @@ TEST_F(ServerTest, LogsEveryAction) {
   member->Send(kick);
   AwaitKind(*member, ServerMessage::kRefused);
 
-  EXPECT_TRUE(log.Saw("connected"));
+  EXPECT_TRUE(log.Saw("arrived at level 0 from 127.0.0.1 on desktop"));
   EXPECT_TRUE(log.Saw("Dagger (" + leader_welcome.account_id() + ")"));
   EXPECT_TRUE(log.Saw("creates a party"));
   EXPECT_TRUE(log.Saw("joins party " + party_id));
@@ -993,6 +1013,7 @@ TEST_F(FightTest, WhatOnePlayerLandsTheOtherWatches) {
 }
 
 TEST_F(FightTest, AClearEndsTheFightAndGivesThePartyBack) {
+  LogSpy log;
   CountIn();
   leader_->Send(Landed(kMobHp / 2));
   member_->Send(Landed(kMobHp / 2));
@@ -1003,6 +1024,7 @@ TEST_F(FightTest, AClearEndsTheFightAndGivesThePartyBack) {
   EXPECT_EQ(ended.share_count(), 2);
   AwaitEnd(*member_);
   EXPECT_EQ(server_->fight_count(), 0);
+  EXPECT_TRUE(log.Saw(" in 0:0"));
 
   // The party is listed again, and nobody is still ready.
   ServerMessage listed = AwaitKind(*leader_, ServerMessage::kPartyList);

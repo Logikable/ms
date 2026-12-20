@@ -260,62 +260,22 @@ TEST_F(ClientTest, StopsWithoutWaitingOutAConnectionAttempt) {
   EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(500));
 }
 
-TEST_F(ClientTest, KeepsTryingWhenToldToUpdate) {
-  MultiplayerClient client("127.0.0.1", server_.port(),
-                           kMultiplayerVersion + 1);
+// A mismatch is final: the server deploys first, so this build is the stale
+// one, and retrying would only fill the server's log.
+TEST_F(ClientTest, StopsWhenToldToUpdate) {
+  MultiplayerClient client("127.0.0.1", server_.port(), OtherStamp());
   client.Start(Player("Dagger"), "");
 
   ASSERT_TRUE(WaitFor(client, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.state == ConnectionState::kUnavailable;
+    return snapshot.state == ConnectionState::kRefused;
   }));
-  // The server's own version comes back with the refusal. It's what identifies
+  // The server's own stamp comes back with the refusal. It's what identifies
   // the mismatch, and the deploy check has nothing else to report.
   EXPECT_EQ(client.Snapshot().server_protocol_version, kMultiplayerVersion);
-  // A mismatch doesn't end the connection: the client keeps waiting instead of
-  // giving up, since either end could be updated.
-  std::this_thread::sleep_for(milliseconds(100));
-  EXPECT_EQ(client.Snapshot().state, ConnectionState::kUnavailable);
-}
-
-TEST_F(ClientTest, SaysWhichEndIsBehind) {
-  MultiplayerClient ahead("127.0.0.1", server_.port(), kMultiplayerVersion - 1);
-  ahead.Start(Player("Dagger"), "");
-  ASSERT_TRUE(WaitFor(ahead, [](const MultiplayerSnapshot& snapshot) {
-    return !snapshot.message.empty();
-  }));
-  EXPECT_EQ(ahead.Snapshot().message,
-            "Update the game to play with others.\nClient: v" +
-                std::to_string(kMultiplayerVersion - 1) + ", Server: v" +
-                std::to_string(kMultiplayerVersion));
-
-  MultiplayerClient behind("127.0.0.1", server_.port(),
-                           kMultiplayerVersion + 1);
-  behind.Start(Player("Wand"), "");
-  ASSERT_TRUE(WaitFor(behind, [](const MultiplayerSnapshot& snapshot) {
-    return !snapshot.message.empty();
-  }));
-  EXPECT_EQ(behind.Snapshot().message,
-            "The server is running an older version. Trying again.\nClient: v" +
-                std::to_string(kMultiplayerVersion + 1) + ", Server: v" +
-                std::to_string(kMultiplayerVersion));
-}
-
-TEST_F(ClientTest, HealsWhenTheServerCatchesUp) {
-  // The server is the one behind, which is what a skipped deploy looks like.
-  // The client is correct and still can't connect.
-  TestServer old_server(TestBosses(), TestMobs(), kMultiplayerVersion - 1);
-  ASSERT_TRUE(old_server.Start());
-  MultiplayerClient client("127.0.0.1", old_server.port());
-  client.Start(Player("Dagger"), "");
-  ASSERT_TRUE(WaitFor(client, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.state == ConnectionState::kUnavailable &&
-           snapshot.server_protocol_version == kMultiplayerVersion - 1;
-  }));
-
-  ASSERT_TRUE(old_server.RestartSpeaking(kMultiplayerVersion));
+  EXPECT_FALSE(client.Snapshot().message.empty());
   client.Reconnect();
-  EXPECT_TRUE(WaitUntilConnected(client))
-      << "a deploy should let a client in without restarting the game";
+  std::this_thread::sleep_for(milliseconds(200));
+  EXPECT_EQ(client.Snapshot().state, ConnectionState::kRefused);
 }
 
 TEST_F(ClientTest, KeepsTryingWhenTheTokenIsWrong) {

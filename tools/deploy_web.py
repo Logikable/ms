@@ -4,7 +4,8 @@
   python3 tools/deploy_web.py --dry-run   # everything but the publish
   python3 tools/deploy_web.py --site DIR  # leave the assembled site in DIR
 
-Steps: build //web:site; encode the music for the web into
+Steps: check the live game server runs this tree's multiplayer stamp
+(tools/multiplayer_stamp.py); build //web:site with it; encode the music for the web into
 ~/.cache/ms-web-bgm (once per track); lay the site out with the music under
 bgm/; play it in headless Chromium (tools/web_smoke.js) against a local copy
 of the site's server side (wrangler pages dev) and game server; give the
@@ -53,12 +54,22 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, **kwargs)
 
 
-def build_site():
-    run(["bazelisk", "build", "//web:site"], cwd=ROOT)
+def build(stamp, target):
+    """Builds `target` with the multiplayer stamp and returns its file."""
+    run(["bazelisk", "build", stamp, target], cwd=ROOT)
     out = subprocess.run(
-        ["bazelisk", "cquery", "--output=files", "//web:site"], cwd=ROOT,
+        ["bazelisk", "cquery", stamp, "--output=files", target], cwd=ROOT,
         check=True, capture_output=True, text=True).stdout.strip()
-    return os.path.join(ROOT, out)
+    return os.path.join(ROOT, out.splitlines()[-1])
+
+
+def check_live(stamp):
+    """Asks the live game server whether it takes this build: it must already
+    run the same stamp, which only tools/deploy_server.sh changes."""
+    probe = build(stamp, "//server:probe")
+    if subprocess.run([probe, "--action=check", "--seconds=15"]).returncode != 0:
+        raise SystemExit("The live server would turn this build away: run "
+                         "tools/deploy_server.sh first.")
 
 
 def bitrate(path):
@@ -141,18 +152,17 @@ def wait_for(url, seconds=120):
     raise SystemExit("smoke: %s never answered" % url)
 
 
-def smoke(site):
+def smoke(site, stamp):
     """Plays the site against local copies of its server side (wrangler, with a
     throwaway database and sign-in without Google) and of the game server,
     which must see it arrive."""
-    run(["bazelisk", "build", "//server:ms_server"], cwd=ROOT)
+    server = build(stamp, "//server:ms_server")
     game_port = free_port()
     scratch = tempfile.mkdtemp(prefix="ms-web-smoke-")
     logs = os.path.join(scratch, "logs")
     os.makedirs(logs)
     game = subprocess.Popen(
-        [os.path.join(ROOT, "bazel-bin", "server", "ms_server"),
-         "--port=%d" % game_port, "--log_dir=" + logs],
+        [server, "--port=%d" % game_port, "--log_dir=" + logs],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     port = free_port()
     page = subprocess.Popen(
@@ -253,13 +263,17 @@ def main():
 
     # Kept out of the suite for speed (see src/data_test/BUILD).
     run(["bazelisk", "test", "//src/data_test:bis_slow_test"], cwd=ROOT)
-    site_tar = build_site()
+    stamp = "--define=MULTIPLAYER_STAMP=" + subprocess.run(
+        ["python3", os.path.join(ROOT, "tools", "multiplayer_stamp.py")],
+        check=True, capture_output=True, text=True).stdout.strip()
+    check_live(stamp)
+    site_tar = build(stamp, "//web:site")
     encode_music()
     keep = args.site is not None
     site = args.site or tempfile.mkdtemp(prefix="ms-web-")
     try:
         version = assemble(site_tar, site)
-        smoke(site)
+        smoke(site, stamp)
         if args.dry_run:
             print("dry run: version %s tested, not published" % version)
             return

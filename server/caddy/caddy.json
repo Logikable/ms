@@ -39,7 +39,8 @@
                 },
                 {
                   "handler": "proxy",
-                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }]
+                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }],
+                  "proxy_protocol": "v1"
                 }
               ]
             },
@@ -47,7 +48,8 @@
               "handle": [
                 {
                   "handler": "proxy",
-                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }]
+                  "upstreams": [{ "dial": ["127.0.0.1:21713"] }],
+                  "proxy_protocol": "v1"
                 }
               ]
             }

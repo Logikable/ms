@@ -15,3 +15,8 @@ build -c opt
 # from scratch. Trimmed to 20GB by Bazel itself.
 build --disk_cache=~/.cache/bazel-disk
 build --experimental_disk_cache_gc_max_size=20G
+
+# The multiplayer stamp a build carries (src/multiplayer/BUILD). Local builds
+# all carry 0, so they play with each other; the deploy scripts pass the stamp
+# tools/multiplayer_stamp.py computes, which a later --define overrides.
+build --define=MULTIPLAYER_STAMP=0
