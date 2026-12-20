@@ -97,7 +97,7 @@ void OutfitDrops(GameState& state, const std::set<std::string>& skip = {});
 // Once gear presets open, a better accessory goes on for boss fights only and
 // the one it replaces stays on for farming: a piece a meso line can be cubed
 // onto without costing a boss any damage.
-void WearBestFromBag(CharacterInstance& character);
+void WearBestFromBag(CharacterInstance& character, bool empty_only = false);
 
 // Whether farming could have its own piece in `slot` but still wears the one
 // boss fights do.

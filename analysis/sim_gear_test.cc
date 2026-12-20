@@ -592,5 +592,82 @@ TEST(ArcaneSymbolUnlockTest,
   EXPECT_TRUE(MissingArcaneSymbolSlots(*owner).empty());
 }
 
+TEST(WearBestFromBagTest, PolicySmartEquipReplacesWeakestRingNotFirstSlot) {
+  PolicyConfig cfg;
+  cfg.smart_equip = true;
+  ScopedPolicy scoped(cfg);
+  std::mt19937 rng(1);
+  Character proto;
+  proto.set_level(260);
+  proto.set_job(JOB_HERO);
+  CharacterInstance character(rng, proto);
+  character.PickUp(std::make_unique<EquipInstance>(Ring("Endless Terror", 200)));
+  ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING));
+  character.PickUp(std::make_unique<EquipInstance>(Ring("Meister Ring", 140)));
+  ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING_2));
+  character.PickUp(
+      std::make_unique<EquipInstance>(Ring("Silver Blossom Ring", 110)));
+  ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING_3));
+  character.PickUp(
+      std::make_unique<EquipInstance>(Ring("Kanna's Treasure", 140)));
+  ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING_4));
+  character.PickUp(
+      std::make_unique<EquipInstance>(Ring("Guardian Angel Ring", 160)));
+
+  // With empty_only=true, no occupied ring slot is replaced.
+  WearBestFromBag(character, /*empty_only=*/true);
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_RING_3)->name(),
+            "Silver Blossom Ring");
+
+  // With empty_only=false, the weakest ring (RING_3, Lv110) is replaced.
+  WearBestFromBag(character);
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_RING)->name(),
+            "Endless Terror");
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_RING_2)->name(),
+            "Meister Ring");
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_RING_3)->name(),
+            "Guardian Angel Ring");
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_RING_4)->name(),
+            "Kanna's Treasure");
+}
+
+TEST(OutfitTest, PolicySmartEquipWaitsForSparesBeforeReplacingHighStarBossGear) {
+  PolicyConfig cfg;
+  cfg.smart_equip = true;
+  ScopedPolicy scoped(cfg);
+  EquipPrototype arcane = Accessory("Arcane Umbra Cape", 200, EQUIP_SLOT_CAPE);
+  EquipPrototype eternal = Accessory("Eternal Cape", 250, EQUIP_SLOT_CAPE);
+  TokenPrice* tp = eternal.add_token_prices();
+  tp->set_token_item("bellona_token");
+  tp->set_count(10);
+  ItemPrototype token;
+  token.set_name("Bellona Token");
+  token.set_currency_mark("BT");
+  std::unique_ptr<GameState> owner =
+      HeroWith({{"arcane", arcane}, {"eternal", eternal}}, {},
+               {{"bellona_token", token}});
+  while (owner->character.proto().level() < 260) {
+    owner->character.LevelUp();
+  }
+  Equip twenty;
+  twenty.set_stars(20);
+  owner->character.PickUp(std::make_unique<EquipInstance>(arcane, twenty));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+
+  // Only 10 tokens (1 copy, 0 spares): must keep 20* Arcane Cape.
+  owner->character.AddItem(token, 10);
+  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  ASSERT_NE(owner->character.WornAt(kBossGear, EQUIP_SLOT_CAPE), nullptr);
+  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_CAPE)->name(),
+            "Arcane Umbra Cape");
+
+  // With 30 tokens (1 worn + 2 spares ready): swaps to Eternal Cape.
+  owner->character.AddItem(token, 20);
+  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  ASSERT_NE(owner->character.WornAt(kBossGear, EQUIP_SLOT_CAPE), nullptr);
+  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_CAPE)->name(),
+            "Eternal Cape");
+}
+
 }  // namespace
 }  // namespace ms

@@ -14,6 +14,7 @@ struct PolicyConfig {
   bool fix_bag_overflow = true;
   bool fix_accessory_overwrite = true;
   bool fix_frenzy_purchase = true;
+  bool smart_equip = true;
 };
 
 const PolicyConfig& Policy();

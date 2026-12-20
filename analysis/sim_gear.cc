@@ -14,11 +14,13 @@
 #include "src/combat/encounter.h"
 #include "src/combat/measure.h"
 #include "src/game_state.h"
+#include "src/item/bank.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
 #include "src/item/projectile.h"
 #include "src/item/ring_box.h"
 #include "src/item/shop.h"
+#include "src/item/upgrade/spell_trace_cost.h"
 #include "src/item/upgrade/potential.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -512,6 +514,60 @@ void WearBestOfFamily(CharacterInstance& character, EquipSlot family,
   }
 }
 
+// Whether `proto` is ready to replace `worn` under --policy_smart_equip:
+// never swap off a starred piece for an unscrollable piece (e.g. Lv250 Gloves
+// while SpellTraceCost==0), and never rip off a >=17* boss piece for a 0-spare
+// token-bought piece (require >=3 copies total: 1 worn + >=2 spares so it can
+// actually star past 15* toward 21*-22*).
+bool ReadyToReplaceStarred(const GameState& state, const EquipInstance* worn,
+                           const EquipPrototype& proto) {
+  if (worn == nullptr) {
+    return true;
+  }
+  if (worn->stars() > 0 && proto.equip_slot() == EQUIP_SLOT_GLOVES &&
+      proto.upgrade_slots() > 0 &&
+      SpellTraceCost(proto.required_level(), TraceCategory::kGloves, 100) <=
+          0) {
+    return false;
+  }
+  if (worn->stars() >= 17 && proto.shop_price() <= 0 &&
+      !proto.token_prices().empty() && Supports(proto, UPGRADE_STAR_FORCE)) {
+    int copies_avail = 0;
+    const InventoryInstance& bag = state.character.inventory();
+    for (int bi = 0; bi < bag.size(); ++bi) {
+      if (bag.equip_instance(bi) != nullptr &&
+          bag[bi].prototype().name() == proto.name()) {
+        ++copies_avail;
+      }
+    }
+    const BankInstance& bank = state.account.bank();
+    for (int page = 0; page < kBankPages; ++page) {
+      const InventoryInstance& p = bank.page(page);
+      for (int bi = 0; bi < p.size(); ++bi) {
+        if (p.equip_instance(bi) != nullptr &&
+            p[bi].prototype().name() == proto.name()) {
+          ++copies_avail;
+        }
+      }
+    }
+    for (const TokenPrice& price : proto.token_prices()) {
+      auto it = state.items.find(price.token_item());
+      if (it != state.items.end() && price.count() > 0) {
+        copies_avail += state.character.CountItem(it->second) / price.count();
+      }
+    }
+    for (const StackableItem& stack : state.character.stackables()) {
+      if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
+        copies_avail += stack.count();
+      }
+    }
+    if (copies_avail < 3) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The rest of the shop's equipment: rings, emblem, medal and the free pets.
 // Nothing is measured, for the same reason as off-hands (plain stats, so a
 // higher tier is simply better), and a family takes as many as it has slots.
@@ -591,6 +647,11 @@ void BuyAccessories(GameState& state, bool budget) {
           }
         }
         if (target == EQUIP_SLOT_UNSPECIFIED) {
+          continue;
+        }
+        if (Policy().smart_equip && budget &&
+            !ReadyToReplaceStarred(
+                state, state.character.WornAt(kBossGear, target), *proto)) {
           continue;
         }
         if (budget && (!CanPayFor(state, *proto) || !BuyOne(state, *proto))) {
@@ -785,7 +846,7 @@ bool WearsCopyOf(const CharacterInstance& character, StatPreset gear,
 
 }  // namespace
 
-void WearBestFromBag(CharacterInstance& character) {
+void WearBestFromBag(CharacterInstance& character, bool empty_only) {
   const bool presets =
       character.proto().level() >= UnlockLevel(Feature::kEquipPresets);
   // Restart after every change, since equipping reorders the bag: the displaced
@@ -802,6 +863,44 @@ void WearBestFromBag(CharacterInstance& character) {
       if (bag[i].is_trace() || Shopped(proto) || proto.has_equipment_skill() ||
           !ReachedSymbolArea(character, proto) || !character.CanEquip(proto) ||
           WearsCopyOf(character, gear, proto)) {
+        continue;
+      }
+      if (Policy().smart_equip) {
+        EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
+        int weakest_level = std::numeric_limits<int>::max();
+        int weakest_stars = std::numeric_limits<int>::max();
+        for (EquipSlot slot : SlotFamily(proto.equip_slot())) {
+          const EquipInstance* worn = character.WornAt(gear, slot);
+          if (worn == nullptr) {
+            target = slot;
+            weakest_level = -1;
+            break;
+          }
+          if (worn->prototype().has_equipment_skill()) {
+            continue;
+          }
+          const int lv = worn->prototype().required_level();
+          const int st = worn->stars();
+          if (lv < weakest_level ||
+              (lv == weakest_level && st < weakest_stars)) {
+            target = slot;
+            weakest_level = lv;
+            weakest_stars = st;
+          }
+        }
+        if (target == EQUIP_SLOT_UNSPECIFIED) {
+          continue;
+        }
+        if (empty_only && weakest_level >= 0) {
+          continue;
+        }
+        if (weakest_level >= 0 && proto.required_level() <= weakest_level) {
+          continue;
+        }
+        if (character.Equip(i, gear, target)) {
+          moved = true;
+          break;
+        }
         continue;
       }
       WornGear::const_iterator worn =
@@ -989,6 +1088,12 @@ const EquipPrototype* BoxPick(const GameState& state,
     if (piece->equip_slot() == EQUIP_SLOT_PRIMARY_WEAPON &&
         (worn == nullptr ||
          worn->prototype().equip_type() != piece->equip_type())) {
+      continue;
+    }
+    if (Policy().smart_equip &&
+        !ReadyToReplaceStarred(state,
+                               character.WornAt(kBossGear, piece->equip_slot()),
+                               *piece)) {
       continue;
     }
     const int tier = worn == nullptr ? 0 : worn->prototype().required_level();
@@ -1210,9 +1315,15 @@ void WearSkillRings(GameState& state,
     return;
   }
   std::string key = std::to_string(held);
+  if (Policy().smart_equip) {
+    key += ":" + std::to_string(character.proto().job_stage());
+  }
   for (EquipSlot slot : SlotFamily(EQUIP_SLOT_RING)) {
     const EquipInstance* ring = character.WornAt(gear, slot);
     key += "," + (ring == nullptr ? std::string() : ring->name());
+    if (Policy().smart_equip && ring != nullptr) {
+      key += "*" + std::to_string(ring->stars());
+    }
   }
   if (*memo == key) {
     return;

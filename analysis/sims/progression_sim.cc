@@ -262,6 +262,11 @@ ABSL_FLAG(bool, fix_frenzy_purchase, true,
           "Corrected-baseline fix (c): hold back meso from gear and familiar "
           "spending to buy permanent-worthy rented buffs (notably Frenzy "
           "Totem at 50B) outright instead of renting indefinitely.");
+ABSL_FLAG(bool, policy_smart_equip, true,
+          "Policy fix: fix multi-slot WearBestFromBag (rings/pendants "
+          "replace weakest slot); gate high-star boss gear swaps on spares; "
+          "defer non-empty AfterFighting swaps to Restock; re-check Ring of "
+          "Restraint after 6th job and starring.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -2640,7 +2645,7 @@ void SpendHonor(Session& run) {
 // After a fight: wear what dropped. What it paid waits for the next look's
 // shopping, as a player spends once a session rather than after every boss.
 void AfterFighting(Session& run) {
-  WearBestFromBag(run.state.character);
+  WearBestFromBag(run.state.character, /*empty_only=*/Policy().smart_equip);
   run.purse.Note(run.state.character);
 }
 
@@ -4678,6 +4683,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_fix_bag_overflow), ";",
       absl::GetFlag(FLAGS_fix_accessory_overwrite), ";",
       absl::GetFlag(FLAGS_fix_frenzy_purchase), ";",
+      absl::GetFlag(FLAGS_policy_smart_equip), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -7331,6 +7337,7 @@ int main(int argc, char** argv) {
   policy.fix_accessory_overwrite =
       absl::GetFlag(FLAGS_fix_accessory_overwrite);
   policy.fix_frenzy_purchase = absl::GetFlag(FLAGS_fix_frenzy_purchase);
+  policy.smart_equip = absl::GetFlag(FLAGS_policy_smart_equip);
   ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);
