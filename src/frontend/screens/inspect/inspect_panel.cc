@@ -20,6 +20,7 @@
 #include "src/frontend/widgets/text/text_columns.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
+#include "src/item/upgrade/exceptional.h"
 #include "src/item/upgrade/flame.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/equip_set.pb.h"
@@ -888,6 +889,39 @@ void AppendPotentialRows(const Potential& potential, const std::string& title,
   }
 }
 
+// What the stages won add, paired the way GMS's hammers grant them: all four
+// stats, HP with MP, and both attacks.
+std::vector<std::string> ExceptionalLines(const EquipStats& stats) {
+  std::vector<std::string> lines;
+  auto add = [&lines](const std::string& label, int value) {
+    if (value > 0) {
+      lines.push_back(label + " +" + FormatWithCommas(value));
+    }
+  };
+  if (stats.str() == stats.dex() && stats.str() == stats.int_() &&
+      stats.str() == stats.luk()) {
+    add("All Stats", stats.str());
+  } else {
+    add("STR", stats.str());
+    add("DEX", stats.dex());
+    add("INT", stats.int_());
+    add("LUK", stats.luk());
+  }
+  if (stats.max_hp() == stats.max_mp()) {
+    add("Max HP / MP", stats.max_hp());
+  } else {
+    add("Max HP", stats.max_hp());
+    add("Max MP", stats.max_mp());
+  }
+  if (stats.attack() == stats.magic_attack()) {
+    add("ATT / M.ATT", stats.attack());
+  } else {
+    add("ATT", stats.attack());
+    add("M.ATT", stats.magic_attack());
+  }
+  return lines;
+}
+
 }  // namespace
 
 std::vector<CardRow> InspectPanel::PotentialRows(
@@ -898,7 +932,9 @@ std::vector<CardRow> InspectPanel::PotentialRows(
   const bool has_main = main.rank() != POTENTIAL_RANK_UNSPECIFIED;
   const bool has_bonus = bonus.rank() != POTENTIAL_RANK_UNSPECIFIED;
   const bool has_soul = soul.line() != SOUL_LINE_UNSPECIFIED;
-  if (!has_main && !has_bonus && !has_soul) {
+  const int stages = item.equip_state().exceptional_stages();
+  const bool has_exceptional = stages > 0;
+  if (!has_main && !has_bonus && !has_soul && !has_exceptional) {
     return {};
   }
   const int level = item.prototype().required_level();
@@ -908,6 +944,17 @@ std::vector<CardRow> InspectPanel::PotentialRows(
   }
   if (has_bonus) {
     AppendPotentialRows(bonus, "Bonus Potential", level, rows);
+  }
+  if (has_exceptional) {
+    const ExceptionalEnhancement& rule = item.prototype().exceptional();
+    rows.push_back(
+        TextRow(ftxui::text(" Exceptional: " + std::to_string(stages) + "/" +
+                            std::to_string(rule.limit()) + " ") |
+                ftxui::color(kExceptional)));
+    for (const std::string& line :
+         ExceptionalLines(ExceptionalStats(rule, stages))) {
+      rows.push_back(TextRow(ftxui::text("    " + line + " ")));
+    }
   }
   if (has_soul) {
     rows.push_back(TextRow(ftxui::hbox({

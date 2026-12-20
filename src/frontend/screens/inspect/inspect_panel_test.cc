@@ -297,6 +297,33 @@ TEST_F(InspectPanelTest, ShowsTheSoulUnderThePotentials) {
   EXPECT_NE(rendered.rfind("─", alone_name), std::string::npos);
 }
 
+// The Exceptional section shows only once a stage is won, under the bonus
+// potential, its lines adding up every stage.
+TEST_F(InspectPanelTest, ShowsExceptionalStagesUnderTheBonusPotential) {
+  EquipPrototype legacy = sword_;
+  ExceptionalEnhancement* rule = legacy.mutable_exceptional();
+  rule->set_hammer("Exceptional Hammer (Medal)");
+  rule->set_limit(3);
+  rule->mutable_per_stage()->set_attack(15);
+  rule->mutable_per_stage()->set_magic_attack(15);
+  InspectPanel panel;
+  EquipInstance fresh(legacy);
+  panel.SetItem(&fresh);
+  EXPECT_EQ(RenderWide(panel).find("Exceptional"), std::string::npos)
+      << "nothing at 0/3";
+
+  Equip state;
+  *state.mutable_bonus_potential() = WeaponPotential();
+  state.set_exceptional_stages(2);
+  EquipInstance hammered(legacy, state);
+  panel.SetItem(&hammered);
+  const std::string rendered = RenderWide(panel);
+  const size_t heading = rendered.find("Exceptional: 2/3");
+  ASSERT_NE(heading, std::string::npos) << rendered;
+  EXPECT_LT(rendered.find("Bonus Potential"), heading);
+  EXPECT_GT(rendered.find("ATT / M.ATT +30"), heading);
+}
+
 // --- stackable items ---
 
 // The same screen, reached the same way, for an item with a sentence instead of

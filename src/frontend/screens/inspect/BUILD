@@ -20,6 +20,7 @@ cc_library(
         "//src/frontend/widgets/text:text_columns",
         "//src/item",
         "//src/item:equip_instance",
+        "//src/item/upgrade:exceptional",
         "//src/item/upgrade:flame",
         "//src/protos:equip_proto_cc",
         "//src/protos:equip_set_proto_cc",
