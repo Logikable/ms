@@ -1230,7 +1230,14 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
       // piece, several stars lower with its scrolls intact, and the run
       // continues from there. That loop is what the offer's price solved.
       if (!RecoverBoom(state, owner, proto, spend)) {
-        waiting_.push_back({owner, proto});
+        const bool already_waiting = std::any_of(
+            waiting_.begin(), waiting_.end(),
+            [owner, &proto](const std::pair<StatPreset, EquipPrototype>& w) {
+              return w.first == owner && w.second.name() == proto.name();
+            });
+        if (!already_waiting) {
+          waiting_.push_back({owner, proto});
+        }
         break;
       }
       continue;
@@ -1458,9 +1465,56 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
   return state.character.Equip(state.character.inventory().size() - 1, owner);
 }
 
+namespace {
+
+bool IsWaitingStale(const CharacterInstance& character, StatPreset owner,
+                    const EquipPrototype& proto) {
+  if (!HasTraceInBag(character, proto.name())) {
+    return true;
+  }
+  int min_owner_level = std::numeric_limits<int>::max();
+  for (EquipSlot fam : SlotFamily(proto.equip_slot())) {
+    const EquipInstance* worn = Owned(character, owner, fam);
+    min_owner_level = std::min(
+        min_owner_level, worn == nullptr ? 0 : worn->prototype().required_level());
+  }
+  if (min_owner_level != std::numeric_limits<int>::max() &&
+      proto.required_level() < min_owner_level) {
+    return true;
+  }
+  const InventoryInstance& bag = character.inventory();
+  int best_trace_recovery = -1;
+  for (int i = 0; i < bag.size(); ++i) {
+    if (bag.equip_instance(i) == nullptr &&
+        bag[i].prototype().name() == proto.name()) {
+      best_trace_recovery = std::max(
+          best_trace_recovery, EquipInstance::RecoveryStars(bag[i].stars()));
+    }
+  }
+  for (EquipSlot fam : SlotFamily(proto.equip_slot())) {
+    const EquipInstance* worn = Owned(character, owner, fam);
+    if (worn != nullptr && worn->prototype().name() == proto.name() &&
+        worn->stars() >= best_trace_recovery) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+GearSpend GearShopper::RecoverWaiting(GameState& state) {
+  GearSpend spend;
+  RecoverWaiting(state, spend);
+  life_.Add(spend);
+  return spend;
+}
+
 void GearShopper::RecoverWaiting(GameState& state, GearSpend& spend) {
   for (auto it = waiting_.begin(); it != waiting_.end();) {
-    if (RecoverBoom(state, it->first, it->second, spend)) {
+    if (IsWaitingStale(state.character, it->first, it->second)) {
+      it = waiting_.erase(it);
+    } else if (RecoverBoom(state, it->first, it->second, spend)) {
       it = waiting_.erase(it);
     } else {
       ++it;
@@ -1523,7 +1577,17 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
             tproto.required_level() <
             MinWornLevelForSlot(state.character, tproto.equip_slot());
         const bool duplicate = !traces_seen.insert(tproto.name()).second;
-        if (obsolete || duplicate) {
+        const bool waiting_for = std::any_of(
+            waiting_.begin(), waiting_.end(),
+            [&tproto](const std::pair<StatPreset, EquipPrototype>& w) {
+              return w.second.name() == tproto.name();
+            });
+        const int rec_stars = EquipInstance::RecoveryStars(
+            state.character.inventory()[i].stars());
+        const bool superseded =
+            !waiting_for &&
+            WornStars(state.character, tproto.name()) >= rec_stars;
+        if (obsolete || duplicate || superseded) {
           spend.sold += state.character.SellEquip(i);
           continue;
         }

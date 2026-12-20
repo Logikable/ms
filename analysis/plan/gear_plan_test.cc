@@ -801,5 +801,245 @@ TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
   EXPECT_TRUE(character.ConsumableActive(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
 }
 
+TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
+  EquipPrototype eternal_hat = Sword();
+  eternal_hat.set_name("Eternal Hat");
+  eternal_hat.set_equip_slot(EQUIP_SLOT_HAT);
+  eternal_hat.set_required_level(250);
+  eternal_hat.clear_shop_price();
+  eternal_hat.add_unsupported_upgrades(UPGRADE_SCROLL);
+  eternal_hat.add_unsupported_upgrades(UPGRADE_CUBE);
+  TokenPrice* price = eternal_hat.add_token_prices();
+  price->set_token_item("kalos_token");
+  price->set_count(10);
+
+  Grow(260);
+  CharacterInstance& character = state_->character;
+  ItemPrototype token;
+  token.set_name("Kalos Token");
+  token.set_kind(ITEM_KIND_TOKEN);
+  token.set_currency_mark("K");
+  state_->items["kalos_token"] = token;
+  state_->equips["eternal_hat"] = eternal_hat;
+
+  // Equip a 20* Eternal Hat with a Legendary potential and boom it with no
+  // spares so the trace waits in the bag and shopper.waiting() tracks it.
+  Equip twenty;
+  twenty.set_stars(20);
+  twenty.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
+  character.PickUp(std::make_unique<EquipInstance>(eternal_hat, twenty));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = character.inventory().size() - 1; i >= 0; --i) {
+    if (character.inventory().equip_instance(i) != nullptr) {
+      character.SellEquip(i);
+    }
+  }
+  character.AddMeso(1'000'000'000'000'000LL);
+  GearShopper shopper{GearPlan()};
+  GearShopper::Candidate offer;
+  offer.slot = EQUIP_SLOT_HAT;
+  offer.gear = kBossGear;
+  offer.star = true;
+  offer.star_to = 30;
+  GearSpend boom_spend;
+  ASSERT_TRUE(shopper.Buy(*state_, offer, boom_spend));
+  ASSERT_EQ(character.WornAt(kFarmGear, EQUIP_SLOT_HAT), nullptr);
+  ASSERT_EQ(shopper.waiting().size(), 1);
+
+  // When 10 tokens arrive, RecoverWaiting before Outfit must spend them on
+  // restoring the starred/Legendary trace rather than letting Outfit craft a
+  // fresh 0* piece.
+  character.AddItem(state_->items.at("kalos_token"), 10);
+  GearSpend recovered = shopper.RecoverWaiting(*state_);
+  EXPECT_EQ(recovered.booms, 1);
+  EXPECT_EQ(shopper.life().booms, 1);
+  EXPECT_TRUE(shopper.waiting().empty());
+  EXPECT_EQ(character.CountItem(state_->items.at("kalos_token")), 0);
+
+  Outfit(*state_, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  const EquipInstance* worn = character.WornAt(kFarmGear, EQUIP_SLOT_HAT);
+  ASSERT_NE(worn, nullptr);
+  EXPECT_EQ(worn->prototype().name(), "Eternal Hat");
+  EXPECT_GE(worn->stars(), EquipInstance::RecoveryStars(20));
+  EXPECT_EQ(worn->equip_state().main_potential().rank(),
+            POTENTIAL_RANK_LEGENDARY);
+  int traces = 0;
+  for (int i = 0; i < character.inventory().size(); ++i) {
+    traces += character.inventory().equip_instance(i) == nullptr;
+  }
+  EXPECT_EQ(traces, 0);
+
+  // Subsequent tokens must not cause Outfit to craft a duplicate hat.
+  character.AddItem(state_->items.at("kalos_token"), 10);
+  Outfit(*state_, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  EXPECT_EQ(character.CountItem(state_->items.at("kalos_token")), 10);
+}
+
+TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
+  auto boom_into_waiting = [this](const EquipPrototype& proto, int stars) {
+    CharacterInstance& character = state_->character;
+    Equip eq;
+    eq.set_stars(stars);
+    character.PickUp(std::make_unique<EquipInstance>(proto, eq));
+    EXPECT_TRUE(character.Equip(character.inventory().size() - 1));
+    for (int i = character.inventory().size() - 1; i >= 0; --i) {
+      if (character.inventory().equip_instance(i) != nullptr) {
+        character.SellEquip(i);
+      }
+    }
+    character.AddMeso(1'000'000'000'000'000LL);
+    auto shopper = std::make_unique<GearShopper>(GearPlan());
+    GearShopper::Candidate offer;
+    offer.slot = proto.equip_slot();
+    offer.gear = kBossGear;
+    offer.star = true;
+    offer.star_to = 30;
+    GearSpend spend;
+    EXPECT_TRUE(shopper->Buy(*state_, offer, spend));
+    EXPECT_EQ(shopper->waiting().size(), 1);
+    return shopper;
+  };
+
+  EquipPrototype arcane_hat = Sword();
+  arcane_hat.set_name("Arcane Hat");
+  arcane_hat.set_equip_slot(EQUIP_SLOT_HAT);
+  arcane_hat.set_required_level(200);
+  arcane_hat.clear_shop_price();
+  arcane_hat.add_unsupported_upgrades(UPGRADE_SCROLL);
+  arcane_hat.add_unsupported_upgrades(UPGRADE_CUBE);
+
+  EquipPrototype eternal_hat = arcane_hat;
+  eternal_hat.set_name("Eternal Hat");
+  eternal_hat.set_required_level(250);
+  TokenPrice* price = eternal_hat.add_token_prices();
+  price->set_token_item("kalos_token");
+  price->set_count(10);
+
+  // Case 1: trace removed from bag -> waiting_ entry is pruned.
+  Grow(260);
+  ItemPrototype token;
+  token.set_name("Kalos Token");
+  token.set_kind(ITEM_KIND_TOKEN);
+  token.set_currency_mark("K");
+  state_->items["kalos_token"] = token;
+  {
+    std::unique_ptr<GearShopper> shopper = boom_into_waiting(eternal_hat, 20);
+    for (int i = state_->character.inventory().size() - 1; i >= 0; --i) {
+      if (state_->character.inventory().equip_instance(i) == nullptr) {
+        state_->character.SellEquip(i);
+      }
+    }
+    shopper->RecoverWaiting(*state_);
+    EXPECT_TRUE(shopper->waiting().empty());
+  }
+
+  // Case 2: strictly higher-level gear already worn -> stale lower-tier entry
+  // is pruned instead of overwriting the higher-level piece.
+  Grow(260);
+  state_->items["kalos_token"] = token;
+  {
+    std::unique_ptr<GearShopper> shopper = boom_into_waiting(arcane_hat, 20);
+    state_->character.PickUp(std::make_unique<EquipInstance>(eternal_hat));
+    ASSERT_TRUE(
+        state_->character.Equip(state_->character.inventory().size() - 1));
+    state_->character.PickUp(std::make_unique<EquipInstance>(arcane_hat));
+    shopper->RecoverWaiting(*state_);
+    EXPECT_TRUE(shopper->waiting().empty());
+    ASSERT_NE(state_->character.WornAt(kFarmGear, EQUIP_SLOT_HAT), nullptr);
+    EXPECT_EQ(
+        state_->character.WornAt(kFarmGear, EQUIP_SLOT_HAT)->prototype().name(),
+        "Eternal Hat");
+  }
+
+  // Case 3: same-name replacement already worn at >= trace recovery stars ->
+  // stale entry is pruned without spending tokens or downgrading stars.
+  Grow(260);
+  state_->items["kalos_token"] = token;
+  {
+    std::unique_ptr<GearShopper> shopper = boom_into_waiting(eternal_hat, 20);
+    int trace_recovery = 0;
+    for (int i = 0; i < state_->character.inventory().size(); ++i) {
+      if (state_->character.inventory().equip_instance(i) == nullptr) {
+        trace_recovery = std::max(
+            trace_recovery,
+            EquipInstance::RecoveryStars(state_->character.inventory()[i].stars()));
+      }
+    }
+    const int replacement_stars = trace_recovery + 1;
+    Equip replacement;
+    replacement.set_stars(replacement_stars);
+    state_->character.PickUp(
+        std::make_unique<EquipInstance>(eternal_hat, replacement));
+    ASSERT_TRUE(
+        state_->character.Equip(state_->character.inventory().size() - 1));
+    state_->character.AddItem(state_->items.at("kalos_token"), 10);
+    shopper->RecoverWaiting(*state_);
+    EXPECT_TRUE(shopper->waiting().empty());
+    EXPECT_EQ(state_->character.CountItem(state_->items.at("kalos_token")), 10);
+    EXPECT_EQ(state_->character.WornAt(kFarmGear, EQUIP_SLOT_HAT)->stars(),
+              replacement_stars);
+  }
+}
+
+TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
+  EquipPrototype face = Sword();
+  face.set_name("Berserked");
+  face.set_equip_slot(EQUIP_SLOT_FACE_ACCESSORY);
+  face.set_required_level(160);
+  face.clear_shop_price();
+  face.add_unsupported_upgrades(UPGRADE_SCROLL);
+  face.add_unsupported_upgrades(UPGRADE_CUBE);
+
+  Grow(260);
+  CharacterInstance& character = state_->character;
+  // Farm preset wears a 19* copy; boss preset wears its own 20* copy.
+  Equip farm_eq;
+  farm_eq.set_stars(19);
+  character.PickUp(std::make_unique<EquipInstance>(face, farm_eq));
+  ASSERT_TRUE(
+      character.Equip(character.inventory().size() - 1, kFarmGear));
+  Equip boss_eq;
+  boss_eq.set_stars(20);
+  boss_eq.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
+  character.PickUp(std::make_unique<EquipInstance>(face, boss_eq));
+  ASSERT_TRUE(
+      character.Equip(character.inventory().size() - 1, kBossGear));
+  for (int i = character.inventory().size() - 1; i >= 0; --i) {
+    if (character.inventory().equip_instance(i) != nullptr) {
+      character.SellEquip(i);
+    }
+  }
+
+  // Boom the boss preset's own copy with no spares. kBossGear now inherits
+  // kFarmGear's 19* copy, so RecoverWaiting must NOT treat the kBossGear
+  // entry as stale.
+  character.AddMeso(1'000'000'000'000'000LL);
+  GearShopper shopper{GearPlan()};
+  GearShopper::Candidate offer;
+  offer.slot = EQUIP_SLOT_FACE_ACCESSORY;
+  offer.gear = kBossGear;
+  offer.star = true;
+  offer.star_to = 30;
+  GearSpend spend;
+  ASSERT_TRUE(shopper.Buy(*state_, offer, spend));
+  ASSERT_TRUE(character.InheritsSlot(kBossGear, EQUIP_SLOT_FACE_ACCESSORY));
+  ASSERT_EQ(shopper.waiting().size(), 1);
+
+  // Calling RecoverWaiting with no spare yet must keep the kBossGear entry.
+  shopper.RecoverWaiting(*state_);
+  EXPECT_EQ(shopper.waiting().size(), 1);
+
+  // Once a spare drops, RecoverWaiting restores kBossGear's own Legendary copy.
+  character.PickUp(std::make_unique<EquipInstance>(face));
+  shopper.RecoverWaiting(*state_);
+  EXPECT_TRUE(shopper.waiting().empty());
+  EXPECT_FALSE(character.InheritsSlot(kBossGear, EQUIP_SLOT_FACE_ACCESSORY));
+  const EquipInstance* boss_worn =
+      character.WornAt(kBossGear, EQUIP_SLOT_FACE_ACCESSORY);
+  ASSERT_NE(boss_worn, nullptr);
+  EXPECT_EQ(boss_worn->equip_state().main_potential().rank(),
+            POTENTIAL_RANK_LEGENDARY);
+}
+
 }  // namespace
 }  // namespace ms

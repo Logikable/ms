@@ -216,10 +216,21 @@ class GearShopper {
   // items worth nothing to keep, so the next drop doesn't land in a full bag.
   GearSpend Spend(GameState& state);
 
+  // Restores boomed pieces whose copy or tokens are now on hand and prunes
+  // stale entries from waiting_. Callers should invoke this before
+  // WearBestFromBag or Outfit so recovery claims dropped spares and tokens
+  // before a fresh 0-star piece is equipped or crafted.
+  GearSpend RecoverWaiting(GameState& state);
+
   // Everything this shopper has bought over its lifetime, where the character's
   // spending is read from.
   const GearSpend& life() const {
     return life_;
+  }
+
+  // Boomed pieces still awaiting a replacement copy or tokens.
+  const std::vector<std::pair<StatPreset, EquipPrototype>>& waiting() const {
+    return waiting_;
   }
 
   // The yardstick this shopper judges against. Exposed so every other plan

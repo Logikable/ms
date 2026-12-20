@@ -1126,6 +1126,9 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   ledger.boxes_opened += OpenBoxes(state);
   PolishRings(state);
   UseExceptionalHammers(state);
+  // Restore boomed pieces before WearBestFromBag or Outfit can equip a fresh
+  // 0-star drop/box copy or spend a waiting trace's tokens on a new piece.
+  GearSpend recovered = shopper.RecoverWaiting(state);
   // Wear dropped gear before buying, so the weapon measurement sees the rest of
   // the outfit. Spare symbols are absorbed at the same time to free bag rows.
   WearBestFromBag(state.character);
@@ -1167,7 +1170,8 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   GearSpend spent = shopper.Spend(state);
   ledger.buffs.bought += spent.consumable_unlocks;
   ++ledger.looks;
-  if (spent.meso() == 0 && spent.consumable_unlocks == 0) {
+  if (spent.meso() == 0 && recovered.meso() == 0 &&
+      spent.consumable_unlocks == 0) {
     ++ledger.zero_spend_looks;
   }
   purse.Note(state.character);
@@ -2642,9 +2646,11 @@ void SpendHonor(Session& run) {
   }
 }
 
-// After a fight: wear what dropped. What it paid waits for the next look's
+// After a fight: restore any boomed piece whose spare/tokens just dropped,
+// then wear any remaining upgrades. What it paid waits for the next look's
 // shopping, as a player spends once a session rather than after every boss.
 void AfterFighting(Session& run) {
+  run.shopper.RecoverWaiting(run.state);
   WearBestFromBag(run.state.character, /*empty_only=*/Policy().smart_equip);
   run.purse.Note(run.state.character);
 }
@@ -4525,6 +4531,9 @@ void RestockAtCap(Session& run, const CombatParams& params,
   run.climb.ledger.boxes_opened += OpenBoxes(run.state);
   PolishRings(run.state);
   UseExceptionalHammers(run.state);
+  // Restore boomed pieces before WearBestFromBag or Outfit can equip a fresh
+  // 0-star drop/box copy or spend a waiting trace's tokens on a new piece.
+  GearSpend recovered = run.shopper.RecoverWaiting(run.state);
   WearBestFromBag(run.state.character);
   CollectSymbols(run.state.character);
   // Before the shelf, for the same reason the climb does it before Retool.
@@ -4545,7 +4554,8 @@ void RestockAtCap(Session& run, const CombatParams& params,
                    run.climb.ledger);
   GearSpend cap_spent = run.shopper.Spend(run.state);
   ++run.climb.ledger.looks;
-  if (cap_spent.meso() == 0 && cap_spent.consumable_unlocks == 0) {
+  if (cap_spent.meso() == 0 && recovered.meso() == 0 &&
+      cap_spent.consumable_unlocks == 0) {
     ++run.climb.ledger.zero_spend_looks;
   }
   if (cap_spent.consumable_unlocks > 0) {
