@@ -33,6 +33,11 @@ std::string RingLevelRange(const RingBox& box);
 // the level it works on.
 bool GrindstonePolishes(const ItemPrototype& stone, const EquipPrototype& ring);
 
+// The grindstone in `items` that polishes `ring`, or nullptr.
+const ItemPrototype* GrindstoneFor(
+    const EquipPrototype& ring,
+    const std::map<std::string, ItemPrototype>& items);
+
 // The chance a polish with `stones` of `stone` succeeds, and its meso cost.
 // `stones` is clamped to 1..max_stones.
 double PolishChance(const Grindstone& stone, int stones);

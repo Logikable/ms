@@ -329,3 +329,43 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "polish_panel",
+    srcs = ["polish_panel.cc"],
+    hdrs = ["polish_panel.h"],
+    deps = [
+        "//src/combat:damage",
+        "//src/frontend:types",
+        "//src/frontend/widgets:chrome",
+        "//src/frontend/widgets/prompts:confirm_prompt",
+        "//src/frontend/widgets/text:colors",
+        "//src/frontend/widgets/text:format",
+        "//src/frontend/widgets/text:keys",
+        "//src/item:equip_instance",
+        "//src/item:ring_box",
+        "//src/protos:item_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@ftxui//:component",
+        "@ftxui//:dom",
+    ],
+)
+
+cc_test(
+    name = "polish_panel_test",
+    size = "small",
+    srcs = ["polish_panel_test.cc"],
+    deps = [
+        ":polish_panel",
+        "//src/frontend/testing:panel_test_base",
+        "//src/item:equip_instance",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "//src/testing:prototypes",
+        "@ftxui//:component",
+        "@ftxui//:dom",
+        "@ftxui//:screen",
+        "@googletest//:gtest_main",
+    ],
+)

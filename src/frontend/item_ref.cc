@@ -50,6 +50,15 @@ StarForceOutcome StarForceItem(CharacterInstance& character, ItemRef ref) {
   return character.StarForceInventory(ref.index());
 }
 
+RollOutcome PolishItem(CharacterInstance& character, ItemRef ref,
+                       const ItemPrototype& stone,
+                       const std::map<std::string, EquipPrototype>& equips) {
+  if (ref.equipped()) {
+    return character.PolishRing(ref.slot(), stone, 1, equips, ref.preset());
+  }
+  return character.PolishInventoryRing(ref.index(), stone, 1, equips);
+}
+
 RollOutcome HammerItem(CharacterInstance& character, ItemRef ref) {
   if (ref.equipped()) {
     return character.EnhanceExceptional(ref.slot(), 1, ref.preset());

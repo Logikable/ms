@@ -2280,6 +2280,50 @@ TEST_F(TuiControllerTest, AHammerFromTheMenuWinsTheFirstStage) {
   EXPECT_EQ(controller_->screen(), kHammer);
 }
 
+// A ring a held grindstone works on offers Polish right after Inspect; a sure
+// stone moves it up a level, and with nothing left to polish the result closes
+// the screen.
+TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
+  for (int level : {4, 5}) {
+    EquipPrototype ring;
+    ring.set_name("Continuous Ring Lv. " + std::to_string(level));
+    ring.set_equip_slot(EQUIP_SLOT_CONT_RING);
+    ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+    ring.mutable_equipment_skill()->set_skill("Continuous Ring");
+    ring.mutable_equipment_skill()->set_level(level);
+    state_->equips["cont" + std::to_string(level)] = ring;
+  }
+  ItemPrototype life;
+  life.set_name("Grindstone of Life");
+  life.mutable_grindstone()->set_ring_level(4);
+  life.mutable_grindstone()->set_chance_per_stone(1.0);
+  life.mutable_grindstone()->set_max_stones(10);
+  state_->items["grindstone_of_life"] = life;
+  equip_panel_->UseItems(&state_->items);
+  state_->character.AddItem(life, 1);
+  state_->character.PickUp(
+      std::make_unique<EquipInstance>(state_->equips.at("cont4")));
+  ASSERT_TRUE(state_->character.Equip(0));
+  RenderEquipPanel();
+
+  controller_->OpenEquipMenu();
+  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
+  controller_->OnEvent(ftxui::Event::ArrowDown);  // Polish
+  controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kPolish);
+  controller_->OnEvent(ftxui::Event::Return);  // open confirm bar
+  controller_->OnEvent(ftxui::Event::Return);  // confirm
+
+  ASSERT_EQ(controller_->screen(), kPolishResult);
+  EXPECT_EQ(controller_->polish_result().outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(controller_->polish_result().level_before, 4);
+  EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_CONT_RING)
+                ->name(),
+            "Continuous Ring Lv. 5");
+  controller_->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kMain);
+}
+
 // --- Star Force via equip panel ---
 
 TEST_F(TuiControllerTest, StarForceActionGoesToStarForce) {

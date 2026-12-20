@@ -69,6 +69,11 @@ ScrollOutcome ScrollItem(CharacterInstance& character, ItemRef ref,
 // item moves to the bag as a trace, and a bag item is replaced in place.
 StarForceOutcome StarForceItem(CharacterInstance& character, ItemRef ref);
 
+// One grindstone polish with one `stone` on the ring `ref` names.
+RollOutcome PolishItem(CharacterInstance& character, ItemRef ref,
+                       const ItemPrototype& stone,
+                       const std::map<std::string, EquipPrototype>& equips);
+
 // One Exceptional Enhancement attempt with one hammer on the item `ref` names.
 RollOutcome HammerItem(CharacterInstance& character, ItemRef ref);
 

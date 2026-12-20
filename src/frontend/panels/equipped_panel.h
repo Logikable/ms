@@ -26,6 +26,7 @@
 
 #include <chrono>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,7 @@
 #include "src/frontend/widgets/text/marquee.h"
 #include "src/frontend/widgets/text/text_field.h"
 #include "src/protos/equip.pb.h"
+#include "src/protos/item.pb.h"
 
 namespace ms {
 
@@ -57,6 +59,11 @@ class EquippedPanel {
   // opens the panel to fill the screen and closes it again.
   ftxui::Component MakeComponent(std::function<void()> on_enter,
                                  std::function<void()> on_expand = nullptr);
+  // The item catalog, which says what each grindstone polishes. Without it no
+  // ring offers Polish.
+  void UseItems(const std::map<std::string, ItemPrototype>* items) {
+    items_ = items;
+  }
   void OpenMenu();
   // Handles Up, Down, Escape and Return for the item context menu and runs the
   // selected action. Returns the next screen state.
@@ -224,6 +231,7 @@ class EquippedPanel {
   CharacterInstance& character_;
   // Not const, because following a gold trail is recorded on the account.
   AccountInstance& account_;
+  const std::map<std::string, ItemPrototype>* items_ = nullptr;
   int& panel_focus_;
   // See SetWidth.
   int width_ = kRightColumnMin;

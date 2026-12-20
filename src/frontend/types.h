@@ -76,6 +76,9 @@ enum Screen : int {
   // Hammer from an item menu, laid out like Star Force.
   kHammer,
   kHammerResult,
+  // Polish on a Special Skill Ring's menu, laid out like Star Force.
+  kPolish,
+  kPolishResult,
   // Cubing from an item menu: the cube shelf and the item's card, with the
   // cube's confirmation between them. The only screen whose Confirm doesn't
   // close the screen under it.
@@ -250,21 +253,23 @@ enum MenuItem : int {
   // An Arcane Symbol's own action, which no other item shows. It swaps places
   // with Equip: a spare is equipped while that area's slot is empty, and fed
   // into the worn one once it isn't.
-  kMenuCombine = 2,
-  kMenuScroll = 3,
-  kMenuStarForce = 4,
+  // A Special Skill Ring's alone, when a grindstone works on its level.
+  kMenuPolish = 2,
+  kMenuCombine = 3,
+  kMenuScroll = 4,
+  kMenuStarForce = 5,
   // The last upgrades a piece gets, after the two that shape it.
-  kMenuCube = 5,
-  kMenuFlame = 6,
+  kMenuCube = 6,
+  kMenuFlame = 7,
   // A Pitched or Brilliant Boss piece's alone.
-  kMenuHammer = 7,
+  kMenuHammer = 8,
   // A weapon's alone.
-  kMenuSoul = 8,
-  kMenuRecover = 9,
+  kMenuSoul = 9,
+  kMenuRecover = 10,
   // The two entries that get rid of the item, above Close. The cursor doesn't
   // start on them, since they can't be undone.
-  kMenuSell = 10,
-  kMenuMultiSell = 11,
+  kMenuSell = 11,
+  kMenuMultiSell = 12,
 };
 // Entries of the worn-gear context menu, from Enter in the Equipped panel's
 // Gear tab. Shorter than the bag's: worn items can't be sold or combined, and
@@ -272,16 +277,17 @@ enum MenuItem : int {
 enum GearMenuItem : int {
   kGearMenuUnequip = 0,
   kGearMenuInspect = 1,
+  kGearMenuPolish = 2,
   // The upgrades in the order a piece gets them: scrolls fill the slots, stars
   // wait for the slots to be full, and cubes and flames are what's left once
   // it is finished.
-  kGearMenuScroll = 2,
-  kGearMenuStarForce = 3,
-  kGearMenuCube = 4,
-  kGearMenuFlame = 5,
-  kGearMenuHammer = 6,
-  kGearMenuSoul = 7,
-  kGearMenuClose = 8,
+  kGearMenuScroll = 3,
+  kGearMenuStarForce = 4,
+  kGearMenuCube = 5,
+  kGearMenuFlame = 6,
+  kGearMenuHammer = 7,
+  kGearMenuSoul = 8,
+  kGearMenuClose = 9,
 };
 // Entries of the Arcane Symbol context menu, from Enter in the Symbols tab. The
 // first two are at the same positions as on the item menu, so the unequip and
@@ -398,6 +404,12 @@ struct HammerResult {
   RollOutcome outcome = RollOutcome::kFailed;
   std::string equip_name;
   int stage_before = 0;
+};
+
+struct PolishResult {
+  RollOutcome outcome = RollOutcome::kFailed;
+  std::string equip_name;
+  int level_before = 0;
 };
 
 struct TraceRecoveryResult {

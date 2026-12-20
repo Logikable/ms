@@ -75,6 +75,17 @@ bool GrindstonePolishes(const ItemPrototype& stone,
          ring.equipment_skill().level() == stone.grindstone().ring_level();
 }
 
+const ItemPrototype* GrindstoneFor(
+    const EquipPrototype& ring,
+    const std::map<std::string, ItemPrototype>& items) {
+  for (const auto& [key, stone] : items) {
+    if (GrindstonePolishes(stone, ring)) {
+      return &stone;
+    }
+  }
+  return nullptr;
+}
+
 namespace {
 
 int ClampStones(const Grindstone& stone, int stones) {

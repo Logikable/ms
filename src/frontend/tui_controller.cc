@@ -40,6 +40,7 @@
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
+#include "src/item/ring_box.h"
 #include "src/multiplayer/trade_exchange.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/equip.pb.h"
@@ -1339,6 +1340,10 @@ bool TuiController::OnScreenEvent(ftxui::Event event) {
       return OnHammerEvent(event);
     case kHammerResult:
       return OnHammerResultEvent(event);
+    case kPolish:
+      return OnPolishEvent(event);
+    case kPolishResult:
+      return OnPolishResultEvent(event);
     case kTraceRecover:
       return OnTraceRecoverEvent(event);
     case kTraceRecoverResult:
@@ -1512,13 +1517,19 @@ void TuiController::EnsureFocusIsVisible() {
 
 Screen TuiController::SeedUpgradeScreen(Screen next) {
   if (next != kScrollSelect && next != kStarForce && next != kCubing &&
-      next != kFlaming && next != kSouling && next != kHammer) {
+      next != kFlaming && next != kSouling && next != kHammer &&
+      next != kPolish) {
     return next;
   }
   // All four act on the item under the cursor. It is resolved here so nothing
   // later needs to check which panel had focus.
   subject_ = SelectedItem();
   if (next == kScrollSelect) {
+    OpenInspectCards();
+  }
+  if (next == kPolish) {
+    polish_panel_.ResetConfirm();
+    preview_inspect_panel_.Reset();
     OpenInspectCards();
   }
   if (next == kHammer) {
@@ -2595,6 +2606,84 @@ bool TuiController::OnHammerEvent(ftxui::Event event) {
     hammer_result_ = {HammerItem(state_.character, subject_),
                       item->prototype().name(), stage};
     OpenNotice(kHammerResult);
+  }
+  return true;
+}
+
+const EquipInstance* TuiController::polish_item() const {
+  if (screen_ != kPolish) {
+    return nullptr;
+  }
+  return subject_.GetInstance(state_.character);
+}
+
+const ItemPrototype* TuiController::polish_stone() const {
+  const EquipInstance* ring = polish_item();
+  return ring == nullptr ? nullptr
+                         : GrindstoneFor(ring->prototype(), state_.items);
+}
+
+const Skill* TuiController::polish_skill() const {
+  const EquipInstance* ring = polish_item();
+  if (ring == nullptr) {
+    return nullptr;
+  }
+  for (const auto& [key, skill] : state_.skills) {
+    if (skill.name() == ring->prototype().equipment_skill().skill()) {
+      return &skill;
+    }
+  }
+  return nullptr;
+}
+
+// Hammer's keys, on a ring and a grindstone.
+bool TuiController::OnPolishEvent(ftxui::Event event) {
+  const bool busy = polish_panel_.IsConfirming();
+  if (IsBack(event) && !busy) {
+    screen_ = kMain;
+    return true;
+  }
+  const EquipInstance* ring = polish_item();
+  const ItemPrototype* stone = polish_stone();
+  if (!busy && stone != nullptr && IsSwitchPanel(event)) {
+    right_card_focused_ = !right_card_focused_;
+    return true;
+  }
+  if (!busy &&
+      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
+    const int delta = event == ftxui::Event::ArrowUp ? -1 : 1;
+    (right_card_focused_ ? preview_inspect_panel_ : inspect_panel_)
+        .ScrollBy(delta);
+    return true;
+  }
+  polish_panel_.SetItem(
+      ring, stone, polish_skill(), state_.character.meso(),
+      stone == nullptr ? 0 : state_.character.CountItem(*stone));
+  const ConfirmChoice choice = polish_panel_.OnEvent(event);
+  if (choice == ConfirmChoice::kCancelled) {
+    screen_ = kMain;
+    return true;
+  }
+  if (choice == ConfirmChoice::kConfirmed && stone != nullptr) {
+    const std::string name = ring->prototype().name();
+    const int level = ring->prototype().equipment_skill().level();
+    polish_result_ = {
+        PolishItem(state_.character, subject_, *stone, state_.equips), name,
+        level};
+    OpenNotice(kPolishResult);
+  }
+  return true;
+}
+
+// A won polish leaves a ring no grindstone may work on, so the screen closes
+// then; a failure goes back for another try.
+bool TuiController::OnPolishResultEvent(ftxui::Event event) {
+  if (notice_prompt_.OnEvent(event)) {
+    polish_panel_.ResetConfirm();
+    screen_ = kPolish;
+    if (polish_stone() == nullptr) {
+      screen_ = kMain;
+    }
   }
   return true;
 }

@@ -177,6 +177,8 @@ class Tui {
   ftxui::Element RenderStarForce();
   ftxui::Element RenderStarForceResult();
   ftxui::Element RenderHammer();
+  ftxui::Element RenderPolish();
+  ftxui::Element RenderPolishResult();
   ftxui::Element RenderHammerResult();
   // The three columns, from the cache. Both callers draw it.
   ftxui::Element StarForceColumns();
@@ -273,6 +275,7 @@ class Tui {
   std::optional<EquipInstance> star_force_before_;
   std::optional<EquipInstance> star_force_after_;
   std::optional<EquipInstance> hammer_after_;
+  std::optional<EquipInstance> polish_after_;
   TraceRecoverPanel trace_recover_panel_;
   SellPanel sell_panel_;
   SellEquipPanel sell_equip_panel_;

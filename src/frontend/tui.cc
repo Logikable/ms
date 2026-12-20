@@ -58,6 +58,7 @@
 #include "src/frontend/widgets/text/text_columns.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
+#include "src/item/ring_box.h"
 #include "src/multiplayer/protocol.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -198,6 +199,8 @@ Tui::Tui(GameState& state, std::string save_path, std::string server, bool bgm)
   player_item_panel_.UseCharacter(player_inspect_panel_.character());
   inspect_panel_.UseSkills(state.skills);
   preview_inspect_panel_.UseSkills(state.skills);
+  equip_panel_.UseItems(&state.items);
+  inventory_panel_.UseItems(&state.items);
   player_item_panel_.UseSkills(state.skills);
 }
 
@@ -1025,6 +1028,50 @@ ftxui::Element Tui::RenderHammer() {
   return SideBySide(std::move(cards));
 }
 
+// Hammer's layout, the After card the ring a level up.
+ftxui::Element Tui::RenderPolish() {
+  const EquipInstance* ring = controller_.polish_item();
+  const ItemPrototype* stone = controller_.polish_stone();
+  PolishPanel& panel = controller_.polish_panel();
+  panel.SetItem(ring, stone, controller_.polish_skill(),
+                state_.character.meso(),
+                stone == nullptr ? 0 : state_.character.CountItem(*stone));
+  if (ring == nullptr) {
+    return Centred(panel.Render());
+  }
+  polish_after_.reset();
+  const EquipmentSkill& granted = ring->prototype().equipment_skill();
+  const EquipPrototype* next =
+      RingAt(granted.skill(), granted.level() + 1, state_.equips);
+  if (stone != nullptr && next != nullptr) {
+    Equip state = ring->equip_state();
+    state.set_equip_name(next->name());
+    polish_after_.emplace(*next, state);
+  }
+  const int rows = ftxui::Terminal::Size().dimy;
+  const bool right = controller_.right_card_focused();
+  const bool two_cards = polish_after_.has_value();
+  inspect_panel_.SetItem(ring);
+  inspect_panel_.SetMaxRows(rows);
+  ftxui::Elements cards;
+  cards.push_back(
+      inspect_panel_.RenderItemOnly(two_cards && !right, " Before "));
+  cards.push_back(panel.Render());
+  if (two_cards) {
+    preview_inspect_panel_.SetItem(&*polish_after_);
+    preview_inspect_panel_.SetMaxRows(rows);
+    cards.push_back(preview_inspect_panel_.RenderItemOnly(right, " After "));
+  }
+  return SideBySide(std::move(cards));
+}
+
+ftxui::Element Tui::RenderPolishResult() {
+  ftxui::Element result =
+      controller_.polish_panel().RenderResult(controller_.polish_result());
+  return Overlay(Centred(controller_.polish_panel().Render()),
+                 std::move(result));
+}
+
 ftxui::Element Tui::RenderHammerResult() {
   ftxui::Element result =
       controller_.hammer_panel().RenderResult(controller_.hammer_result());
@@ -1403,6 +1450,10 @@ ftxui::Element Tui::RenderScreen() {
       return RenderHammer();
     case kHammerResult:
       return RenderHammerResult();
+    case kPolish:
+      return RenderPolish();
+    case kPolishResult:
+      return RenderPolishResult();
     case kTraceRecover:
       return RenderTraceRecover();
     case kTraceRecoverResult:

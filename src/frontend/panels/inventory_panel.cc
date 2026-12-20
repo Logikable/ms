@@ -21,6 +21,7 @@
 #include "src/frontend/widgets/text/keys.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
+#include "src/item/ring_box.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
 
@@ -52,8 +53,8 @@ InventoryPanel::InventoryPanel(CharacterInstance& character,
     : character_(character),
       account_(account),
       panel_focus_(panel_focus),
-      menu_({"Equip", "Inspect", "Combine", "Scroll", "Star Force", "Cube",
-             "Flame", "Hammer", "Soul", "Recover", "Sell", "Multi-Sell",
+      menu_({"Equip", "Inspect", "Polish", "Combine", "Scroll", "Star Force",
+             "Cube", "Flame", "Hammer", "Soul", "Recover", "Sell", "Multi-Sell",
              "Close"}),
       stack_menu_({"Open", "Inspect", "Sell", "Multi-Sell", "Close"}),
       tab_menu_({"Sort", "Close"}) {
@@ -238,6 +239,7 @@ void InventoryPanel::OpenSymbolMenu(const EquipInstance& symbol) {
   menu_.Hide(kMenuFlame);
   menu_.Hide(kMenuHammer);
   menu_.Hide(kMenuSoul);
+  menu_.Hide(kMenuPolish);
   auto worn = character_.equipped().find(symbol.prototype().equip_slot());
   if (worn != character_.equipped().end()) {
     menu_.Hide(kMenuAction);
@@ -305,6 +307,14 @@ void InventoryPanel::HideRefusedUpgrades(const EquipInstance& equip) {
   if (!equip.CanTakeSoul()) {
     menu_.Hide(kMenuSoul);
   }
+  // Grey while no stone of the ring's grindstone is held.
+  const ItemPrototype* stone =
+      items_ == nullptr ? nullptr : GrindstoneFor(equip.prototype(), *items_);
+  if (stone == nullptr) {
+    menu_.Hide(kMenuPolish);
+  } else if (character_.CountItem(*stone) < 1) {
+    menu_.Disable(kMenuPolish);
+  }
   // Grey once every stage is won, as Star Force is at max stars.
   if (!equip.prototype().has_exceptional()) {
     menu_.Hide(kMenuHammer);
@@ -355,6 +365,7 @@ void InventoryPanel::OpenEquipMenu() {
     menu_.Hide(kMenuFlame);
     menu_.Hide(kMenuHammer);
     menu_.Hide(kMenuSoul);
+    menu_.Hide(kMenuPolish);
     return;
   }
   menu_.Hide(kMenuRecover);  // only traces can be recovered
@@ -477,6 +488,9 @@ Screen InventoryPanel::OnEquipMenuEvent(ftxui::Event event,
   if (menu_.selected() == kMenuFlame) {
     FollowedToAction(Feature::kFlame, account_);
     return kFlaming;
+  }
+  if (menu_.selected() == kMenuPolish) {
+    return kPolish;
   }
   if (menu_.selected() == kMenuHammer) {
     return kHammer;

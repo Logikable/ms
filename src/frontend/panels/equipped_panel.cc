@@ -26,6 +26,7 @@
 #include "src/item/equip_stats.h"
 #include "src/item/inventory.h"
 #include "src/item/item.h"
+#include "src/item/ring_box.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 
@@ -52,8 +53,8 @@ EquippedPanel::EquippedPanel(CharacterInstance& character,
     : character_(character),
       account_(account),
       panel_focus_(panel_focus),
-      menu_({"Unequip", "Inspect", "Scroll", "Star Force", "Cube", "Flame",
-             "Hammer", "Soul", "Close"}),
+      menu_({"Unequip", "Inspect", "Polish", "Scroll", "Star Force", "Cube",
+             "Flame", "Hammer", "Soul", "Close"}),
       symbol_menu_({"Unequip", "Inspect", "Level Up", "Close"}),
       familiar_menu_(
           {"Inspect", "Switch", "Rename", "Level Up", "Cube", "Close"}) {
@@ -276,6 +277,7 @@ void EquippedPanel::HideRefusedEntries(EquipSlot slot) {
   if (slot == EQUIP_SLOT_UNSPECIFIED) {
     menu_.Hide(kGearMenuSoul);
     menu_.Hide(kGearMenuHammer);
+    menu_.Hide(kGearMenuPolish);
     return;
   }
   // A preset can only unequip its own items. An inherited item belongs to the
@@ -298,6 +300,14 @@ void EquippedPanel::HideRefusedEntries(EquipSlot slot) {
   }
   if (!item.CanTakeSoul()) {
     menu_.Hide(kGearMenuSoul);
+  }
+  // Grey while no stone of the ring's grindstone is held.
+  const ItemPrototype* stone =
+      items_ == nullptr ? nullptr : GrindstoneFor(item.prototype(), *items_);
+  if (stone == nullptr) {
+    menu_.Hide(kGearMenuPolish);
+  } else if (character_.CountItem(*stone) < 1) {
+    menu_.Disable(kGearMenuPolish);
   }
   // Grey once every stage is won, as Star Force is at max stars.
   if (!item.prototype().has_exceptional()) {
@@ -447,6 +457,9 @@ Screen EquippedPanel::OnMenuEvent(ftxui::Event event,
   if (open.selected() == kGearMenuFlame) {
     FollowedToAction(Feature::kFlame, account_);
     return kFlaming;
+  }
+  if (open.selected() == kGearMenuPolish) {
+    return kPolish;
   }
   if (open.selected() == kGearMenuHammer) {
     return kHammer;

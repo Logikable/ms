@@ -62,6 +62,7 @@
 #include "src/frontend/screens/upgrade/familiar_cube_panel.h"
 #include "src/frontend/screens/upgrade/flame_panel.h"
 #include "src/frontend/screens/upgrade/hammer_panel.h"
+#include "src/frontend/screens/upgrade/polish_panel.h"
 #include "src/frontend/screens/upgrade/scroll_panel.h"
 #include "src/frontend/screens/upgrade/soul_panel.h"
 #include "src/frontend/screens/upgrade/star_force_panel.h"
@@ -712,6 +713,17 @@ class TuiController {
   const HammerResult& hammer_result() const {
     return hammer_result_;
   }
+  const PolishResult& polish_result() const {
+    return polish_result_;
+  }
+  PolishPanel& polish_panel() {
+    return polish_panel_;
+  }
+  // The ring on the Polish screen while in kPolish, or nullptr otherwise, with
+  // the grindstone that works on it and the skill it grants.
+  const EquipInstance* polish_item() const;
+  const ItemPrototype* polish_stone() const;
+  const Skill* polish_skill() const;
   // The Hammer screen's panel, which only this controller opens.
   HammerPanel& hammer_panel() {
     return hammer_panel_;
@@ -876,6 +888,8 @@ class TuiController {
   void OpenQuit();
   bool OnStarForceEvent(ftxui::Event event);
   bool OnHammerEvent(ftxui::Event event);
+  bool OnPolishEvent(ftxui::Event event);
+  bool OnPolishResultEvent(ftxui::Event event);
   bool OnHammerResultEvent(ftxui::Event event);
   bool OnCubeEvent(ftxui::Event event);
   // Buys one use of `cube` on the cubing screen's item: applied, or for a
@@ -1375,6 +1389,8 @@ class TuiController {
   StarForceResult star_force_result_;
   HammerPanel hammer_panel_;
   HammerResult hammer_result_;
+  PolishPanel polish_panel_;
+  PolishResult polish_result_;
   TraceRecoveryResult trace_recovery_result_;
 };
 

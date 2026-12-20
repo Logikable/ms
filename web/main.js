@@ -7,12 +7,13 @@
   const BASE = document.currentScript.dataset.base;
   const params = new URLSearchParams(location.search);
   // The grid grows with the window from the game's minimum, 120x30, to where
-  // nothing shows more: 286 columns (the bag adds columns up to 235, beside
+  // nothing shows more: 291 columns (the bag adds columns up to 240, beside
   // the character panel's 51) and 56 rows (an item's Inspect screen with its
-  // comparison and set card). Measured 2026-12-02 with every column on.
+  // comparison and set card). Measured 2026-12-02 with every column on; the
+  // EX column (2026-12-19) added 5.
   const COLS = 120;
   const ROWS = 30;
-  const MAX_COLS = 286;
+  const MAX_COLS = 291;
   const MAX_ROWS = 56;
   // The font size the grid grows at. It shrinks only when the window can't
   // hold 120x30 at it, and grows only once the grid is at its maximum.

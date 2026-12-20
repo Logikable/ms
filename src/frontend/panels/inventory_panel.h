@@ -21,6 +21,7 @@
 #define MS_SRC_FRONTEND_PANELS_INVENTORY_PANEL_H_
 
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,10 @@ class InventoryPanel {
   // shop. `on_expand` opens the bag to fill the screen and closes it again.
   ftxui::Component MakeComponent(std::function<void()> on_enter,
                                  std::function<void()> on_expand = nullptr);
+  // As EquippedPanel::UseItems.
+  void UseItems(const std::map<std::string, ItemPrototype>* items) {
+    items_ = items;
+  }
   void OpenMenu();
   // Drives the item context menu and runs the chosen action, returning the next
   // screen. `gear` is the preset the Equipped panel is showing, which is where
@@ -236,6 +241,7 @@ class InventoryPanel {
   // Not const, because opening a tab and following a gold trail are recorded on
   // the account.
   AccountInstance& account_;
+  const std::map<std::string, ItemPrototype>* items_ = nullptr;
   int& panel_focus_;
   Zone zone_ = kZoneTabs;  // which focus zone has the cursor
   // Set by ftxui::reflect on the highlighted row each render.
