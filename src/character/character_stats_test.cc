@@ -3797,6 +3797,65 @@ TEST_F(DerivedStatsTest, TheGreenPotionIsAStageInABossFightAlone) {
             kGreenPotionAttackSpeed);
 }
 
+TEST_F(DerivedStatsTest, OtherConsumablesAppliesBossOnlyFinalStatsAndDoubleIed) {
+  std::mt19937 rng(1);
+  Character proto;
+  proto.set_job(JOB_HERO);
+  proto.set_job_stage(4);
+  proto.set_level(230);
+  proto.mutable_allocated_stats()->set_str(100);
+  // A +100% stat passive proves the +27 grant is added as final stat (not
+  // multiplied by %stat to +54).
+  Skill pct;
+  pct.set_name("Double Stat");
+  pct.set_kind(SKILL_KIND_PASSIVE);
+  pct.set_max_level(1);
+  PlaceIn(pct, JOB_ADVANCEMENT_BEGINNER);
+  pct.set_guild(GUILD_SKILL_PASSIVE);
+  pct.mutable_base()->set_stat_pct(1.0);
+  const std::map<std::string, Skill> skills = {{"double_stat", pct}};
+  CharacterInstance c(rng, std::move(proto));
+  c.set_account_max_level(230);
+  const DerivedStats farm_before = DerivedStatsFor(c, skills);
+  const DerivedStats boss_before =
+      DerivedStatsFor(c, skills, {}, {}, Activity::kBossing);
+  ASSERT_GE(boss_before.skill_stats.str(), 100);
+  ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+
+  const DerivedStats farm_after = DerivedStatsFor(c, skills);
+  EXPECT_EQ(farm_after.skill_stats.str(), farm_before.skill_stats.str());
+  EXPECT_EQ(farm_after.skill_stats.attack(), farm_before.skill_stats.attack());
+  EXPECT_DOUBLE_EQ(farm_after.boss_pct, farm_before.boss_pct);
+
+  const DerivedStats boss_after =
+      DerivedStatsFor(c, skills, {}, {}, Activity::kBossing);
+  EXPECT_EQ(boss_after.skill_stats.str() - boss_before.skill_stats.str(),
+            kOtherConsumablesFinalStat);
+  EXPECT_EQ(boss_after.skill_stats.dex() - boss_before.skill_stats.dex(),
+            kOtherConsumablesFinalStat);
+  EXPECT_EQ(boss_after.skill_stats.int_() - boss_before.skill_stats.int_(),
+            kOtherConsumablesFinalStat);
+  EXPECT_EQ(boss_after.skill_stats.luk() - boss_before.skill_stats.luk(),
+            kOtherConsumablesFinalStat);
+  EXPECT_EQ(boss_after.skill_stats.attack() - boss_before.skill_stats.attack(),
+            kOtherConsumablesAttack);
+  EXPECT_EQ(boss_after.skill_stats.magic_attack() -
+                boss_before.skill_stats.magic_attack(),
+            kOtherConsumablesAttack);
+  EXPECT_NEAR(boss_after.attack_pct - boss_before.attack_pct,
+              kOtherConsumablesAttackPct, 1e-12);
+  EXPECT_NEAR(boss_after.magic_attack_pct - boss_before.magic_attack_pct,
+              kOtherConsumablesAttackPct, 1e-12);
+  EXPECT_NEAR(boss_after.boss_pct - boss_before.boss_pct, kOtherConsumablesBossPct,
+              1e-12);
+  EXPECT_NEAR(boss_after.crit_dmg - boss_before.crit_dmg, kOtherConsumablesCritDmg,
+              1e-12);
+  const double expected_ied = CombineIgnoredDefense(
+      CombineIgnoredDefense(boss_before.ied, kOtherConsumablesIedA),
+      kOtherConsumablesIedB);
+  EXPECT_NEAR(boss_after.ied, expected_ied, 1e-12);
+}
+
 // --- the party ---
 
 // Shaped like Bless: the caster and the party get the same thing, which is the

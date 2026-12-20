@@ -245,13 +245,15 @@ message HexaStats {
 }
 
 // A buff the player keeps active, paid per second, per fight, or once
-// permanently. Numbered in unlock order.
+// permanently. AllConsumables() lists them in unlock order; new entries take
+// the next unused tag to stay compatible with saved characters.
 enum ConsumableType {
   CONSUMABLE_TYPE_UNSPECIFIED = 0;
   CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION = 1;
   CONSUMABLE_TYPE_EXTREME_GREEN_POTION = 2;
   CONSUMABLE_TYPE_WILD_TOTEM = 3;
   CONSUMABLE_TYPE_FRENZY_TOTEM = 4;
+  CONSUMABLE_TYPE_OTHER_CONSUMABLES = 5;
 }
 
 // Which consumables are switched on and which are paid for. Two lists instead

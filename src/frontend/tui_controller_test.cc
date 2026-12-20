@@ -4970,6 +4970,17 @@ TEST_F(TuiControllerTest, TheGreenPotionIsChargedOnTheWayIntoAFight) {
   EXPECT_EQ(state_->character.meso(), 2'000'000);
 }
 
+TEST_F(TuiControllerTest, OtherConsumablesIsChargedOnTheWayIntoAFight) {
+  LevelTo(230);
+  state_->character.AddMeso(100'000'000);
+  ASSERT_TRUE(
+      state_->character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+
+  EnterFight();
+  ASSERT_EQ(controller_->screen(), kBossFight);
+  EXPECT_EQ(state_->character.meso(), 60'000'000);
+}
+
 TEST_F(TuiControllerTest, ConfirmingEntersTheFight) {
   HoldASword();
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);

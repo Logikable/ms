@@ -35,6 +35,17 @@ constexpr const char* kTotemEffects[] = {
     "Halves respawn time to 3.78s",
     "Farming only",
 };
+// Other Consumables bundles the standard GMS bossing buff stack into one
+// per-fight buff at Extreme Green's 250-fight break-even ratio (40M / 10B).
+constexpr const char* kOtherConsumablesEffects[] = {
+    "+265 ATT & Magic ATT",
+    "+27 Final All Stats",
+    "+14% ATT & Magic ATT",
+    "+60% Boss Damage",
+    "+11% Critical Damage",
+    "+20% and +15% Ignore DEF",
+    "Boss fights only",
+};
 constexpr const char* kFrenzyEffects[] = {
     "Cuts respawn time to 2.16s",
     "Switches off the Wild Totem",
@@ -51,6 +62,9 @@ constexpr ConsumableInfo kConsumables[] = {
     {CONSUMABLE_TYPE_WILD_TOTEM, "Wild Totem", 220, 2'000,
      /*per_second=*/true, 1'000'000'000, absl::MakeConstSpan(kTotemEffects),
      kWildTotemRespawnSeconds},
+    {CONSUMABLE_TYPE_OTHER_CONSUMABLES, "Other Consumables", 230, 40'000'000,
+     /*per_second=*/false, 10'000'000'000,
+     absl::MakeConstSpan(kOtherConsumablesEffects)},
     {CONSUMABLE_TYPE_FRENZY_TOTEM, "Frenzy Totem", 240, 20'000,
      /*per_second=*/true, 50'000'000'000, absl::MakeConstSpan(kFrenzyEffects),
      kFrenzyTotemRespawnSeconds},

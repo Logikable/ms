@@ -179,5 +179,23 @@ TEST(ConsumablesTest, PartOfASecondCarriesRatherThanRoundingAway) {
   EXPECT_EQ(c.meso(), 900'000);
 }
 
+TEST(ConsumablesTest, OtherConsumablesUnlocksAt230AndChargesPerFight) {
+  std::mt19937 rng(1);
+  CharacterInstance early = MakeCharacter(rng, 229, 10'000'000'000);
+  EXPECT_FALSE(early.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  EXPECT_FALSE(early.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+
+  CharacterInstance c = MakeCharacter(rng, 230, 10'100'000'000);
+  ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  EXPECT_EQ(c.ChargeFarmingConsumables(60.0), 0);
+  EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES, 1), 40'000'000);
+  EXPECT_EQ(c.meso(), 10'060'000'000);
+
+  ASSERT_TRUE(c.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  EXPECT_EQ(c.meso(), 60'000'000);
+  EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES, 1), 0);
+  EXPECT_TRUE(c.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+}
+
 }  // namespace
 }  // namespace ms

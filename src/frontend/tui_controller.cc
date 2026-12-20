@@ -4150,10 +4150,14 @@ void TuiController::ToggleBossOption(int option) {
 }
 
 void TuiController::ChargeBossEntry() {
-  // Charged on entry, whether or not the fight is won, since the potion is
-  // drunk before the fight starts. In a party, each member who has it on is
+  // Charged on entry, whether or not the fight is won, since the potions are
+  // drunk before the fight starts. In a party, each member who has them on is
   // charged on their own client from their own meso.
-  state_.character.ChargeConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION, 1);
+  for (const ConsumableInfo& info : AllConsumables()) {
+    if (!info.per_second) {
+      state_.character.ChargeConsumable(info.type, 1);
+    }
+  }
 }
 
 bool TuiController::OnBossNoticeEvent(ftxui::Event event) {

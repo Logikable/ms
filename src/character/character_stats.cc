@@ -1752,6 +1752,26 @@ void AddMesoStrike(const PassiveTotals& passives, DerivedStats& stats) {
 
 namespace {
 
+void AddOtherConsumables(const CharacterInstance& character, Activity preset,
+                         PassiveTotals& totals) {
+  if (preset != Activity::kBossing ||
+      !character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES)) {
+    return;
+  }
+  totals.str += kOtherConsumablesFinalStat;
+  totals.dex += kOtherConsumablesFinalStat;
+  totals.int_ += kOtherConsumablesFinalStat;
+  totals.luk += kOtherConsumablesFinalStat;
+  totals.attack += kOtherConsumablesAttack;
+  totals.magic_attack += kOtherConsumablesAttack;
+  totals.attack_pct += kOtherConsumablesAttackPct;
+  totals.magic_attack_pct += kOtherConsumablesAttackPct;
+  totals.boss_pct += kOtherConsumablesBossPct;
+  totals.crit_dmg += kOtherConsumablesCritDmg;
+  totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedA);
+  totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedB);
+}
+
 // Everything DerivedStatsFor does once the passives are summed.
 DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
                          StatPreset worn, PassiveTotals passives,
@@ -1778,6 +1798,7 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   if (legion) {
     AddLegionJobEffects(*legion, passives);
   }
+  AddOtherConsumables(character, preset, passives);
   // Last of all, because it uses crit rate once nothing more will add to it. It
   // reads the rate uncapped and with the base rate included, as the stats page
   // shows it.

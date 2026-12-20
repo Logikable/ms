@@ -63,6 +63,17 @@ inline constexpr double kWealthPotionMesoMult = 1.20;
 // fight, which can go past the soft cap.
 inline constexpr int kGreenPotionAttackSpeed = 1;
 
+// What Other Consumables gives during a boss fight: year-one GMS bossing
+// consumables rolled into one buff, applied flat to every job. The final stat
+// is added after %stat; the two ignore-defense sources combine multiplicatively.
+inline constexpr int kOtherConsumablesAttack = 265;
+inline constexpr int kOtherConsumablesFinalStat = 27;
+inline constexpr double kOtherConsumablesAttackPct = 0.14;
+inline constexpr double kOtherConsumablesBossPct = 0.60;
+inline constexpr double kOtherConsumablesCritDmg = 0.11;
+inline constexpr double kOtherConsumablesIedA = 0.20;
+inline constexpr double kOtherConsumablesIedB = 0.15;
+
 // What the Wild Totem gives: the respawn interval it sets on a map, replacing
 // kRespawnIntervalSeconds. It is half, so twice as many monsters appear and a
 // player already killing everything the map spawns kills twice as many.

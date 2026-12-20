@@ -116,5 +116,31 @@ TEST_F(BuffPlanTest, BuffMesoReserveSavesForPermanentFrenzyTotem) {
   EXPECT_EQ(BuffMesoReserve(state_, policy), 0);
 }
 
+TEST_F(BuffPlanTest, OtherConsumablesSwitchesOnAndReservesBeforeFrenzy) {
+  Plan(1.0, 2.0, 10.0);
+  EXPECT_TRUE(On(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  BuffPolicy policy;
+  policy.mode = BuffMode::kAuto;
+  policy.seconds_left = 100.0 * 86400.0;
+  policy.boss_entries_per_second = 15.0 / 86400.0;
+  const int64_t wap =
+      ConsumableInfoFor(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)
+          ->permanent_price;
+  if (On(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
+    state_.character.AddMeso(wap);
+    ASSERT_TRUE(state_.character.BuyConsumable(
+        CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
+  }
+  const int64_t other =
+      ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES)->permanent_price;
+  EXPECT_EQ(BuffMesoReserve(state_, policy), other);
+  state_.character.AddMeso(other);
+  ASSERT_TRUE(
+      state_.character.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  const int64_t frenzy =
+      ConsumableInfoFor(CONSUMABLE_TYPE_FRENZY_TOTEM)->permanent_price;
+  EXPECT_EQ(BuffMesoReserve(state_, policy), frenzy);
+}
+
 }  // namespace
 }  // namespace ms

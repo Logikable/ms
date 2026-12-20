@@ -131,6 +131,9 @@ bool WorthSwitchingOn(GameState& state, const BuffYield& yield,
       // The map decides: a potion that costs more than the mobs pay stays off
       // until the player is somewhere worth using it.
       return WealthPotionGain(state, yield) > info.price;
+    case CONSUMABLE_TYPE_OTHER_CONSUMABLES:
+      return true;
+    case CONSUMABLE_TYPE_EXTREME_GREEN_POTION:
     default:
       // One attack speed stage for a million meso, in a fight whose clear is
       // worth many times that. It goes on whenever it raises the stage, and is
