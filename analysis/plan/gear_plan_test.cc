@@ -1386,5 +1386,71 @@ TEST_F(GearPlanTest, PolicyUnblock23StarAvoidsDeadlockOnUnstarrable21Star) {
   EXPECT_FALSE(has_23_belt(true));
 }
 
+TEST_F(GearPlanTest, PolicyRoiBudgetCapsFarmStarsAt10AndKeepsShelfRateNonZero) {
+  EquipPrototype fixed_weapon = Sword();
+  fixed_weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
+  fixed_weapon.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
+  fixed_weapon.add_unsupported_upgrades(UPGRADE_CUBE);
+  fixed_weapon.add_unsupported_upgrades(UPGRADE_FLAME);
+  Grow(260, fixed_weapon);
+  CharacterInstance& character = state_->character;
+  EquipPrototype ring = Sword();
+  ring.set_name("Test Boss Ring");
+  ring.set_equip_slot(EQUIP_SLOT_RING);
+  ring.set_required_level(160);
+  ring.set_shop_price(100'000'000LL);
+  ring.add_unsupported_upgrades(UPGRADE_SCROLL);
+  ring.add_unsupported_upgrades(UPGRADE_FLAME);
+
+  Equip boss_state;
+  boss_state.set_stars(22);
+  character.PickUp(std::make_unique<EquipInstance>(ring, boss_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kBossGear));
+
+  Equip farm_state;
+  farm_state.set_stars(10);
+  character.PickUp(std::make_unique<EquipInstance>(ring, farm_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kFarmGear));
+
+  // Add enough spares so 22->23* is offered, with cash too small to afford 23*.
+  for (int i = 0; i < 10; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(ring, Equip()));
+  }
+  character.AddMeso(1'000'000'000LL);
+
+  CubeIncome income;
+  income.seconds_left = 100.0 * 86400.0;
+  income.rate = [](double meso_bonus, double drop_pct) {
+    return 100'000.0 * (1.0 + meso_bonus + 0.5 * drop_pct);
+  };
+
+  auto check = [&](bool enabled) {
+    PolicyConfig cfg;
+    cfg.roi_budget = enabled;
+    ScopedPolicy scoped(cfg);
+    GearShopper shopper{GearPlan()};
+    shopper.SetIncome(income);
+    bool farm_star_offered = false;
+    bool boss_cube_offered = false;
+    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+      if (offer.star && offer.gear == kFarmGear) {
+        farm_star_offered = true;
+      }
+      if (offer.cube && offer.gear == kBossGear) {
+        boss_cube_offered = true;
+      }
+    }
+    return std::tuple{farm_star_offered, boss_cube_offered,
+                      shopper.power_per_meso()};
+  };
+
+  const auto [off_farm_star, off_boss_cube, off_ppm] = check(false);
+  const auto [on_farm_star, on_boss_cube, on_ppm] = check(true);
+  EXPECT_TRUE(off_farm_star);
+  EXPECT_FALSE(on_farm_star);
+  EXPECT_TRUE(on_boss_cube);
+  EXPECT_GT(on_ppm, 0.0);
+}
+
 }  // namespace
 }  // namespace ms

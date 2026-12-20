@@ -139,6 +139,7 @@ cc_library(
     hdrs = ["cube_plan.h"],
     deps = [
         ":gain_distribution",
+        "//analysis:policy_config",
         "//analysis:sim_boss",
         "//analysis:sim_gear",
         "//analysis:yardstick",

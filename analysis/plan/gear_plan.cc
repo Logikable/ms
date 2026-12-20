@@ -1056,16 +1056,41 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
   }
   // Farm, split and cube offers come after the rest, which set what a meso is
   // worth. They pay in income, and only that rate lets it rank against damage.
+  double max_reachable_over22 = std::numeric_limits<double>::infinity();
+  bool flush_endgame = false;
+  if (Policy().roi_budget && income_.rate && income_.seconds_left >= 0.0) {
+    const int64_t spendable_now =
+        std::max<int64_t>(0, state.character.meso() - meso_reserve_);
+    const DerivedStats farm_stats = DerivedStatsFor(
+        state.character, state.skills, {}, {}, Activity::kFarming);
+    const double remaining_income =
+        income_.rate(MesoBonus(farm_stats), farm_stats.item_drop_pct) *
+        income_.seconds_left;
+    max_reachable_over22 =
+        static_cast<double>(spendable_now) + 1.5 * remaining_income;
+    flush_endgame = income_.seconds_left <= 5.0 * 86400.0;
+  }
   double best = 0.0;
   for (const Candidate& offer : offers) {
-    if (offer.cost > 0) {
-      best = std::max(best, static_cast<double>(offer.gain) / offer.cost);
+    if (offer.cost <= 0) {
+      continue;
     }
+    if (Policy().roi_budget && offer.star && offer.star_to > 22) {
+      const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
+      if (static_cast<double>(need) > max_reachable_over22) {
+        continue;
+      }
+    }
+    best = std::max(best, static_cast<double>(offer.gain) / offer.cost);
   }
   // What a meso buys elsewhere is what a roll costs in power, so it sets where
   // cubing stops. Set before the splits, whose price is a cube run.
-  income_.power_per_meso = best;
-  const Basis farm = FarmBasis(state, basis, best);
+  double cube_rate = best;
+  if (Policy().roi_budget && !flush_endgame && slot_rate_.has_value()) {
+    cube_rate = std::max(cube_rate, *slot_rate_ * 0.5);
+  }
+  income_.power_per_meso = cube_rate;
+  const Basis farm = FarmBasis(state, basis, cube_rate);
   if (farm.scale > 0.0) {
     std::vector<EquipSlot> farm_only;
     for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
@@ -1075,6 +1100,12 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
       }
     }
     for (EquipSlot slot : farm_only) {
+      if (Policy().roi_budget) {
+        const EquipInstance* fpiece = state.character.WornAt(kFarmGear, slot);
+        if (fpiece != nullptr && fpiece->stars() >= 10) {
+          continue;
+        }
+      }
       PieceOffers(state, farm, slot, offers);
     }
     if (!splits_.has_value()) {
@@ -1086,9 +1117,27 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
       offers.push_back(*farm_force);
     }
   }
-  std::vector<Candidate> cubes = CubeOffers(state, best);
+  std::vector<Candidate> cubes = CubeOffers(state, cube_rate);
+  std::vector<Candidate> flames = FlameOffers(state, cube_rate);
+  if (Policy().roi_budget) {
+    double all_best = best;
+    for (const Candidate& offer : cubes) {
+      if (offer.cost > 0) {
+        all_best = std::max(all_best, offer.gain / offer.cost);
+      }
+    }
+    for (const Candidate& offer : flames) {
+      if (offer.cost > 0) {
+        all_best = std::max(all_best, offer.gain / offer.cost);
+      }
+    }
+    if (all_best > cube_rate * 1.5) {
+      cubes = CubeOffers(state, all_best);
+      flames = FlameOffers(state, all_best);
+    }
+    income_.power_per_meso = std::max(cube_rate, all_best);
+  }
   offers.insert(offers.end(), cubes.begin(), cubes.end());
-  std::vector<Candidate> flames = FlameOffers(state, best);
   offers.insert(offers.end(), flames.begin(), flames.end());
   if (Policy().sacred_force && income_.rate && income_.seconds_left > 0.0) {
     double grand_rate = best;
@@ -1128,6 +1177,12 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
   double elsewhere = 0.0;
   for (const Candidate& offer : offers) {
     if (offer.scroll == nullptr && offer.cost > 0) {
+      if (Policy().roi_budget && offer.star && offer.star_to > 22) {
+        const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
+        if (static_cast<double>(need) > max_reachable_over22) {
+          continue;
+        }
+      }
       elsewhere = std::max(elsewhere, offer.gain / offer.cost);
     }
   }
@@ -1369,11 +1424,23 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
   // ended shopping for the rest of the run.
   const int64_t spendable =
       std::max<int64_t>(0, state.character.meso() - meso_reserve_);
+  int64_t max_save_target = 0;
+  if (Policy().roi_budget && income_.rate &&
+      income_.seconds_left > 5.0 * 86400.0) {
+    const DerivedStats farm = DerivedStatsFor(state.character, state.skills, {},
+                                              {}, Activity::kFarming);
+    const double per_sec = income_.rate(MesoBonus(farm), farm.item_drop_pct);
+    max_save_target = std::min<int64_t>(
+        40'000'000'000LL,
+        std::max<int64_t>(0, static_cast<int64_t>(per_sec * 86400.0 * 3.0)));
+  }
+  double top_blocked_rate = 0.0;
   for (const Candidate& offer : offers) {
     if (offer.gain <= 0.0 || offer.cost <= 0) {
       continue;
     }
     const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
+    const double rate = offer.gain / static_cast<double>(offer.cost);
     if (need > spendable) {
       ++spend.meso_refused_offers;
       if (offer.consumable != CONSUMABLE_TYPE_UNSPECIFIED) {
@@ -1381,7 +1448,15 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
         // lower-ROI offers below so the purse saves for this permanent unlock.
         return nullptr;
       }
+      const bool over22_star = offer.star && offer.star_to > 22;
+      if (Policy().roi_budget && !over22_star && need <= max_save_target) {
+        top_blocked_rate = std::max(top_blocked_rate, rate);
+      }
       continue;
+    }
+    if (Policy().roi_budget && top_blocked_rate > 0.0 &&
+        rate < 0.5 * top_blocked_rate) {
+      return nullptr;
     }
     if (plan_.max_rolls_per_offer > 0 && IsCapped(capped_this_pass_, offer)) {
       continue;

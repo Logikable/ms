@@ -20,6 +20,7 @@ struct PolicyConfig {
   bool hexa_ia_legion = true;
   bool unblock_23star = true;
   bool familiar_guard = true;
+  bool roi_budget = true;
 };
 
 const PolicyConfig& Policy();

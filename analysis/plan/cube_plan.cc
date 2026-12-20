@@ -4,12 +4,14 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "absl/types/span.h"
 #include "analysis/plan/gain_distribution.h"
+#include "analysis/policy_config.h"
 #include "analysis/sim_boss.h"
 #include "analysis/yardstick.h"
 #include "src/character/character_stats.h"
@@ -542,6 +544,38 @@ bool Replaceable(const GameState& state, EquipSlot slot) {
   EquipType type = item->prototype().equip_type();
   int level = item->prototype().required_level();
   int reached = state.character.proto().level();
+  const std::vector<EquipSlot> family = SlotFamily(wants);
+  if (Policy().roi_budget && family.size() > 1) {
+    int weaker_slots = 0;
+    std::set<std::string> worn_names;
+    for (EquipSlot fam : family) {
+      const EquipInstance* eq = Worn(state, kBossGear, fam);
+      if (eq == nullptr) {
+        ++weaker_slots;
+      } else {
+        worn_names.insert(eq->name());
+        if (fam != slot && eq->prototype().required_level() < level) {
+          ++weaker_slots;
+        }
+      }
+    }
+    std::set<std::string> higher_unworn;
+    for (const std::pair<const std::string, EquipPrototype>& entry :
+         state.equips) {
+      const EquipPrototype& proto = entry.second;
+      if (proto.equip_slot() != wants || proto.required_level() <= level ||
+          proto.required_level() > reached || proto.has_equipment_skill()) {
+        continue;
+      }
+      if (worn_names.count(proto.name()) > 0) {
+        continue;
+      }
+      if (state.character.MeetsJob(proto) && WithinReach(state, proto)) {
+        higher_unworn.insert(proto.name());
+      }
+    }
+    return static_cast<int>(higher_unworn.size()) > weaker_slots;
+  }
   for (const std::pair<const std::string, EquipPrototype>& entry :
        state.equips) {
     const EquipPrototype& proto = entry.second;

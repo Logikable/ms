@@ -294,6 +294,11 @@ ABSL_FLAG(bool, policy_familiar_guard, true,
           "Policy fix 6: use exact Legendary/Drop familiar roll distributions, "
           "skip cubing at zero cube price, and require 1.5x expected cost in "
           "hand before re-cubing a familiar with positive held lines.");
+ABSL_FLAG(bool, policy_roi_budget, true,
+          "Policy fix 7: 10* farm-only star cap, full-shelf power_per_meso "
+          "floor (ignoring >22* offers unreachable before horizon), 3-day "
+          "lookahead saving in BuyFrom (skipped in final 5 days), and "
+          "multi-slot Replaceable.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -5859,6 +5864,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_policy_hexa_ia_legion), ";",
       absl::GetFlag(FLAGS_policy_unblock_23star), ";",
       absl::GetFlag(FLAGS_policy_familiar_guard), ";",
+      absl::GetFlag(FLAGS_policy_roi_budget), ";",
       absl::GetFlag(FLAGS_econ_meso_mult), ";",
       absl::GetFlag(FLAGS_econ_unlimited_meso), ";",
       absl::GetFlag(FLAGS_econ_max_rolls_per_offer), ";",
@@ -9024,6 +9030,7 @@ int main(int argc, char** argv) {
   policy.hexa_ia_legion = absl::GetFlag(FLAGS_policy_hexa_ia_legion);
   policy.unblock_23star = absl::GetFlag(FLAGS_policy_unblock_23star);
   policy.familiar_guard = absl::GetFlag(FLAGS_policy_familiar_guard);
+  policy.roi_budget = absl::GetFlag(FLAGS_policy_roi_budget);
   ms::SetPolicy(policy);
   {
     ms::FidelityConfig cfg;
