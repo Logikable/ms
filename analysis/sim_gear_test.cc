@@ -478,5 +478,64 @@ TEST(OutfitTest, FixBagOverflowDoesNotOverbuyFreePets) {
   EXPECT_EQ(worn_pets, 3);
 }
 
+TEST(OutfitTest, FixAccessoryOverwritePreservesDropBisEmblemAndMedal) {
+  EquipPrototype shop_emblem;
+  shop_emblem.set_name("Gold Maple Leaf Emblem");
+  shop_emblem.set_equip_slot(EQUIP_SLOT_EMBLEM);
+  shop_emblem.set_required_level(100);
+  shop_emblem.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+  shop_emblem.set_shop_price(1000);
+
+  EquipPrototype mitra;
+  mitra.set_name("Mitra's Rage: Warrior");
+  mitra.set_equip_slot(EQUIP_SLOT_EMBLEM);
+  mitra.set_required_level(200);
+  mitra.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+
+  EquipPrototype shop_medal;
+  shop_medal.set_name("Master Adventurer");
+  shop_medal.set_equip_slot(EQUIP_SLOT_MEDAL);
+  shop_medal.set_required_level(100);
+  shop_medal.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+  shop_medal.set_shop_price(1000);
+
+  EquipPrototype immortal;
+  immortal.set_name("Immortal Legacy");
+  immortal.set_equip_slot(EQUIP_SLOT_MEDAL);
+  immortal.set_required_level(250);
+  immortal.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+
+  std::unique_ptr<GameState> owner = HeroWith(
+      {{"shop_emblem", shop_emblem},
+       {"mitra", mitra},
+       {"shop_medal", shop_medal},
+       {"immortal", immortal}},
+      {}, {});
+  while (owner->character.proto().level() < 250) {
+    owner->character.LevelUp();
+  }
+  owner->character.AddMeso(100'000);
+  owner->character.PickUp(std::make_unique<EquipInstance>(mitra));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+  owner->character.PickUp(std::make_unique<EquipInstance>(immortal));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+
+  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  ASSERT_NE(owner->character.WornAt(kBossGear, EQUIP_SLOT_EMBLEM), nullptr);
+  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_EMBLEM)->name(),
+            "Mitra's Rage: Warrior");
+  ASSERT_NE(owner->character.WornAt(kBossGear, EQUIP_SLOT_MEDAL), nullptr);
+  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_MEDAL)->name(),
+            "Immortal Legacy");
+
+  // Turning the flag off reproduces the pre-fix overwrite bug.
+  PolicyConfig off;
+  off.fix_accessory_overwrite = false;
+  ScopedPolicy scoped(off);
+  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_EMBLEM)->name(),
+            "Gold Maple Leaf Emblem");
+}
+
 }  // namespace
 }  // namespace ms

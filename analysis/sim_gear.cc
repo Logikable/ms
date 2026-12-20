@@ -63,6 +63,21 @@ bool WearCopy(CharacterInstance& character, const EquipPrototype& proto) {
   return character.Equip(character.inventory().size() - 1);
 }
 
+bool WearCopyInSlot(CharacterInstance& character, const EquipPrototype& proto,
+                    EquipSlot target) {
+  for (int i = 0; i < character.inventory().size(); ++i) {
+    const EquipInstance* item = character.inventory().equip_instance(i);
+    if (item != nullptr && item->name() == proto.name() &&
+        character.CanEquip(item->prototype())) {
+      return character.Equip(i, kFarmGear, target);
+    }
+  }
+  if (!character.PickUp(std::make_unique<EquipInstance>(proto))) {
+    return false;
+  }
+  return character.Equip(character.inventory().size() - 1, kFarmGear, target);
+}
+
 // Both shelves of one stock list, meso first then tokens. Token items count as
 // stock like any other, since the sims play the fights that drop the tokens and
 // the Frozen tier is as reachable for them as for a player.
@@ -526,6 +541,65 @@ void BuyAccessories(GameState& state, bool budget) {
     for (const std::string& pet : ShopPetStock(state.equips)) {
       shelf.push_back(pet);
     }
+  }
+  if (Policy().fix_accessory_overwrite) {
+    for (const std::string& key : shelf) {
+      const EquipPrototype& proto = state.equips.at(key);
+      if (proto.equip_slot() == EQUIP_SLOT_SECONDARY ||
+          !state.character.MeetsLevel(proto) ||
+          !state.character.MeetsJob(proto)) {
+        continue;
+      }
+      by_family[BaseSlot(proto.equip_slot())].push_back(&proto);
+    }
+    for (std::pair<const EquipSlot, std::vector<const EquipPrototype*>>& entry :
+         by_family) {
+      std::vector<const EquipPrototype*>& candidates = entry.second;
+      std::sort(candidates.begin(), candidates.end(),
+                [](const EquipPrototype* a, const EquipPrototype* b) {
+                  if (a->required_level() != b->required_level()) {
+                    return a->required_level() > b->required_level();
+                  }
+                  return a->name() < b->name();
+                });
+      const std::vector<EquipSlot> slots = SlotFamily(entry.first);
+      for (const EquipPrototype* proto : candidates) {
+        if (state.character.IsWearing(proto->name())) {
+          continue;
+        }
+        EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
+        int weakest_level = std::numeric_limits<int>::max();
+        for (EquipSlot s : slots) {
+          const EquipInstance* farm = state.character.WornAt(kFarmGear, s);
+          const EquipInstance* boss = state.character.WornAt(kBossGear, s);
+          if (farm == nullptr && boss == nullptr) {
+            target = s;
+            weakest_level = -1;
+            break;
+          }
+          if ((farm != nullptr && farm->prototype().has_equipment_skill()) ||
+              (boss != nullptr && boss->prototype().has_equipment_skill())) {
+            continue;
+          }
+          const int slot_level = std::max(
+              farm == nullptr ? 0 : farm->prototype().required_level(),
+              boss == nullptr ? 0 : boss->prototype().required_level());
+          if (slot_level < proto->required_level() &&
+              slot_level < weakest_level) {
+            target = s;
+            weakest_level = slot_level;
+          }
+        }
+        if (target == EQUIP_SLOT_UNSPECIFIED) {
+          continue;
+        }
+        if (budget && (!CanPayFor(state, *proto) || !BuyOne(state, *proto))) {
+          continue;
+        }
+        WearCopyInSlot(state.character, *proto, target);
+      }
+    }
+    return;
   }
   for (const std::string& key : shelf) {
     const EquipPrototype& proto = state.equips.at(key);

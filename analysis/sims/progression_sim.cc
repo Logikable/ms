@@ -243,6 +243,10 @@ ABSL_FLAG(bool, fix_bag_overflow, true,
           "Corrected-baseline fix (a): sell maxed worn symbols, obsolete "
           "unworn equips and excess free pets; ensure boom recovery and daily "
           "symbol claims never fail on a full bag.");
+ABSL_FLAG(bool, fix_accessory_overwrite, true,
+          "Corrected-baseline fix (b): never let BuyAccessories buy or equip "
+          "a shop/token item over an equal-or-higher-level worn piece (e.g. "
+          "Gold Maple Leaf Emblem over Mitra's Rage).");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -3269,6 +3273,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_ability_rank), ";",
       absl::GetFlag(FLAGS_checkpoint_at), ";",
       absl::GetFlag(FLAGS_fix_bag_overflow), ";",
+      absl::GetFlag(FLAGS_fix_accessory_overwrite), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -5542,6 +5547,8 @@ int main(int argc, char** argv) {
   ms::SetExact(absl::GetFlag(FLAGS_exact));
   ms::PolicyConfig policy;
   policy.fix_bag_overflow = absl::GetFlag(FLAGS_fix_bag_overflow);
+  policy.fix_accessory_overwrite =
+      absl::GetFlag(FLAGS_fix_accessory_overwrite);
   ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);

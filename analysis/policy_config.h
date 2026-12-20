@@ -12,6 +12,7 @@ namespace ms {
 
 struct PolicyConfig {
   bool fix_bag_overflow = true;
+  bool fix_accessory_overwrite = true;
 };
 
 const PolicyConfig& Policy();
