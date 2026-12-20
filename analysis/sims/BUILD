@@ -1,3 +1,4 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//analysis:sim.bzl", "sim_binary")
 
 package(default_visibility = ["//analysis:__subpackages__"])
@@ -422,4 +423,12 @@ sim_binary(
         "@abseil-cpp//absl/flags:flag",
         "@abseil-cpp//absl/flags:parse",
     ],
+)
+
+sh_test(
+    name = "progression_sim_repro_test",
+    size = "large",
+    srcs = ["progression_sim_repro_test.sh"],
+    args = ["$(location :progression_sim)"],
+    data = [":progression_sim"],
 )

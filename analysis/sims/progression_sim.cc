@@ -5367,9 +5367,12 @@ void PrintTargets(const std::vector<Job>& branches,
   }
 }
 
-// One alt climb per line a main could level, all at once, on the sweep's seed.
-AltLadders ClimbAlts(const Catalogs& catalogs,
-                     const std::vector<std::string>& maps) {
+// One alt climb per line a main could level, for each distinct run seed in the
+// sweep, so every (branch, seed) run depends only on its own seed regardless of
+// --runs or --seed offset.
+std::vector<AltLadders> ClimbAlts(const Catalogs& catalogs,
+                                  const std::vector<std::string>& maps,
+                                  unsigned int base_seed, int per_branch) {
   // One alt a line: the line's link skill is the same whichever branch
   // carries it.
   std::map<Job, Job> by_line;
@@ -5382,17 +5385,21 @@ AltLadders ClimbAlts(const Catalogs& catalogs,
   for (const std::pair<const Job, Job>& entry : by_line) {
     lines.push_back(entry.second);
   }
-  std::vector<AltLadder> climbed(lines.size());
-  const unsigned int seed =
-      static_cast<unsigned int>(absl::GetFlag(FLAGS_seed));
-  ParallelFor(static_cast<int>(lines.size()), [&](int i) {
-    climbed[i] = ClimbAlt(catalogs, lines[i], maps, seed);
+  const int line_count = static_cast<int>(lines.size());
+  std::vector<AltLadder> climbed(per_branch * line_count);
+  ParallelFor(per_branch * line_count, [&](int k) {
+    const int run_index = k / line_count;
+    const int line_index = k % line_count;
+    climbed[k] =
+        ClimbAlt(catalogs, lines[line_index], maps, base_seed + run_index);
   });
-  AltLadders ladders;
-  for (std::size_t i = 0; i < lines.size(); ++i) {
-    ladders[LineOf(lines[i])] = climbed[i];
+  std::vector<AltLadders> by_run(per_branch);
+  for (int r = 0; r < per_branch; ++r) {
+    for (int i = 0; i < line_count; ++i) {
+      by_run[r][LineOf(lines[i])] = climbed[r * line_count + i];
+    }
   }
-  return ladders;
+  return by_run;
 }
 
 // What each line's alt takes to reach each rung, then which rungs each main
@@ -5477,10 +5484,20 @@ void Run() {
   // shared one thread with sixteen climbs, and every main waited ~20s on them
   // at the Link Skills level.
   const bool alts = absl::GetFlag(FLAGS_alts);
-  std::promise<AltLadders> climbed;
-  std::shared_future<AltLadders> ladders = climbed.get_future().share();
+  const unsigned int base_seed =
+      static_cast<unsigned int>(absl::GetFlag(FLAGS_seed));
+  std::vector<std::promise<AltLadders>> climbed(per_branch);
+  std::vector<std::shared_future<AltLadders>> ladders;
+  ladders.reserve(per_branch);
+  for (int r = 0; r < per_branch; ++r) {
+    ladders.push_back(climbed[r].get_future().share());
+  }
   if (alts) {
-    climbed.set_value(ClimbAlts(catalogs, maps));
+    std::vector<AltLadders> by_run =
+        ClimbAlts(catalogs, maps, base_seed, per_branch);
+    for (int r = 0; r < per_branch; ++r) {
+      climbed[r].set_value(std::move(by_run[r]));
+    }
   }
   std::vector<std::vector<Climb>> runs(count, std::vector<Climb>(per_branch));
   // Longest first, so the last climbs to finish aren't the slow ones: a job
@@ -5494,10 +5511,10 @@ void Run() {
   });
   ParallelFor(count * per_branch, [&](int k) {
     const int i = order[k];
-    unsigned int seed =
-        static_cast<unsigned int>(absl::GetFlag(FLAGS_seed)) + i / count;
-    runs[i % count][i / count] = Play(catalogs, branches[i % count], maps, seed,
-                                      saves, alts ? &ladders : nullptr);
+    const int run_index = i / count;
+    unsigned int seed = base_seed + run_index;
+    runs[i % count][run_index] = Play(catalogs, branches[i % count], maps, seed,
+                                      saves, alts ? &ladders[run_index] : nullptr);
   });
 
   if (!stats_out.empty()) {
@@ -5535,7 +5552,7 @@ void Run() {
     PrintBossTimeline(catalogs, branches, typical);
     PrintMesoLedger(branches, typical);
     PrintRunQuotes(branches, typical);
-    PrintAlts(alts ? ladders.get() : AltLadders(), branches, typical);
+    PrintAlts(alts ? ladders[0].get() : AltLadders(), branches, typical);
     PrintCubing(branches, typical);
     PrintFlaming(branches, typical);
     PrintPotentialLevels(branches, typical);

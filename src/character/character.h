@@ -1030,6 +1030,9 @@ class CharacterInstance {
   // included, for pricing a hit GMS says those slots don't reach.
   CharacterInstance Without(absl::Span<const EquipSlot> slots,
                             StatPreset preset) const;
+  // A self-contained copy of this character, with resolved gear pointers
+  // rebound to its own worn items so it can outlive ScopedGear.
+  CharacterInstance Snapshot() const;
   // Every preset's own gear, as worn_ holds it.
   using PresetGear =
       std::array<std::map<EquipSlot, EquipInstance>, kNumStatPresets>;

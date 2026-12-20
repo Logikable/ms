@@ -3279,14 +3279,20 @@ bool CharacterInstance::Equip(int inventory_index, StatPreset preset,
 
 CharacterInstance CharacterInstance::WithFamiliars(
     const FamiliarBook& book) const {
-  CharacterInstance probe(*this);
+  CharacterInstance probe = Snapshot();
   probe.set_familiars(book);
   return probe;
 }
 
+CharacterInstance CharacterInstance::Snapshot() const {
+  CharacterInstance copy(*this);
+  copy.RecomputeEquipStats();
+  return copy;
+}
+
 CharacterInstance CharacterInstance::Without(absl::Span<const EquipSlot> slots,
                                              StatPreset preset) const {
-  CharacterInstance probe(*this);
+  CharacterInstance probe = Snapshot();
   for (EquipSlot slot : slots) {
     // An inherited item belongs to the first preset.
     if (!probe.Unequip(slot, preset)) {
@@ -3304,11 +3310,11 @@ void CharacterInstance::SwapWornGear(PresetGear& gear) {
 CharacterInstance CharacterInstance::Wearing(
     const EquipTabItem& item, StatPreset preset,
     std::optional<EquipSlot> slot_override) const {
-  CharacterInstance probe(*this);
   EquipSlot slot = slot_override.value_or(SlotToFill(item.prototype(), preset));
   if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return probe;
+    return Snapshot();
   }
+  CharacterInstance probe(*this);
   // Rebuilt from the state rather than copied, so a trace is priced as the item
   // it came from.
   probe.worn_[IndexOf(preset)].insert_or_assign(

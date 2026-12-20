@@ -945,7 +945,7 @@ bool Castable(const Skill& skill) {
 // Whether the character has this skill at all. This doesn't mean it can be used
 // as an attack: a passive with an auto-firing part still contributes to the
 // fight. Castable decides whether it's also offered as an attack.
-bool Available(const GameState& state, const Skill& skill,
+bool Available(const CharacterInstance& character, const Skill& skill,
                const std::set<std::string>& superseded, Activity activity) {
   // A replaced skill is no longer offered: Piercing Arrow II fully replaces the
   // one it upgrades.
@@ -955,7 +955,7 @@ bool Available(const GameState& state, const Skill& skill,
   // Learned levels are keyed by display name, which branches share, so check
   // which job's book this is. Use HoldsSkillFrom, not HasAdvancement, or V
   // nodes would never be usable, since common nodes belong to no advancement.
-  if (!state.character.HoldsSkillFrom(skill, activity)) {
+  if (!character.HoldsSkillFrom(skill, activity)) {
     return false;
   }
   if (BarredFrom(skill, activity)) {
@@ -963,7 +963,7 @@ bool Available(const GameState& state, const Skill& skill,
   }
   // Skip skills the current weapon can't use. The basic attack is always
   // available, so the character is never left with nothing.
-  return SkillGearMet(state.character, skill, activity);
+  return SkillGearMet(character, skill, activity);
 }
 
 // The element belongs to the skill, not the caster: Spirit of Snow's blizzard
@@ -1337,18 +1337,20 @@ const Skill& Boosted(const Skill& skill, int level,
                      const std::map<std::string, SkillBoosts>& boosts,
                      Skill& scratch);
 
-LearnedBook LearnBook(const GameState& state, Activity activity) {
+LearnedBook LearnBook(const CharacterInstance& character,
+                      const std::map<std::string, Skill>& skills,
+                      Activity activity) {
   LearnedBook book;
   book.activity = activity;
-  book.finder = SkillFinder(state.skills);
-  int bonus = BonusSkillLevels(state.character, state.skills);
-  book.boosts = BoostsByTarget(state.character, state.skills, bonus, activity);
+  book.finder = SkillFinder(skills);
+  int bonus = BonusSkillLevels(character, skills);
+  book.boosts = BoostsByTarget(character, skills, bonus, activity);
   std::set<std::string> superseded =
-      DormantSkillNames(state.character, state.skills, bonus, activity);
-  const Job job = state.character.proto().job();
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+      DormantSkillNames(character, skills, bonus, activity);
+  const Job job = character.proto().job();
+  for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill* skill = &entry.second;
-    int level = EffectiveSkillLevel(state.character, *skill, bonus, activity);
+    int level = EffectiveSkillLevel(character, *skill, bonus, activity);
     if (level <= 0) {
       continue;
     }
@@ -1357,7 +1359,7 @@ LearnedBook LearnBook(const GameState& state, Activity activity) {
       skill = &ForJob(*skill, job, book.own.back());
     }
     book.learned.push_back(LearnedBook::Entry{
-        skill, level, Available(state, *skill, superseded, activity)});
+        skill, level, Available(character, *skill, superseded, activity)});
   }
   for (LearnedBook::Entry& entry : book.learned) {
     book.own.emplace_back();
@@ -1500,7 +1502,7 @@ void AttachWoundForm(const Character& proto, const EquipStats& equipped,
 // Attaches `skill`'s empowered form to every attack it upgrades. The form
 // replaces the attack, so it keeps its timing: an animation for an attack, and
 // none for a summon, which keeps the timer it replaced.
-void AttachEmpoweredForm(const GameState& state, const EquipStats& equipped,
+void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
                          EquipType weapon_type, const Skill& skill,
                          const EmpoweredForm& upgrade, int learned,
                          const DerivedStats& derived, int attack_speed,
@@ -1535,8 +1537,8 @@ void AttachEmpoweredForm(const GameState& state, const EquipStats& equipped,
     Skill boosted;
     const Skill& swung = Boosted(form, learned, boosts, boosted);
     std::shared_ptr<AttackOption> swing = std::make_shared<AttackOption>(
-        AttackFor(state.character.proto(), equipped, weapon_type, &swung,
-                  learned, types, derived, attack_speed, speed_factor));
+        AttackFor(proto, equipped, weapon_type, &swung, learned, types, derived,
+                  attack_speed, speed_factor));
     if (!own_delay) {
       swing->swing_seconds = attack.swing_seconds;
     }
@@ -1559,7 +1561,7 @@ void AttachEmpoweredForm(const GameState& state, const EquipStats& equipped,
 
 // A second pass after every attack is built, since a skill's form may target
 // another skill by name before that skill is built.
-void AddEmpoweredForms(const GameState& state, const LearnedBook& book,
+void AddEmpoweredForms(const Character& proto, const LearnedBook& book,
                        const EquipStats& equipped, EquipType weapon_type,
                        const DerivedStats& derived, int attack_speed,
                        double speed_factor,
@@ -1580,10 +1582,10 @@ void AddEmpoweredForms(const GameState& state, const LearnedBook& book,
           upgrade.cooldown_seconds() <= 0.0) {
         continue;
       }
-      AttachEmpoweredForm(state, equipped, weapon_type, skill, upgrade, learned,
+      AttachEmpoweredForm(proto, equipped, weapon_type, skill, upgrade, learned,
                           derived, attack_speed, speed_factor, types,
                           SKILL_KIND_ATTACK, book.boosts, set.attacks);
-      AttachEmpoweredForm(state, equipped, weapon_type, skill, upgrade, learned,
+      AttachEmpoweredForm(proto, equipped, weapon_type, skill, upgrade, learned,
                           off_clock, attack_speed, speed_factor, types,
                           SKILL_KIND_AUTO_ATTACK, book.boosts,
                           set.auto_attacks);
@@ -1639,11 +1641,11 @@ bool HangLoad(const Magazine& magazine, AttackOption& load, AttackSet& set) {
 
 // Adds one attack for each learned buff that loads one. A separate pass because
 // the skill with the magazine is a buff, which AddAttacks has already skipped.
-void AddMagazines(const GameState& state, const LearnedBook& book,
+void AddMagazines(const CharacterInstance& wearer, const LearnedBook& book,
                   const DerivedStats& derived, EquipType weapon_type,
                   int attack_speed, double speed_factor,
                   const std::vector<CombatType>& types, AttackSet& set) {
-  const EquipStats total_stats = TotalEquipStats(state.character, derived);
+  const EquipStats total_stats = TotalEquipStats(wearer, derived);
   for (const LearnedBook::Entry& entry : book.learned) {
     const Skill& skill = *entry.skill;
     const Magazine& magazine = skill.buff().magazine();
@@ -1655,8 +1657,8 @@ void AddMagazines(const GameState& state, const LearnedBook& book,
     Skill boosted;
     const Skill& swung = Boosted(loaded, learned, book.boosts, boosted);
     AttackOption attack =
-        AttackFor(state.character.proto(), total_stats, weapon_type, &swung,
-                  learned, types, derived, attack_speed, speed_factor);
+        AttackFor(wearer.proto(), total_stats, weapon_type, &swung, learned,
+                  types, derived, attack_speed, speed_factor);
     CreditTo(skill.name(), attack);
     attack.charges = magazine.charges();
     attack.charges_per_swing = std::max(1, magazine.charges_per_swing());
@@ -1716,12 +1718,11 @@ void FileAutoAttack(const Skill& swung, double speed_factor,
 // Every attack the character could use, basic attack first. Skills on their
 // own timer go to auto_attacks instead. Passives apply to whichever attack is
 // chosen, so each gets the full `derived`.
-void AddAttacks(const GameState& state, const LearnedBook& book,
+void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
                 const DerivedStats& derived, EquipType weapon_type,
                 int attack_speed, double speed_factor,
-                const std::vector<CombatType>& types, AttackSet& set,
-                const CharacterInstance& wearer) {
-  const Character& proto = state.character.proto();
+                const std::vector<CombatType>& types, AttackSet& set) {
+  const Character& proto = wearer.proto();
   const EquipStats total_stats = TotalEquipStats(wearer, derived);
   // A skill on its own timer isn't the character's attack: no shadow copies it
   // and it throws no meso, just as AttackFor removes its Final Attacks.
@@ -1773,12 +1774,12 @@ void AddAttacks(const GameState& state, const LearnedBook& book,
 // The character's attack speed stage: job and weapon, plus passives, capped at
 // the soft cap and then beyond it where allowed. Computed per attack set, since
 // buffs can add to it.
-int AttackSpeedStageFor(const GameState& state, const EquipPrototype& weapon,
+int AttackSpeedStageFor(const CharacterInstance& character,
+                        AttackSpeed weapon_attack_speed,
                         const DerivedStats& derived) {
-  return AttackSpeedStage(BaseAttackSpeedStage(state.character.proto().job(),
-                                               weapon.attack_speed()),
-                          derived.attack_speed_bonus,
-                          derived.uncapped_attack_speed_bonus);
+  return AttackSpeedStage(
+      BaseAttackSpeedStage(character.proto().job(), weapon_attack_speed),
+      derived.attack_speed_bonus, derived.uncapped_attack_speed_bonus);
 }
 
 // Gives each burn its own slot so two never overwrite each other. `shared` is
@@ -1819,24 +1820,24 @@ int DotSlotsNeeded(const CombatParams& params) {
 }
 
 // Everything the character can attack with under one set of stats: their own,
-// or with some buffs active.
-// `wearer` is whose gear the swings are priced with: the character, unless a
-// probe has taken some of it off (see PriceAscentsBare).
-AttackSet BuildAttackSet(const GameState& state, const LearnedBook& book,
-                         const DerivedStats& derived,
-                         const EquipPrototype& weapon, double speed_factor,
-                         const std::vector<CombatType>& types,
-                         const CharacterInstance* wearer = nullptr) {
-  int attack_speed = AttackSpeedStageFor(state, weapon, derived);
+// or with some buffs active. `wearer` is whose gear the swings are priced with
+// (the character, or a stripped/sealed snapshot such as PriceAscentsBare or
+// Liberation's sealed missions).
+AttackSet BuildAttackSet(const CharacterInstance& wearer,
+                         const LearnedBook& book, const DerivedStats& derived,
+                         EquipType weapon_type,
+                         AttackSpeed weapon_attack_speed, double speed_factor,
+                         const std::vector<CombatType>& types) {
+  int attack_speed =
+      AttackSpeedStageFor(wearer, weapon_attack_speed, derived);
   AttackSet set;
-  AddAttacks(state, book, derived, weapon.equip_type(), attack_speed,
-             speed_factor, types, set,
-             wearer != nullptr ? *wearer : state.character);
-  AddMagazines(state, book, derived, weapon.equip_type(), attack_speed,
-               speed_factor, types, set);
-  AddEmpoweredForms(state, book, TotalEquipStats(state.character, derived),
-                    weapon.equip_type(), derived, attack_speed, speed_factor,
-                    types, set);
+  AddAttacks(wearer, book, derived, weapon_type, attack_speed, speed_factor,
+             types, set);
+  AddMagazines(wearer, book, derived, weapon_type, attack_speed, speed_factor,
+               types, set);
+  AddEmpoweredForms(wearer.proto(), book, TotalEquipStats(wearer, derived),
+                    weapon_type, derived, attack_speed, speed_factor, types,
+                    set);
   NumberDots(set, static_cast<int>(derived.dots.size()));
   set.freeze_cap = derived.freeze.cap;
   return set;
@@ -2224,7 +2225,8 @@ void AddBuffedSets(const GameState& state,
     return;
   }
   params.buffed_source.state = &state;
-  params.buffed_source.weapon = &weapon;
+  params.buffed_source.weapon_type = weapon.equip_type();
+  params.buffed_source.weapon_attack_speed = weapon.attack_speed();
   params.buffed_source.buff_skills = buff_skills;
   params.buffed_source.ally_buffs = ally_buffs;
   params.buffed_source.speed_factor = speed_factor;
@@ -2278,9 +2280,12 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
       up.push_back(source.ally_buffs[i]);
     }
   }
+  const CharacterInstance& wearer = source.character != nullptr
+                                        ? *source.character
+                                        : source.state->character;
   if (source.derived == nullptr) {
     source.derived = std::make_shared<const DerivedBasis>(
-        source.state->character, source.state->skills,
+        wearer, source.state->skills,
         absl::MakeConstSpan(source.state->party), source.preset);
   }
   DerivedStats derived = source.derived->With(absl::MakeConstSpan(up));
@@ -2289,11 +2294,11 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
   derived.damage_pct += source.encounter_damage_pct;
   if (source.book == nullptr || source.book->activity != derived.activity) {
     source.book = std::make_shared<const LearnedBook>(
-        LearnBook(*source.state, derived.activity));
+        LearnBook(wearer, source.state->skills, derived.activity));
   }
-  AttackSet set =
-      BuildAttackSet(*source.state, *source.book, derived, *source.weapon,
-                     source.speed_factor, params.types);
+  AttackSet set = BuildAttackSet(
+      wearer, *source.book, derived, source.weapon_type,
+      source.weapon_attack_speed, source.speed_factor, params.types);
   TagBuffGatedPulses(params.buffs, source.buff_skills, set.auto_attacks);
   TagBuffSilencedSummons(params.buffs, source.buff_skills, set.auto_attacks);
   TagBuffSilencedCasts(params.buffs, set.triggered_attacks);
@@ -2393,10 +2398,11 @@ void AddPacing(const GameState& state, const DerivedStats& derived,
 void AddAttacks(const GameState& state, const DerivedStats& derived,
                 const EquipPrototype& weapon, double speed_factor,
                 Activity preset, CombatParams& params) {
-  std::shared_ptr<const LearnedBook> book =
-      std::make_shared<const LearnedBook>(LearnBook(state, derived.activity));
-  AttackSet base =
-      BuildAttackSet(state, *book, derived, weapon, speed_factor, params.types);
+  std::shared_ptr<const LearnedBook> book = std::make_shared<const LearnedBook>(
+      LearnBook(state.character, state.skills, derived.activity));
+  AttackSet base = BuildAttackSet(state.character, *book, derived,
+                                  weapon.equip_type(), weapon.attack_speed(),
+                                  speed_factor, params.types);
   params.buffed_source.book = std::move(book);
   params.attacks = std::move(base.attacks);
   params.auto_attacks = std::move(base.auto_attacks);
@@ -2556,8 +2562,10 @@ void PriceAscentsBare(const GameState& state, const std::string& boss_key,
   DerivedStats derived =
       BossDerived(state, bare, boss_key, difficulty, phase, rules);
   derived.final_dmg_pct = 0.0;
-  AttackSet set = BuildAttackSet(state, *params.buffed_source.book, derived,
-                                 weapon, 1.0, params.types, &bare);
+  AttackSet set =
+      BuildAttackSet(bare, *params.buffed_source.book, derived,
+                     weapon.equip_type(), weapon.attack_speed(), 1.0,
+                     params.types);
   for (int i = 0; i < static_cast<int>(params.attacks.size()); ++i) {
     if (!params.attacks[i].held) {
       continue;
@@ -2610,6 +2618,12 @@ CombatParams ComputeBossParams(const GameState& state,
     }
   }
   AddAttacks(state, derived, *weapon, 1.0, Activity::kBossing, params);
+  if (rules.sealed && params.buffed_source.state != nullptr) {
+    // Sealed missions wear ScopedGear only during ComputeBossParams; keep a
+    // snapshot so lazy buff windows keep the sealed gear once ScopedGear ends.
+    params.buffed_source.character =
+        std::make_shared<const CharacterInstance>(state.character.Snapshot());
+  }
   params.buffed_source.encounter_damage_pct =
       SymbolBossDamagePct(state.character, boss_key, derived.gear);
   PriceAscentsBare(state, boss_key, difficulty, phase, rules, *weapon, params);

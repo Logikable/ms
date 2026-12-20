@@ -280,7 +280,10 @@ SkillEffect EffectAt(const SkillEffect& base, const SkillEffect& per_level,
   };
   thread_local std::unordered_map<std::string, Listed> listed;
   const google::protobuf::Reflection* reflect = per_level.GetReflection();
-  Listed& entry = listed[per_level.SerializeAsString()];
+  // Serialize a stack copy: SerializeAsString() writes protobuf's mutable
+  // _cached_size_, which races when threads share one skill catalog.
+  SkillEffect copy = per_level;
+  Listed& entry = listed[copy.SerializeAsString()];
   if (!entry.done) {
     reflect->ListFields(per_level, &entry.fields);
     entry.done = true;

@@ -134,22 +134,22 @@ TEST(LiberationTest, ASealedFightStripsTheGearAndPutsItBack) {
   EXPECT_EQ(state->character.equipped().size(), worn_before);
 }
 
-// The run seals itself: Magnus's mission takes longer than the same cut
-// in the character's own gear.
+// The run seals itself: Arkarium's sealed mission takes longer than the same
+// cut in the character's own gear.
 TEST(LiberationTest, ASealedMissionFightsInTheBareWeapon) {
   std::unique_ptr<GameState> state = Hero(/*bare=*/true);
   std::unique_ptr<BossRun> sealed =
-      LiberationMissionRun(*state, 1, BossOptions());
+      LiberationMissionRun(*state, 0, BossOptions());
   ASSERT_NE(sealed, nullptr);
-  const Boss& magnus = state->bosses.at("magnus");
-  int hard = 0;
-  while (magnus.difficulties(hard).name() != "Hard") {
-    ++hard;
+  const Boss& arkarium = state->bosses.at("arkarium");
+  int normal = 0;
+  while (arkarium.difficulties(normal).name() != "Normal") {
+    ++normal;
   }
-  BossRun dressed("magnus", magnus, hard);
-  MissionRules unsealed = LiberationRules(1);
+  BossRun dressed("arkarium", arkarium, normal);
+  MissionRules unsealed = LiberationRules(0);
   unsealed.sealed = false;
-  dressed.MakeMission(unsealed, 1, kLiberationMissionCount);
+  dressed.MakeMission(unsealed, 0, kLiberationMissionCount);
   for (int step = 0; step < 20000 && !(sealed->won() && dressed.won());
        ++step) {
     sealed->Advance(*state, 0.1);
@@ -158,6 +158,33 @@ TEST(LiberationTest, ASealedMissionFightsInTheBareWeapon) {
   ASSERT_TRUE(sealed->won());
   ASSERT_TRUE(dressed.won());
   EXPECT_GT(sealed->clear_seconds(), 1.2 * dressed.clear_seconds());
+}
+
+// Lazy buff windows built after ScopedGear ends still read the sealed gear and
+// weapon traits rather than the character's restored gear or freed weapon.
+TEST(LiberationTest, ASealedMissionKeepsSealedStatsWhileBuffed) {
+  std::unique_ptr<GameState> state = Hero();
+  const BossDifficulty& magnus = Difficulty(*state, 1);
+  MissionRules rules = LiberationRules(1);
+  MissionRules unsealed = rules;
+  unsealed.sealed = false;
+  CombatParams dressed = ComputeBossParams(*state, "magnus", magnus, 0, unsealed);
+  CombatParams sealed;
+  {
+    const EquipPrototype* genesis = GenesisWeaponFor(*state);
+    ASSERT_NE(genesis, nullptr);
+    ScopedGear gear(state->character, SealedGear(*state, *genesis));
+    sealed = ComputeBossParams(*state, "magnus", magnus, 0, rules);
+  }
+  ASSERT_FALSE(sealed.buffs.empty());
+  const AttackSet* buffed_sealed = sealed.Window(1);
+  const AttackSet* buffed_dressed = dressed.Window(1);
+  ASSERT_NE(buffed_sealed, nullptr);
+  ASSERT_NE(buffed_dressed, nullptr);
+  ASSERT_FALSE(buffed_sealed->attacks.empty());
+  ASSERT_FALSE(buffed_dressed->attacks.empty());
+  EXPECT_LT(buffed_sealed->attacks[0].damage_per_hit[0],
+            buffed_dressed->attacks[0].damage_per_hit[0] / 2);
 }
 
 // A mission pays nothing and records nothing; the run pays at its end.

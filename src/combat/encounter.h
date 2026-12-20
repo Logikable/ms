@@ -437,7 +437,10 @@ struct LearnedBook;
 // CombatType::mob.
 struct BuffedSetSource {
   const GameState* state = nullptr;
-  const EquipPrototype* weapon = nullptr;
+  // Weapon traits read by BuildAttackSet, kept by value so temporary gear (like
+  // Liberation's SealedGear) cannot leave a dangling EquipPrototype pointer.
+  EquipType weapon_type = EQUIP_TYPE_UNSPECIFIED;
+  AttackSpeed weapon_attack_speed = ATTACK_SPEED_UNSPECIFIED;
   // The character's own buffs in CombatParams::buffs order, so bit i of a mask
   // is skill i.
   std::vector<const Skill*> buff_skills;
@@ -450,6 +453,10 @@ struct BuffedSetSource {
   Activity preset = Activity::kFarming;
   // Whether to halve reach when building, as boss fights do for every list.
   bool halve_reach = false;
+  // Owned character snapshot used instead of state->character when building
+  // lazy buff windows for a sealed mission whose ScopedGear is restored as soon
+  // as ComputeBossParams returns. Declared before `derived` so it outlives it.
+  std::shared_ptr<const CharacterInstance> character;
   // The character's stats before any buff, made with the first set and shared
   // by the rest: every set reads the same character. Shared rather than owned
   // so CombatParams stays copyable.
