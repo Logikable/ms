@@ -189,6 +189,7 @@ cc_library(
         "//src/character:exp_table",
         "//src/character:progression",
         "//src/character/force:arcane_force",
+        "//src/character/force:sacred_power",
         "//src/character/force:symbol",
         "//src/combat:damage",
         "//src/item",

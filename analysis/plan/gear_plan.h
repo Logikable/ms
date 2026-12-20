@@ -358,6 +358,10 @@ class GearShopper {
   // its permanent meso cost against the boss damage it adds.
   std::optional<Candidate> ConsumableOffer(GameState& state,
                                            const Basis& basis);
+  // The cheapest Sacred Symbol levels that lift the current farming map's
+  // Sacred Power factor, valued in farm income units.
+  std::optional<Candidate> FarmForceRunOffer(GameState& state,
+                                             const Basis& farm);
   // Cube offers for every slot that takes one, priced against `best`: the
   // combat power a meso buys elsewhere on the shelf. Income lines convert at
   // this rate.

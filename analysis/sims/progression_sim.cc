@@ -272,6 +272,11 @@ ABSL_FLAG(bool, policy_safe_stars, true,
           "Boss Ring Boxes (for Grindstone of Life), count/open box and "
           "pick_box spares in Star Force recovery, block uncovered booms on "
           "drop-only gear, and finish <=22* before gambling 23*+.");
+ABSL_FLAG(bool, policy_sacred_force, true,
+          "Policy fix 3: handle Sacred Symbols in ForceRunOffer (including "
+          "Lv11 +20% boss damage and farming map SAC), value Grand Sacred "
+          "Symbols' meso/drop income, and remeasure sacred shares on SAC "
+          "change.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -2247,6 +2252,7 @@ struct Session {
   // The Sacred dailies' last measured shares, and when; see ClaimDailySymbols.
   std::map<std::string, double> sacred_shares;
   int sacred_level = 0;
+  int sacred_power = 0;
   double sacred_seconds = -1.0;
   int legion_rank = 0;
   std::pair<std::string, int> ability_aim;
@@ -3349,11 +3355,14 @@ void ClaimDailySymbols(Session& run) {
     // Unless exact, a level or a week has to pass first: a share moves with
     // the character's power, and a day's gear rarely moves it much.
     const int level = character.proto().level();
+    const int sacred_power = character.sacred_power();
     if (Exact() || level != run.sacred_level ||
+        (Policy().sacred_force && sacred_power != run.sacred_power) ||
         run.seconds - run.sacred_seconds >=
             kSacredRemeasureDays * kDaySeconds) {
       run.sacred_shares = SacredShares(MeasureSacredAreas(run.state));
       run.sacred_level = level;
+      run.sacred_power = sacred_power;
       run.sacred_seconds = run.seconds;
     }
   }
@@ -4700,6 +4709,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_fix_frenzy_purchase), ";",
       absl::GetFlag(FLAGS_policy_smart_equip), ";",
       absl::GetFlag(FLAGS_policy_safe_stars), ";",
+      absl::GetFlag(FLAGS_policy_sacred_force), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -7355,6 +7365,7 @@ int main(int argc, char** argv) {
   policy.fix_frenzy_purchase = absl::GetFlag(FLAGS_fix_frenzy_purchase);
   policy.smart_equip = absl::GetFlag(FLAGS_policy_smart_equip);
   policy.safe_stars = absl::GetFlag(FLAGS_policy_safe_stars);
+  policy.sacred_force = absl::GetFlag(FLAGS_policy_sacred_force);
   ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);

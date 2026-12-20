@@ -16,6 +16,7 @@ struct PolicyConfig {
   bool fix_frenzy_purchase = true;
   bool smart_equip = true;
   bool safe_stars = true;
+  bool sacred_force = true;
 };
 
 const PolicyConfig& Policy();

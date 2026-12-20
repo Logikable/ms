@@ -1131,5 +1131,83 @@ TEST_F(GearPlanTest, PolicySafeStarsCountsBoxAndPickBoxSparesAndRecoversBoom) {
   EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_HAT)->stars(), 22);
 }
 
+TEST_F(GearPlanTest, PolicySacredForceOffersSacredSymbolsForBossAndGrandIncome) {
+  Grow(260);
+  CharacterInstance& character = state_->character;
+  Boss seren;
+  seren.set_name("Seren");
+  BossDifficulty* diff = seren.add_difficulties();
+  diff->set_name("Extreme");
+  diff->set_sacred_power(50);
+  BossPhase* phase = diff->add_phases();
+  Spawn* spawn = phase->add_spawns();
+  spawn->set_mob("seren_mob");
+  spawn->set_count(1);
+  Mob seren_mob;
+  seren_mob.set_name("Seren");
+  seren_mob.set_level(260);
+  seren_mob.set_max_hp(1'000'000'000LL);
+  state_->mobs["seren_mob"] = seren_mob;
+  state_->bosses["seren"] = seren;
+
+  EquipPrototype cernium;
+  cernium.set_name("Sacred Symbol: Cernium");
+  cernium.set_equip_slot(EQUIP_SLOT_SYMBOL_CERNIUM);
+  cernium.mutable_sacred_symbol()->set_meso_cost_base(13.2);
+  cernium.mutable_sacred_symbol()->set_boss("seren");
+  Equip cernium_state;
+  cernium_state.set_symbol_level(10);
+  cernium_state.set_symbol_exp(SymbolExpToNextLevel(cernium, 10));
+  character.PickUp(std::make_unique<EquipInstance>(cernium, cernium_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+
+  EquipPrototype tallahart;
+  tallahart.set_name("Grand Sacred Symbol: Tallahart");
+  tallahart.set_equip_slot(EQUIP_SLOT_SYMBOL_TALLAHART);
+  tallahart.mutable_sacred_symbol()->set_meso_cost_base(39.8);
+  tallahart.mutable_sacred_symbol()->set_grand(true);
+  Equip tallahart_state;
+  tallahart_state.set_symbol_level(1);
+  tallahart_state.set_symbol_exp(SymbolExpToNextLevel(tallahart, 1));
+  character.PickUp(std::make_unique<EquipInstance>(tallahart, tallahart_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+
+  CubeIncome income;
+  income.seconds_left = 100.0 * 86400.0;
+  income.rate = [](double meso_bonus, double drop_pct) {
+    return 100'000.0 * (1.0 + meso_bonus + 0.5 * drop_pct);
+  };
+
+  auto check_shelf = [&](bool enabled) {
+    PolicyConfig cfg;
+    cfg.sacred_force = enabled;
+    ScopedPolicy scoped(cfg);
+    GearShopper shopper{GearPlan()};
+    shopper.yardstick().Aim({"seren", 0});
+    shopper.SetIncome(income);
+    bool has_force_run = false;
+    double grand_gain = 0.0;
+    double cernium_gain = 0.0;
+    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+      if (!offer.symbol_run.empty()) {
+        has_force_run = true;
+      } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
+        grand_gain = offer.gain;
+      } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_CERNIUM) {
+        cernium_gain = offer.gain;
+      }
+    }
+    return std::tuple{has_force_run, grand_gain, cernium_gain};
+  };
+
+  const auto [base_run, base_grand, base_cernium] = check_shelf(false);
+  const auto [fix_run, fix_grand, fix_cernium] = check_shelf(true);
+  EXPECT_FALSE(base_run);
+  EXPECT_EQ(base_grand, 0.0);
+  EXPECT_TRUE(fix_run);
+  EXPECT_GT(fix_grand, 0.0);
+  EXPECT_GT(fix_cernium, base_cernium * 1.5);
+}
+
 }  // namespace
 }  // namespace ms
