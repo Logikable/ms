@@ -456,7 +456,21 @@ TEST_F(ServerTest, SendsTheDesktopGameToTheWeb) {
   ServerMessage message = Await(client);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
   EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
-  EXPECT_FALSE(message.rejected().message().empty());
+  EXPECT_NE(message.rejected().message().find("desktop"), std::string::npos);
+}
+
+// A stale pre-stamp browser tab (protocol 1..8 over WebSocket) must be told to
+// reload rather than told that the desktop game is retired.
+TEST_F(ServerTest, TellsPreStampBrowserToReload) {
+  TestClient client;
+  ASSERT_TRUE(client.OpenWebSocket(port_));
+  client.SayHello("Dagger", "", "", 8);
+
+  ServerMessage message = Await(client);
+  ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
+  EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
+  EXPECT_NE(message.rejected().message().find("Reload"), std::string::npos);
+  EXPECT_EQ(message.rejected().message().find("desktop"), std::string::npos);
 }
 
 TEST_F(ServerTest, WantsHelloFirst) {
