@@ -77,7 +77,9 @@
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_format.h"
 #include "absl/strings/str_join.h"
+#include "absl/strings/str_split.h"
 #include "absl/types/span.h"
 #include "analysis/checkpoint.h"
 #include "analysis/drop_use.h"
@@ -109,9 +111,12 @@
 #include "src/character/account/noblesse_plan.h"
 #include "src/character/boss_reset.h"
 #include "src/character/character.h"
+#include "src/character/character_stats.h"
 #include "src/character/consumables.h"
 #include "src/character/dailies.h"
 #include "src/character/exp_table.h"
+#include "src/character/force/arcane_force.h"
+#include "src/character/force/sacred_power.h"
 #include "src/character/force/symbol.h"
 #include "src/character/honor.h"
 #include "src/character/inner_ability.h"
@@ -119,21 +124,25 @@
 #include "src/character/job_branch.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/progression.h"
+#include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/combat.h"
 #include "src/combat/constants.h"
+#include "src/combat/damage.h"
 #include "src/combat/encounter.h"
 #include "src/combat/fight.h"
 #include "src/combat/loot.h"
 #include "src/combat/measure.h"
 #include "src/embedded_data.h"
 #include "src/game_state.h"
+#include "src/item/bank.h"
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
 #include "src/item/shop.h"
 #include "src/item/upgrade/flame.h"
 #include "src/item/upgrade/potential.h"
+#include "src/map_force.h"
 #include "src/map_level.h"
 #include "src/proto_loader.h"
 #include "src/protos/character.pb.h"
@@ -146,6 +155,7 @@
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/sacred_dailies.h"
+#include "src/spawn.h"
 
 ABSL_FLAG(bool, exact, false,
           "Take none of the speed cuts that trade accuracy for time: the "
@@ -283,6 +293,17 @@ ABSL_FLAG(std::string, branch, "",
           "their 2nd or 3rd job and the sweep leaves out. Empty climbs the "
           "sweep, which waits on the slowest of them however many cores are "
           "free -- so name one when one is the question.");
+ABSL_FLAG(int, threads, 0,
+          "Cap ParallelFor worker pool size (0 = hardware_concurrency).");
+ABSL_FLAG(std::string, baseline_dump, "",
+          "Prefix for read-only baseline TSV instrumentation outputs.");
+ABSL_FLAG(std::vector<std::string>, snapshot_days,
+          std::vector<std::string>({"60", "120", "180", "270", "365"}),
+          "Sim days at which --baseline_dump captures full snapshots.");
+ABSL_FLAG(std::vector<std::string>, boss_gap_days,
+          std::vector<std::string>({"120", "365"}),
+          "Snapshot days on which --baseline_dump runs full BossRun gap "
+          "binary search.");
 
 namespace ms {
 namespace {
@@ -527,6 +548,8 @@ struct Ledger {
   int64_t v_points_spent = 0;
   int64_t hexa_energy_spent = 0;
   int64_t hexa_fragments_spent = 0;
+  int looks = 0;
+  int zero_spend_looks = 0;
 
   int64_t named_income() const {
     return etc_sales + gear.sold + boss_clears + alt_meso;
@@ -1071,6 +1094,10 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   SpendOnFamiliars(state, shopper, familiar_prices, ledger);
   GearSpend spent = shopper.Spend(state);
   ledger.buffs.bought += spent.consumable_unlocks;
+  ++ledger.looks;
+  if (spent.meso() == 0 && spent.consumable_unlocks == 0) {
+    ++ledger.zero_spend_looks;
+  }
   purse.Note(state.character);
   std::string worn = WornNames(state);
   const int now_level = state.character.proto().level();
@@ -1197,6 +1224,267 @@ struct AltBought {
   double seconds = 0.0;
 };
 
+struct BaselineDailyRow {
+  int day = 0;
+  double exact_day = 0.0;
+  int level = 0;
+  std::string current_map;
+  int64_t boss_cp = 0;
+  int64_t farm_cp = 0;
+  int farm_cp_i32 = 0;
+  int64_t gms_cp = 0;
+  int arcane_force = 0;
+  int sacred_power = 0;
+  int64_t meso_held = 0;
+  int64_t meso_earned_net = 0;
+  int64_t meso_earned_gross = 0;
+  int64_t meso_bosses = 0;
+  int64_t spent_shop_gear = 0;
+  int64_t spent_scrolls = 0;
+  int64_t spent_stars = 0;
+  int64_t spent_cubes = 0;
+  int64_t spent_flames = 0;
+  int64_t spent_symbols = 0;
+  int64_t spent_replacements = 0;
+  int64_t spent_copies = 0;
+  int64_t spent_buffs_rent = 0;
+  int64_t spent_buffs_own = 0;
+  int64_t spent_familiars = 0;
+  int star_attempts = 0;
+  int star_destroys = 0;
+  int booms = 0;
+  int worn_star_pieces = 0;
+  int worn_stars_sum = 0;
+  int worn_stars_22plus = 0;
+  int boss_worn_count = 0;
+  int cubes_bought = 0;
+  int flames_bought = 0;
+  int64_t sol_erda_energy_earned = 0;
+  int64_t sol_erda_frags_earned = 0;
+  int64_t sol_erda_frags_spent = 0;
+  int hexa_total_lv = 0;
+  int64_t boss_clears_total = 0;
+  int looks_total = 0;
+  int zero_spend_looks = 0;
+  double shopper_ppm = 0.0;
+  int equip_bag_size = 0;
+  int equip_bag_traces = 0;
+  int equip_bag_symbols = 0;
+  int bank_used = 0;
+  int etc_stacks = 0;
+  std::string emblem_worn;
+  int frenzy_owned = 0;
+};
+
+struct BaselineGearRow {
+  std::string snap_label;
+  double exact_day = 0.0;
+  std::string preset;
+  std::string slot;
+  std::string item_name;
+  std::string set_label;
+  int item_level = 0;
+  int stars = 0;
+  int max_stars = 0;
+  int scroll_successes = 0;
+  int open_slots = 0;
+  int scroll_att = 0;
+  int symbol_level = 0;
+  int symbol_exp = 0;
+  int symbol_next = 0;
+  std::string main_rank;
+  int main_pct = 0;
+  std::string main_lines;
+  std::string bonus_rank;
+  int bonus_pct = 0;
+  std::string bonus_lines;
+  int flame_score = 0;
+  std::string flame_lines;
+  int spares_held = 0;
+  int held_spares_used = 0;
+};
+
+struct BaselineBossGapRow {
+  std::string snap_label;
+  double exact_day = 0.0;
+  std::string boss_key;
+  std::string difficulty;
+  std::string label;
+  int unlock_level = 0;
+  int char_level = 0;
+  int max_mob_level = 0;
+  int entry_ok = 0;
+  int req_af = 0;
+  int owned_af = 0;
+  int req_sf_max = 0;
+  int owned_sf = 0;
+  double force_mult_min = 1.0;
+  double force_mult_max = 1.0;
+  double level_mult_min = 1.0;
+  int boss_pdr = 0;
+  double char_ied = 0.0;
+  double ied_mult = 1.0;
+  int64_t total_hp = 0;
+  int time_limit_s = 0;
+  double req_dpm = 0.0;
+  int cleared_so_far = 0;
+  int attempts_so_far = 0;
+  double best_done_so_far = 0.0;
+  double first_clear_day = -1.0;
+  double raw_dpm = 0.0;
+  double raw_implied_s = 0.0;
+  double raw_gap_ratio = 0.0;
+  double raw_gap_if_full_force = 0.0;
+  double raw_gap_if_max_force = 0.0;
+  double raw_gap_if_equal_level = 0.0;
+  int full_sim_ran = 0;
+  int sim_won = 0;
+  double sim_clear_s = 0.0;
+  double sim_done_frac = 0.0;
+  int sim_phase_reached = 0;
+  double sim_exact_gap_ratio = -1.0;
+  double mechanics_tax_ratio = -1.0;
+  std::string blocking_gate;
+};
+
+struct BaselineSnapSummary {
+  std::string snap_label;
+  double exact_day = 0.0;
+  int level = 0;
+  int job_stage = 0;
+  std::string current_map;
+  int64_t boss_cp = 0;
+  int64_t farm_cp = 0;
+  int farm_cp_i32 = 0;
+  int64_t gms_cp = 0;
+  int boss_primary = 0;
+  int boss_secondary = 0;
+  int boss_attack = 0;
+  double boss_dmg_pct = 0.0;
+  double boss_boss_pct = 0.0;
+  double boss_final_dmg_pct = 0.0;
+  double boss_crit_rate = 0.0;
+  double boss_crit_dmg = 0.0;
+  double boss_ied = 0.0;
+  double boss_mastery = 0.0;
+  double farm_meso_pct = 0.0;
+  double farm_drop_pct = 0.0;
+  double boss_drop_pct = 0.0;
+  double shopper_ppm = 0.0;
+  int arcane_force = 0;
+  int sacred_power = 0;
+  int arcane_sym_sum = 0;
+  int sacred_sym_sum = 0;
+  int grand_sacred_lv = 0;
+  int legion_level = 0;
+  int legion_rank = 0;
+  int legion_points = 0;
+  int noblesse_sp = 0;
+  int alts_count = 0;
+  std::string links_str;
+  std::string familiars_str;
+  std::string rings_str;
+  std::string soul_str;
+  int64_t meso_held = 0;
+  int64_t meso_earned_net = 0;
+  int64_t meso_earned_gross = 0;
+  int64_t meso_mobs_gross = 0;
+  int64_t meso_etc = 0;
+  int64_t meso_gear_sold = 0;
+  int64_t meso_bosses = 0;
+  int64_t meso_alts = 0;
+  int64_t spent_shop_gear = 0;
+  int64_t spent_scrolls = 0;
+  int64_t spent_stars = 0;
+  int64_t spent_cubes = 0;
+  int64_t spent_flames = 0;
+  int64_t spent_symbols = 0;
+  int64_t spent_replacements = 0;
+  int64_t spent_copies = 0;
+  int64_t spent_buffs_rent = 0;
+  int64_t spent_buffs_own = 0;
+  int64_t spent_familiars = 0;
+  int worn_star_pieces = 0;
+  int worn_stars_sum = 0;
+  int worn_stars_17plus = 0;
+  int worn_stars_20plus = 0;
+  int worn_stars_22plus = 0;
+  int boss_worn_count = 0;
+  int star_attempts = 0;
+  int star_fails = 0;
+  int star_destroys = 0;
+  int booms = 0;
+  int stars_gained = 0;
+  int cubes_red = 0;
+  int cubes_black = 0;
+  int cubes_black_kept = 0;
+  int cubes_green = 0;
+  int cubes_white = 0;
+  int cubes_white_kept = 0;
+  int cubes_farm = 0;
+  int flames_burning = 0;
+  int flames_black = 0;
+  int flames_black_kept = 0;
+  int symbol_levels = 0;
+  int familiars_levels = 0;
+  int familiars_cubes = 0;
+  int boxes_opened = 0;
+  int dropped_scrolls = 0;
+  int64_t honor_spent = 0;
+  int64_t honor_held = 0;
+  int64_t v_points_spent = 0;
+  int64_t v_points_held = 0;
+  int64_t sol_erda_energy_held = 0;
+  int64_t sol_erda_energy_spent = 0;
+  int64_t sol_erda_energy_earned = 0;
+  int64_t sol_erda_frags_held = 0;
+  int64_t sol_erda_frags_spent = 0;
+  int64_t sol_erda_frags_earned = 0;
+  int hexa_nodes_total_lv = 0;
+  int hexa_nodes_maxed = 0;
+  std::string hexa_nodes_str;
+  std::string hexa_stats_str;
+  int equip_bag_size = 0;
+  int equip_bag_traces = 0;
+  int equip_bag_symbols = 0;
+  int bank_used = 0;
+  int etc_stacks = 0;
+  int looks_total = 0;
+  int zero_spend_looks = 0;
+  int frenzy_owned = 0;
+  std::string held_spares_used_str;
+  std::string spares_held_str;
+  std::string traces_held_str;
+  std::string currencies_held_str;
+};
+
+struct BaselinePeakState {
+  bool recorded = false;
+  int64_t boss_cp = -1;
+  double exact_day = 0.0;
+  Character proto;
+  AltLevels alts;
+  Legion legion;
+  int noblesse_sp_earned = 0;
+  int account_max_level = 0;
+  std::map<std::string, BossLog> boss_logs;
+  BaselineSnapSummary summary;
+  std::vector<BaselineGearRow> gear;
+};
+
+struct BaselineData {
+  std::vector<BaselineDailyRow> daily;
+  std::vector<BaselineSnapSummary> summaries;
+  std::vector<BaselineGearRow> gear;
+  std::vector<BaselineBossGapRow> boss_gaps;
+  BaselinePeakState peak;
+  double bag_first_full_day = -1.0;
+  int bag_first_full_level = 0;
+  int bag_first_full_symbols = 0;
+  int bag_first_full_traces = 0;
+  int64_t bag_first_full_boss_cp = 0;
+};
+
 // Result of one branch's climb.
 struct Climb {
   // One per kMilestones entry, in order.
@@ -1297,6 +1585,8 @@ struct Climb {
   std::map<std::string, double> map_seconds;
   std::map<std::string, double> buff_bought_at;
   RunStats stats;
+  unsigned int seed = 0;
+  BaselineData baseline;
 };
 
 // Counts this step's kills against the tokens they could have dropped.
@@ -1903,6 +2193,11 @@ struct Session {
   std::string ring_memo;
   // Meso reserved for purchasing an active permanent-worthy rented buff.
   int64_t meso_reserve = 0;
+  // Non-null only for main runs when --baseline_dump is set.
+  const Catalogs* baseline_catalogs = nullptr;
+  std::vector<int> baseline_snap_days;
+  std::set<int> baseline_gap_days;
+  std::size_t baseline_next_snap = 0;
 };
 
 // Converts the --buffs flag to a BuffMode.
@@ -3190,6 +3485,893 @@ void NoteLevelReached(Session& run, ClimbCursor& cursor, int reached) {
                   HeldWeaponName(run.state.character)};
 }
 
+std::string SanitizeTsv(std::string s) {
+  for (char& ch : s) {
+    if (ch == '\t' || ch == '\n' || ch == '\r') {
+      ch = ' ';
+    }
+  }
+  return s;
+}
+
+std::string BaselineRankLetter(PotentialRank rank) {
+  switch (rank) {
+    case POTENTIAL_RANK_RARE:
+      return "R";
+    case POTENTIAL_RANK_EPIC:
+      return "E";
+    case POTENTIAL_RANK_UNIQUE:
+      return "U";
+    case POTENTIAL_RANK_LEGENDARY:
+      return "L";
+    default:
+      return "-";
+  }
+}
+
+std::vector<int> ParseDayList(const std::vector<std::string>& raw) {
+  std::vector<int> days;
+  for (const std::string& text : raw) {
+    int day = 0;
+    if (absl::SimpleAtoi(text, &day) && day > 0) {
+      days.push_back(day);
+    }
+  }
+  std::sort(days.begin(), days.end());
+  days.erase(std::unique(days.begin(), days.end()), days.end());
+  return days;
+}
+
+void CountInventoryAndBank(const GameState& state,
+                           std::map<std::string, int>* spares,
+                           std::map<std::string, int>* traces, int* bag_traces,
+                           int* bag_symbols, int* bank_used) {
+  const InventoryInstance& bag = state.character.inventory();
+  *bag_traces = 0;
+  *bag_symbols = 0;
+  for (int i = 0; i < bag.size(); ++i) {
+    const EquipInstance* item = bag.equip_instance(i);
+    if (item == nullptr) {
+      ++(*bag_traces);
+      if (traces != nullptr) {
+        ++(*traces)[bag[i].prototype().name()];
+      }
+      continue;
+    }
+    if (IsSymbol(item->prototype())) {
+      ++(*bag_symbols);
+    }
+    if (spares != nullptr) {
+      ++(*spares)[item->prototype().name()];
+    }
+  }
+  *bank_used = 0;
+  const BankInstance& bank = state.account.bank();
+  for (int page = 0; page < kBankPages; ++page) {
+    const InventoryInstance& held = bank.page(page);
+    *bank_used += held.size();
+    for (int i = 0; i < held.size(); ++i) {
+      const EquipInstance* item = held.equip_instance(i);
+      if (item == nullptr) {
+        if (traces != nullptr) {
+          ++(*traces)[held[i].prototype().name()];
+        }
+      } else if (spares != nullptr) {
+        ++(*spares)[item->prototype().name()];
+      }
+    }
+  }
+}
+
+std::string FormatIntMap(const std::map<std::string, int>& counts) {
+  std::vector<std::string> parts;
+  for (const auto& [name, count] : counts) {
+    if (count > 0) {
+      parts.push_back(absl::StrCat(name, "=", count));
+    }
+  }
+  return absl::StrJoin(parts, "; ");
+}
+
+int HexaTotalLevels(const GameState& state, int* maxed_out = nullptr,
+                    std::string* nodes_str = nullptr) {
+  const CharacterInstance& character = state.character;
+  int total = 0;
+  int maxed = 0;
+  std::vector<std::string> parts;
+  for (const auto& [key, skill] : state.skills) {
+    if (skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED) {
+      continue;
+    }
+    const int lv = character.skill_level(skill);
+    if (lv <= 0) {
+      continue;
+    }
+    total += lv;
+    if (lv >= SkillMaxLevel(skill)) {
+      ++maxed;
+    }
+    if (nodes_str != nullptr) {
+      parts.push_back(absl::StrCat(skill.name(), "=", lv));
+    }
+  }
+  if (maxed_out != nullptr) {
+    *maxed_out = maxed;
+  }
+  if (nodes_str != nullptr) {
+    *nodes_str = absl::StrJoin(parts, "; ");
+  }
+  return total;
+}
+
+void CountWornBossStars(const CharacterInstance& character, int* pieces,
+                        int* stars_sum, int* ge17, int* ge20, int* ge22) {
+  *pieces = 0;
+  *stars_sum = 0;
+  *ge17 = 0;
+  *ge20 = 0;
+  *ge22 = 0;
+  for (const auto& [slot, item] : character.equipped(kBossGear)) {
+    if (!Supports(item->prototype(), UPGRADE_STAR_FORCE) ||
+        item->max_stars() <= 0) {
+      continue;
+    }
+    ++(*pieces);
+    const int s = item->stars();
+    *stars_sum += s;
+    if (s >= 17) ++(*ge17);
+    if (s >= 20) ++(*ge20);
+    if (s >= 22) ++(*ge22);
+  }
+}
+
+BaselineDailyRow CaptureDailyRow(const Session& run, int day) {
+  const GameState& state = run.state;
+  const CharacterInstance& character = state.character;
+  const Ledger& ledger = run.climb.ledger;
+  const GearSpend& gear = run.shopper.life();
+  BaselineDailyRow row;
+  row.day = day;
+  row.exact_day = run.seconds / kDaySeconds;
+  row.level = character.proto().level();
+  row.current_map = state.current_map;
+  row.boss_cp =
+      CharacterCombatPower(character, state.skills, Activity::kBossing);
+  row.farm_cp = PowerNow(state);
+  row.farm_cp_i32 = static_cast<int>(row.farm_cp);
+  row.gms_cp =
+      GmsCharacterCombatPower(character, state.skills, Activity::kBossing);
+  row.arcane_force = OwnedArcaneForce(character, state.skills, Activity::kBossing);
+  row.sacred_power = character.sacred_power(Activity::kBossing);
+  row.meso_held = character.meso();
+  row.meso_earned_net = run.purse.earned;
+  row.meso_earned_gross = run.purse.earned + ledger.buffs.drained;
+  row.meso_bosses = ledger.boss_clears;
+  row.spent_shop_gear = ledger.gear_bought;
+  row.spent_scrolls = gear.scrolls;
+  row.spent_stars = gear.stars;
+  row.spent_cubes = gear.cubes;
+  row.spent_flames = gear.flames;
+  row.spent_symbols = gear.symbols;
+  row.spent_replacements = gear.replacements;
+  row.spent_copies = gear.copies;
+  row.spent_buffs_rent = ledger.buffs.drained;
+  row.spent_buffs_own = ledger.buffs.bought;
+  row.spent_familiars = ledger.familiars.meso;
+  row.star_attempts = gear.star_attempts;
+  row.star_destroys = gear.star_destroys;
+  row.booms = gear.booms;
+  int ge17 = 0;
+  int ge20 = 0;
+  CountWornBossStars(character, &row.worn_star_pieces, &row.worn_stars_sum,
+                     &ge17, &ge20, &row.worn_stars_22plus);
+  row.boss_worn_count = static_cast<int>(character.equipped(kBossGear).size());
+  row.cubes_bought = gear.cubes_bought;
+  row.flames_bought =
+      gear.bought_by_flame[static_cast<int>(FlameType::kBurning)] +
+      gear.bought_by_flame[static_cast<int>(FlameType::kBlack)];
+  row.sol_erda_energy_earned =
+      character.sol_erda_energy() + ledger.hexa_energy_spent;
+  row.sol_erda_frags_earned =
+      character.sol_erda_fragments() + ledger.hexa_fragments_spent;
+  row.sol_erda_frags_spent = ledger.hexa_fragments_spent;
+  row.hexa_total_lv = HexaTotalLevels(state);
+  row.boss_clears_total = ClearsSoFar(run.climb);
+  row.looks_total = ledger.looks;
+  row.zero_spend_looks = ledger.zero_spend_looks;
+  row.shopper_ppm = run.shopper.power_per_meso();
+  row.equip_bag_size = character.inventory().size();
+  CountInventoryAndBank(state, nullptr, nullptr, &row.equip_bag_traces,
+                        &row.equip_bag_symbols, &row.bank_used);
+  row.etc_stacks = static_cast<int>(character.stackables().size());
+  const EquipInstance* emblem =
+      character.WornAt(kBossGear, EQUIP_SLOT_EMBLEM);
+  row.emblem_worn = emblem == nullptr ? "none" : emblem->prototype().name();
+  row.frenzy_owned =
+      character.ConsumableOwned(CONSUMABLE_TYPE_FRENZY_TOTEM) ? 1 : 0;
+  return row;
+}
+
+std::vector<BaselineGearRow> CaptureGearRows(
+    const Session& run, const std::string& snap_label,
+    const std::map<std::string, int>& spares) {
+  const GameState& state = run.state;
+  const CharacterInstance& character = state.character;
+  const GearSpend& gear = run.shopper.life();
+  const Job job = character.proto().job();
+  std::vector<BaselineGearRow> rows;
+  auto add_item = [&](const std::string& preset_name, EquipSlot slot,
+                      const EquipInstance& item) {
+    BaselineGearRow row;
+    row.snap_label = snap_label;
+    row.exact_day = run.seconds / kDaySeconds;
+    row.preset = preset_name;
+    row.slot = WithoutPrefix(EquipSlot_Name(slot), "EQUIP_SLOT_");
+    row.item_name = item.prototype().name();
+    row.set_label = SetLabelOf(state, item.prototype());
+    if (row.set_label.empty()) {
+      row.set_label = "-";
+    }
+    row.item_level = item.prototype().required_level();
+    row.stars = item.stars();
+    row.max_stars = item.max_stars();
+    const Equip& eq = item.equip_state();
+    row.scroll_successes = eq.scroll_successes();
+    row.open_slots = eq.remaining_upgrade_slots();
+    row.scroll_att =
+        std::max(eq.scroll_stats().attack(), eq.scroll_stats().magic_attack());
+    if (IsSymbol(item.prototype())) {
+      row.symbol_level = SymbolLevel(eq);
+      row.symbol_exp = eq.symbol_exp();
+      row.symbol_next = SymbolExpToNextLevel(item.prototype(), row.symbol_level);
+    }
+    row.main_rank = BaselineRankLetter(eq.main_potential().rank());
+    row.main_pct =
+        StatPercentOf(eq.main_potential(), slot, row.item_level, job);
+    std::vector<std::string> main_l;
+    for (const PotentialLine& line : eq.main_potential().lines()) {
+      main_l.push_back(absl::StrCat(LineText(line, row.item_level), ":",
+                                    BaselineRankLetter(line.rank())));
+    }
+    row.main_lines = absl::StrJoin(main_l, ", ");
+    row.bonus_rank = BaselineRankLetter(eq.bonus_potential().rank());
+    row.bonus_pct =
+        StatPercentOf(eq.bonus_potential(), slot, row.item_level, job);
+    std::vector<std::string> bonus_l;
+    for (const PotentialLine& line : eq.bonus_potential().lines()) {
+      bonus_l.push_back(absl::StrCat(LineText(line, row.item_level), ":",
+                                     BaselineRankLetter(line.rank())));
+    }
+    row.bonus_lines = absl::StrJoin(bonus_l, ", ");
+    if (PotentialGroupOf(slot) != PotentialGroup::kWeaponry) {
+      row.flame_score = FlameScoreOf(item.prototype(), eq.flame(), job);
+    }
+    std::vector<std::string> flame_l;
+    for (const FlameLine& line : eq.flame()) {
+      flame_l.push_back(
+          absl::StrCat(FlameStatName(line.stat()), " T", line.tier()));
+    }
+    row.flame_lines = absl::StrJoin(flame_l, ", ");
+    auto sp = spares.find(row.item_name);
+    row.spares_held = sp == spares.end() ? 0 : sp->second;
+    auto bu = gear.held_spares_used.find(row.item_name);
+    row.held_spares_used = bu == gear.held_spares_used.end() ? 0 : bu->second;
+    rows.push_back(std::move(row));
+  };
+  for (const auto& [slot, item] : character.equipped(kBossGear)) {
+    add_item("boss", slot, *item);
+  }
+  for (const auto& [slot, item] : character.equipped(kFarmGear)) {
+    if (character.WornAt(kBossGear, slot) != item) {
+      add_item("farm", slot, *item);
+    }
+  }
+  return rows;
+}
+
+BaselineSnapSummary CaptureSnapSummary(const Session& run,
+                                       const std::string& snap_label,
+                                       std::map<std::string, int>* spares_out) {
+  const GameState& state = run.state;
+  const CharacterInstance& character = state.character;
+  const Ledger& ledger = run.climb.ledger;
+  const GearSpend& gear = run.shopper.life();
+  BaselineSnapSummary s;
+  s.snap_label = snap_label;
+  s.exact_day = run.seconds / kDaySeconds;
+  s.level = character.proto().level();
+  s.job_stage = character.proto().job_stage();
+  s.current_map = state.current_map;
+  s.boss_cp =
+      CharacterCombatPower(character, state.skills, Activity::kBossing);
+  s.farm_cp = PowerNow(state);
+  s.farm_cp_i32 = static_cast<int>(s.farm_cp);
+  s.gms_cp =
+      GmsCharacterCombatPower(character, state.skills, Activity::kBossing);
+  const OffenseStats off =
+      CharacterOffense(character, state.skills, Activity::kBossing);
+  s.boss_primary = off.primary;
+  s.boss_secondary = off.secondary;
+  s.boss_attack = off.attack;
+  s.boss_dmg_pct = off.damage_pct;
+  s.boss_boss_pct = off.boss_pct;
+  s.boss_final_dmg_pct = off.final_dmg_pct;
+  s.boss_crit_rate = off.crit_rate + kBaseCritRate;
+  s.boss_crit_dmg = off.crit_dmg + kBaseCritDamage;
+  s.boss_ied = off.ied;
+  s.boss_mastery = off.mastery;
+  const DerivedStats farm_d = DerivedStatsFor(character, state.skills);
+  s.farm_meso_pct = MesoBonus(farm_d);
+  s.farm_drop_pct = farm_d.item_drop_pct;
+  s.boss_drop_pct =
+      DerivedStatsFor(character, state.skills, {}, {}, Activity::kBossing,
+                      kDropGear)
+          .item_drop_pct;
+  s.shopper_ppm = run.shopper.power_per_meso();
+  s.arcane_force = OwnedArcaneForce(character, state.skills, Activity::kBossing);
+  s.sacred_power = character.sacred_power(Activity::kBossing);
+  for (const auto& [slot, item] : character.equipped(kBossGear)) {
+    const EquipPrototype& proto = item->prototype();
+    if (!IsSymbol(proto)) {
+      continue;
+    }
+    const int lv = SymbolLevel(item->equip_state());
+    if (IsArcaneSymbol(proto)) {
+      s.arcane_sym_sum += lv;
+    } else if (IsGrandSacredSymbol(proto)) {
+      s.grand_sacred_lv += lv;
+    } else if (IsSacredSymbol(proto)) {
+      s.sacred_sym_sum += lv;
+    }
+  }
+  const LegionSummary legion = character.legion_summary();
+  s.legion_level = legion.legion_level;
+  s.legion_rank = legion.rank;
+  s.legion_points = legion.points;
+  s.noblesse_sp = character.noblesse_sp_earned();
+  s.alts_count = static_cast<int>(run.alts.size());
+  std::vector<std::string> link_parts;
+  for (const auto& [line, lv] : character.link_tally().best_by_line()) {
+    link_parts.push_back(
+        absl::StrCat(WithoutPrefix(Job_Name(line), "JOB_"), "=", lv));
+  }
+  s.links_str = absl::StrJoin(link_parts, "; ");
+  s.familiars_str = FamiliarsSummoned(character);
+  s.rings_str = SkillRingsWorn(character);
+  if (const EquipInstance* weapon =
+          character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON)) {
+    const Soul& soul = weapon->equip_state().soul();
+    if (soul.line() != SOUL_LINE_UNSPECIFIED) {
+      s.soul_str = absl::StrCat(
+          soul.boss(), " ",
+          WithoutPrefix(SoulLine_Name(soul.line()), "SOUL_LINE_"));
+    } else {
+      s.soul_str = "none";
+    }
+  } else {
+    s.soul_str = "none";
+  }
+  s.meso_held = character.meso();
+  s.meso_earned_net = run.purse.earned;
+  s.meso_earned_gross = run.purse.earned + ledger.buffs.drained;
+  s.meso_etc = ledger.etc_sales;
+  s.meso_gear_sold = gear.sold;
+  s.meso_bosses = ledger.boss_clears;
+  s.meso_alts = ledger.alt_meso;
+  s.meso_mobs_gross =
+      s.meso_earned_gross -
+      (ledger.etc_sales + gear.sold + ledger.boss_clears + ledger.alt_meso);
+  s.spent_shop_gear = ledger.gear_bought;
+  s.spent_scrolls = gear.scrolls;
+  s.spent_stars = gear.stars;
+  s.spent_cubes = gear.cubes;
+  s.spent_flames = gear.flames;
+  s.spent_symbols = gear.symbols;
+  s.spent_replacements = gear.replacements;
+  s.spent_copies = gear.copies;
+  s.spent_buffs_rent = ledger.buffs.drained;
+  s.spent_buffs_own = ledger.buffs.bought;
+  s.spent_familiars = ledger.familiars.meso;
+  CountWornBossStars(character, &s.worn_star_pieces, &s.worn_stars_sum,
+                     &s.worn_stars_17plus, &s.worn_stars_20plus,
+                     &s.worn_stars_22plus);
+  s.boss_worn_count = static_cast<int>(character.equipped(kBossGear).size());
+  s.star_attempts = gear.star_attempts;
+  s.star_fails = gear.star_fails;
+  s.star_destroys = gear.star_destroys;
+  s.booms = gear.booms;
+  s.stars_gained = gear.stars_gained;
+  s.cubes_red = gear.bought_by_cube[static_cast<int>(CubeType::kRed)];
+  s.cubes_black = gear.bought_by_cube[static_cast<int>(CubeType::kBlack)];
+  s.cubes_black_kept = gear.kept_by_cube[static_cast<int>(CubeType::kBlack)];
+  s.cubes_green = gear.bought_by_cube[static_cast<int>(CubeType::kGreen)];
+  s.cubes_white = gear.bought_by_cube[static_cast<int>(CubeType::kWhite)];
+  s.cubes_white_kept = gear.kept_by_cube[static_cast<int>(CubeType::kWhite)];
+  s.cubes_farm = gear.farm_cubes_bought;
+  s.flames_burning = gear.bought_by_flame[static_cast<int>(FlameType::kBurning)];
+  s.flames_black = gear.bought_by_flame[static_cast<int>(FlameType::kBlack)];
+  s.flames_black_kept = gear.kept_by_flame[static_cast<int>(FlameType::kBlack)];
+  s.symbol_levels = gear.symbol_levels;
+  s.familiars_levels = ledger.familiars.levels;
+  s.familiars_cubes = ledger.familiars.cubes;
+  s.boxes_opened = ledger.boxes_opened;
+  s.dropped_scrolls = ledger.dropped_scrolls;
+  s.honor_spent = run.climb.ability_honor_spent;
+  s.honor_held = character.honor();
+  s.v_points_spent = ledger.v_points_spent;
+  s.v_points_held = character.v_points();
+  s.sol_erda_energy_held = character.sol_erda_energy();
+  s.sol_erda_energy_spent = ledger.hexa_energy_spent;
+  s.sol_erda_energy_earned = s.sol_erda_energy_held + s.sol_erda_energy_spent;
+  s.sol_erda_frags_held = character.sol_erda_fragments();
+  s.sol_erda_frags_spent = ledger.hexa_fragments_spent;
+  s.sol_erda_frags_earned = s.sol_erda_frags_held + s.sol_erda_frags_spent;
+  s.hexa_nodes_total_lv =
+      HexaTotalLevels(state, &s.hexa_nodes_maxed, &s.hexa_nodes_str);
+  std::vector<std::string> hstats;
+  for (const HexaStatNode& node : character.hexa_stats().nodes()) {
+    hstats.push_back(absl::StrCat(
+        WithoutPrefix(HexaStat_Name(node.primary()), "HEXA_STAT_"), "/",
+        WithoutPrefix(HexaStat_Name(node.first()), "HEXA_STAT_"), "/",
+        WithoutPrefix(HexaStat_Name(node.second()), "HEXA_STAT_"), "=",
+        node.primary_level(), "/", node.first_level(), "/",
+        node.second_level()));
+  }
+  s.hexa_stats_str = absl::StrJoin(hstats, "; ");
+  s.equip_bag_size = character.inventory().size();
+  std::map<std::string, int> spares;
+  std::map<std::string, int> traces;
+  CountInventoryAndBank(state, &spares, &traces, &s.equip_bag_traces,
+                        &s.equip_bag_symbols, &s.bank_used);
+  s.etc_stacks = static_cast<int>(character.stackables().size());
+  s.looks_total = ledger.looks;
+  s.zero_spend_looks = ledger.zero_spend_looks;
+  s.frenzy_owned =
+      character.ConsumableOwned(CONSUMABLE_TYPE_FRENZY_TOTEM) ? 1 : 0;
+  s.held_spares_used_str = FormatIntMap(gear.held_spares_used);
+  s.spares_held_str = FormatIntMap(spares);
+  s.traces_held_str = FormatIntMap(traces);
+  std::vector<std::string> currs;
+  for (const CurrencyAmount& entry : character.currencies().entries()) {
+    if (entry.count() > 0 &&
+        entry.prototype().kind() != ITEM_KIND_SOUL_SHARD) {
+      currs.push_back(
+          absl::StrCat(entry.prototype().name(), "=", entry.count()));
+    }
+  }
+  s.currencies_held_str = absl::StrJoin(currs, "; ");
+  if (spares_out != nullptr) {
+    *spares_out = std::move(spares);
+  }
+  return s;
+}
+
+void PopulateProbeState(GameState& probe, const Catalogs& catalogs,
+                        const Character& char_proto, const AltLevels& alts,
+                        const Legion& legion, int noblesse_sp_earned,
+                        int account_max_level) {
+  probe.bosses = catalogs.bosses;
+  probe.character.RestoreFrom(char_proto, probe.equips, probe.items);
+  probe.character.set_account_max_level(account_max_level);
+  probe.character.set_noblesse_sp_earned(noblesse_sp_earned);
+  probe.character.set_legion(legion);
+  WearAlts(probe, alts);
+}
+
+int64_t BaselinePhaseHp(const std::map<std::string, Mob>& mobs,
+                        const BossPhase& phase) {
+  int64_t hp = 0;
+  for (const Spawn& spawn : phase.spawns()) {
+    auto it = mobs.find(spawn.mob());
+    if (it != mobs.end()) {
+      hp += static_cast<int64_t>(HpCount(spawn)) * it->second.max_hp();
+    }
+  }
+  return hp;
+}
+
+int BaselinePhaseMaxLevel(const std::map<std::string, Mob>& mobs,
+                          const BossPhase& phase) {
+  int lv = 0;
+  for (const Spawn& spawn : phase.spawns()) {
+    auto it = mobs.find(spawn.mob());
+    if (it != mobs.end()) {
+      lv = std::max(lv, it->second.level());
+    }
+  }
+  return lv;
+}
+
+double BaselineLeftStanding(const BossRun& run,
+                            const std::vector<int64_t>& phase_hp) {
+  int64_t total = 0;
+  double left = 0.0;
+  for (int i = 0; i < static_cast<int>(phase_hp.size()); ++i) {
+    total += phase_hp[i];
+    if (i + 1 > run.phase()) {
+      left += phase_hp[i];
+    } else if (i + 1 == run.phase()) {
+      left += run.phase_hp_fraction() * phase_hp[i];
+    }
+  }
+  return total > 0 ? left / total : 0.0;
+}
+
+struct FullBossSimTrial {
+  bool won = false;
+  double seconds = 0.0;
+  double done_frac = 0.0;
+  int phase_reached = 0;
+};
+
+FullBossSimTrial RunFullBossSim(GameState& sim_state,
+                                const std::string& boss_key,
+                                int diff_idx,
+                                const std::vector<int64_t>& phase_hp,
+                                double damage_factor) {
+  constexpr double kStep = 1.0 / 20.0;
+  sim_state.rng.seed(1);
+  const Boss& boss = sim_state.bosses.at(boss_key);
+  BossRun boss_run(boss_key, boss, diff_idx);
+  MissionRules rules;
+  rules.damage_factor = damage_factor;
+  boss_run.MakeMission(rules, 0, 1);
+  while (!boss_run.done()) {
+    boss_run.Advance(sim_state, kStep);
+  }
+  FullBossSimTrial res;
+  res.won = boss_run.won();
+  res.seconds = boss_run.FightSeconds();
+  res.done_frac = res.won ? 1.0 : (1.0 - BaselineLeftStanding(boss_run, phase_hp));
+  res.phase_reached = boss_run.phase();
+  return res;
+}
+
+std::vector<BaselineBossGapRow> EvaluateSnapshotBosses(
+    const Catalogs& catalogs, const Character& char_proto,
+    const AltLevels& alts, const Legion& legion, int noblesse_sp_earned,
+    int account_max_level, int64_t expected_boss_cp,
+    const std::map<std::string, BossLog>& boss_logs,
+    const std::string& snap_label, double exact_day, bool run_full_sim) {
+  struct TargetBossSpec {
+    const char* key;
+    const char* diff;
+    bool full_sim;
+  };
+  static constexpr TargetBossSpec kBossSpecs[] = {
+      {"lotus", "Extreme", true},
+      {"black_mage", "Hard", false},
+      {"black_mage", "Extreme", true},
+      {"seren", "Normal", false},
+      {"seren", "Hard", false},
+      {"seren", "Extreme", true},
+      {"kalos", "Easy", false},
+      {"kalos", "Normal", false},
+      {"kalos", "Chaos", true},
+      {"kalos", "Extreme", false},
+      {"first_adversary", "Easy", false},
+      {"first_adversary", "Normal", false},
+      {"first_adversary", "Hard", true},
+      {"kaling", "Easy", false},
+      {"kaling", "Normal", true},
+      {"kaling", "Hard", true},
+      {"bellona", "Easy", false},
+      {"bellona", "Normal", true},
+      {"bellona", "Hard", false},
+  };
+  constexpr int kCount = static_cast<int>(std::size(kBossSpecs));
+  std::vector<BaselineBossGapRow> rows(kCount);
+  // Verify fidelity of the cloned state once.
+  {
+    GameState check = NewState(catalogs, 1);
+    PopulateProbeState(check, catalogs, char_proto, alts, legion,
+                       noblesse_sp_earned, account_max_level);
+    const int64_t got_cp = CharacterCombatPower(
+        check.character, check.skills, Activity::kBossing);
+    if (expected_boss_cp > 0 && got_cp != expected_boss_cp) {
+      LOG(FATAL) << "Baseline probe state CP mismatch: got " << got_cp
+                 << " vs live " << expected_boss_cp;
+    }
+  }
+  ParallelFor(kCount, [&](int idx) {
+    const TargetBossSpec& spec = kBossSpecs[idx];
+    auto boss_it = catalogs.bosses.find(spec.key);
+    if (boss_it == catalogs.bosses.end()) {
+      return;
+    }
+    const Boss& boss = boss_it->second;
+    const int diff_idx = BossDifficultyIndex(boss, spec.diff);
+    if (diff_idx < 0) {
+      return;
+    }
+    const BossDifficulty& diff = boss.difficulties(diff_idx);
+    GameState probe = NewState(catalogs, 1);
+    PopulateProbeState(probe, catalogs, char_proto, alts, legion,
+                       noblesse_sp_earned, account_max_level);
+    BaselineBossGapRow& row = rows[idx];
+    row.snap_label = snap_label;
+    row.exact_day = exact_day;
+    row.boss_key = spec.key;
+    row.difficulty = spec.diff;
+    row.label = absl::StrCat(spec.diff, " ", boss.name());
+    row.unlock_level = diff.unlock_level();
+    row.char_level = probe.character.proto().level();
+    row.entry_ok = row.char_level >= row.unlock_level ? 1 : 0;
+    row.req_af = diff.arcane_force();
+    row.owned_af =
+        OwnedArcaneForce(probe.character, probe.skills, Activity::kBossing);
+    row.owned_sf = probe.character.sacred_power(Activity::kBossing);
+    row.boss_pdr = BossPdr(probe.mobs, diff);
+    const OffenseStats boss_off =
+        CharacterOffense(probe.character, probe.skills, Activity::kBossing);
+    row.char_ied = boss_off.ied;
+    row.ied_mult =
+        std::max(0.0, 1.0 - (row.boss_pdr / 100.0) * (1.0 - row.char_ied));
+    row.total_hp = BossTotalHp(probe.mobs, diff);
+    row.time_limit_s = diff.time_limit_seconds();
+    row.req_dpm =
+        row.time_limit_s > 0 ? row.total_hp / (row.time_limit_s / 60.0) : 0.0;
+
+    auto log_it = boss_logs.find(FightKey(spec.key, diff_idx));
+    if (log_it != boss_logs.end()) {
+      row.cleared_so_far = log_it->second.clears > 0 ? 1 : 0;
+      row.attempts_so_far = log_it->second.attempts;
+      row.best_done_so_far = log_it->second.best_done;
+      row.first_clear_day = log_it->second.first_clear_seconds >= 0.0
+                                ? log_it->second.first_clear_seconds / kDaySeconds
+                                : -1.0;
+    }
+
+    constexpr double kMeasureWindow = 30.0 * 60.0;
+    row.force_mult_min = 10.0;
+    row.force_mult_max = 0.0;
+    row.level_mult_min = 10.0;
+    std::vector<int64_t> phase_hp;
+    double implied_s = 0.0;
+    double implied_s_full_force = 0.0;
+    double implied_s_max_force = 0.0;
+    double implied_s_equal_lv = 0.0;
+    bool any_zero_dps = false;
+    bool any_zero_lm = false;
+    for (int p = 0; p < diff.phases_size(); ++p) {
+      const int64_t php = BaselinePhaseHp(probe.mobs, diff.phases(p));
+      phase_hp.push_back(php);
+      const int pmob_lv = BaselinePhaseMaxLevel(probe.mobs, diff.phases(p));
+      row.max_mob_level = std::max(row.max_mob_level, pmob_lv);
+      const int psf = PhaseSacredPower(diff, p);
+      row.req_sf_max = std::max(row.req_sf_max, psf);
+      const MapForce mf =
+          BossForceFor(diff, p, probe.character, probe.skills);
+      const double f_act = mf.factors.damage_dealt;
+      row.force_mult_min = std::min(row.force_mult_min, f_act);
+      row.force_mult_max = std::max(row.force_mult_max, f_act);
+      const double f_max =
+          mf.required > 0 ? (diff.arcane_force() > 0 ? 1.50 : 1.25) : 1.0;
+      const double lm_act = LevelMultiplier(row.char_level, pmob_lv);
+      row.level_mult_min = std::min(row.level_mult_min, lm_act);
+
+      CombatParams params = ComputeBossParams(probe, spec.key, diff, p);
+      if (!params.active) {
+        any_zero_dps = true;
+        continue;
+      }
+      Sequence played = MeasureFight(params, kMeasureWindow);
+      const double ascents = MeasureAscents(params, kMeasureWindow, played.damage);
+      const double base_dps =
+          played.seconds > 0.0 ? played.damage / played.seconds : 0.0;
+      const double phase_share_tl =
+          row.total_hp > 0
+              ? static_cast<double>(row.time_limit_s) * php / row.total_hp
+              : static_cast<double>(row.time_limit_s);
+      const double dps = WithAscents(base_dps, static_cast<double>(php),
+                                     ascents * php / std::max<int64_t>(1, row.total_hp),
+                                     std::max(1.0, phase_share_tl));
+      if (dps <= 0.0) {
+        any_zero_dps = true;
+        continue;
+      }
+      const double dt = php / dps;
+      implied_s += dt;
+      implied_s_full_force += dt * std::min(1.0, f_act);
+      implied_s_max_force += dt * (f_act / f_max);
+      if (lm_act > 0.0) {
+        implied_s_equal_lv += dt * (std::min(1.1, lm_act) / 1.1);
+      } else {
+        any_zero_lm = true;
+      }
+    }
+    if (row.force_mult_min > 9.0) row.force_mult_min = 1.0;
+    if (row.level_mult_min > 9.0) row.level_mult_min = 1.0;
+
+    if (!any_zero_dps && implied_s > 0.0) {
+      row.raw_implied_s = implied_s;
+      row.raw_dpm = row.total_hp / (implied_s / 60.0);
+      row.raw_gap_ratio = implied_s / row.time_limit_s;
+      row.raw_gap_if_full_force = implied_s_full_force / row.time_limit_s;
+      row.raw_gap_if_max_force = implied_s_max_force / row.time_limit_s;
+      row.raw_gap_if_equal_level =
+          any_zero_lm ? -1.0 : implied_s_equal_lv / row.time_limit_s;
+    } else {
+      row.raw_implied_s = -1.0;
+      row.raw_gap_ratio = -1.0;
+      row.raw_gap_if_full_force = -1.0;
+      row.raw_gap_if_max_force = -1.0;
+      row.raw_gap_if_equal_level = -1.0;
+    }
+
+    if (run_full_sim && spec.full_sim) {
+      row.full_sim_ran = 1;
+      FullBossSimTrial base =
+          RunFullBossSim(probe, spec.key, diff_idx, phase_hp, 1.0);
+      row.sim_won = base.won ? 1 : 0;
+      row.sim_clear_s = base.seconds;
+      row.sim_done_frac = base.done_frac;
+      row.sim_phase_reached = base.phase_reached;
+      if (base.won) {
+        row.sim_exact_gap_ratio = base.seconds / row.time_limit_s;
+      } else {
+        double lo = 1.0;
+        double hi = row.raw_gap_ratio > 1.2
+                        ? std::min(512.0, row.raw_gap_ratio * 1.5)
+                        : 2.0;
+        bool found = false;
+        while (hi <= 4096.0) {
+          FullBossSimTrial t =
+              RunFullBossSim(probe, spec.key, diff_idx, phase_hp, hi);
+          if (t.won) {
+            found = true;
+            break;
+          }
+          lo = hi;
+          hi *= 2.0;
+        }
+        if (found) {
+          for (int iter = 0; iter < 10; ++iter) {
+            const double mid = 0.5 * (lo + hi);
+            FullBossSimTrial t =
+                RunFullBossSim(probe, spec.key, diff_idx, phase_hp, mid);
+            if (t.won) {
+              hi = mid;
+            } else {
+              lo = mid;
+            }
+          }
+          row.sim_exact_gap_ratio = hi;
+        } else {
+          row.sim_exact_gap_ratio = 9999.0;
+        }
+      }
+      if (row.raw_gap_ratio > 0.0 && row.sim_exact_gap_ratio > 0.0) {
+        row.mechanics_tax_ratio = row.sim_exact_gap_ratio / row.raw_gap_ratio;
+      }
+    }
+
+    // Classify primary blocking gate(s).
+    if (row.cleared_so_far) {
+      row.blocking_gate = "cleared";
+    } else if (!row.entry_ok) {
+      row.blocking_gate = "entry_level";
+    } else if (row.sim_won && row.attempts_so_far == 0) {
+      row.blocking_gate = "never_attempted";
+    } else if (row.sim_won) {
+      row.blocking_gate = "not_retried_or_walkout";
+    } else {
+      std::vector<std::string> gates;
+      if (row.attempts_so_far == 0) {
+        gates.push_back("never_attempted");
+      }
+      if (row.force_mult_min < 0.999) {
+        gates.push_back("force");
+      }
+      if (row.level_mult_min < 1.099) {
+        gates.push_back("level");
+      }
+      if (row.raw_gap_if_full_force > 1.0 || row.sim_exact_gap_ratio > 1.0 ||
+          row.raw_gap_ratio > 1.0 || row.raw_gap_ratio < 0.0) {
+        gates.push_back("damage");
+      }
+      row.blocking_gate =
+          gates.empty() ? "unknown" : absl::StrJoin(gates, "+");
+    }
+  });
+  return rows;
+}
+
+void RecordBaselineTick(Session& run, bool force_end = false) {
+  if (run.baseline_catalogs == nullptr) {
+    return;
+  }
+  BaselineData& bd = run.climb.baseline;
+  const GameState& state = run.state;
+  const CharacterInstance& character = state.character;
+  const double cur_day = run.seconds / kDaySeconds;
+
+  // Track exact first moment the Equip tab hits capacity.
+  if (bd.bag_first_full_day < 0.0 &&
+      character.inventory().size() >= kTabCapacity) {
+    bd.bag_first_full_day = cur_day;
+    bd.bag_first_full_level = character.proto().level();
+    int bank_used = 0;
+    CountInventoryAndBank(state, nullptr, nullptr, &bd.bag_first_full_traces,
+                          &bd.bag_first_full_symbols, &bank_used);
+    bd.bag_first_full_boss_cp =
+        CharacterCombatPower(character, state.skills, Activity::kBossing);
+  }
+
+  // Track peak bossing CombatPower across the run.
+  const int64_t bcp =
+      CharacterCombatPower(character, state.skills, Activity::kBossing);
+  if (bcp > bd.peak.boss_cp) {
+    bd.peak.recorded = true;
+    bd.peak.boss_cp = bcp;
+    bd.peak.exact_day = cur_day;
+    bd.peak.proto = character.ToProto();
+    bd.peak.alts = run.alts;
+    bd.peak.legion = character.legion();
+    bd.peak.noblesse_sp_earned = character.noblesse_sp_earned();
+    bd.peak.account_max_level = character.account_max_level();
+    bd.peak.boss_logs = run.climb.bosses;
+    std::map<std::string, int> spares;
+    bd.peak.summary = CaptureSnapSummary(run, "peak", &spares);
+    bd.peak.gear = CaptureGearRows(run, "peak", spares);
+  }
+
+  // Daily time series.
+  while (run.seconds >=
+         static_cast<double>(bd.daily.size() + 1) * kDaySeconds) {
+    bd.daily.push_back(CaptureDailyRow(run, static_cast<int>(bd.daily.size()) + 1));
+  }
+  if (force_end) {
+    const int target_days =
+        static_cast<int>(std::round(absl::GetFlag(FLAGS_total_days)));
+    if (target_days > 0 && static_cast<int>(bd.daily.size()) < target_days &&
+        cur_day >= target_days - 0.5) {
+      bd.daily.push_back(CaptureDailyRow(run, target_days));
+    }
+  }
+
+  // Scheduled snapshots.
+  while (run.baseline_next_snap < run.baseline_snap_days.size()) {
+    const int target_day = run.baseline_snap_days[run.baseline_next_snap];
+    if (!force_end && run.seconds < static_cast<double>(target_day) * kDaySeconds) {
+      break;
+    }
+    if (force_end &&
+        cur_day + 0.5 < static_cast<double>(target_day)) {
+      break;
+    }
+    const std::string label = absl::StrCat("d", target_day);
+    std::map<std::string, int> spares;
+    bd.summaries.push_back(CaptureSnapSummary(run, label, &spares));
+    std::vector<BaselineGearRow> g = CaptureGearRows(run, label, spares);
+    bd.gear.insert(bd.gear.end(), std::make_move_iterator(g.begin()),
+                   std::make_move_iterator(g.end()));
+    const bool full_sim = run.baseline_gap_days.count(target_day) > 0;
+    std::vector<BaselineBossGapRow> gaps = EvaluateSnapshotBosses(
+        *run.baseline_catalogs, character.ToProto(), run.alts,
+        character.legion(), character.noblesse_sp_earned(),
+        character.account_max_level(), bcp, run.climb.bosses, label, cur_day,
+        full_sim);
+    bd.boss_gaps.insert(bd.boss_gaps.end(),
+                        std::make_move_iterator(gaps.begin()),
+                        std::make_move_iterator(gaps.end()));
+    ++run.baseline_next_snap;
+  }
+
+  // At run end, also append the peak-CP snapshot + boss gaps.
+  if (force_end && bd.peak.recorded) {
+    bd.summaries.push_back(bd.peak.summary);
+    bd.gear.insert(bd.gear.end(), bd.peak.gear.begin(), bd.peak.gear.end());
+    std::vector<BaselineBossGapRow> gaps = EvaluateSnapshotBosses(
+        *run.baseline_catalogs, bd.peak.proto, bd.peak.alts, bd.peak.legion,
+        bd.peak.noblesse_sp_earned, bd.peak.account_max_level, bd.peak.boss_cp,
+        bd.peak.boss_logs, "peak", bd.peak.exact_day, /*run_full_sim=*/true);
+    bd.boss_gaps.insert(bd.boss_gaps.end(),
+                        std::make_move_iterator(gaps.begin()),
+                        std::make_move_iterator(gaps.end()));
+  }
+}
+
 void ClimbToCap(Session& run) {
   double give_up = GiveUpAt();
   run.horizon = give_up;
@@ -3253,6 +4435,7 @@ void ClimbToCap(Session& run) {
       cursor.stint.map = run.state.current_map;
       cursor.stint.weapon = HeldWeaponName(run.state.character);
     }
+    RecordBaselineTick(run);
   }
 }
 
@@ -3289,6 +4472,10 @@ void RestockAtCap(Session& run, const CombatParams& params,
   SpendOnFamiliars(run.state, run.shopper, FamiliarPricesFor(run),
                    run.climb.ledger);
   GearSpend cap_spent = run.shopper.Spend(run.state);
+  ++run.climb.ledger.looks;
+  if (cap_spent.meso() == 0 && cap_spent.consumable_unlocks == 0) {
+    ++run.climb.ledger.zero_spend_looks;
+  }
   if (cap_spent.consumable_unlocks > 0) {
     run.climb.ledger.buffs.bought += cap_spent.consumable_unlocks;
     NoteBuffsBought(run);
@@ -3401,6 +4588,7 @@ void FarmAtCap(Session& run) {
     if (fought) {
       params = ComputeCombatParams(run.state);
     }
+    RecordBaselineTick(run);
   }
   NoteEndgame(run, began, earned_at_cap, spent_at_cap);
 }
@@ -3678,7 +4866,15 @@ Climb Play(const Catalogs& catalogs, Job branch,
   state.MirrorAccount();
   run.key = ClimbKey(branch, seed);
   run.seed = seed;
+  climb.seed = seed;
   run.ladders = ladders;
+  if (!absl::GetFlag(FLAGS_baseline_dump).empty()) {
+    run.baseline_catalogs = &catalogs;
+    run.baseline_snap_days = ParseDayList(absl::GetFlag(FLAGS_snapshot_days));
+    const std::vector<int> gap_days =
+        ParseDayList(absl::GetFlag(FLAGS_boss_gap_days));
+    run.baseline_gap_days.insert(gap_days.begin(), gap_days.end());
+  }
   const std::chrono::steady_clock::time_point began =
       std::chrono::steady_clock::now();
   ClimbToCap(run);
@@ -3688,6 +4884,7 @@ Climb Play(const Catalogs& catalogs, Job branch,
       state.character.proto().level() >= kSixthJobLevel) {
     FarmAtCap(run);
   }
+  RecordBaselineTick(run, /*force_end=*/true);
   if (absl::GetFlag(FLAGS_wall_times)) {
     const std::chrono::duration<double> climbing = capped - began;
     const std::chrono::duration<double> farming =
@@ -5400,13 +6597,354 @@ void PrintCharacterSheet(const Catalogs& catalogs, Job branch,
   PrintBag(state);
 }
 
-// The branches to climb: those that take a 4th advancement, or the one --branch
-// names. A branch that stops earlier was never built to reach the cap, so
-// measuring it past its own advancement measures a build nobody plays.
+void DumpBaseline(const std::string& prefix, const Catalogs& catalogs,
+                  const std::vector<Job>& branches,
+                  const std::vector<std::vector<Climb>>& runs) {
+  // 1. Boss timeline across every branch and seed.
+  {
+    std::ofstream out(prefix + "_boss_timeline.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_boss_timeline.tsv";
+    }
+    out << "branch\tseed\tboss_key\tdifficulty\tlabel\tunlock_level\ttotal_hp\t"
+           "time_limit_s\tattempts\tclears\tfirst_attempt_level\t"
+           "first_clear_level\tfirst_clear_day\tbest_done\tbest_clear_s\t"
+           "best_power_i32\n";
+    const std::vector<FightRow> fights = WithLiberation(LiveFights(catalogs));
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        for (const FightRow& fight : fights) {
+          const int64_t hp =
+              fight.difficulty == nullptr
+                  ? 0
+                  : BossTotalHp(catalogs.mobs, *fight.difficulty);
+          const int tl = fight.difficulty == nullptr
+                             ? 0
+                             : fight.difficulty->time_limit_seconds();
+          const std::string diff_name =
+              fight.difficulty == nullptr ? "Liberation"
+                                          : fight.difficulty->name();
+          auto it = climb.bosses.find(fight.key);
+          int attempts = 0;
+          int clears = 0;
+          int first_att_lv = 0;
+          int first_clr_lv = 0;
+          double first_clr_day = -1.0;
+          double best_done = 0.0;
+          double best_s = 0.0;
+          int best_p = 0;
+          if (it != climb.bosses.end()) {
+            attempts = it->second.attempts;
+            clears = it->second.clears;
+            first_att_lv = it->second.first_attempt_level;
+            first_clr_lv = it->second.first_clear_level;
+            first_clr_day = it->second.first_clear_seconds >= 0.0
+                                ? it->second.first_clear_seconds / kDaySeconds
+                                : -1.0;
+            best_done = it->second.best_done;
+            best_s = it->second.best_seconds;
+            best_p = it->second.best_power;
+          }
+          out << bname << '\t' << climb.seed << '\t' << fight.boss << '\t'
+              << diff_name << '\t' << fight.label << '\t' << fight.unlock_level
+              << '\t' << hp << '\t' << tl << '\t' << attempts << '\t' << clears
+              << '\t' << first_att_lv << '\t' << first_clr_lv << '\t'
+              << absl::StrFormat("%.4f", first_clr_day) << '\t'
+              << absl::StrFormat("%.6f", best_done) << '\t'
+              << absl::StrFormat("%.2f", best_s) << '\t' << best_p << '\n';
+        }
+      }
+    }
+  }
+
+  // 2. Run-level highlights (bag full day, peak CP vs final CP).
+  {
+    std::ofstream out(prefix + "_run_meta.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_run_meta.tsv";
+    }
+    out << "branch\tseed\tbag_first_full_day\tbag_first_full_level\t"
+           "bag_first_full_symbols\tbag_first_full_traces\t"
+           "bag_first_full_boss_cp\tpeak_boss_cp_day\tpeak_boss_cp\t"
+           "final_boss_cp\tfinal_level\tfinal_bag_size\tfinal_booms\n";
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        const BaselineData& bd = climb.baseline;
+        const int64_t final_bcp =
+            bd.daily.empty() ? 0 : bd.daily.back().boss_cp;
+        const int final_lv = bd.daily.empty() ? 0 : bd.daily.back().level;
+        const int final_bag =
+            bd.daily.empty() ? 0 : bd.daily.back().equip_bag_size;
+        out << bname << '\t' << climb.seed << '\t'
+            << absl::StrFormat("%.4f", bd.bag_first_full_day) << '\t'
+            << bd.bag_first_full_level << '\t' << bd.bag_first_full_symbols
+            << '\t' << bd.bag_first_full_traces << '\t'
+            << bd.bag_first_full_boss_cp << '\t'
+            << absl::StrFormat("%.4f", bd.peak.exact_day) << '\t'
+            << bd.peak.boss_cp << '\t' << final_bcp << '\t' << final_lv << '\t'
+            << final_bag << '\t' << climb.booms << '\n';
+      }
+    }
+  }
+
+  // 3. Daily trajectory.
+  {
+    std::ofstream out(prefix + "_daily.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_daily.tsv";
+    }
+    out << "branch\tseed\tday\texact_day\tlevel\tcurrent_map\tboss_cp\t"
+           "farm_cp\tfarm_cp_i32\tgms_cp\tarcane_force\tsacred_power\t"
+           "meso_held\tmeso_earned_net\tmeso_earned_gross\tmeso_bosses\t"
+           "spent_shop_gear\tspent_scrolls\tspent_stars\tspent_cubes\t"
+           "spent_flames\tspent_symbols\tspent_replacements\tspent_copies\t"
+           "spent_buffs_rent\tspent_buffs_own\tspent_familiars\t"
+           "star_attempts\tstar_destroys\tbooms\tworn_star_pieces\t"
+           "worn_stars_sum\tworn_stars_22plus\tboss_worn_count\tcubes_bought\t"
+           "flames_bought\tsol_erda_energy_earned\tsol_erda_frags_earned\t"
+           "sol_erda_frags_spent\thexa_total_lv\tboss_clears_total\t"
+           "looks_total\tzero_spend_looks\tshopper_ppm\tequip_bag_size\t"
+           "equip_bag_traces\tequip_bag_symbols\tbank_used\tetc_stacks\t"
+           "emblem_worn\tfrenzy_owned\n";
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        for (const BaselineDailyRow& r : climb.baseline.daily) {
+          out << bname << '\t' << climb.seed << '\t' << r.day << '\t'
+              << absl::StrFormat("%.4f", r.exact_day) << '\t' << r.level << '\t'
+              << SanitizeTsv(r.current_map) << '\t' << r.boss_cp << '\t'
+              << r.farm_cp << '\t' << r.farm_cp_i32 << '\t' << r.gms_cp << '\t'
+              << r.arcane_force << '\t' << r.sacred_power << '\t' << r.meso_held
+              << '\t' << r.meso_earned_net << '\t' << r.meso_earned_gross
+              << '\t' << r.meso_bosses << '\t' << r.spent_shop_gear << '\t'
+              << r.spent_scrolls << '\t' << r.spent_stars << '\t'
+              << r.spent_cubes << '\t' << r.spent_flames << '\t'
+              << r.spent_symbols << '\t' << r.spent_replacements << '\t'
+              << r.spent_copies << '\t' << r.spent_buffs_rent << '\t'
+              << r.spent_buffs_own << '\t' << r.spent_familiars << '\t'
+              << r.star_attempts << '\t' << r.star_destroys << '\t' << r.booms
+              << '\t' << r.worn_star_pieces << '\t' << r.worn_stars_sum << '\t'
+              << r.worn_stars_22plus << '\t' << r.boss_worn_count << '\t'
+              << r.cubes_bought << '\t' << r.flames_bought << '\t'
+              << r.sol_erda_energy_earned << '\t' << r.sol_erda_frags_earned
+              << '\t' << r.sol_erda_frags_spent << '\t' << r.hexa_total_lv
+              << '\t' << r.boss_clears_total << '\t' << r.looks_total << '\t'
+              << r.zero_spend_looks << '\t'
+              << absl::StrFormat("%.6g", r.shopper_ppm) << '\t'
+              << r.equip_bag_size << '\t' << r.equip_bag_traces << '\t'
+              << r.equip_bag_symbols << '\t' << r.bank_used << '\t'
+              << r.etc_stacks << '\t' << SanitizeTsv(r.emblem_worn) << '\t'
+              << r.frenzy_owned << '\n';
+        }
+      }
+    }
+  }
+
+  // 4. Snapshot summaries.
+  {
+    std::ofstream out(prefix + "_snap_summary.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_snap_summary.tsv";
+    }
+    out << "branch\tseed\tsnap\texact_day\tlevel\tjob_stage\tcurrent_map\t"
+           "boss_cp\tfarm_cp\tfarm_cp_i32\tgms_cp\tboss_primary\t"
+           "boss_secondary\tboss_attack\tboss_dmg_pct\tboss_boss_pct\t"
+           "boss_final_dmg_pct\tboss_crit_rate\tboss_crit_dmg\tboss_ied\t"
+           "boss_mastery\tfarm_meso_pct\tfarm_drop_pct\tboss_drop_pct\t"
+           "shopper_ppm\tarcane_force\tsacred_power\tarcane_sym_sum\t"
+           "sacred_sym_sum\tgrand_sacred_lv\tlegion_level\tlegion_rank\t"
+           "legion_points\tnoblesse_sp\talts_count\tlinks\tfamiliars\trings\t"
+           "soul\tmeso_held\tmeso_earned_net\tmeso_earned_gross\t"
+           "meso_mobs_gross\tmeso_etc\tmeso_gear_sold\tmeso_bosses\t"
+           "meso_alts\tspent_shop_gear\tspent_scrolls\tspent_stars\t"
+           "spent_cubes\tspent_flames\tspent_symbols\tspent_replacements\t"
+           "spent_copies\tspent_buffs_rent\tspent_buffs_own\tspent_familiars\t"
+           "worn_star_pieces\tworn_stars_sum\tworn_stars_17plus\t"
+           "worn_stars_20plus\tworn_stars_22plus\tboss_worn_count\t"
+           "star_attempts\tstar_fails\tstar_destroys\tbooms\tstars_gained\t"
+           "cubes_red\tcubes_black\tcubes_black_kept\tcubes_green\t"
+           "cubes_white\tcubes_white_kept\tcubes_farm\tflames_burning\t"
+           "flames_black\tflames_black_kept\tsymbol_levels\tfamiliars_levels\t"
+           "familiars_cubes\tboxes_opened\tdropped_scrolls\thonor_spent\t"
+           "honor_held\tv_points_spent\tv_points_held\tsol_erda_energy_held\t"
+           "sol_erda_energy_spent\tsol_erda_energy_earned\tsol_erda_frags_held\t"
+           "sol_erda_frags_spent\tsol_erda_frags_earned\thexa_nodes_total_lv\t"
+           "hexa_nodes_maxed\thexa_nodes\thexa_stats\tequip_bag_size\t"
+           "equip_bag_traces\tequip_bag_symbols\tbank_used\tetc_stacks\t"
+           "looks_total\tzero_spend_looks\tfrenzy_owned\theld_spares_used\t"
+           "spares_held\ttraces_held\tcurrencies_held\n";
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        for (const BaselineSnapSummary& s : climb.baseline.summaries) {
+          out << bname << '\t' << climb.seed << '\t' << s.snap_label << '\t'
+              << absl::StrFormat("%.4f", s.exact_day) << '\t' << s.level << '\t'
+              << s.job_stage << '\t' << SanitizeTsv(s.current_map) << '\t'
+              << s.boss_cp << '\t' << s.farm_cp << '\t' << s.farm_cp_i32 << '\t'
+              << s.gms_cp << '\t' << s.boss_primary << '\t' << s.boss_secondary
+              << '\t' << s.boss_attack << '\t'
+              << absl::StrFormat("%.4f", s.boss_dmg_pct) << '\t'
+              << absl::StrFormat("%.4f", s.boss_boss_pct) << '\t'
+              << absl::StrFormat("%.4f", s.boss_final_dmg_pct) << '\t'
+              << absl::StrFormat("%.4f", s.boss_crit_rate) << '\t'
+              << absl::StrFormat("%.4f", s.boss_crit_dmg) << '\t'
+              << absl::StrFormat("%.6f", s.boss_ied) << '\t'
+              << absl::StrFormat("%.4f", s.boss_mastery) << '\t'
+              << absl::StrFormat("%.4f", s.farm_meso_pct) << '\t'
+              << absl::StrFormat("%.4f", s.farm_drop_pct) << '\t'
+              << absl::StrFormat("%.4f", s.boss_drop_pct) << '\t'
+              << absl::StrFormat("%.6g", s.shopper_ppm) << '\t'
+              << s.arcane_force << '\t' << s.sacred_power << '\t'
+              << s.arcane_sym_sum << '\t' << s.sacred_sym_sum << '\t'
+              << s.grand_sacred_lv << '\t' << s.legion_level << '\t'
+              << s.legion_rank << '\t' << s.legion_points << '\t'
+              << s.noblesse_sp << '\t' << s.alts_count << '\t'
+              << SanitizeTsv(s.links_str) << '\t'
+              << SanitizeTsv(s.familiars_str) << '\t'
+              << SanitizeTsv(s.rings_str) << '\t' << SanitizeTsv(s.soul_str)
+              << '\t' << s.meso_held << '\t' << s.meso_earned_net << '\t'
+              << s.meso_earned_gross << '\t' << s.meso_mobs_gross << '\t'
+              << s.meso_etc << '\t' << s.meso_gear_sold << '\t' << s.meso_bosses
+              << '\t' << s.meso_alts << '\t' << s.spent_shop_gear << '\t'
+              << s.spent_scrolls << '\t' << s.spent_stars << '\t'
+              << s.spent_cubes << '\t' << s.spent_flames << '\t'
+              << s.spent_symbols << '\t' << s.spent_replacements << '\t'
+              << s.spent_copies << '\t' << s.spent_buffs_rent << '\t'
+              << s.spent_buffs_own << '\t' << s.spent_familiars << '\t'
+              << s.worn_star_pieces << '\t' << s.worn_stars_sum << '\t'
+              << s.worn_stars_17plus << '\t' << s.worn_stars_20plus << '\t'
+              << s.worn_stars_22plus << '\t' << s.boss_worn_count << '\t'
+              << s.star_attempts << '\t' << s.star_fails << '\t'
+              << s.star_destroys << '\t' << s.booms << '\t' << s.stars_gained
+              << '\t' << s.cubes_red << '\t' << s.cubes_black << '\t'
+              << s.cubes_black_kept << '\t' << s.cubes_green << '\t'
+              << s.cubes_white << '\t' << s.cubes_white_kept << '\t'
+              << s.cubes_farm << '\t' << s.flames_burning << '\t'
+              << s.flames_black << '\t' << s.flames_black_kept << '\t'
+              << s.symbol_levels << '\t' << s.familiars_levels << '\t'
+              << s.familiars_cubes << '\t' << s.boxes_opened << '\t'
+              << s.dropped_scrolls << '\t' << s.honor_spent << '\t'
+              << s.honor_held << '\t' << s.v_points_spent << '\t'
+              << s.v_points_held << '\t' << s.sol_erda_energy_held << '\t'
+              << s.sol_erda_energy_spent << '\t' << s.sol_erda_energy_earned
+              << '\t' << s.sol_erda_frags_held << '\t' << s.sol_erda_frags_spent
+              << '\t' << s.sol_erda_frags_earned << '\t'
+              << s.hexa_nodes_total_lv << '\t' << s.hexa_nodes_maxed << '\t'
+              << SanitizeTsv(s.hexa_nodes_str) << '\t'
+              << SanitizeTsv(s.hexa_stats_str) << '\t' << s.equip_bag_size
+              << '\t' << s.equip_bag_traces << '\t' << s.equip_bag_symbols
+              << '\t' << s.bank_used << '\t' << s.etc_stacks << '\t'
+              << s.looks_total << '\t' << s.zero_spend_looks << '\t'
+              << s.frenzy_owned << '\t' << SanitizeTsv(s.held_spares_used_str)
+              << '\t' << SanitizeTsv(s.spares_held_str) << '\t'
+              << SanitizeTsv(s.traces_held_str) << '\t'
+              << SanitizeTsv(s.currencies_held_str) << '\n';
+        }
+      }
+    }
+  }
+
+  // 5. Snapshot gear per slot.
+  {
+    std::ofstream out(prefix + "_snap_gear.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_snap_gear.tsv";
+    }
+    out << "branch\tseed\tsnap\texact_day\tpreset\tslot\titem_name\tset_label\t"
+           "item_level\tstars\tmax_stars\tscroll_successes\topen_slots\t"
+           "scroll_att\tsymbol_level\tsymbol_exp\tsymbol_next\tmain_rank\t"
+           "main_pct\tmain_lines\tbonus_rank\tbonus_pct\tbonus_lines\t"
+           "flame_score\tflame_lines\tspares_held\theld_spares_used\n";
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        for (const BaselineGearRow& g : climb.baseline.gear) {
+          out << bname << '\t' << climb.seed << '\t' << g.snap_label << '\t'
+              << absl::StrFormat("%.4f", g.exact_day) << '\t' << g.preset
+              << '\t' << g.slot << '\t' << SanitizeTsv(g.item_name) << '\t'
+              << SanitizeTsv(g.set_label) << '\t' << g.item_level << '\t'
+              << g.stars << '\t' << g.max_stars << '\t' << g.scroll_successes
+              << '\t' << g.open_slots << '\t' << g.scroll_att << '\t'
+              << g.symbol_level << '\t' << g.symbol_exp << '\t' << g.symbol_next
+              << '\t' << g.main_rank << '\t' << g.main_pct << '\t'
+              << SanitizeTsv(g.main_lines) << '\t' << g.bonus_rank << '\t'
+              << g.bonus_pct << '\t' << SanitizeTsv(g.bonus_lines) << '\t'
+              << g.flame_score << '\t' << SanitizeTsv(g.flame_lines) << '\t'
+              << g.spares_held << '\t' << g.held_spares_used << '\n';
+        }
+      }
+    }
+  }
+
+  // 6. Snapshot boss gaps.
+  {
+    std::ofstream out(prefix + "_snap_bosses.tsv");
+    if (!out) {
+      LOG(FATAL) << "can't write " << prefix << "_snap_bosses.tsv";
+    }
+    out << "branch\tseed\tsnap\texact_day\tboss_key\tdifficulty\tlabel\t"
+           "unlock_level\tchar_level\tmax_mob_level\tentry_ok\treq_af\t"
+           "owned_af\treq_sf_max\towned_sf\tforce_mult_min\tforce_mult_max\t"
+           "level_mult_min\tboss_pdr\tchar_ied\tied_mult\ttotal_hp\t"
+           "time_limit_s\treq_dpm\tcleared_so_far\tattempts_so_far\t"
+           "best_done_so_far\tfirst_clear_day\traw_dpm\traw_implied_s\t"
+           "raw_gap_ratio\traw_gap_if_full_force\traw_gap_if_max_force\t"
+           "raw_gap_if_equal_level\tfull_sim_ran\tsim_won\tsim_clear_s\t"
+           "sim_done_frac\tsim_phase_reached\tsim_exact_gap_ratio\t"
+           "mechanics_tax_ratio\tblocking_gate\n";
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+      const std::string bname = BranchName(branches[b]);
+      for (const Climb& climb : runs[b]) {
+        for (const BaselineBossGapRow& r : climb.baseline.boss_gaps) {
+          out << bname << '\t' << climb.seed << '\t' << r.snap_label << '\t'
+              << absl::StrFormat("%.4f", r.exact_day) << '\t' << r.boss_key
+              << '\t' << r.difficulty << '\t' << SanitizeTsv(r.label) << '\t'
+              << r.unlock_level << '\t' << r.char_level << '\t'
+              << r.max_mob_level << '\t' << r.entry_ok << '\t' << r.req_af
+              << '\t' << r.owned_af << '\t' << r.req_sf_max << '\t'
+              << r.owned_sf << '\t' << absl::StrFormat("%.4f", r.force_mult_min)
+              << '\t' << absl::StrFormat("%.4f", r.force_mult_max) << '\t'
+              << absl::StrFormat("%.4f", r.level_mult_min) << '\t' << r.boss_pdr
+              << '\t' << absl::StrFormat("%.6f", r.char_ied) << '\t'
+              << absl::StrFormat("%.6f", r.ied_mult) << '\t' << r.total_hp
+              << '\t' << r.time_limit_s << '\t'
+              << absl::StrFormat("%.6g", r.req_dpm) << '\t' << r.cleared_so_far
+              << '\t' << r.attempts_so_far << '\t'
+              << absl::StrFormat("%.6f", r.best_done_so_far) << '\t'
+              << absl::StrFormat("%.4f", r.first_clear_day) << '\t'
+              << absl::StrFormat("%.6g", r.raw_dpm) << '\t'
+              << absl::StrFormat("%.2f", r.raw_implied_s) << '\t'
+              << absl::StrFormat("%.4f", r.raw_gap_ratio) << '\t'
+              << absl::StrFormat("%.4f", r.raw_gap_if_full_force) << '\t'
+              << absl::StrFormat("%.4f", r.raw_gap_if_max_force) << '\t'
+              << absl::StrFormat("%.4f", r.raw_gap_if_equal_level) << '\t'
+              << r.full_sim_ran << '\t' << r.sim_won << '\t'
+              << absl::StrFormat("%.2f", r.sim_clear_s) << '\t'
+              << absl::StrFormat("%.6f", r.sim_done_frac) << '\t'
+              << r.sim_phase_reached << '\t'
+              << absl::StrFormat("%.4f", r.sim_exact_gap_ratio) << '\t'
+              << absl::StrFormat("%.4f", r.mechanics_tax_ratio) << '\t'
+              << r.blocking_gate << '\n';
+        }
+      }
+    }
+  }
+}
+
+// The branches to climb: those that take a 4th advancement, or the one(s)
+// --branch names (comma-separated). A branch that stops earlier was never built
+// to reach the cap, so measuring it past its own advancement measures a build
+// nobody plays.
 std::vector<Job> BranchesToClimb() {
   const std::string& name = absl::GetFlag(FLAGS_branch);
   if (!name.empty()) {
-    return {ParseBranch(name)};
+    std::vector<Job> wanted;
+    for (absl::string_view part : absl::StrSplit(name, ',', absl::SkipEmpty())) {
+      wanted.push_back(ParseBranch(std::string(absl::StripAsciiWhitespace(part))));
+    }
+    return wanted;
   }
   std::vector<Job> wanted;
   for (Job branch : EveryBranch()) {
@@ -5707,6 +7245,9 @@ void Run() {
   if (!absl::GetFlag(FLAGS_potential_dump).empty()) {
     DumpPotentials(absl::GetFlag(FLAGS_potential_dump), branches, typical);
   }
+  if (!absl::GetFlag(FLAGS_baseline_dump).empty()) {
+    DumpBaseline(absl::GetFlag(FLAGS_baseline_dump), catalogs, branches, runs);
+  }
 }
 
 }  // namespace
@@ -5714,6 +7255,9 @@ void Run() {
 
 int main(int argc, char** argv) {
   absl::ParseCommandLine(argc, argv);
+  if (absl::GetFlag(FLAGS_threads) > 0) {
+    ms::SetParallelThreads(absl::GetFlag(FLAGS_threads));
+  }
   ms::SetExact(absl::GetFlag(FLAGS_exact));
   ms::PolicyConfig policy;
   policy.fix_bag_overflow = absl::GetFlag(FLAGS_fix_bag_overflow);

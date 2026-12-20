@@ -25,6 +25,8 @@ struct Task {
 // One worker per core beside the caller, kept for the whole process. A call
 // made from inside a body is helped by whichever workers are idle, so a sweep's
 // slow branches pick up the cores its finished ones leave.
+std::atomic<int> g_max_threads{0};
+
 class Pool {
  public:
   static Pool& Get() {
@@ -50,8 +52,10 @@ class Pool {
 
  private:
   Pool() {
+    const int limit = g_max_threads.load();
     const unsigned int cores =
-        std::max(1u, std::thread::hardware_concurrency());
+        limit > 0 ? static_cast<unsigned int>(limit)
+                  : std::max(1u, std::thread::hardware_concurrency());
     for (unsigned int i = 1; i < cores; ++i) {
       std::thread([this] { Loop(); }).detach();
     }
@@ -98,6 +102,10 @@ class Pool {
 };
 
 }  // namespace
+
+void SetParallelThreads(int threads) {
+  g_max_threads.store(threads);
+}
 
 void ParallelFor(int count, const std::function<void(int)>& body) {
   if (count <= 0) {
