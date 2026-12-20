@@ -264,6 +264,7 @@ cc_library(
     srcs = ["familiar_plan.cc"],
     hdrs = ["familiar_plan.h"],
     deps = [
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character:stat_preset",
         "//src/character/account:familiar",
@@ -278,6 +279,7 @@ cc_test(
     srcs = ["familiar_plan_test.cc"],
     deps = [
         ":familiar_plan",
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character:character_stats",
         "//src/character:skill_placement",

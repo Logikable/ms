@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "analysis/policy_config.h"
 #include "gtest/gtest.h"
 #include "src/character/account/familiar.h"
 #include "src/character/character_stats.h"
@@ -138,6 +139,40 @@ TEST(SpendFamiliarsTest, TheDropPresetGetsADropFamiliar) {
   EXPECT_NE(std::find(dropping.begin(), dropping.end(), drop), dropping.end());
   const auto& bossing = state.character.summoned_familiars(StatPreset::kSecond);
   EXPECT_EQ(std::find(bossing.begin(), bossing.end(), drop), bossing.end());
+}
+
+TEST(SpendFamiliarsTest, FamiliarGuardSkipsCubingAtZeroPriceAndProtectsGoodLines) {
+  GameState state({}, {}, {}, {}, {}, {}, GameMode::kPlay, {}, /*seed=*/1);
+  SetLevel(state, kFamiliarsLevel);
+  FamiliarBook book;
+  for (int i = 0; i < kMaxSummonedFamiliars; ++i) {
+    Familiar* fam = book.add_familiars();
+    fam->set_name(FamiliarRoster()[i].name);
+    fam->set_level(kFamiliarMaxLevel);
+    FamiliarLine* l1 = fam->add_lines();
+    l1->set_type(FAMILIAR_LINE_TYPE_BOSS_DAMAGE_40);
+    l1->set_rank(POTENTIAL_RANK_LEGENDARY);
+    FamiliarLine* l2 = fam->add_lines();
+    l2->set_type(FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_30);
+    l2->set_rank(POTENTIAL_RANK_UNIQUE);
+  }
+  state.character.set_familiars(book);
+  state.character.AddMeso(20 * kFamiliarCubeMeso);
+
+  PolicyConfig cfg;
+  cfg.familiar_guard = true;
+  ScopedPolicy scoped(cfg);
+
+  // Zero power_per_meso must not burn cubes chasing an infinite-cost reserve.
+  FamiliarPrices zero_price;
+  zero_price.power_per_meso = 0.0;
+  EXPECT_EQ(SpendFamiliars(state, BossPower, zero_price).cubes, 0);
+
+  // With tiny power_per_meso, reserve demands double-prime (costing >> 20
+  // cubes); the 1.5x purse-coverage guard refuses to wipe the held lines.
+  FamiliarPrices low_price;
+  low_price.power_per_meso = 1e-12;
+  EXPECT_EQ(SpendFamiliars(state, BossPower, low_price).cubes, 0);
 }
 
 }  // namespace
