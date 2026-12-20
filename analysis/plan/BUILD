@@ -178,6 +178,7 @@ cc_library(
         ":soul_plan",
         "//analysis:exact",
         "//analysis:parallel",
+        "//analysis:policy_config",
         "//analysis:sim_gear",
         "//analysis:star_force_curve",
         "//analysis:yardstick",
@@ -227,6 +228,7 @@ cc_test(
     srcs = ["gear_plan_test.cc"],
     deps = [
         ":gear_plan",
+        "//analysis:policy_config",
         "//analysis:sim_gear",
         "//analysis:star_force_curve",
         "//src:game_state",

@@ -1,5 +1,7 @@
 #include "analysis/plan/gear_plan.h"
 
+#include "analysis/policy_config.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -544,6 +546,116 @@ TEST_F(GearPlanTest, SparesOfADropOnlyPieceWaitInTheBank) {
     }
   }
   EXPECT_GT(to, 15);
+}
+
+TEST_F(GearPlanTest, FixBagOverflowSellsMaxedSymbolsAndObsoleteGear) {
+  Grow(260);
+  CharacterInstance& character = state_->character;
+  EquipPrototype symbol;
+  symbol.set_name("Sacred Symbol: Carcion");
+  symbol.set_equip_slot(EQUIP_SLOT_SYMBOL_CARCION);
+  symbol.mutable_sacred_symbol()->set_meso_cost_base(22.2);
+  Equip maxed;
+  maxed.set_symbol_level(kMaxSacredSymbolLevel);
+  character.PickUp(std::make_unique<EquipInstance>(symbol, maxed));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = 0; i < 5; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(symbol));
+  }
+  // An obsolete lower-level hat while wearing a Lv200 hat.
+  EquipPrototype high_hat = Sword();
+  high_hat.set_name("High Hat");
+  high_hat.set_equip_slot(EQUIP_SLOT_HAT);
+  high_hat.set_required_level(200);
+  character.PickUp(std::make_unique<EquipInstance>(high_hat));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  EquipPrototype old_hat = high_hat;
+  old_hat.set_name("Old Hat");
+  old_hat.set_required_level(140);
+  character.PickUp(std::make_unique<EquipInstance>(old_hat));
+
+  character.SpendMeso(character.meso());
+  GearShopper{GearPlan()}.Spend(*state_);
+  EXPECT_EQ(character.inventory().size(), 0);
+}
+
+TEST_F(GearPlanTest, FixBagOverflowRecoversBoomEvenWhenBagIsFull) {
+  EquipPrototype earring = Sword();
+  earring.set_name("Shop Earring");
+  earring.set_equip_slot(EQUIP_SLOT_EARRINGS);
+  earring.set_required_level(160);
+  earring.set_shop_price(100);
+  earring.add_unsupported_upgrades(UPGRADE_SCROLL);
+  earring.add_unsupported_upgrades(UPGRADE_CUBE);
+  Grow(200);
+  CharacterInstance& character = state_->character;
+  Equip twenty;
+  twenty.set_stars(20);
+  character.PickUp(std::make_unique<EquipInstance>(earring, twenty));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  // Fill bag to 128/128 with maxed Carcion symbols (so bag is completely full).
+  EquipPrototype symbol;
+  symbol.set_name("Sacred Symbol: Carcion");
+  symbol.set_equip_slot(EQUIP_SLOT_SYMBOL_CARCION);
+  symbol.mutable_sacred_symbol()->set_meso_cost_base(22.2);
+  Equip maxed;
+  maxed.set_symbol_level(kMaxSacredSymbolLevel);
+  character.PickUp(std::make_unique<EquipInstance>(symbol, maxed));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  while (!character.inventory().full()) {
+    character.PickUp(std::make_unique<EquipInstance>(symbol));
+  }
+  ASSERT_TRUE(character.inventory().full());
+  // Star force until it hits 22* or booms and recovers; piece must stay worn!
+  character.AddMeso(1'000'000'000'000LL);
+  GearPlan plan;
+  plan.cubes = false;
+  plan.flames = false;
+  plan.star_ceiling = 22;
+  GearShopper{plan}.Spend(*state_);
+  EXPECT_NE(character.WornAt(kBossGear, EQUIP_SLOT_EARRINGS), nullptr);
+  EXPECT_FALSE(character.inventory().full());
+}
+
+TEST_F(GearPlanTest, FixBagOverflowCapsSparesPerItemAndSkipsFarmOnlySpares) {
+  Grow(200);
+  CharacterInstance& character = state_->character;
+  EquipPrototype boss_face = Sword();
+  boss_face.set_name("Berserked");
+  boss_face.set_equip_slot(EQUIP_SLOT_FACE_ACCESSORY);
+  boss_face.set_required_level(160);
+  boss_face.clear_shop_price();
+  EquipPrototype farm_face = boss_face;
+  farm_face.set_name("Twilight Mark");
+  farm_face.set_required_level(140);
+
+  // Wear Twilight Mark on farm gear and Berserked on boss gear.
+  character.PickUp(std::make_unique<EquipInstance>(farm_face));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kFarmGear));
+  character.PickUp(std::make_unique<EquipInstance>(boss_face));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kBossGear));
+
+  for (int i = 0; i < 15; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(farm_face));
+    character.PickUp(std::make_unique<EquipInstance>(boss_face));
+  }
+  character.SpendMeso(character.meso());
+  GearShopper{GearPlan()}.Spend(*state_);
+  int berserked_held = 0;
+  int twilight_held = 0;
+  for (int page = 0; page < kBankPages; ++page) {
+    const InventoryInstance& p = state_->account.bank().page(page);
+    for (int i = 0; i < p.size(); ++i) {
+      if (p[i].prototype().name() == "Berserked") {
+        ++berserked_held;
+      } else if (p[i].prototype().name() == "Twilight Mark") {
+        ++twilight_held;
+      }
+    }
+  }
+  EXPECT_EQ(twilight_held, 0);
+  EXPECT_EQ(berserked_held, 8);
+  EXPECT_EQ(character.inventory().size(), 0);
 }
 
 }  // namespace

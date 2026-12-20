@@ -1,4 +1,5 @@
 #include "analysis/sim_gear.h"
+#include "analysis/policy_config.h"
 
 #include <gtest/gtest.h>
 
@@ -446,6 +447,35 @@ TEST(UseDroppedScrollsTest, TheBiggestScrollFillsOpenSlotsFirst) {
                 .scroll_stats()
                 .attack(),
             5 + 3 * (slots - 1));
+}
+
+TEST(OutfitTest, FixBagOverflowDoesNotOverbuyFreePets) {
+  std::map<std::string, EquipPrototype> equips;
+  for (int i = 0; i < 6; ++i) {
+    EquipPrototype pet;
+    pet.set_name("Pet " + std::to_string(i));
+    pet.set_equip_slot(EQUIP_SLOT_PET);
+    pet.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+    pet.set_shop_price(0);
+    equips["pet_" + std::to_string(i)] = pet;
+  }
+  std::unique_ptr<GameState> owner = HeroWith(equips, {}, {});
+  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
+  int bag_pets = 0;
+  for (int i = 0; i < owner->character.inventory().size(); ++i) {
+    const EquipInstance* item = owner->character.inventory().equip_instance(i);
+    if (item != nullptr && item->prototype().equip_slot() == EQUIP_SLOT_PET) {
+      ++bag_pets;
+    }
+  }
+  EXPECT_EQ(bag_pets, 0);
+  int worn_pets = 0;
+  for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
+    if (owner->character.WornAt(kFarmGear, pet_slot) != nullptr) {
+      ++worn_pets;
+    }
+  }
+  EXPECT_EQ(worn_pets, 3);
 }
 
 }  // namespace

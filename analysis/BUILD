@@ -94,6 +94,12 @@ cc_library(
 )
 
 cc_library(
+    name = "policy_config",
+    srcs = ["policy_config.cc"],
+    hdrs = ["policy_config.h"],
+)
+
+cc_library(
     name = "yardstick",
     srcs = ["yardstick.cc"],
     hdrs = ["yardstick.h"],
@@ -141,6 +147,7 @@ cc_test(
     size = "small",
     srcs = ["sim_gear_test.cc"],
     deps = [
+        ":policy_config",
         ":sim_gear",
         "//src:game_state",
         "//src/character",
@@ -253,6 +260,7 @@ cc_library(
     srcs = ["sim_gear.cc"],
     hdrs = ["sim_gear.h"],
     deps = [
+        ":policy_config",
         "//src:game_state",
         "//src/character",
         "//src/character:progression",

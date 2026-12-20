@@ -1,0 +1,36 @@
+/* Decision-policy and baseline bug-fix toggles for progression_sim and its
+ * planners.
+ *
+ * Baseline bug fixes (fix_*) default to true and can be turned off to reproduce
+ * the raw pre-fix baseline. Further policy improvements (added later) default
+ * to false.
+ */
+#ifndef MS_ANALYSIS_POLICY_CONFIG_H_
+#define MS_ANALYSIS_POLICY_CONFIG_H_
+
+namespace ms {
+
+struct PolicyConfig {
+  bool fix_bag_overflow = true;
+};
+
+const PolicyConfig& Policy();
+void SetPolicy(const PolicyConfig& config);
+
+// Restores the previous PolicyConfig on scope exit, for unit tests.
+class ScopedPolicy {
+ public:
+  explicit ScopedPolicy(const PolicyConfig& config) : previous_(Policy()) {
+    SetPolicy(config);
+  }
+  ~ScopedPolicy() {
+    SetPolicy(previous_);
+  }
+
+ private:
+  PolicyConfig previous_;
+};
+
+}  // namespace ms
+
+#endif  // MS_ANALYSIS_POLICY_CONFIG_H_

@@ -1,4 +1,5 @@
 #include "analysis/sim_gear.h"
+#include "analysis/policy_config.h"
 
 #include <algorithm>
 #include <functional>
@@ -502,8 +503,29 @@ void WearBestOfFamily(CharacterInstance& character, EquipSlot family,
 void BuyAccessories(GameState& state, bool budget) {
   std::map<EquipSlot, std::vector<const EquipPrototype*>> by_family;
   std::vector<std::string> shelf = EquipShelf(state);
-  for (const std::string& pet : ShopPetStock(state.equips)) {
-    shelf.push_back(pet);
+  if (Policy().fix_bag_overflow) {
+    int pet_slots_needed = 0;
+    for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
+      if (state.character.WornAt(kFarmGear, pet_slot) == nullptr) {
+        ++pet_slots_needed;
+      }
+    }
+    if (pet_slots_needed > 0) {
+      for (const std::string& pet : ShopPetStock(state.equips)) {
+        const EquipPrototype& proto = state.equips.at(pet);
+        if (state.character.IsWearing(proto.name())) {
+          continue;
+        }
+        shelf.push_back(pet);
+        if (--pet_slots_needed <= 0) {
+          break;
+        }
+      }
+    }
+  } else {
+    for (const std::string& pet : ShopPetStock(state.equips)) {
+      shelf.push_back(pet);
+    }
   }
   for (const std::string& key : shelf) {
     const EquipPrototype& proto = state.equips.at(key);

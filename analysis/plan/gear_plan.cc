@@ -15,6 +15,7 @@
 #include "analysis/parallel.h"
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/soul_plan.h"
+#include "analysis/policy_config.h"
 #include "analysis/sim_gear.h"
 #include "analysis/star_force_curve.h"
 #include "analysis/yardstick.h"
@@ -229,6 +230,26 @@ bool KeepsBoomSpares(const EquipPrototype& proto, int stars, int ceiling) {
                                        proto.required_level()));
 }
 
+// Stars on the least-starred worn copy of `name` on the Boss preset, or -1 if
+// boss fights don't wear it. Farm-only pieces (e.g. Twilight Mark / Estella
+// Earrings worn only for drop/meso) don't need boom spares banked.
+int WornBossStars(const CharacterInstance& character, const std::string& name) {
+  int fewest = -1;
+  for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
+       character.equipped(kBossGear)) {
+    if (entry.second->prototype().name() == name &&
+        (fewest < 0 || entry.second->stars() < fewest)) {
+      fewest = entry.second->stars();
+    }
+  }
+  return fewest;
+}
+
+// Cap boom spares held per item name (bank + bag) and keep half the Equip bag
+// open so daily mob symbol drops and boss drops never fill the bag.
+constexpr int kMaxBoomSparesPerItem = 8;
+constexpr int kSafeBagRoomForDrops = 64;
+
 // Stars on the least-starred worn copy of `name`, or -1 if none is worn. The
 // farm copy of a split piece has the longer run ahead of it.
 int WornStars(const CharacterInstance& character, const std::string& name) {
@@ -326,6 +347,40 @@ bool AwaitsDroppedScroll(const GameState& state, const EquipPrototype& proto,
     }
   }
   return false;
+}
+
+// Lowest required_level currently worn across all slots of `slot`'s family on
+// both presets (0 if any slot is empty).
+int MinWornLevelForSlot(const CharacterInstance& character, EquipSlot slot) {
+  int min_level = std::numeric_limits<int>::max();
+  for (EquipSlot fam : SlotFamily(slot)) {
+    for (StatPreset gear : {kFarmGear, kBossGear}) {
+      const EquipInstance* eq = character.WornAt(gear, fam);
+      min_level =
+          std::min(min_level, eq == nullptr ? 0 : eq->prototype().required_level());
+    }
+  }
+  return min_level == std::numeric_limits<int>::max() ? 0 : min_level;
+}
+
+bool HasTraceInBag(const CharacterInstance& character,
+                   const std::string& name) {
+  const InventoryInstance& bag = character.inventory();
+  for (int i = 0; i < bag.size(); ++i) {
+    if (bag.equip_instance(i) == nullptr && bag[i].prototype().name() == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool AllPetSlotsFilled(const CharacterInstance& character) {
+  for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
+    if (character.WornAt(kFarmGear, pet_slot) == nullptr) {
+      return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace
@@ -1258,21 +1313,50 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
                               const EquipPrototype& proto, GearSpend& spend) {
   int trace_index = -1;
   int spare_index = -1;
-  const InventoryInstance& bag = state.character.inventory();
-  for (int i = 0; i < bag.size() && (trace_index < 0 || spare_index < 0); ++i) {
-    if (bag[i].prototype().name() != proto.name()) {
-      continue;
+  auto scan_bag = [&]() {
+    trace_index = -1;
+    spare_index = -1;
+    const InventoryInstance& bag = state.character.inventory();
+    for (int i = 0; i < bag.size() && (trace_index < 0 || spare_index < 0);
+         ++i) {
+      if (bag[i].prototype().name() != proto.name()) {
+        continue;
+      }
+      // A trace returns null from equip_instance, which tells the two apart:
+      // one is what was lost, the other is what restores it.
+      if (bag.equip_instance(i) == nullptr) {
+        trace_index = trace_index < 0 ? i : trace_index;
+      } else {
+        spare_index = spare_index < 0 ? i : spare_index;
+      }
     }
-    // A trace returns null from equip_instance, which tells the two apart: one
-    // is what was lost, the other is what restores it.
-    if (bag.equip_instance(i) == nullptr) {
-      trace_index = trace_index < 0 ? i : trace_index;
-    } else {
-      spare_index = spare_index < 0 ? i : spare_index;
-    }
-  }
+  };
+  scan_bag();
   if (trace_index < 0) {
     return false;
+  }
+  if (Policy().fix_bag_overflow && spare_index < 0 &&
+      state.character.inventory().full()) {
+    // Free bag room before withdrawing or buying a spare so a full bag never
+    // blocks recovery of a boomed piece.
+    SellSpares(state, spend);
+    while (state.character.inventory().full()) {
+      bool moved = false;
+      for (int i = 0; i < state.character.inventory().size(); ++i) {
+        if (state.character.inventory().equip_instance(i) != nullptr &&
+            Deposit(state, i)) {
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) {
+        break;
+      }
+    }
+    scan_bag();
+    if (trace_index < 0) {
+      return false;
+    }
   }
   if (spare_index < 0 && WithdrawSpare(state, proto.name())) {
     spare_index = state.character.inventory().size() - 1;
@@ -1317,15 +1401,30 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
   // A banked spare whose piece no longer needs it comes back to be sold, while
   // the bag has room to take it.
   BankInstance& bank = state.account.mutable_bank();
+  std::map<std::string, int> spares_held;
   for (int page = 0; page < kBankPages; ++page) {
     int i = 0;
     while (i < bank.page(page).size()) {
       const EquipInstance* item = bank.page(page).equip_instance(i);
-      if (item == nullptr ||
-          KeepsBoomSpares(item->prototype(),
-                          WornStars(state.character, item->prototype().name()),
-                          ceiling) ||
-          state.character.inventory().full()) {
+      bool keep = false;
+      if (item != nullptr) {
+        const EquipPrototype& proto = item->prototype();
+        if (Policy().fix_bag_overflow) {
+          const int boss_worn = WornBossStars(state.character, proto.name());
+          const bool needed =
+              (boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn, ceiling)) ||
+              (HasTraceInBag(state.character, proto.name()) &&
+               CanEverDestroy(proto) && proto.shop_price() <= 0);
+          keep = needed && spares_held[proto.name()] < kMaxBoomSparesPerItem;
+          if (keep) {
+            ++spares_held[proto.name()];
+          }
+        } else {
+          keep = KeepsBoomSpares(proto, WornStars(state.character, proto.name()),
+                                 ceiling);
+        }
+      }
+      if (item == nullptr || keep || state.character.inventory().full()) {
         ++i;
         continue;
       }
@@ -1349,10 +1448,22 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
       continue;
     }
     const EquipPrototype& proto = item->prototype();
-    // Never sell a spare of a worn symbol: it levels the worn one. An unworn
-    // symbol keeps one copy through the allowance, or symbols from unreachable
-    // areas would pile up.
+    // Never sell a spare of a worn symbol: it levels the worn one. Once the
+    // worn symbol is maxed, extra copies can't be absorbed and would fill the
+    // bag, so sell them.
     if (IsSymbol(proto) && WornStars(state.character, proto.name()) >= 0) {
+      if (Policy().fix_bag_overflow) {
+        const EquipInstance* worn_sym =
+            state.character.WornAt(kFarmGear, proto.equip_slot());
+        if (worn_sym == nullptr) {
+          worn_sym = state.character.WornAt(kBossGear, proto.equip_slot());
+        }
+        if (worn_sym != nullptr &&
+            SymbolMaxed(worn_sym->prototype(), worn_sym->equip_state())) {
+          spend.sold += state.character.SellEquip(i);
+          continue;
+        }
+      }
       ++i;
       continue;
     }
@@ -1363,9 +1474,37 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
       // A piece not worn keeps one copy, since it's gear, not a spare. A worn
       // piece keeps one to split for farming, and every spare booms could use.
       Allowance allow;
-      allow.in_bag =
-          worn < 0 || AwaitsSplit(state.character, proto.name()) ? 1 : 0;
-      allow.boom_spares = worn >= 0 && KeepsBoomSpares(proto, worn, ceiling);
+      if (Policy().fix_bag_overflow) {
+        if (worn < 0) {
+          if (proto.equip_slot() == EQUIP_SLOT_PET) {
+            allow.in_bag = AllPetSlotsFilled(state.character) ? 0 : 1;
+            allow.boom_spares = false;
+          } else if (HasTraceInBag(state.character, proto.name())) {
+            allow.in_bag = 1;
+            allow.boom_spares =
+                CanEverDestroy(proto) && proto.shop_price() <= 0;
+          } else if (proto.has_equipment_skill() || IsSymbol(proto)) {
+            allow.in_bag = 1;
+            allow.boom_spares = false;
+          } else if (proto.required_level() <
+                     MinWornLevelForSlot(state.character, proto.equip_slot())) {
+            allow.in_bag = 0;
+            allow.boom_spares = false;
+          } else {
+            allow.in_bag = 1;
+            allow.boom_spares = false;
+          }
+        } else {
+          const int boss_worn = WornBossStars(state.character, proto.name());
+          allow.in_bag = AwaitsSplit(state.character, proto.name()) ? 1 : 0;
+          allow.boom_spares =
+              boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn, ceiling);
+        }
+      } else {
+        allow.in_bag =
+            worn < 0 || AwaitsSplit(state.character, proto.name()) ? 1 : 0;
+        allow.boom_spares = worn >= 0 && KeepsBoomSpares(proto, worn, ceiling);
+      }
       kept = allowance.insert({proto.name(), allow}).first;
     }
     if (!state.character.MeetsJob(proto)) {
@@ -1377,13 +1516,19 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
       ++i;
       continue;
     }
-    if (kept->second.boom_spares) {
+    if (kept->second.boom_spares &&
+        (!Policy().fix_bag_overflow ||
+         spares_held[proto.name()] < kMaxBoomSparesPerItem)) {
       if (Deposit(state, i)) {
+        ++spares_held[proto.name()];
         continue;
       }
-      // With the bank full, a spare stays in the bag only while a page of room
+      // With the bank full, a spare stays in the bag only while enough room
       // is left for drops.
-      if (state.character.inventory().room() >= kBagRoomForDrops) {
+      const int min_room = Policy().fix_bag_overflow ? kSafeBagRoomForDrops
+                                                     : kBagRoomForDrops;
+      if (state.character.inventory().room() >= min_room) {
+        ++spares_held[proto.name()];
         ++i;
         continue;
       }

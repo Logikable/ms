@@ -85,6 +85,7 @@
 #include "analysis/exact.h"
 #include "analysis/meso_rate.h"
 #include "analysis/parallel.h"
+#include "analysis/policy_config.h"
 #include "analysis/plan/ability_plan.h"
 #include "analysis/plan/alt_plan.h"
 #include "analysis/plan/buff_plan.h"
@@ -238,6 +239,10 @@ ABSL_FLAG(bool, wall_times, false,
 ABSL_FLAG(int, runs, 1,
           "Climbs per branch, each on its own seed. Drops are rolled, so one "
           "climb says almost nothing about whether a set completes.");
+ABSL_FLAG(bool, fix_bag_overflow, true,
+          "Corrected-baseline fix (a): sell maxed worn symbols, obsolete "
+          "unworn equips and excess free pets; ensure boom recovery and daily "
+          "symbol claims never fail on a full bag.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -2842,11 +2847,23 @@ void ClaimDailySymbols(Session& run) {
 // What every look does after shopping for drops: buy the gear the character can
 // now afford, then spend waiting points.
 void Restock(Session& run) {
+  if (Policy().fix_bag_overflow) {
+    // Absorb dropped mob symbols first so they don't fill the bag and block
+    // the daily symbol claim.
+    CollectSymbols(run.state.character);
+  }
   ClaimDailySymbols(run);
   Retool(run.state, run.path, &run.taken, run.maps, run.window, run.step,
          run.purse, run.shopper, run.scout, run.planned, run.toggles,
          run.matrix, run.mapped, run.climb.ledger, &run.ring_memo,
          FamiliarPricesFor(run));
+  if (Policy().fix_bag_overflow &&
+      DailiesAvailable(run.state.character.DailiesClaimedAt(),
+                       kSimEpoch + static_cast<int64_t>(run.seconds))) {
+    ClaimDailySymbols(run);
+    WearBestFromBag(run.state.character);
+    CollectSymbols(run.state.character);
+  }
   if (run.climb.drop_tracker != nullptr) {
     run.climb.drop_tracker->Look(run.state, run.shopper.life().held_spares_used,
                                  run.seconds / kDaySeconds);
@@ -3099,6 +3116,9 @@ void ClimbToCap(Session& run) {
 void RestockAtCap(Session& run, const CombatParams& params,
                   const Yield& yield) {
   run.climb.ledger.etc_sales += SellDrops(run.state.character);
+  if (Policy().fix_bag_overflow) {
+    CollectSymbols(run.state.character);
+  }
   ClaimDailySymbols(run);
   // The boxes, rings and dropped scrolls come from fights cleared at the cap,
   // so the endgame must spend them as the climb's Retool does.
@@ -3124,6 +3144,13 @@ void RestockAtCap(Session& run, const CombatParams& params,
   SpendOnFamiliars(run.state, run.shopper, FamiliarPricesFor(run),
                    run.climb.ledger);
   run.shopper.Spend(run.state);
+  if (Policy().fix_bag_overflow &&
+      DailiesAvailable(run.state.character.DailiesClaimedAt(),
+                       kSimEpoch + static_cast<int64_t>(run.seconds))) {
+    ClaimDailySymbols(run);
+    WearBestFromBag(run.state.character);
+    CollectSymbols(run.state.character);
+  }
   run.purse.Note(run.state.character);
   // As the climb's Restock does: without it every drop's window closed on the
   // day the character reached the cap.
@@ -3241,6 +3268,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_exact), ";", absl::GetFlag(FLAGS_attention), ";",
       absl::GetFlag(FLAGS_ability_rank), ";",
       absl::GetFlag(FLAGS_checkpoint_at), ";",
+      absl::GetFlag(FLAGS_fix_bag_overflow), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -5512,6 +5540,9 @@ void Run() {
 int main(int argc, char** argv) {
   absl::ParseCommandLine(argc, argv);
   ms::SetExact(absl::GetFlag(FLAGS_exact));
+  ms::PolicyConfig policy;
+  policy.fix_bag_overflow = absl::GetFlag(FLAGS_fix_bag_overflow);
+  ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);
   tzset();
