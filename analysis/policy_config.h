@@ -21,6 +21,7 @@ struct PolicyConfig {
   bool unblock_23star = true;
   bool familiar_guard = true;
   bool roi_budget = true;
+  bool boss_tracking = true;
 };
 
 const PolicyConfig& Policy();

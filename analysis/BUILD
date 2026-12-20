@@ -132,6 +132,7 @@ cc_library(
     hdrs = ["yardstick.h"],
     deps = [
         ":exact",
+        ":policy_config",
         ":sim_boss",
         "//src:game_state",
         "//src/character:character_stats",
@@ -196,6 +197,7 @@ cc_test(
     size = "small",
     srcs = ["yardstick_test.cc"],
     deps = [
+        ":policy_config",
         ":yardstick",
         "//src:game_state",
         "//src/character:character_stats",
@@ -255,6 +257,7 @@ cc_library(
     srcs = ["sim_boss.cc"],
     hdrs = ["sim_boss.h"],
     deps = [
+        ":policy_config",
         "//src:game_state",
         "//src:spawn",
         "//src/combat/boss:boss_run",
@@ -269,6 +272,7 @@ cc_test(
     size = "small",
     srcs = ["sim_boss_test.cc"],
     deps = [
+        ":policy_config",
         ":sim_boss",
         "//src:game_state",
         "//src/combat/boss:liberation",

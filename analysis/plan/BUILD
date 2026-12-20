@@ -66,6 +66,7 @@ cc_library(
     hdrs = ["buff_plan.h"],
     deps = [
         "//analysis:meso_rate",
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character",
         "//src/character:character_stats",
@@ -87,6 +88,7 @@ cc_test(
     deps = [
         ":buff_plan",
         "//analysis:meso_rate",
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character:consumables",
         "//src/protos:character_proto_cc",

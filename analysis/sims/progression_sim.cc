@@ -299,6 +299,11 @@ ABSL_FLAG(bool, policy_roi_budget, true,
           "floor (ignoring >22* offers unreachable before horizon), 3-day "
           "lookahead saving in BuyFrom (skipped in final 5 days), and "
           "multi-slot Replaceable.");
+ABSL_FLAG(bool, policy_boss_tracking, true,
+          "Policy fix 8: switch PowerNow/Yardstick/RaisesTheStage to Bossing "
+          "preset, retry lost bosses on boss-DPS/SAC/AF upgrades, aim at the "
+          "next uncleared progression boss, and run Sol Erda + Restock before "
+          "bossing at cap.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -1126,10 +1131,26 @@ std::string WornNames(const GameState& state) {
   return worn;
 }
 
+// The character's current Farming-preset Combat Power (kept explicit for
+// telemetry even when PowerNow uses the Bossing preset).
+int64_t FarmCombatPower(const GameState& state) {
+  const Character& proto = state.character.proto();
+  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  return CombatPower(
+      OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
+                      TotalEquipStats(state.character, derived),
+                      state.character.weapon_type(), /*attack_skill=*/nullptr,
+                      /*attack_level=*/0, PassiveOffenseFor(derived)),
+      /*vs_boss=*/true);
+}
+
 // The character's current damage against a boss.
 int64_t PowerNow(const GameState& state) {
   const Character& proto = state.character.proto();
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  const Activity activity =
+      Policy().boss_tracking ? Activity::kBossing : Activity::kFarming;
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.skills, {}, {}, activity);
   return CombatPower(
       OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
                       TotalEquipStats(state.character, derived),
@@ -2464,6 +2485,11 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
     log.best_seconds = outcome.seconds;
     log.best_power = power;
   }
+  if (Policy().boss_tracking) {
+    state.character.RecordBossClear(
+        fight.first, difficulty.name(),
+        kSimEpoch + static_cast<int64_t>(now + outcome.seconds));
+  }
   return outcome.seconds;
 }
 
@@ -2538,6 +2564,9 @@ struct FightState {
   bool recalled_today = false;
   double retry_at = 0.0;
   int64_t power_at_last_try = 0;
+  double yard_power_at_last_try = 0.0;
+  int sacred_at_last_try = 0;
+  int arcane_at_last_try = 0;
 };
 
 // Everything one run of one branch carries while it plays. Kept together
@@ -3212,7 +3241,8 @@ constexpr double kRetryPowerGain = 1.05;
 // lost. After a loss, only once something has changed: a level, kRetryPowerGain
 // more damage, or, after a near miss, kRetrySeconds to rule out bad luck.
 bool WorthATry(const Session& run, const FightState& fight, bool levelled,
-               int64_t power) {
+               int64_t power, double yard_power, int sacred_power,
+               int arcane_force) {
   if (fight.cleared_today ||
       fight.clears_today >= run.econ.boss_clears_per_day) {
     return false;
@@ -3221,6 +3251,13 @@ bool WorthATry(const Session& run, const FightState& fight, bool levelled,
     return true;
   }
   if (levelled || power >= fight.power_at_last_try * kRetryPowerGain) {
+    return true;
+  }
+  if (Policy().boss_tracking &&
+      ((fight.yard_power_at_last_try > 0.0 &&
+        yard_power >= fight.yard_power_at_last_try * kRetryPowerGain) ||
+       sacred_power > fight.sacred_at_last_try ||
+       arcane_force > fight.arcane_at_last_try)) {
     return true;
   }
   // Time alone is a reason only after a near miss. Retrying a rout every half
@@ -3326,17 +3363,22 @@ bool CanRentOtherConsumables(const GameState& state, int level,
 // The Liberation, once it opens and until it is won: retried like any fight
 // after a loss, and its weapon worn the moment it is paid. Returns the
 // playtime it took.
-double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
+double TryLiberation(Session& run, int level, bool levelled, int64_t power,
+                     double yard_power, int sacred_power, int arcane_force) {
   GameState& state = run.state;
   if (level < kLiberationLevel || Liberated(state.character) ||
       GenesisWeaponFor(state) == nullptr) {
     return 0.0;
   }
   FightState& fight = run.fights[kLiberationKey];
-  if (!WorthATry(run, fight, levelled, power)) {
+  if (!WorthATry(run, fight, levelled, power, yard_power, sacred_power,
+                 arcane_force)) {
     return 0.0;
   }
   fight.power_at_last_try = power;
+  fight.yard_power_at_last_try = yard_power;
+  fight.sacred_at_last_try = sacred_power;
+  fight.arcane_at_last_try = arcane_force;
   BossLog& log = run.climb.bosses[kLiberationKey];
   if (log.attempts == 0) {
     log.label = std::string("Genesis ") + kLiberationName;
@@ -3404,6 +3446,15 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
   run.climb.econ.power_now_max =
       std::max(run.climb.econ.power_now_max, static_cast<double>(power64));
   const int64_t power = power64;
+  const double yard_power =
+      Policy().boss_tracking ? run.shopper.Power(run.state) : 0.0;
+  const int sacred_power =
+      Policy().boss_tracking ? run.state.character.sacred_power() : 0;
+  const int arcane_force =
+      Policy().boss_tracking
+          ? OwnedArcaneForce(run.state.character, run.state.skills,
+                             Activity::kBossing)
+          : 0;
   double spent = 0.0;
   const ConsumableInfo* other = nullptr;
   const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
@@ -3421,10 +3472,14 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
           continue;
         }
         FightState& fight = run.fights[FightKey(boss.first, index)];
-        if (!WorthATry(run, fight, levelled, power)) {
+        if (!WorthATry(run, fight, levelled, power, yard_power, sacred_power,
+                       arcane_force)) {
           continue;
         }
         fight.power_at_last_try = power;
+        fight.yard_power_at_last_try = yard_power;
+        fight.sacred_at_last_try = sacred_power;
+        fight.arcane_at_last_try = arcane_force;
         BossOutcome outcome;
         const bool repeat = won_index == index && !won_rented;
         spent += FightOnce(run.state, {boss.first, index}, level, power,
@@ -3497,7 +3552,8 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       }
     }
   }
-  spent += TryLiberation(run, level, levelled, power);
+  spent += TryLiberation(run, level, levelled, power, yard_power, sacred_power,
+                         arcane_force);
   if (spent <= 0.0) {
     return false;
   }
@@ -4487,7 +4543,7 @@ void NoteFarmed(Session& run, double farmed) {
           character.inventory().size() >= kTabCapacity) {
         run.bag_full_day = day_num;
       }
-      const int64_t farm_cp = PowerNow(run.state);
+      const int64_t farm_cp = FarmCombatPower(run.state);
       if (farm_cp > run.peak_farm_cp) {
         run.peak_farm_cp = farm_cp;
       }
@@ -4863,7 +4919,7 @@ BaselineDailyRow CaptureDailyRow(const Session& run, int day) {
   row.current_map = state.current_map;
   row.boss_cp =
       CharacterCombatPower(character, state.skills, Activity::kBossing);
-  row.farm_cp = PowerNow(state);
+  row.farm_cp = FarmCombatPower(state);
   row.farm_cp_i32 = static_cast<int>(row.farm_cp);
   row.gms_cp =
       GmsCharacterCombatPower(character, state.skills, Activity::kBossing);
@@ -5010,7 +5066,7 @@ BaselineSnapSummary CaptureSnapSummary(const Session& run,
   s.job_stage = character.proto().job_stage();
   s.current_map = state.current_map;
   s.boss_cp = CharacterCombatPower(character, state.skills, Activity::kBossing);
-  s.farm_cp = PowerNow(state);
+  s.farm_cp = FarmCombatPower(state);
   s.farm_cp_i32 = static_cast<int>(s.farm_cp);
   s.gms_cp =
       GmsCharacterCombatPower(character, state.skills, Activity::kBossing);
@@ -5704,7 +5760,16 @@ void RestockAtCap(Session& run, const CombatParams& params,
   WearSkillRings(
       run.state, [&run](GameState& inner) { return run.shopper.Power(inner); },
       &run.ring_memo);
-  if (run.econ.exp_mult > 1) {
+  if (Policy().boss_tracking) {
+    if (!(PlanKeyFor(run.state) == run.planned)) {
+      int64_t points = run.state.character.v_points();
+      ReplanBook(run.state, run.shopper, run.toggles, run.matrix);
+      run.climb.ledger.v_points_spent +=
+          points - run.state.character.v_points();
+      run.planned = PlanKeyFor(run.state);
+    }
+    SpendSolErda(run.state, run.shopper, run.matrix, run.climb.ledger);
+  } else if (run.econ.exp_mult > 1) {
     SpendSolErda(run.state, run.shopper, run.matrix, run.climb.ledger);
   }
   // Before the shopper, so a trace doesn't take a slot one of them would fill.
@@ -5826,11 +5891,23 @@ void FarmAtCap(Session& run) {
     run.purse.Note(run.state.character);
     run.seconds += jump;
     NoteFarmed(run, farmed);
-    bool fought = TakeOnBosses(run, level, /*levelled=*/false);
-    if (run.seconds >= run.next_look) {
-      run.next_look = NextLook(run.seconds, level, &run.looks_left, run.rng);
-      RestockAtCap(run, params, yield);
-      fought = true;
+    bool fought = false;
+    if (Policy().boss_tracking) {
+      if (run.seconds >= run.next_look) {
+        run.next_look = NextLook(run.seconds, level, &run.looks_left, run.rng);
+        RestockAtCap(run, params, yield);
+        fought = true;
+      }
+      if (TakeOnBosses(run, level, /*levelled=*/false)) {
+        fought = true;
+      }
+    } else {
+      fought = TakeOnBosses(run, level, /*levelled=*/false);
+      if (run.seconds >= run.next_look) {
+        run.next_look = NextLook(run.seconds, level, &run.looks_left, run.rng);
+        RestockAtCap(run, params, yield);
+        fought = true;
+      }
     }
     if (fought) {
       params = ComputeCombatParams(run.state);
@@ -5865,6 +5942,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_policy_unblock_23star), ";",
       absl::GetFlag(FLAGS_policy_familiar_guard), ";",
       absl::GetFlag(FLAGS_policy_roi_budget), ";",
+      absl::GetFlag(FLAGS_policy_boss_tracking), ";",
       absl::GetFlag(FLAGS_econ_meso_mult), ";",
       absl::GetFlag(FLAGS_econ_unlimited_meso), ";",
       absl::GetFlag(FLAGS_econ_max_rolls_per_offer), ";",
@@ -9031,6 +9109,7 @@ int main(int argc, char** argv) {
   policy.unblock_23star = absl::GetFlag(FLAGS_policy_unblock_23star);
   policy.familiar_guard = absl::GetFlag(FLAGS_policy_familiar_guard);
   policy.roi_budget = absl::GetFlag(FLAGS_policy_roi_budget);
+  policy.boss_tracking = absl::GetFlag(FLAGS_policy_boss_tracking);
   ms::SetPolicy(policy);
   {
     ms::FidelityConfig cfg;

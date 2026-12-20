@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "analysis/policy_config.h"
 #include "src/character/character_stats.h"
 #include "src/character/skill_placement.h"
 #include "src/game_state.h"
@@ -229,6 +230,35 @@ TEST(HeldYardstickTest, AnAimedFightIsJudgedInsteadOfTheDefault) {
   EXPECT_EQ(fight.first, aimed);
   EXPECT_EQ(held.For(*state).target.name(), state->bosses[aimed].name())
       << "a held yardstick taken before the aim must be retaken";
+}
+
+TEST(YardstickForTest, PolicyBossTrackingUsesBossingGearForStrandRate) {
+  std::unique_ptr<GameState> state = ArmedOnAField(ATTACK_SPEED_AVERAGE, 100);
+  state->character.set_autoswap_presets(true);
+  state->bosses["open"] = OneBodyBoss(*state, "Open Body", 1);
+  // Equip a much stronger weapon on the Bossing preset only.
+  state->character.PickUp(std::make_unique<EquipInstance>(
+      Sword(ATTACK_SPEED_AVERAGE, 500, "Boss Sword")));
+  ASSERT_TRUE(state->character.Equip(state->character.inventory().size() - 1,
+                                     StatPreset::kSecond));
+  PolicyConfig base_cfg;
+  base_cfg.boss_tracking = false;
+  Yardstick base_yard;
+  {
+    ScopedPolicy scoped_base(base_cfg);
+    base_yard = YardstickFor(*state);
+  }
+  PolicyConfig cfg;
+  cfg.boss_tracking = true;
+  ScopedPolicy scoped(cfg);
+  Yardstick boss_yard = YardstickFor(*state);
+  ASSERT_FALSE(base_yard.strands.empty());
+  ASSERT_FALSE(boss_yard.strands.empty());
+  // Under farming gear (100 ATT), played boss damage (500 ATT) divided by
+  // farming closed-form damage artificially inflates per_second ~5x. With
+  // boss_tracking, both use the Bossing preset so per_second is realistic.
+  EXPECT_LT(boss_yard.strands.front().per_second,
+            base_yard.strands.front().per_second * 0.5);
 }
 
 }  // namespace

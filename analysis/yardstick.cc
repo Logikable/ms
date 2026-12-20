@@ -8,6 +8,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "analysis/exact.h"
+#include "analysis/policy_config.h"
 #include "analysis/sim_boss.h"
 #include "src/character/character_stats.h"
 #include "src/character/progression.h"
@@ -137,7 +138,14 @@ std::vector<Strand> StrandsFor(const GameState& state, const Mob& target,
     return strands;
   }
   const Character& proto = state.character.proto();
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  Fight aimed_fight;
+  const Activity activity =
+      (Policy().boss_tracking && AimOrDefault(state, aim, &aimed_fight) &&
+       state.bosses.find(aimed_fight.first) != state.bosses.end())
+          ? Activity::kBossing
+          : Activity::kFarming;
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.skills, {}, {}, activity);
   EquipStats worn = TotalEquipStats(state.character, derived);
   PassiveOffense passives = PassiveOffenseFor(derived);
   double swung = 0.0;

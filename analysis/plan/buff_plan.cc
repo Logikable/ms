@@ -5,6 +5,7 @@
 
 #include "absl/types/span.h"
 #include "analysis/meso_rate.h"
+#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
 #include "src/character/consumables.h"
@@ -78,12 +79,19 @@ bool RaisesTheStage(GameState& state) {
   if (weapon == nullptr) {
     return false;
   }
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
   int base = BaseAttackSpeedStage(state.character.proto().job(),
                                   weapon->attack_speed());
-  return AttackSpeedStage(base, derived.attack_speed_bonus,
-                          kGreenPotionAttackSpeed) >
-         AttackSpeedStage(base, derived.attack_speed_bonus, 0);
+  auto helps = [&](Activity activity) {
+    DerivedStats derived =
+        DerivedStatsFor(state.character, state.skills, {}, {}, activity);
+    return AttackSpeedStage(base, derived.attack_speed_bonus,
+                            kGreenPotionAttackSpeed) >
+           AttackSpeedStage(base, derived.attack_speed_bonus, 0);
+  };
+  if (Policy().boss_tracking) {
+    return helps(Activity::kFarming) || helps(Activity::kBossing);
+  }
+  return helps(Activity::kFarming);
 }
 
 // Switches `type` to `on`. Does nothing if it's already there.
