@@ -50,6 +50,7 @@ cc_library(
     srcs = ["potential.cc"],
     hdrs = ["potential.h"],
     deps = [
+        "//src:fidelity_config",
         "//src/protos:equip_proto_cc",
         "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/log:check",

@@ -85,6 +85,7 @@
 #include "analysis/drop_use.h"
 #include "analysis/drop_value.h"
 #include "analysis/exact.h"
+#include "analysis/fidelity.h"
 #include "analysis/meso_rate.h"
 #include "analysis/parallel.h"
 #include "analysis/policy_config.h"
@@ -106,6 +107,7 @@
 #include "analysis/star_force_curve.h"
 #include "analysis/yardstick.h"
 #include "src/character/account/familiar.h"
+#include "src/fidelity_config.h"
 #include "src/character/account/legion.h"
 #include "src/character/account/link.h"
 #include "src/character/account/noblesse_plan.h"
@@ -324,9 +326,53 @@ ABSL_FLAG(std::vector<std::string>, boss_gap_days,
           std::vector<std::string>({"120", "365"}),
           "Snapshot days on which --baseline_dump runs full BossRun gap "
           "binary search.");
+ABSL_FLAG(bool, sixth_job_only, false,
+          "When --branch is empty, climb only branches with 6th job written.");
+ABSL_FLAG(bool, fid_boss_sol_erda, false,
+          "Divide boss Sol Erda Energy by 7 (30 for Black Mage) to match daily "
+          "reset cadence.");
+ABSL_FLAG(bool, fid_boss_minor, false,
+          "Fix Chaos/Extreme Kalos P1 PDR 330->380, Extreme Kaling Taowu "
+          "shield 1%->2%, and Damien N/H live wiki HP.");
+ABSL_FLAG(bool, fid_wap_meso, false,
+          "Remove Wealth Acquisition Potion's double-counted additive +20% "
+          "meso (keep 1.20x multiplicative meso and +20% drop).");
+ABSL_FLAG(bool, fid_equip_drop_cap, false,
+          "Enforce GMS +200% soft cap on equipment-potential Item Drop Rate.");
+ABSL_FLAG(bool, fid_heroic_fd, false,
+          "Apply GMS Heroic passive Final Damage (15/20/25/35/45% by level).");
+ABSL_FLAG(bool, fid_emblem_no_boss, false,
+          "Forbid Boss Damage% lines on Emblem main and bonus potential.");
+ABSL_FLAG(bool, fid_daily_exp, false,
+          "Award GMS v273 Arcane/Tenebris/Grandis daily-quest EXP once per sim "
+          "day (main only).");
+ABSL_FLAG(bool, fid_exp_level_mult, false,
+          "Apply GMS v273 mob level-difference EXP multiplier (1.2x at +/-1, "
+          "1.1x at +/-2..4, 1.05x at +/-5..9, penalties beyond +/-10).");
+ABSL_FLAG(bool, fid_eternal_supply, false,
+          "Grant GMS Heroic fixed Eternal piece supply for the 4 missing "
+          "Grandis bosses (Malefic Star, Limbo, Baldrix, Jupiter) when proxy "
+          "clear/level/SAC thresholds are met.");
+ABSL_FLAG(bool, fid_trace_restore, false,
+          "Enable GMS-only Core Restoration (Star Specks) and Trace "
+          "Restoration (weekly solo boss mission points) when no spare copy "
+          "is held.");
 
 namespace ms {
 namespace {
+
+bool AnyFidelityFlagEnabled() {
+  return absl::GetFlag(FLAGS_fid_boss_sol_erda) ||
+         absl::GetFlag(FLAGS_fid_boss_minor) ||
+         absl::GetFlag(FLAGS_fid_wap_meso) ||
+         absl::GetFlag(FLAGS_fid_equip_drop_cap) ||
+         absl::GetFlag(FLAGS_fid_heroic_fd) ||
+         absl::GetFlag(FLAGS_fid_emblem_no_boss) ||
+         absl::GetFlag(FLAGS_fid_daily_exp) ||
+         absl::GetFlag(FLAGS_fid_exp_level_mult) ||
+         absl::GetFlag(FLAGS_fid_eternal_supply) ||
+         absl::GetFlag(FLAGS_fid_trace_restore);
+}
 
 // How a map's rate is measured; see MeasureYield. `seconds` is in game seconds,
 // stretched by GameSpeedFactor on the way in.
@@ -684,7 +730,12 @@ Yield MeasureYield(const GameState& state, const CombatParams& params,
     const std::vector<int64_t>& kills = sim.view().kills_this_step;
     for (std::size_t i = 0; i < params.types.size(); ++i) {
       total[i] += kills[i];
-      exp += kills[i] * params.types[i].mob->exp();
+      const double mult =
+          GetFidelityConfig().exp_level_mult
+              ? ExpLevelMultiplier(params.player_level -
+                                   params.types[i].mob->level())
+              : 1.0;
+      exp += kills[i] * params.types[i].mob->exp() * mult;
     }
   }
   for (std::size_t i = 0; i < params.types.size(); ++i) {
@@ -1690,6 +1741,13 @@ struct Climb {
   std::vector<int> level_by_day;
   std::map<std::string, double> map_seconds;
   std::map<std::string, double> buff_bought_at;
+  int fid_boss_sol_erda_edits = 0;
+  int fid_boss_minor_edits = 0;
+  int64_t fid_daily_exp_total = 0;
+  int fid_daily_exp_days = 0;
+  EternalSupplyTracker fid_eternal;
+  int fid_eternal_dropped_full = 0;
+  TraceRestorePool fid_trace;
   RunStats stats;
   unsigned int seed = 0;
   BaselineData baseline;
@@ -1907,7 +1965,7 @@ int StatPercentOf(const Potential& potential, EquipSlot slot, int item_level,
                   Job job) {
   const StatField main = PrimaryStatField(job);
   std::set<PotentialLineType> counted;
-  if (PotentialGroupOf(slot) == PotentialGroup::kWeaponry) {
+  if (IsWeaponryGroup(PotentialGroupOf(slot))) {
     counted = {main == STAT_FIELD_INT ? POTENTIAL_LINE_TYPE_MAGIC_ATTACK_PCT
                                       : POTENTIAL_LINE_TYPE_ATTACK_PCT};
   } else {
@@ -1968,7 +2026,7 @@ void AddSlotPotential(const GameState& held, EquipSlot at,
   const Job job = held.character.proto().job();
   slot.set_set(SetLabelOf(held, item.prototype()));
   // A weapon's flame is read by its ATT tier, which the score would swamp.
-  if (PotentialGroupOf(at) != PotentialGroup::kWeaponry) {
+  if (!IsWeaponryGroup(PotentialGroupOf(at))) {
     slot.set_flame_score(FlameScoreOf(item.prototype(), state.flame(), job));
   }
   slot.set_main_percent(StatPercentOf(state.main_potential(), at,
@@ -2306,6 +2364,11 @@ struct Session {
   std::vector<int> baseline_snap_days;
   std::set<int> baseline_gap_days;
   std::size_t baseline_next_snap = 0;
+  // Last sim day index on which --fid_daily_exp was paid (independent of bag
+  // room so equip-tab overflow does not drop daily-quest EXP).
+  int fid_last_exp_day = -1;
+  int fid_last_eternal_day = -1;
+  int fid_last_trace_day = -1;
 };
 
 // Converts the --buffs flag to a BuffMode.
@@ -2996,6 +3059,50 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
   }
   run.seconds += spent;
   AfterFighting(run);
+  if (absl::GetFlag(FLAGS_fid_eternal_supply) && run.stop_level == kMaxLevel) {
+    const int day = static_cast<int>(run.seconds / kDaySeconds);
+    if (day > run.fid_last_eternal_day) {
+      EternalProxyState proxy;
+      proxy.level = run.state.character.proto().level();
+      proxy.sacred_power =
+          run.state.character.sacred_power(Activity::kBossing);
+      for (const auto& [k, log] : run.climb.bosses) {
+        if (log.clears <= 0 || log.best_seconds <= 0.0) continue;
+        if (log.label == "Normal Kaling")
+          proxy.best_normal_kaling_sec = log.best_seconds;
+        else if (log.label == "Normal Bellona")
+          proxy.best_normal_bellona_sec = log.best_seconds;
+        else if (log.label == "Hard Kaling")
+          proxy.best_hard_kaling_sec = log.best_seconds;
+        else if (log.label == "Hard First Adversary")
+          proxy.best_hard_fa_sec = log.best_seconds;
+        else if (log.label == "Extreme Kalos the Guardian")
+          proxy.best_extreme_kalos_sec = log.best_seconds;
+        else if (log.label == "Hard Bellona")
+          proxy.best_hard_bellona_sec = log.best_seconds;
+        else if (log.label == "Extreme Kaling")
+          proxy.best_extreme_kaling_sec = log.best_seconds;
+      }
+      while (run.fid_last_eternal_day < day) {
+        ++run.fid_last_eternal_day;
+        EternalGrant g = run.climb.fid_eternal.AdvanceDay(proxy);
+        if (g.htbs > 0) {
+          auto it = run.state.items.find("kalos_residual_determination");
+          if (it != run.state.items.end()) {
+            int took = run.state.character.AddItem(it->second, g.htbs);
+            run.climb.fid_eternal_dropped_full += g.htbs - took;
+          }
+        }
+        if (g.sgc > 0) {
+          auto it = run.state.items.find("enduring_vengeance");
+          if (it != run.state.items.end()) {
+            int took = run.state.character.AddItem(it->second, g.sgc);
+            run.climb.fid_eternal_dropped_full += g.sgc - took;
+          }
+        }
+      }
+    }
+  }
   return true;
 }
 
@@ -3426,6 +3533,38 @@ void ClaimDailySymbols(Session& run) {
     }
   }
   ClaimDailies(run.state.character, run.state.equips, now, run.sacred_shares);
+  if (absl::GetFlag(FLAGS_fid_daily_exp) && run.stop_level == kMaxLevel) {
+    const int day = static_cast<int>(run.seconds / kDaySeconds);
+    while (run.fid_last_exp_day < day) {
+      ++run.fid_last_exp_day;
+      const int64_t daily_exp =
+          DailyQuestExpForLevel(run.state.character.proto().level());
+      if (daily_exp > 0) {
+        AwardExp(run.state, daily_exp);
+        run.climb.fid_daily_exp_total += daily_exp;
+        ++run.climb.fid_daily_exp_days;
+      }
+    }
+  }
+  if (absl::GetFlag(FLAGS_fid_trace_restore) && run.stop_level == kMaxLevel) {
+    const int day = static_cast<int>(run.seconds / kDaySeconds);
+    while (run.fid_last_trace_day < day) {
+      ++run.fid_last_trace_day;
+      run.climb.fid_trace.AddDailyStarSpecks(
+          run.state.character.proto().level());
+      std::map<std::string, double> best_weekly;
+      double best_bm = 0.0;
+      for (const auto& [k, log] : run.climb.bosses) {
+        if (log.clears <= 0) continue;
+        auto [w, m] = TraceRestorePool::BossMissionPointsFor(log.label);
+        if (w > best_weekly[log.boss]) best_weekly[log.boss] = w;
+        if (m > best_bm) best_bm = m;
+      }
+      double weekly_sum = 0.0;
+      for (const auto& [b, w] : best_weekly) weekly_sum += w;
+      run.climb.fid_trace.AddDailyBossMissionPoints(weekly_sum, best_bm);
+    }
+  }
 }
 
 void NoteBuffsBought(Session& run) {
@@ -4088,7 +4227,7 @@ std::vector<BaselineGearRow> CaptureGearRows(
                                      BaselineRankLetter(line.rank())));
     }
     row.bonus_lines = absl::StrJoin(bonus_l, ", ");
-    if (PotentialGroupOf(slot) != PotentialGroup::kWeaponry) {
+    if (!IsWeaponryGroup(PotentialGroupOf(slot))) {
       row.flame_score = FlameScoreOf(item.prototype(), eq.flame(), job);
     }
     std::vector<std::string> flame_l;
@@ -4764,6 +4903,10 @@ void ClimbToCap(Session& run) {
             NextLook(run.seconds, reached, &run.looks_left, run.rng);
       }
       TakeLook(run, params, yield);
+      if (absl::GetFlag(FLAGS_fid_daily_exp)) {
+        reached = run.state.character.proto().level();
+        levelled = reached != cursor.level;
+      }
       looked = true;
     }
     if (levelled) {
@@ -5138,6 +5281,9 @@ void AddWhereStats(RunStats& stats, const Climb& climb,
   for (const auto& [key, log] : climb.bosses) {
     stats.Add(absl::StrCat("boss_attempts/", log.label), log.attempts);
     stats.Add(absl::StrCat("boss_clears/", log.label), log.clears);
+    if (AnyFidelityFlagEnabled()) {
+      stats.Add(absl::StrCat("boss_best_done/", log.label), log.best_done);
+    }
     if (log.first_clear_seconds >= 0.0) {
       stats.Add(absl::StrCat("boss_first_clear_day/", log.label),
                 log.first_clear_seconds / kDaySeconds);
@@ -5178,8 +5324,109 @@ RunStats StatsOf(const Catalogs& catalogs, const Session& run,
 
   AddHyperStats(stats, character);
   AddWhereStats(stats, climb, catalogs);
+
+  // Live-character day-365 telemetry (with Legion & links still attached,
+  // avoiding the RestoreFrom drop in FinalDpm/PrintCharacterSheet). Emitted
+  // only when at least one --fid_* switch is enabled so default output stays
+  // byte-identical to master.
+  if (AnyFidelityFlagEnabled()) {
+    const Character& proto = character.proto();
+    const DerivedStats boss_d =
+        DerivedStatsFor(character, run.state.skills, {}, {}, Activity::kBossing);
+    const int64_t boss_cp = CombatPower(
+        OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
+                        TotalEquipStats(character, boss_d),
+                        character.weapon_type(), /*attack_skill=*/nullptr,
+                        /*attack_level=*/0, PassiveOffenseFor(boss_d)),
+        /*vs_boss=*/true);
+    stats.Add("fid/boss_cp", static_cast<double>(boss_cp));
+    stats.Add("fid/sacred_power",
+              static_cast<double>(character.sacred_power(Activity::kBossing)));
+    stats.Add("fid/bag_size", static_cast<double>(character.inventory().size()));
+    stats.Add("fid/bag_cap",
+              static_cast<double>(character.inventory().size() +
+                                  character.inventory().room()));
+    stats.Add("fid/boss_sol_erda_edits",
+              static_cast<double>(climb.fid_boss_sol_erda_edits));
+    stats.Add("fid/boss_minor_edits",
+              static_cast<double>(climb.fid_boss_minor_edits));
+    stats.Add("fid/wap_meso_fixed",
+              GetFidelityConfig().fix_wap_meso ? 1.0 : 0.0);
+    stats.Add("fid/equip_drop_cap",
+              GetFidelityConfig().equip_drop_cap ? 1.0 : 0.0);
+    stats.Add("fid/heroic_fd_pct",
+              GetFidelityConfig().heroic_fd ? HeroicFinalDamage(proto.level())
+                                            : 0.0);
+    stats.Add("fid/emblem_no_boss",
+              GetFidelityConfig().emblem_no_boss ? 1.0 : 0.0);
+    stats.Add("fid/daily_exp_total",
+              static_cast<double>(climb.fid_daily_exp_total));
+    stats.Add("fid/daily_exp_days",
+              static_cast<double>(climb.fid_daily_exp_days));
+    stats.Add("fid/exp_level_mult",
+              GetFidelityConfig().exp_level_mult ? 1.0 : 0.0);
+    stats.Add("fid/eternal_extra_htbs",
+              static_cast<double>(climb.fid_eternal.total_htbs));
+    stats.Add("fid/eternal_extra_sgc",
+              static_cast<double>(climb.fid_eternal.total_sgc));
+    stats.Add("fid/eternal_dropped_full",
+              static_cast<double>(climb.fid_eternal_dropped_full));
+    stats.Add("fid/eternal_days_malefic",
+              static_cast<double>(climb.fid_eternal.days_malefic));
+    stats.Add("fid/eternal_days_limbo",
+              static_cast<double>(climb.fid_eternal.days_limbo));
+    stats.Add("fid/eternal_days_baldrix",
+              static_cast<double>(climb.fid_eternal.days_baldrix));
+    stats.Add("fid/eternal_days_jupiter",
+              static_cast<double>(climb.fid_eternal.days_jupiter));
+    stats.Add("fid/trace_pts_earned", climb.fid_trace.trace_points_earned);
+    stats.Add("fid/trace_pts_left", climb.fid_trace.trace_points);
+    stats.Add("fid/trace_restored_core",
+              static_cast<double>(climb.fid_trace.restored_core));
+    stats.Add("fid/trace_restored_pts",
+              static_cast<double>(climb.fid_trace.restored_pts));
+    stats.Add("fid/trace_restored_eternal",
+              static_cast<double>(climb.fid_trace.restored_eternal));
+    stats.Add("fid/trace_restored_pitched",
+              static_cast<double>(climb.fid_trace.restored_pitched));
+    stats.Add("fid/trace_restored_arcane",
+              static_cast<double>(climb.fid_trace.restored_arcane));
+    stats.Add("fid/trace_restored_bag_full",
+              static_cast<double>(climb.fid_trace.restored_while_bag_full));
+    stats.Add("fid/trace_skipped_bag_blocked",
+              static_cast<double>(climb.fid_trace.skipped_bag_blocked));
+    const std::pair<const char*, const char*> kTargets[] = {
+        {"kalos", "Chaos"},
+        {"kaling", "Hard"},
+        {"first_adversary", "Hard"},
+        {"seren", "Extreme"},
+        {"black_mage", "Extreme"},
+    };
+    for (const auto& [bkey, dname] : kTargets) {
+      auto bit = run.state.bosses.find(bkey);
+      if (bit == run.state.bosses.end()) continue;
+      for (int di = 0; di < bit->second.difficulties_size(); ++di) {
+        const BossDifficulty& diff = bit->second.difficulties(di);
+        if (diff.name() != dname) continue;
+        const int phase = BossObjectivePhase(run.state.mobs, diff);
+        CombatParams bp = ComputeBossParams(run.state, bkey, diff, phase);
+        double dpm = 0.0;
+        if (bp.active) {
+          Sequence seq = MeasureFight(bp, 1200.0);
+          if (seq.seconds > 0.0) {
+            dpm = seq.damage / seq.seconds * 60.0;
+          }
+        }
+        stats.Add(absl::StrCat("fid/target_dpm/", dname, " ", bit->second.name()),
+                  dpm);
+      }
+    }
+  }
   return stats;
 }
+
+int g_fid_boss_sol_erda_edits = 0;
+int g_fid_boss_minor_edits = 0;
 
 Climb Play(const Catalogs& catalogs, Job branch,
            const std::vector<std::string>& maps, unsigned int seed,
@@ -5190,6 +5437,8 @@ Climb Play(const Catalogs& catalogs, Job branch,
   // bosses must opt in. This one runs the dailies.
   state.bosses = catalogs.bosses;
   Climb climb;
+  climb.fid_boss_sol_erda_edits = g_fid_boss_sol_erda_edits;
+  climb.fid_boss_minor_edits = g_fid_boss_minor_edits;
   if (absl::GetFlag(FLAGS_drop_use)) {
     climb.drop_tracker = std::make_shared<DropUse>(state);
   }
@@ -5215,6 +5464,9 @@ Climb Play(const Catalogs& catalogs, Job branch,
                  WeaponScout(),  PlanKey(),
                  ToggleChoice(), MapChoice(),
                  climb};
+  if (absl::GetFlag(FLAGS_fid_trace_restore)) {
+    run.shopper.SetTraceRestore(&climb.fid_trace);
+  }
   run.step = absl::GetFlag(FLAGS_step);
   run.window = {absl::GetFlag(FLAGS_settle_beats),
                 absl::GetFlag(FLAGS_measure_seconds)};
@@ -7305,7 +7557,8 @@ std::vector<Job> BranchesToClimb() {
   }
   std::vector<Job> wanted;
   for (Job branch : EveryBranch()) {
-    if (StageOf(branch) >= 4) {
+    if (StageOf(branch) >= 4 &&
+        (!absl::GetFlag(FLAGS_sixth_job_only) || SixthJobWritten(branch))) {
       wanted.push_back(branch);
     }
   }
@@ -7500,6 +7753,15 @@ Checkpointing PrepareCheckpoints() {
 
 void Run() {
   Catalogs catalogs = LoadCatalogs();
+  g_fid_boss_sol_erda_edits = 0;
+  g_fid_boss_minor_edits = 0;
+  if (absl::GetFlag(FLAGS_fid_boss_sol_erda)) {
+    g_fid_boss_sol_erda_edits = ApplyFidelityBossSolErda(catalogs.bosses);
+  }
+  if (absl::GetFlag(FLAGS_fid_boss_minor)) {
+    g_fid_boss_minor_edits =
+        ApplyFidelityBossMinor(catalogs.mobs, catalogs.bosses);
+  }
   std::vector<std::string> maps = HuntingGrounds(catalogs);
   std::vector<Job> branches = BranchesToClimb();
   int per_branch = std::max(1, absl::GetFlag(FLAGS_runs));
@@ -7626,6 +7888,15 @@ int main(int argc, char** argv) {
   policy.sacred_force = absl::GetFlag(FLAGS_policy_sacred_force);
   policy.hexa_ia_legion = absl::GetFlag(FLAGS_policy_hexa_ia_legion);
   ms::SetPolicy(policy);
+  {
+    ms::FidelityConfig cfg;
+    cfg.fix_wap_meso = absl::GetFlag(FLAGS_fid_wap_meso);
+    cfg.equip_drop_cap = absl::GetFlag(FLAGS_fid_equip_drop_cap);
+    cfg.heroic_fd = absl::GetFlag(FLAGS_fid_heroic_fd);
+    cfg.emblem_no_boss = absl::GetFlag(FLAGS_fid_emblem_no_boss);
+    cfg.exp_level_mult = absl::GetFlag(FLAGS_fid_exp_level_mult);
+    ms::SetFidelityConfig(cfg);
+  }
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);
   tzset();

@@ -565,7 +565,12 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   // player stars a piece with no spare: the trace that boom leaves waits for
   // the tokens to buy a copy (see RecoverWaiting). Not the weapon: losing it
   // ends all farming and bossing, so nothing would ever earn the copy.
-  const double raw_copies = CopiesFor(state, item->prototype());
+  const double extra_copies =
+      trace_restore_ != nullptr
+          ? trace_restore_->AvailableRestores(item->prototype(),
+                                              state.equip_sets)
+          : 0.0;
+  const double raw_copies = CopiesFor(state, item->prototype()) + extra_copies;
   const double copies =
       raw_copies + (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
   // A piece no shop stocks, with no copy in hand to restore it from, costs more
@@ -1483,7 +1488,12 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
     if ((slot == EQUIP_SLOT_PRIMARY_WEAPON ||
          (Policy().safe_stars && item->prototype().shop_price() <= 0)) &&
         EquipInstance::RateAt(item->stars()).destroy > 0 &&
-        CopiesFor(state, item->prototype()) < 1.0) {
+        CopiesFor(state, item->prototype()) +
+                (trace_restore_ != nullptr
+                     ? trace_restore_->AvailableRestores(item->prototype(),
+                                                         state.equip_sets)
+                     : 0.0) <
+            1.0) {
       break;
     }
     int64_t attempt =
@@ -1687,6 +1697,29 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
                                            1)
             : proto.shop_price() > 0 && state.character.Buy(proto, 1);
     if (!bought) {
+      // Only invoke Core/Trace Restoration when no real spare sits in the bank
+      // and no affordable token/meso spare was merely blocked by a full bag
+      // (so bag-overflow failures are not masked as spare relief).
+      if (trace_restore_ != nullptr) {
+        const bool bag_full = state.character.inventory().full();
+        const bool bag_blocked =
+            bag_full &&
+            (SparesInBank(state, proto.name()) > 0 || token != nullptr ||
+             (proto.shop_price() > 0 &&
+              state.character.meso() >= proto.shop_price()));
+        if (bag_blocked) {
+          ++trace_restore_->skipped_bag_blocked;
+        } else if (SparesInBank(state, proto.name()) == 0 &&
+                   trace_restore_->ConsumeRestore(proto, state.equip_sets)) {
+          if (bag_full) {
+            ++trace_restore_->restored_while_bag_full;
+          }
+          state.character.RecoverTraceFree(trace_index);
+          ++spend.booms;
+          return state.character.Equip(state.character.inventory().size() - 1,
+                                       owner);
+        }
+      }
       return false;
     }
     spend.replacements += proto.shop_price();

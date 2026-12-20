@@ -23,6 +23,7 @@
 #include "src/character/skill_placement.h"
 #include "src/combat/constants.h"
 #include "src/combat/damage.h"
+#include "src/fidelity_config.h"
 #include "src/item/equip_stats.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -1342,6 +1343,9 @@ void AddPotentials(const CharacterInstance& character, Activity activity,
                    StatPreset worn, bool with_familiars,
                    PassiveTotals& totals) {
   PotentialTotals potential = character.potential_totals(worn);
+  if (GetFidelityConfig().equip_drop_cap) {
+    potential.item_drop_pct = std::min(potential.item_drop_pct, 2.00);
+  }
   if (with_familiars) {
     const FamiliarTotals familiars = character.familiar_totals(activity);
     AddPotentialTotals(familiars.lines, potential);
@@ -1689,7 +1693,9 @@ void AddDropAndMesoRates(const CharacterInstance& character,
   // from both. It works only when farming, not in boss fights.
   if (preset == Activity::kFarming &&
       character.ConsumableInEffect(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
-    stats.meso_pct += kWealthPotionMesoPct;
+    if (!GetFidelityConfig().fix_wap_meso) {
+      stats.meso_pct += kWealthPotionMesoPct;
+    }
     stats.item_drop_pct += kWealthPotionDropPct;
     stats.meso_final_mult *= kWealthPotionMesoMult;
   }
@@ -1833,6 +1839,10 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   AddSymbolRates(character, worn, stats);
   AddDropAndMesoRates(character, equipped, preset, stats);
   AddMesoStrike(passives, stats);
+  if (GetFidelityConfig().heroic_fd) {
+    const double hfd = HeroicFinalDamage(proto.level());
+    stats.final_dmg_pct = (1.0 + stats.final_dmg_pct) * (1.0 + hfd) - 1.0;
+  }
   return stats;
 }
 

@@ -181,6 +181,7 @@ cc_library(
         ":flame_plan",
         ":soul_plan",
         "//analysis:exact",
+        "//analysis:fidelity",
         "//analysis:parallel",
         "//analysis:policy_config",
         "//analysis:sim_gear",

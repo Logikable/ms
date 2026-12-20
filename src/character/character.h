@@ -477,6 +477,9 @@ class CharacterInstance {
   // Both leave the bag, and a new item gets the trace's scroll stats and
   // RecoveryStars() stars. Returns that star count.
   int RecoverTrace(int trace_index, int base_item_index);
+  // Restores the trace at `trace_index` in place without consuming a spare copy
+  // or requiring an extra equip-tab slot (for Core/Trace Restoration).
+  int RecoverTraceFree(int trace_index);
 
   // Sorts the equip tab into the Sort button's order. Every row may move, so no
   // row index stays valid afterwards.

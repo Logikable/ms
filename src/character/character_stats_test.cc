@@ -17,6 +17,7 @@
 #include "src/character/inner_ability.h"
 #include "src/character/matrix/v_matrix.h"
 #include "src/character/skill_placement.h"
+#include "src/fidelity_config.h"
 #include "src/item/equip_instance.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -3782,6 +3783,78 @@ TEST_F(DerivedStatsTest, TheWealthPotionAddsAShareADropRateAndAMultiplier) {
   EXPECT_NEAR(MesoBonus(bossing), 1.00, 1e-9);
   EXPECT_NEAR(bossing.meso_final_mult, 1.0, 1e-9);
   EXPECT_NEAR(bossing.item_drop_pct, 0.0, 1e-9);
+}
+
+TEST_F(DerivedStatsTest, FidelityFixWapMesoDropsAdditiveShare) {
+  std::mt19937 rng(1);
+  CharacterInstance c = MakeCharacter(rng, kConsumableUnlockLevel, 0);
+  ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
+  FidelityConfig cfg;
+  cfg.fix_wap_meso = true;
+  ScopedFidelityConfig guard(cfg);
+  DerivedStats after = DerivedStatsFor(c, {});
+  EXPECT_NEAR(MesoBonus(after), 0.0, 1e-9);
+  EXPECT_NEAR(after.meso_final_mult, 1.20, 1e-9);
+  EXPECT_NEAR(after.item_drop_pct, 0.20, 1e-9);
+}
+
+TEST_F(DerivedStatsTest, FidelityEquipDropCapCapsWornPotentialsAt200Pct) {
+  std::mt19937 rng(1);
+  CharacterInstance c = MakeCharacter(rng, kConsumableUnlockLevel, 0);
+  const EquipSlot slots[] = {EQUIP_SLOT_RING, EQUIP_SLOT_RING_2,
+                             EQUIP_SLOT_RING_3, EQUIP_SLOT_RING_4};
+  for (int i = 0; i < 4; ++i) {
+    EquipPrototype proto;
+    proto.set_name("Drop Ring " + std::to_string(i));
+    proto.set_required_level(160);
+    proto.set_equip_slot(slots[i]);
+    Equip state;
+    state.set_equip_name(proto.name());
+    state.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
+    for (int l = 0; l < 3; ++l) {
+      auto* line = state.mutable_main_potential()->add_lines();
+      line->set_rank(POTENTIAL_RANK_LEGENDARY);
+      line->set_type(POTENTIAL_LINE_TYPE_ITEM_DROP_RATE);
+    }
+    c.PickUp(std::make_unique<EquipInstance>(proto, state));
+    ASSERT_TRUE(c.Equip(c.inventory().size() - 1));
+  }
+  ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
+  // 12 * 20% = 240% worn + 20% WAP = 260% by default.
+  EXPECT_NEAR(DerivedStatsFor(c, {}).item_drop_pct, 2.60, 1e-9);
+  FidelityConfig cfg;
+  cfg.equip_drop_cap = true;
+  ScopedFidelityConfig guard(cfg);
+  // Capped to 200% worn + 20% WAP = 220%.
+  EXPECT_NEAR(DerivedStatsFor(c, {}).item_drop_pct, 2.20, 1e-9);
+}
+
+TEST_F(DerivedStatsTest, FidelityHeroicFinalDamageAppliesMultiplicatively) {
+  std::mt19937 rng(1);
+  CharacterInstance c = MakeCharacter(rng, 250, 0);
+  Character proto = c.ToProto();
+  (*proto.mutable_skill_levels())["Test FD"] = 1;
+  c.RestoreFrom(proto, {}, {});
+  Skill fd_skill;
+  fd_skill.set_name("Test FD");
+  fd_skill.set_kind(SKILL_KIND_PASSIVE);
+  fd_skill.set_max_level(1);
+  fd_skill.add_placement()->set_job_advancement(JOB_ADVANCEMENT_BEGINNER);
+  fd_skill.mutable_base()->set_final_dmg_pct(0.20);
+  std::map<std::string, Skill> skills = {{"Test FD", fd_skill}};
+  EXPECT_NEAR(DerivedStatsFor(c, skills).final_dmg_pct, 0.20, 1e-9);
+
+  FidelityConfig cfg;
+  cfg.heroic_fd = true;
+  ScopedFidelityConfig guard(cfg);
+  // 1.20 * 1.45 - 1 = 0.74.
+  EXPECT_NEAR(DerivedStatsFor(c, skills).final_dmg_pct, 0.74, 1e-9);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(1), 0.15);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(100), 0.20);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(150), 0.25);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(200), 0.35);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(250), 0.45);
+  EXPECT_DOUBLE_EQ(HeroicFinalDamage(300), 0.45);
 }
 
 // The Extreme Green Potion is the reverse: an attack speed stage in a boss

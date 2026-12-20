@@ -100,6 +100,33 @@ cc_library(
 )
 
 cc_library(
+    name = "fidelity",
+    srcs = ["fidelity.cc"],
+    hdrs = ["fidelity.h"],
+    deps = [
+        "//src:fidelity_config",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:equip_set_proto_cc",
+        "//src/protos:mob_proto_cc",
+    ],
+)
+
+cc_test(
+    name = "fidelity_test",
+    size = "small",
+    srcs = ["fidelity_test.cc"],
+    deps = [
+        ":fidelity",
+        "//src:fidelity_config",
+        "//src/item/upgrade:potential",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "yardstick",
     srcs = ["yardstick.cc"],
     hdrs = ["yardstick.h"],
