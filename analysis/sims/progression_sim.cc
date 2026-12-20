@@ -284,7 +284,8 @@ struct ProbeWindow {
 // SP schedule ends, then every twentieth, and the 6th job's level last.
 constexpr int kMilestones[] = {
     10,  20,  30,  40,  50,  60,  70,  80,  90,  100,
-    110, 120, 130, 140, 160, 180, 200, 220, 240, kSixthJobLevel};
+    110, 120, 130, 140, 160, 180, 200, 220, 240, kSixthJobLevel,
+    270, 280, 290, 300};
 constexpr int kNumMilestones = sizeof(kMilestones) / sizeof(kMilestones[0]);
 
 // The rank a character rerolls the ability up to before locking anything.
