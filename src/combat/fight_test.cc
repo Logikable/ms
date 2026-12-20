@@ -6050,6 +6050,149 @@ TEST(CombatSimTest, AReleasedAscentWaitsOutABurstUnlessItCannotWait) {
   }
 }
 
+// Even when released at once or with two waiting, a bare Ascent must not
+// displace a main attack that deals more damage per second — e.g. while burst
+// buffs raise the main attack past it — and should still cast once the burst
+// lapses and the Ascent pulls ahead.
+TEST(CombatSimTest, AReleasedAscentYieldsToAStrongerMainAttack) {
+  Mob boss = MakeMob("Zakum", 1000000000);
+  CombatParams params = MakeParams(1.0, 0.0, {MakeType(&boss, 100.0, 1)});
+  AttackOption ascent = MakeSkill("Ascent", 300.0, 0.0);
+  ascent.held = true;
+  params.attacks.push_back(ascent);
+  GiveBuff(params, /*duration=*/10.0, /*cooldown=*/120.0, /*factor=*/5.0);
+  // Buffs don't raise an Ascent: main attack hits 500/s under burst vs 300/s.
+  params.buffed[1].attacks[1].damage_per_hit = {300.0};
+
+  // Both at_once and two-waiting wait until the burst ends at 10s.
+  {
+    CombatSim sim;
+    std::vector<double> times =
+        AscentTimes(sim, params, 2.0, 1, /*at_once=*/true, 20.0);
+    ASSERT_EQ(times.size(), 1u);
+    EXPECT_GT(times[0], 10.0);
+    EXPECT_EQ(sim.released(), 0);
+  }
+  {
+    CombatSim sim;
+    std::vector<double> times =
+        AscentTimes(sim, params, 2.0, 2, /*at_once=*/false, 20.0);
+    ASSERT_EQ(times.size(), 2u);
+    EXPECT_GT(times[0], 10.0);
+    EXPECT_GT(times[1], 10.0);
+    EXPECT_EQ(sim.released(), 0);
+  }
+
+  // When the unbuffed main attack already beats the Ascent, it never casts.
+  CombatParams stronger_main =
+      MakeParams(1.0, 0.0, {MakeType(&boss, 400.0, 1)});
+  stronger_main.attacks.push_back(ascent);
+  CombatSim sim;
+  std::vector<double> times =
+      AscentTimes(sim, stronger_main, 2.0, 1, /*at_once=*/true, 15.0);
+  EXPECT_TRUE(times.empty());
+  EXPECT_EQ(sim.released(), 1);
+}
+
+// A released Ascent competes on rate inside BestAttack: it stays below a lapsed
+// buff-laying attack and below a ready cooldown skill with a higher rate.
+TEST(CombatSimTest, AReleasedAscentYieldsToLapsedBuffsAndStrongerCooldowns) {
+  Mob boss = MakeMob("Zakum", 1000000000);
+  {
+    CombatParams params = MakeParams(1.0, 0.0, {MakeType(&boss, 10.0, 1)});
+    AttackOption ascent = MakeSkill("Ascent", 500.0, 0.0);
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    AttackOption lay = MakeSkill("Mark", 10.0, 30.0);
+    params.attacks.push_back(lay);
+    BuffOption debuff;
+    debuff.name = "Marked";
+    debuff.duration_seconds = 10.0;
+    debuff.laid_by_attack = 2;
+    params.buffs.push_back(debuff);
+    AttackSet buffed;
+    buffed.attacks = params.attacks;
+    params.buffed[1] = buffed;
+
+    CombatSim sim;
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    EXPECT_EQ(sim.view().attack_name, "Mark");
+  }
+  {
+    CombatParams params = MakeParams(1.0, 0.0, {MakeType(&boss, 10.0, 1)});
+    AttackOption ascent = MakeSkill("Ascent", 500.0, 0.0);
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    params.attacks.push_back(MakeSkill("Burst", 2000.0, 60.0));
+
+    CombatSim sim;
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    EXPECT_EQ(sim.view().attack_name, "Burst");
+    sim.Advance(params, 1.0);
+    EXPECT_EQ(sim.view().attack_name, "Ascent");
+  }
+}
+
+// An Ascent triggers no hit-counted or freeze-spent skills, so the non-held
+// alternative is credited with them before an Ascent can displace it.
+TEST(CombatSimTest, AReleasedAscentCountsTriggeredDamageOnTheAlternative) {
+  Mob boss = MakeMob("Zakum", 1000000000);
+  // Hit-counted trigger (e.g. Speed Mirage): 100/s filler + 50/s trigger =
+  // 150/s beats a 130/s Ascent even though the bare filler does not.
+  {
+    CombatParams params = MakeParams(1.0, 0.0, {MakeType(&boss, 100.0, 1)});
+    params.attacks[0].name = "Main";
+    AttackOption ascent = MakeSkill("Ascent", 130.0, 0.0);
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    AttackOption proc;
+    proc.name = "Mirage";
+    proc.max_enemies = 1;
+    proc.damage_per_hit = {100.0};
+    proc.attacks_per_cast = 2;
+    proc.strikes_per_pulse = 1;
+    params.triggered_attacks.push_back(proc);
+
+    CombatSim sim;
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    EXPECT_EQ(sim.view().attack_name, "Main");
+  }
+  // Freeze-spent trigger (e.g. Cryo Shock): spending 5 stacks toward a 10-stack
+  // 200-damage shock adds 100/s to the 100/s lightning filler, beating a 150/s
+  // Ascent while stacks are present.
+  {
+    CombatParams params = MakeParams(1.0, 0.0, {MakeType(&boss, 100.0, 1)});
+    params.attacks[0].name = "Lightning";
+    params.attacks[0].lines = 5;
+    params.attacks[0].freeze_spends = true;
+    params.attacks[0].freeze_lines_per_spend = 1;
+    params.freeze_cap = 5;
+    AttackOption ice = MakeSkill("Ice", 500.0, 10.0);
+    ice.freeze_build = 5;
+    params.attacks.push_back(ice);
+    AttackOption ascent = MakeSkill("Ascent", 150.0, 0.0);
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    AttackOption shock;
+    shock.name = "Cryo Shock";
+    shock.max_enemies = 1;
+    shock.damage_per_hit = {200.0};
+    shock.freeze_spent_per_cast = 10;
+    params.triggered_attacks.push_back(shock);
+
+    CombatSim sim;
+    // Ice opens and builds 5 Freeze Stacks, then goes on cooldown.
+    sim.Advance(params, 1.0);
+    ASSERT_EQ(sim.freeze_stacks(), 5);
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    EXPECT_EQ(sim.view().attack_name, "Lightning");
+  }
+}
+
 // --- Finishing a boss phase ---
 
 // A boss phase that Strike and Nova would each end with the next swing, Nova
@@ -6134,6 +6277,38 @@ TEST(CombatSimTest, AFinisherGoesBeforeAReleasedAscent) {
   sim.Release(1, /*at_once=*/true);
   sim.Advance(params, 0.1);
   EXPECT_EQ(sim.view().attack_name, "Strike");
+}
+
+// An Ascent has no cooldown only because its uses are limited; Finisher must
+// not treat it as a zero-cooldown filler (neither as cheap as Strike nor
+// inflating filler_rate for other options).
+TEST(CombatSimTest, AFinisherDoesNotTreatAnAscentAsAFreeFiller) {
+  {
+    Mob boss = MakeMob("Zakum", 100);
+    CombatParams params = FinishFight(boss, 0.0);
+    AttackOption ascent = MakeSkill("Ascent", 10000.0, 0.0);
+    ascent.swing_seconds = 0.48;
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    CombatSim sim;
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    EXPECT_EQ(sim.view().attack_name, "Strike");
+  }
+  {
+    Mob boss = MakeMob("Zakum", 250);
+    CombatParams params = FinishFight(boss, 0.0);
+    AttackOption ascent = MakeSkill("Ascent", 10000.0, 0.0);
+    ascent.swing_seconds = 0.5;
+    ascent.held = true;
+    params.attacks.push_back(ascent);
+    CombatSim sim;
+    sim.Release(1, /*at_once=*/true);
+    sim.Advance(params, 0.1);
+    // Strike takes 0.833s (> 0.5s + slack); Nova (120s cd) is cheaper than a
+    // limited Ascent use.
+    EXPECT_EQ(sim.view().attack_name, "Nova");
+  }
 }
 
 }  // namespace ms

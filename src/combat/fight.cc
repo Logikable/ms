@@ -538,6 +538,44 @@ double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
   return total + side;
 }
 
+double CombatSim::TriggeredSwingDamage(const CombatParams& params,
+                                       const AttackOption& attack) const {
+  if (queue_.empty()) {
+    return 0.0;
+  }
+  const double weight =
+      attack.held ? 0.0 : attack.count_weight * (1 + attack.follow_ups);
+  int freeze_spent = 0;
+  if (attack.freeze_spends && FreezeCap(params) > 0 && freeze_stacks_ > 0) {
+    const int lines = std::max(1, attack.lines);
+    freeze_spent = std::min(
+        freeze_stacks_,
+        std::max(1, lines / std::max(1, attack.freeze_lines_per_spend)));
+  }
+  if (weight <= 0.0 && freeze_spent <= 0) {
+    return 0.0;
+  }
+  double total = 0.0;
+  for (const AttackOption& cast : TriggeredAttacks(params)) {
+    double hits = 0.0;
+    if (weight > 0.0 && cast.attacks_per_cast > 0) {
+      if (!(cast.silent_while_buff && cast.needs_buff >= 0 &&
+            (buff_mask_ & (1 << cast.needs_buff)) != 0)) {
+        hits += (weight / cast.attacks_per_cast) * cast.strikes_per_pulse;
+      }
+    }
+    if (freeze_spent > 0 && cast.freeze_spent_per_cast > 0) {
+      hits += static_cast<double>(freeze_spent) / cast.freeze_spent_per_cast;
+    }
+    if (hits <= 0.0) {
+      continue;
+    }
+    total +=
+        hits * StrikeDamage(cast, Reached(cast)) * StateBoost(cast, FrontMob());
+  }
+  return total;
+}
+
 // Per second, not per attack: a skill that hits 50% harder but takes twice as
 // long is worse. Ice attacks also count the stacks and freeze they leave, or
 // the chooser would always pick lightning. See FreezeCredit and FrozenCredit.
@@ -608,6 +646,8 @@ int CombatSim::TopAttack(const CombatParams& params,
                          const std::vector<bool>& held) const {
   int best = -1;
   double best_rate = -1.0;
+  int best_ascent = -1;
+  double best_ascent_rate = -1.0;
   const std::vector<AttackOption>& options = Attacks(params);
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     const AttackOption& attack = options[i];
@@ -618,9 +658,30 @@ int CombatSim::TopAttack(const CombatParams& params,
       continue;
     }
     double rate = SwingRate(params, attack, i);
+    if (attack.held) {
+      if (rate > best_ascent_rate) {
+        best_ascent_rate = rate;
+        best_ascent = i;
+      }
+      continue;
+    }
     if (rate > best_rate) {
       best_rate = rate;
       best = i;
+    }
+  }
+  if (best_ascent >= 0) {
+    if (best < 0) {
+      return best_ascent;
+    }
+    // An Ascent triggers no hit-counted or freeze-spent skills (see LandSwing),
+    // so credit the non-held alternative with what casting it instead would
+    // trigger before letting the Ascent displace it.
+    const AttackOption& alt = options[best];
+    const double alt_rate = best_rate + TriggeredSwingDamage(params, alt) /
+                                            SwingSecondsAgainst(alt);
+    if (best_ascent_rate > alt_rate) {
+      return best_ascent;
     }
   }
   return best;
@@ -956,10 +1017,12 @@ int CombatSim::Finisher(const CombatParams& params) const {
     const double damage = SwingDamage(attack, i) *
                           StateBoost(attack, FrontMob()) *
                           FrontMob().damage_taken;
-    tries.push_back({i, damage, seconds, attack.cooldown_seconds});
+    const double cost = attack.held ? std::numeric_limits<double>::infinity()
+                                    : attack.cooldown_seconds;
+    tries.push_back({i, damage, seconds, cost});
     biggest = std::max(biggest, damage);
     any_rate = std::max(any_rate, damage / seconds);
-    if (attack.cooldown_seconds <= 0.0) {
+    if (attack.cooldown_seconds <= 0.0 && !attack.held) {
       filler_rate = std::max(filler_rate, damage / seconds);
     }
   }
@@ -1014,17 +1077,9 @@ int CombatSim::ChooseAttack(const CombatParams& params) const {
   if (finisher >= 0) {
     return finisher;
   }
-  // A released Ascent goes first: its value is the same whenever it lands.
-  if (Releasing(params)) {
-    const std::vector<AttackOption>& options = Attacks(params);
-    for (int i = 0; i < static_cast<int>(options.size()); ++i) {
-      if (options[i].held && OnOffer(params, i)) {
-        return i;
-      }
-    }
-  }
   // Below the heal and above damage: reapplying a lapsed buff is worth more
-  // than one more use of the best attack.
+  // than one more use of the best attack. Released Ascents compete on rate
+  // inside BestAttack rather than jumping ahead of buffs or stronger skills.
   int lay = BuffToLay(params);
   if (lay >= 0) {
     return lay;

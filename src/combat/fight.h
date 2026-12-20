@@ -102,9 +102,10 @@ class CombatSim {
   // charges. A buff already up keeps running.
   void ResetCooldowns(const CombatParams& params);
 
-  // Lets `uses` more Ascent casts out (AttackOption::held), each landing as
-  // soon as no burst buff is up (kBurstCooldownSeconds). With `at_once`, or
-  // two waiting, they land now: a use still held when the boss dies is lost.
+  // Lets `uses` more Ascent casts out (AttackOption::held), each eligible once
+  // no burst buff is up (kBurstCooldownSeconds), or at once with `at_once` or
+  // two waiting. Even once released, an Ascent is only cast when it beats the
+  // alternative attack on rate.
   void Release(int uses, bool at_once);
   // Released uses not yet cast.
   int released() const {
@@ -502,6 +503,11 @@ class CombatSim {
   bool OnOffer(const CombatParams& params, int index) const;
   // Whether a released Ascent may land now. See Release.
   bool Releasing(const CombatParams& params) const;
+  // Value of hit-triggered and freeze-spent skills (CreditSwing,
+  // CreditFreezeSpent) one press of `attack` earns on average. Zero for
+  // Ascent skills, which trigger nothing.
+  double TriggeredSwingDamage(const CombatParams& params,
+                              const AttackOption& attack) const;
   // One attack's value per second against the current queue: damage plus the
   // statuses it leaves, divided by the time it takes. Every choice in here uses
   // this measure. Takes the attack by reference, so it can be valued under
