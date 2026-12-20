@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "analysis/policy_config.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -217,6 +218,36 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
       }
     }
   }
+}
+
+TEST(SpendHexaMatrixTest, PolicyHexaIaLegionSavesForHigherRoiSkillOverJunk) {
+  PolicyConfig cfg;
+  cfg.hexa_ia_legion = true;
+  ScopedPolicy scoped(cfg);
+  Skill cheap = MasteryNode("cheap");
+  Skill big = MasteryNode("big");
+  big.set_hexa_node(HEXA_NODE_KIND_ENHANCEMENT);
+  std::map<std::string, Skill> skills = {{"cheap", cheap}, {"big", big}};
+  auto state = std::make_unique<GameState>(
+      std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
+      std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
+      std::map<std::string, MapData>{}, skills);
+  Character proto;
+  proto.set_level(270);
+  proto.set_job(JOB_DARK_KNIGHT);
+  proto.set_job_stage(6);
+  proto.set_sol_erda_energy(50 * kEnergyPerSolErda);
+  // Enough for cheap Mastery Lv1 (50 frags), short of big Enhancement Lv1 (75).
+  proto.set_sol_erda_fragments(55);
+  state->character.RestoreFrom(proto, state->equips, state->items);
+  const SkillRate rate = [](GameState& inner) {
+    return 1.0 + 0.001 * inner.character.skill_level(inner.skills.at("cheap")) +
+           0.50 * inner.character.skill_level(inner.skills.at("big"));
+  };
+  SpendHexaMatrix(*state, rate);
+  // Must save fragments for `big` instead of spending on low-ROI `cheap`.
+  EXPECT_EQ(state->character.skill_level(state->skills.at("cheap")), 0);
+  EXPECT_EQ(state->character.sol_erda_fragments(), 55);
 }
 
 }  // namespace

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "analysis/exact.h"
+#include "analysis/policy_config.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -64,6 +65,7 @@ struct Offer {
   // affordable, since a score of nothing then says nothing about next time.
   double held = 0.0;
   bool afforded = false;  // whether any purchase priced was affordable
+  bool save_for = false;  // best score came from an unaffordable near rung
 };
 
 // Prices every purchase `offer` could make and keeps the best per point.
@@ -80,10 +82,10 @@ using TakeOffer = std::function<void(GameState&, const Offer&)>;
 // an offer plays a fight. A stale score is kept as an upper bound and only the
 // leader is re-priced. When one purchase makes another worth more, the order
 // can come out wrong; an exact sweep would cost ten times as much.
-void SpendGreedily(GameState& state, const SkillRate& rate,
+bool SpendGreedily(GameState& state, const SkillRate& rate,
                    std::vector<Offer>& offers, const PriceOffer& price,
                    const TakeOffer& take, MatrixMemo* memo = nullptr,
-                   bool reprice_zeros = true) {
+                   bool reprice_zeros = true, double score_floor = 0.0) {
   double held = rate(state);
   if (memo != nullptr) {
     for (Offer& offer : offers) {
@@ -94,11 +96,13 @@ void SpendGreedily(GameState& state, const SkillRate& rate,
       }
     }
   }
+  bool stopped_to_save = false;
   while (true) {
     std::vector<Offer>::iterator best = std::max_element(
         offers.begin(), offers.end(),
         [](const Offer& a, const Offer& b) { return a.score < b.score; });
-    if (best == offers.end() || (best->measured && best->score <= 0.0)) {
+    if (best == offers.end() ||
+        (best->measured && best->score <= score_floor)) {
       break;
     }
     // The leader hasn't been priced since the last purchase, so its score is
@@ -108,14 +112,19 @@ void SpendGreedily(GameState& state, const SkillRate& rate,
       best->held = best->afforded ? held : 0.0;
       continue;
     }
+    if (best->save_for) {
+      stopped_to_save = true;
+      break;
+    }
     take(state, *best);
     held = best->rate;
     for (Offer& offer : offers) {
       offer.measured = false;
+      offer.save_for = false;
     }
   }
   if (memo == nullptr) {
-    return;
+    return stopped_to_save;
   }
   for (const Offer& offer : offers) {
     // A bound of nothing would keep the node unpriced for good, so a node
@@ -127,6 +136,7 @@ void SpendGreedily(GameState& state, const SkillRate& rate,
       memo->relative.erase(offer.skill->name());
     }
   }
+  return stopped_to_save;
 }
 
 // Prices every level increase a node could make, per V Point.
@@ -231,7 +241,13 @@ std::string ToggleRoster(const GameState& state) {
 constexpr double kMatrixFragments = 48011.0;
 constexpr double kMatrixSolErda = 1672.0;
 
-double HexaCost(const HexaPrice& price) {
+double HexaCost(const HexaPrice& price,
+                const CharacterInstance* character = nullptr) {
+  if (Policy().hexa_ia_legion && character != nullptr &&
+      character->sol_erda_energy() >= price.energy * 2 &&
+      character->sol_erda_energy() >= 3 * kEnergyPerSolErda) {
+    return static_cast<double>(price.fragments);
+  }
   return static_cast<double>(price.fragments) +
          static_cast<double>(price.energy) / kEnergyPerSolErda *
              (kMatrixFragments / kMatrixSolErda);
@@ -267,11 +283,13 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
   offer->score = 0.0;
   offer->levels = 0;
   offer->afforded = false;
+  offer->save_for = false;
   std::map<int, double> rate_at;
   for (int levels : HexaRungs(state.character, *offer->skill)) {
     // An Origin's first level is free; a free level still has to pay.
-    const double cost = std::max(
-        1.0, HexaCost(state.character.HexaNodePriceFor(*offer->skill, levels)));
+    const HexaPrice price =
+        state.character.HexaNodePriceFor(*offer->skill, levels);
+    const double cost = std::max(1.0, HexaCost(price, &state.character));
     if (!state.character.LearnSkill(*offer->skill, levels)) {
       continue;
     }
@@ -283,16 +301,40 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->score = score;
       offer->rate = measured;
       offer->levels = levels;
+      offer->save_for = false;
     }
     state.character.RestoreFrom(before, state.equips, state.items);
   }
-  // The whole node too, paid for or not: an Ascent loses its cast's swings
-  // until its upper levels, so no near rung ever starts it. If the whole node
-  // pays best, the purse buys what it can toward it.
+  // Under hexa_ia_legion, check whether saving <=600 fragments for the next
+  // single level of this node beats every affordable node.
   const CharacterInstance& character = state.character;
   const int room = MaxHexaNodeLevel(offer->skill->hexa_node()) -
                    character.skill_level(*offer->skill);
   const int affordable = character.LevelsAffordable(*offer->skill);
+  if (Policy().hexa_ia_legion && room > 0 && affordable == 0 &&
+      character.MeetsSkillRequirement(*offer->skill)) {
+    const HexaPrice next_price = character.HexaNodePriceFor(*offer->skill, 1);
+    if (next_price.fragments <= character.sol_erda_fragments() + 600 &&
+        next_price.energy <=
+            character.sol_erda_energy() + 10 * kEnergyPerSolErda) {
+      const double cost = std::max(1.0, HexaCost(next_price, &character));
+      state.character.AddSolErdaEnergy(next_price.energy);
+      state.character.AddSolErdaFragments(next_price.fragments);
+      if (state.character.LearnSkill(*offer->skill, 1)) {
+        const double score = (rate(state) - held) / cost;
+        if (score > offer->score) {
+          offer->score = score;
+          offer->levels = 0;
+          offer->afforded = true;
+          offer->save_for = true;
+        }
+      }
+      state.character.RestoreFrom(before, state.equips, state.items);
+    }
+  }
+  // The whole node too, paid for or not: an Ascent loses its cast's swings
+  // until its upper levels, so no near rung ever starts it. If the whole node
+  // pays best, the purse buys what it can toward it.
   std::map<int, double>::const_iterator part = rate_at.find(affordable);
   if (room <= affordable || part == rate_at.end()) {
     return;
@@ -301,11 +343,13 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
   state.character.AddSolErdaEnergy(whole.energy);
   state.character.AddSolErdaFragments(whole.fragments);
   if (state.character.LearnSkill(*offer->skill, room)) {
-    const double score = (rate(state) - held) / std::max(1.0, HexaCost(whole));
+    const double score =
+        (rate(state) - held) / std::max(1.0, HexaCost(whole, &character));
     if (score > offer->score) {
       offer->score = score;
       offer->rate = part->second;
       offer->levels = affordable;
+      offer->save_for = false;
     }
   }
   state.character.RestoreFrom(before, state.equips, state.items);
@@ -651,13 +695,93 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
       memo, /*reprice_zeros=*/Exact());
 }
 
+// Expected gain per fragment of finishing the current open HEXA Stat node or
+// opening and finishing the next allowed one, so HEXA Stats compete on ROI
+// against HEXA Skill upgrades instead of draining early fragments blindly.
+double EstimateHexaStatRoi(GameState& state, const SkillRate& rate) {
+  CharacterInstance& character = state.character;
+  const HexaStats held = character.hexa_stats();
+  const int last = held.nodes_size() - 1;
+  const double base = rate(state);
+  if (last >= 0 && HexaStatNodeLevels(held.nodes(last)) < kHexaStatNodeLevels) {
+    const int cur = HexaStatNodeLevels(held.nodes(last));
+    const int remaining = kHexaStatNodeLevels - cur;
+    HexaStats trial = held;
+    HexaStatNode& node = *trial.mutable_nodes(last);
+    int p = node.primary_level();
+    int f = node.first_level();
+    int s = node.second_level();
+    // Spread remaining levels near the GMS expected finish (~5-6 primary, 7/7
+    // additional).
+    int left = remaining;
+    while (left > 0) {
+      if (p < 6 && p < kHexaStatMaxLevel) {
+        ++p;
+      } else if (f <= s && f < kHexaStatMaxLevel) {
+        ++f;
+      } else if (s < kHexaStatMaxLevel) {
+        ++s;
+      } else {
+        ++p;
+      }
+      --left;
+    }
+    node.set_primary_level(p);
+    node.set_first_level(f);
+    node.set_second_level(s);
+    if (!character.SetHexaStats(trial)) {
+      return 0.0;
+    }
+    const double gain = std::max(0.0, rate(state) - base);
+    character.SetHexaStats(held);
+    const double est_frags = std::max(10.0, remaining * 14.0);
+    return gain / est_frags;
+  }
+  if (!HexaStatNextNodeOpens(held, character.proto().level(),
+                             character.proto().job_stage())) {
+    return 0.0;
+  }
+  const HexaStatPrice open = HexaStatOpenPrice(held.nodes_size());
+  double best_gain = 0.0;
+  for (HexaStat primary : kHexaStatChoices) {
+    for (HexaStat first : kHexaStatChoices) {
+      for (HexaStat second : kHexaStatChoices) {
+        if (first >= second) {
+          continue;
+        }
+        HexaStats trial;
+        if (!WithHexaStatNode(held, primary, first, second, 6, &trial)) {
+          continue;
+        }
+        trial.mutable_nodes(held.nodes_size())->set_first_level(7);
+        trial.mutable_nodes(held.nodes_size())->set_second_level(7);
+        if (!character.SetHexaStats(trial)) {
+          continue;
+        }
+        best_gain = std::max(best_gain, rate(state) - base);
+        character.SetHexaStats(held);
+        break;  // one pair per primary suffices to bound ROI
+      }
+      if (best_gain > 0.0) {
+        break;
+      }
+    }
+  }
+  const HexaPrice total{open.energy, open.fragments + 250};
+  const double cost = std::max(1.0, HexaCost(total, &character));
+  return best_gain / cost;
+}
+
 void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
                      const SkillRate* stat_rate,
                      std::vector<HexaPurchase>* bought) {
   if (state.character.sol_erda_fragments() <= 0) {
     return;
   }
-  SpendHexaStats(state, stat_rate != nullptr ? *stat_rate : rate);
+  const SkillRate& srate = stat_rate != nullptr ? *stat_rate : rate;
+  if (!Policy().hexa_ia_legion) {
+    SpendHexaStats(state, srate);
+  }
   std::vector<Offer> offers;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
     // Unreachable nodes too: a purchase can meet another's requirement. One
@@ -666,7 +790,23 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
       offers.push_back({&entry.second});
     }
   }
-  SpendGreedily(
+  if (!Policy().hexa_ia_legion) {
+    SpendGreedily(
+        state, rate, offers,
+        [&rate](GameState& inner, double held, Offer* offer) {
+          PriceHexaNode(inner, held, rate, offer);
+        },
+        [bought](GameState& inner, const Offer& offer) {
+          inner.character.LearnSkill(*offer.skill, offer.levels);
+          if (bought != nullptr) {
+            bought->push_back({offer.skill, offer.levels, offer.rate});
+          }
+        },
+        memo);
+    return;
+  }
+  const double stat_roi = EstimateHexaStatRoi(state, srate);
+  const bool saving_skill = SpendGreedily(
       state, rate, offers,
       [&rate](GameState& inner, double held, Offer* offer) {
         PriceHexaNode(inner, held, rate, offer);
@@ -677,7 +817,30 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
           bought->push_back({offer.skill, offer.levels, offer.rate});
         }
       },
-      memo);
+      memo, /*reprice_zeros=*/true, /*score_floor=*/stat_roi);
+  if (!saving_skill) {
+    SpendHexaStats(state, srate);
+    // Spend any leftover fragments on skills if HEXA Stats maxed or couldn't
+    // open yet.
+    if (stat_roi > 0.0 && state.character.sol_erda_fragments() > 0) {
+      for (Offer& offer : offers) {
+        offer.measured = false;
+        offer.save_for = false;
+      }
+      SpendGreedily(
+          state, rate, offers,
+          [&rate](GameState& inner, double held, Offer* offer) {
+            PriceHexaNode(inner, held, rate, offer);
+          },
+          [bought](GameState& inner, const Offer& offer) {
+            inner.character.LearnSkill(*offer.skill, offer.levels);
+            if (bought != nullptr) {
+              bought->push_back({offer.skill, offer.levels, offer.rate});
+            }
+          },
+          memo, /*reprice_zeros=*/true, /*score_floor=*/0.0);
+    }
+  }
 }
 
 }  // namespace ms

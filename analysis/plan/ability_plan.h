@@ -53,6 +53,12 @@ int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
 bool AbilitySettled(const AbilityPreset& preset, AbilityRank climb_to,
                     const AbilityWorth& worth);
 
+// Whether `preset` has at least its top goal line and two positive filler lines
+// (enough to unlock rolling the secondary farming preset before polishing
+// lines 2 & 3 to Unique).
+bool AbilityBasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
+                         const AbilityWorth& worth);
+
 }  // namespace ms
 
 #endif  // MS_ANALYSIS_ABILITY_PLAN_H_

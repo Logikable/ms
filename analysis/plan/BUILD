@@ -7,6 +7,7 @@ cc_library(
     srcs = ["ability_plan.cc"],
     hdrs = ["ability_plan.h"],
     deps = [
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character",
         "//src/character:inner_ability",
@@ -32,8 +33,10 @@ cc_library(
     srcs = ["legion_plan.cc"],
     hdrs = ["legion_plan.h"],
     deps = [
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character",
+        "//src/character:character_stats",
         "//src/character:stat_preset",
         "//src/character/account:legion",
         "//src/protos:character_proto_cc",
@@ -47,6 +50,7 @@ cc_test(
     srcs = ["legion_plan_test.cc"],
     deps = [
         ":legion_plan",
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character:character_stats",
         "//src/character/account:legion",
@@ -214,6 +218,7 @@ cc_library(
     hdrs = ["skill_plan.h"],
     deps = [
         "//analysis:exact",
+        "//analysis:policy_config",
         "//src:game_state",
         "//src/character",
         "//src/character/matrix:hexa_matrix",
@@ -346,6 +351,7 @@ cc_test(
     srcs = ["skill_plan_test.cc"],
     deps = [
         ":skill_plan",
+        "//analysis:policy_config",
         "//src:build_config",
         "//src:game_state",
         "//src/character:skill_placement",

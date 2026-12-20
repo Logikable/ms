@@ -25,6 +25,12 @@ namespace ms {
 struct AltLadder {
   double seconds[kLinkRungsPerLine] = {-1.0, -1.0, -1.0};
   int64_t meso[kLinkRungsPerLine] = {0, 0, 0};
+  // Measured Legion mule breakpoints (Lv140 S-rank, Lv200 SS-rank), captured
+  // along the same climb to Lv210.
+  double seconds_140 = -1.0;
+  int64_t meso_140 = 0;
+  double seconds_200 = -1.0;
+  int64_t meso_200 = 0;
 };
 
 // One ladder per line, keyed by the line's 2nd job (see LineOf).

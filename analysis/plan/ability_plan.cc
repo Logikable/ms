@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/inner_ability.h"
 #include "src/character/stat_preset.h"
@@ -35,10 +36,64 @@ bool GoalLanded(const AbilityPreset& preset, const AbilityWorth& worth) {
          preset.lines(0).type() == BestTypeAt(worth, preset.rank());
 }
 
+// For Legendary presets under hexa_ia_legion, target Unique rank on lines 2 & 3
+// among the top 3 remaining positive Unique line types.
+struct UniqueTargets {
+  int needed = 0;
+  double threshold = 0.0;
+};
+
+UniqueTargets UniqueTargetsFor(const AbilityWorth& worth,
+                               AbilityLineType top_type) {
+  std::vector<double> values;
+  for (int t = ABILITY_LINE_TYPE_STR; t < AbilityLineType_ARRAYSIZE; ++t) {
+    const AbilityLineType type = static_cast<AbilityLineType>(t);
+    if (type == top_type || AbilityTypeWeight(type, ABILITY_RANK_UNIQUE) <= 0) {
+      continue;
+    }
+    const double v = worth.rate[t][ABILITY_RANK_UNIQUE];
+    if (v > 0.0) {
+      values.push_back(v);
+    }
+  }
+  if (values.empty()) {
+    return {};
+  }
+  std::sort(values.rbegin(), values.rend());
+  const int k = std::min<int>(3, static_cast<int>(values.size()));
+  UniqueTargets out;
+  out.needed = std::min<int>(2, static_cast<int>(values.size()));
+  out.threshold = values[k - 1] * 0.999;
+  return out;
+}
+
 // Slots worth locking through a reroll, best first. A line worth nothing is
 // never locked, since its slot is better spent rolling for something useful.
 std::vector<int> BestSlots(const AbilityPreset& preset,
                            const AbilityWorth& worth) {
+  if (Policy().hexa_ia_legion && preset.rank() >= ABILITY_RANK_LEGENDARY) {
+    const UniqueTargets targets =
+        UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
+    std::vector<int> slots;
+    slots.push_back(0);  // top Legendary goal line
+    if (targets.needed > 0) {
+      int best_sub = -1;
+      double best_val = 0.0;
+      for (int i = 1; i < preset.lines_size(); ++i) {
+        const AbilityLine& line = preset.lines(i);
+        const double v = worth.Of(line);
+        if (line.rank() == ABILITY_RANK_UNIQUE && v >= targets.threshold &&
+            v > best_val) {
+          best_val = v;
+          best_sub = i;
+        }
+      }
+      if (best_sub >= 0) {
+        slots.push_back(best_sub);
+      }
+    }
+    return slots;
+  }
   std::vector<std::pair<double, int>> ranked;
   for (int i = 0; i < preset.lines_size(); ++i) {
     double value = worth.Of(preset.lines(i));
@@ -55,11 +110,8 @@ std::vector<int> BestSlots(const AbilityPreset& preset,
   return slots;
 }
 
-// Whether this preset is finished: rank reached, target line on top, and no
-// dead weight below it. The last check stops a finished preset from being
-// rerolled away.
-bool Settled(const AbilityPreset& preset, AbilityRank climb_to,
-             const AbilityWorth& worth) {
+bool BasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
+                  const AbilityWorth& worth) {
   if (preset.rank() < climb_to || !GoalLanded(preset, worth)) {
     return false;
   }
@@ -67,6 +119,29 @@ bool Settled(const AbilityPreset& preset, AbilityRank climb_to,
     if (worth.Of(preset.lines(i)) <= 0.0) {
       return false;
     }
+  }
+  return true;
+}
+
+// Whether this preset is finished: rank reached, target line on top, and no
+// dead weight below it. The last check stops a finished preset from being
+// rerolled away.
+bool Settled(const AbilityPreset& preset, AbilityRank climb_to,
+             const AbilityWorth& worth) {
+  if (!BasicSettled(preset, climb_to, worth)) {
+    return false;
+  }
+  if (Policy().hexa_ia_legion && climb_to >= ABILITY_RANK_LEGENDARY) {
+    const UniqueTargets targets =
+        UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
+    int good_unique = 0;
+    for (int i = 1; i < preset.lines_size(); ++i) {
+      if (preset.lines(i).rank() == ABILITY_RANK_UNIQUE &&
+          worth.Of(preset.lines(i)) >= targets.threshold) {
+        ++good_unique;
+      }
+    }
+    return good_unique >= targets.needed;
   }
   return true;
 }
@@ -145,6 +220,11 @@ int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
 bool AbilitySettled(const AbilityPreset& preset, AbilityRank climb_to,
                     const AbilityWorth& worth) {
   return Settled(preset, climb_to, worth);
+}
+
+bool AbilityBasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
+                         const AbilityWorth& worth) {
+  return BasicSettled(preset, climb_to, worth);
 }
 
 }  // namespace ms
