@@ -64,8 +64,7 @@ enum class PotentialGroup {
 };
 
 inline bool IsWeaponryGroup(PotentialGroup group) {
-  return group == PotentialGroup::kWeaponry ||
-         group == PotentialGroup::kEmblem;
+  return group == PotentialGroup::kWeaponry || group == PotentialGroup::kEmblem;
 }
 
 // The pool an item worn in `slot` rolls from. kNone for slots that take no

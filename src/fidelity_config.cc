@@ -33,22 +33,40 @@ void SetFidelityConfig(const FidelityConfig& config) {
 }
 
 double HeroicFinalDamage(int level) {
-  if (level >= 250) return 0.45;
-  if (level >= 200) return 0.35;
-  if (level >= 150) return 0.25;
-  if (level >= 100) return 0.20;
+  if (level >= 250) {
+    return 0.45;
+  }
+  if (level >= 200) {
+    return 0.35;
+  }
+  if (level >= 150) {
+    return 0.25;
+  }
+  if (level >= 100) {
+    return 0.20;
+  }
   return 0.15;
 }
 
 double ExpLevelMultiplier(int level_diff) {
   const int abs_diff = level_diff < 0 ? -level_diff : level_diff;
-  if (abs_diff <= 1) return 1.20;
-  if (abs_diff <= 4) return 1.10;
-  if (abs_diff <= 9) return 1.05;
-  if (abs_diff == 10) return 1.00;
+  if (abs_diff <= 1) {
+    return 1.20;
+  }
+  if (abs_diff <= 4) {
+    return 1.10;
+  }
+  if (abs_diff <= 9) {
+    return 1.05;
+  }
+  if (abs_diff == 10) {
+    return 1.00;
+  }
   if (level_diff < 0) {
     // 11..20 levels below: 0.99 down to 0.90 (-0.01/level).
-    if (abs_diff <= 20) return 1.00 - 0.01 * (abs_diff - 10);
+    if (abs_diff <= 20) {
+      return 1.00 - 0.01 * (abs_diff - 10);
+    }
     // 21..40 levels below: 0.70 down to 0.10 (-0.03/level? wiki: 0.70..0.10).
     if (abs_diff <= 40) {
       return std::max(0.10, 0.70 - 0.03 * (abs_diff - 21));
@@ -56,9 +74,13 @@ double ExpLevelMultiplier(int level_diff) {
     return 0.10;
   }
   // 11..20 levels above: 0.99 down to 0.95 (approx -0.005/level, 19-20 = 0.95).
-  if (abs_diff <= 20) return std::max(0.95, 1.00 - 0.005 * (abs_diff - 10));
+  if (abs_diff <= 20) {
+    return std::max(0.95, 1.00 - 0.005 * (abs_diff - 10));
+  }
   // 21..40 levels above: 0.89 down to 0.70 (-0.01/level).
-  if (abs_diff <= 40) return std::max(0.70, 0.89 - 0.01 * (abs_diff - 21));
+  if (abs_diff <= 40) {
+    return std::max(0.70, 0.89 - 0.01 * (abs_diff - 21));
+  }
   return 0.70;
 }
 

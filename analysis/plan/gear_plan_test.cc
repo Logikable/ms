@@ -1,7 +1,5 @@
 #include "analysis/plan/gear_plan.h"
 
-#include "analysis/policy_config.h"
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -9,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "analysis/policy_config.h"
 #include "analysis/sim_gear.h"
 #include "analysis/star_force_curve.h"
 #include "src/character/consumables.h"
@@ -1091,8 +1090,8 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
     for (int i = 0; i < state_->character.inventory().size(); ++i) {
       if (state_->character.inventory().equip_instance(i) == nullptr) {
         trace_recovery = std::max(
-            trace_recovery,
-            EquipInstance::RecoveryStars(state_->character.inventory()[i].stars()));
+            trace_recovery, EquipInstance::RecoveryStars(
+                                state_->character.inventory()[i].stars()));
       }
     }
     const int replacement_stars = trace_recovery + 1;
@@ -1129,14 +1128,12 @@ TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
   Equip farm_eq;
   farm_eq.set_stars(19);
   character.PickUp(std::make_unique<EquipInstance>(face, farm_eq));
-  ASSERT_TRUE(
-      character.Equip(character.inventory().size() - 1, kFarmGear));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kFarmGear));
   Equip boss_eq;
   boss_eq.set_stars(20);
   boss_eq.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
   character.PickUp(std::make_unique<EquipInstance>(face, boss_eq));
-  ASSERT_TRUE(
-      character.Equip(character.inventory().size() - 1, kBossGear));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1, kBossGear));
   for (int i = character.inventory().size() - 1; i >= 0; --i) {
     if (character.inventory().equip_instance(i) != nullptr) {
       character.SellEquip(i);
@@ -1249,7 +1246,8 @@ TEST_F(GearPlanTest, PolicySafeStarsCountsBoxAndPickBoxSparesAndRecoversBoom) {
   EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_HAT)->stars(), 22);
 }
 
-TEST_F(GearPlanTest, PolicySacredForceOffersSacredSymbolsForBossAndGrandIncome) {
+TEST_F(GearPlanTest,
+       PolicySacredForceOffersSacredSymbolsForBossAndGrandIncome) {
   Grow(260);
   CharacterInstance& character = state_->character;
   Boss seren;

@@ -53,8 +53,7 @@ PowerConfig AllMissingPower(PowerTier tier);
 // Computes the stat bonuses active for `character` under `config` at sim `day`.
 PowerBonusPair ComputePowerBonus(const CharacterInstance& character,
                                  const std::map<std::string, Skill>& skills,
-                                 const PowerConfig& config,
-                                 double day = 365.0);
+                                 const PowerConfig& config, double day = 365.0);
 
 // Builds the Legion roster (excluding the played character) from real `alts`,
 // optionally topping up according to `config` and `day`.
@@ -87,10 +86,10 @@ std::string PowerDecompositionHeader();
 // Evaluates the live `state` at `day` against the 5 target bosses (plus a SHEET
 // summary row), measuring both existing-system removal ratios and marginal
 // addition multipliers for each missing system.
-void AppendPowerDecomposition(
-    const GameState& state, const AltLevels& alts, const std::string& branch,
-    unsigned int seed, int day, std::string* out,
-    const std::vector<LegionMember>* mules = nullptr);
+void AppendPowerDecomposition(const GameState& state, const AltLevels& alts,
+                              const std::string& branch, unsigned int seed,
+                              int day, std::string* out,
+                              const std::vector<LegionMember>* mules = nullptr);
 
 }  // namespace ms
 

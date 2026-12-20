@@ -38,12 +38,8 @@ constexpr const char* kTotemEffects[] = {
 // Other Consumables bundles the standard GMS bossing buff stack into one
 // per-fight buff (10M rent, 10B permanent unlock; 1,000-fight break-even).
 constexpr const char* kOtherConsumablesEffects[] = {
-    "+265 ATT & Magic ATT",
-    "+27 Final All Stats",
-    "+14% ATT & Magic ATT",
-    "+60% Boss Damage",
-    "+11% Critical Damage",
-    "+20% and +15% Ignore DEF",
+    "+265 ATT & Magic ATT", "+27 Final All Stats",  "+14% ATT & Magic ATT",
+    "+60% Boss Damage",     "+11% Critical Damage", "+20% and +15% Ignore DEF",
     "Boss fights only",
 };
 constexpr const char* kFrenzyEffects[] = {

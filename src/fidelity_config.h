@@ -24,7 +24,9 @@ class ScopedFidelityConfig {
       : prev_(GetFidelityConfig()) {
     SetFidelityConfig(config);
   }
-  ~ScopedFidelityConfig() { SetFidelityConfig(prev_); }
+  ~ScopedFidelityConfig() {
+    SetFidelityConfig(prev_);
+  }
   ScopedFidelityConfig(const ScopedFidelityConfig&) = delete;
   ScopedFidelityConfig& operator=(const ScopedFidelityConfig&) = delete;
 
@@ -35,7 +37,8 @@ class ScopedFidelityConfig {
 // GMS v252-v273 Heroic world passive Final Damage bonus (skill 80000186).
 double HeroicFinalDamage(int level);
 
-// GMS v273 mob level-difference EXP final multiplier (player_level - mob_level).
+// GMS v273 mob level-difference EXP final multiplier (player_level -
+// mob_level).
 double ExpLevelMultiplier(int level_diff);
 
 }  // namespace ms

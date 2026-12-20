@@ -1,5 +1,4 @@
 #include "analysis/sim_gear.h"
-#include "analysis/policy_config.h"
 
 #include <gtest/gtest.h>
 
@@ -9,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/progression.h"
 #include "src/game_state.h"
@@ -505,12 +505,11 @@ TEST(OutfitTest, FixAccessoryOverwritePreservesDropBisEmblemAndMedal) {
   immortal.set_required_level(250);
   immortal.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
 
-  std::unique_ptr<GameState> owner = HeroWith(
-      {{"shop_emblem", shop_emblem},
-       {"mitra", mitra},
-       {"shop_medal", shop_medal},
-       {"immortal", immortal}},
-      {}, {});
+  std::unique_ptr<GameState> owner = HeroWith({{"shop_emblem", shop_emblem},
+                                               {"mitra", mitra},
+                                               {"shop_medal", shop_medal},
+                                               {"immortal", immortal}},
+                                              {}, {});
   while (owner->character.proto().level() < 250) {
     owner->character.LevelUp();
   }
@@ -555,11 +554,10 @@ TEST(ArcaneSymbolUnlockTest,
   EquipPrototype esfera =
       make_symbol("Arcane Symbol: Esfera", EQUIP_SLOT_SYMBOL_ESFERA, 235);
 
-  std::unique_ptr<GameState> owner = HeroWith(
-      {{"symbol_arcana", arcana},
-       {"symbol_morass", morass},
-       {"symbol_esfera", esfera}},
-      {}, {});
+  std::unique_ptr<GameState> owner = HeroWith({{"symbol_arcana", arcana},
+                                               {"symbol_morass", morass},
+                                               {"symbol_esfera", esfera}},
+                                              {}, {});
   // Below area_level: nothing unlocked yet.
   EXPECT_TRUE(MissingArcaneSymbolSlots(*owner).empty());
 
@@ -601,7 +599,8 @@ TEST(WearBestFromBagTest, PolicySmartEquipReplacesWeakestRingNotFirstSlot) {
   proto.set_level(260);
   proto.set_job(JOB_HERO);
   CharacterInstance character(rng, proto);
-  character.PickUp(std::make_unique<EquipInstance>(Ring("Endless Terror", 200)));
+  character.PickUp(
+      std::make_unique<EquipInstance>(Ring("Endless Terror", 200)));
   ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING));
   character.PickUp(std::make_unique<EquipInstance>(Ring("Meister Ring", 140)));
   ASSERT_TRUE(character.Equip(0, kBossGear, EQUIP_SLOT_RING_2));
@@ -631,7 +630,8 @@ TEST(WearBestFromBagTest, PolicySmartEquipReplacesWeakestRingNotFirstSlot) {
             "Kanna's Treasure");
 }
 
-TEST(OutfitTest, PolicySmartEquipWaitsForSparesBeforeReplacingHighStarBossGear) {
+TEST(OutfitTest,
+     PolicySmartEquipWaitsForSparesBeforeReplacingHighStarBossGear) {
   PolicyConfig cfg;
   cfg.smart_equip = true;
   ScopedPolicy scoped(cfg);
@@ -712,18 +712,18 @@ TEST(OpenBoxesTest,
   lc->set_chance(1.0);
   life_ring_box.mutable_ring_box()->add_items("grindstone_of_life");
 
-  std::unique_ptr<GameState> owner = HeroWith(
-      {{"hat", hat},
-       {"top", top},
-       {"mitra_str", mitra_str},
-       {"mitra_dex", mitra_dex},
-       {"ror4", ror4},
-       {"ror5", ror5}},
-      {},
-      {{"divine_box", divine_box},
-       {"mitra_box", mitra_box},
-       {"grindstone_of_life", grindstone},
-       {"life_ring_box", life_ring_box}});
+  std::unique_ptr<GameState> owner =
+      HeroWith({{"hat", hat},
+                {"top", top},
+                {"mitra_str", mitra_str},
+                {"mitra_dex", mitra_dex},
+                {"ror4", ror4},
+                {"ror5", ror5}},
+               {},
+               {{"divine_box", divine_box},
+                {"mitra_box", mitra_box},
+                {"grindstone_of_life", grindstone},
+                {"life_ring_box", life_ring_box}});
   while (owner->character.proto().level() < 250) {
     owner->character.LevelUp();
   }

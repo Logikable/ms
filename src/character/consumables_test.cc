@@ -188,7 +188,8 @@ TEST(ConsumablesTest, OtherConsumablesUnlocksAt230AndChargesPerFight) {
   CharacterInstance c = MakeCharacter(rng, 230, 10'100'000'000);
   ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
   EXPECT_EQ(c.ChargeFarmingConsumables(60.0), 0);
-  EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES, 1), 10'000'000);
+  EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES, 1),
+            10'000'000);
   EXPECT_EQ(c.meso(), 10'090'000'000);
 
   ASSERT_TRUE(c.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));

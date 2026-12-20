@@ -65,7 +65,8 @@ inline constexpr int kGreenPotionAttackSpeed = 1;
 
 // What Other Consumables gives during a boss fight: year-one GMS bossing
 // consumables rolled into one buff, applied flat to every job. The final stat
-// is added after %stat; the two ignore-defense sources combine multiplicatively.
+// is added after %stat; the two ignore-defense sources combine
+// multiplicatively.
 inline constexpr int kOtherConsumablesAttack = 265;
 inline constexpr int kOtherConsumablesFinalStat = 27;
 inline constexpr double kOtherConsumablesAttackPct = 0.14;

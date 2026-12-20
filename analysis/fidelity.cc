@@ -15,7 +15,9 @@ int ApplyFidelityBossSolErda(std::map<std::string, Boss>& bosses) {
     for (int i = 0; i < boss.difficulties_size(); ++i) {
       BossDifficulty* diff = boss.mutable_difficulties(i);
       const int raw = diff->sol_erda_energy();
-      if (raw <= 0) continue;
+      if (raw <= 0) {
+        continue;
+      }
       const int scaled =
           static_cast<int>(std::max<long long>(1, std::llround(raw / divisor)));
       if (scaled != raw) {
@@ -58,7 +60,9 @@ int ApplyFidelityBossMinor(std::map<std::string, Mob>& mobs,
   if (kit != bosses.end()) {
     for (int d = 0; d < kit->second.difficulties_size(); ++d) {
       BossDifficulty* diff = kit->second.mutable_difficulties(d);
-      if (diff->name() != "Extreme") continue;
+      if (diff->name() != "Extreme") {
+        continue;
+      }
       for (int p = 0; p < diff->phases_size(); ++p) {
         BossPhase* phase = diff->mutable_phases(p);
         for (int s = 0; s < phase->spawns_size(); ++s) {
@@ -183,14 +187,18 @@ namespace {
 bool InEquipSet(const EquipPrototype& proto, const EquipSet& set) {
   for (int i = 0; i < set.members_size(); ++i) {
     const auto& m = set.members(i);
-    if (m.slot() != proto.equip_slot()) continue;
+    if (m.slot() != proto.equip_slot()) {
+      continue;
+    }
     if (!m.family().empty() &&
         proto.name().find(m.family()) != std::string::npos) {
       return true;
     }
     if (m.has_items()) {
       for (int j = 0; j < m.items().name_size(); ++j) {
-        if (m.items().name(j) == proto.name()) return true;
+        if (m.items().name(j) == proto.name()) {
+          return true;
+        }
       }
     }
   }
@@ -206,7 +214,9 @@ TraceCostSpec ClassifyTraceItem(const EquipPrototype& proto,
     return {};
   }
   for (const auto& [key, set] : sets) {
-    if (!InEquipSet(proto, set)) continue;
+    if (!InEquipSet(proto, set)) {
+      continue;
+    }
     if (key.rfind("eternal_", 0) == 0) {
       return {TraceTier::kEternal, 2312, false, 0};
     }
@@ -246,7 +256,9 @@ TraceCostSpec ClassifyTraceItem(const EquipPrototype& proto,
 }
 
 void TraceRestorePool::AddDailyStarSpecks(int level) {
-  if (level < 200) return;
+  if (level < 200) {
+    return;
+  }
   // 12 Mysterious Star Speck Boxes/day (GMS v269+); community-tracked averages
   // ~1.31 Star Specks and ~0.09 Shining Star Specks per box.
   star_specks += 12.0 * 1.31;
@@ -266,7 +278,9 @@ int TraceRestorePool::AvailableRestores(
     const EquipPrototype& proto,
     const std::map<std::string, EquipSet>& sets) const {
   const TraceCostSpec spec = ClassifyTraceItem(proto, sets);
-  if (spec.tier == TraceTier::kNone) return 0;
+  if (spec.tier == TraceTier::kNone) {
+    return 0;
+  }
   int count = 0;
   if (spec.core_eligible) {
     int by_regular = static_cast<int>(std::floor(star_specks / 200.0));
@@ -287,10 +301,16 @@ int TraceRestorePool::AvailableRestores(
 bool TraceRestorePool::ConsumeRestore(
     const EquipPrototype& proto, const std::map<std::string, EquipSet>& sets) {
   const TraceCostSpec spec = ClassifyTraceItem(proto, sets);
-  if (spec.tier == TraceTier::kNone) return false;
+  if (spec.tier == TraceTier::kNone) {
+    return false;
+  }
   auto bump_tier = [&] {
-    if (spec.tier == TraceTier::kEternal) ++restored_eternal;
-    if (spec.tier == TraceTier::kPitched) ++restored_pitched;
+    if (spec.tier == TraceTier::kEternal) {
+      ++restored_eternal;
+    }
+    if (spec.tier == TraceTier::kPitched) {
+      ++restored_pitched;
+    }
     if (spec.tier == TraceTier::kStandard && spec.trace_points == 960) {
       ++restored_arcane;
     }
@@ -316,30 +336,66 @@ bool TraceRestorePool::ConsumeRestore(
 std::pair<double, double> TraceRestorePool::BossMissionPointsFor(
     const std::string& label) {
   // Max mission points per boss from Star_Force_Enhancement.wiki rev 556180.
-  if (label == "Extreme Lotus") return {14.0, 0.0};
-  if (label == "Hard Lotus") return {7.0, 0.0};
-  if (label == "Hard Damien") return {7.0, 0.0};
-  if (label == "Hard Lucid") return {12.0, 0.0};
-  if (label == "Normal Lucid") return {10.0, 0.0};
-  if (label == "Hard Will") return {13.0, 0.0};
-  if (label == "Normal Will") return {11.0, 0.0};
+  if (label == "Extreme Lotus") {
+    return {14.0, 0.0};
+  }
+  if (label == "Hard Lotus") {
+    return {7.0, 0.0};
+  }
+  if (label == "Hard Damien") {
+    return {7.0, 0.0};
+  }
+  if (label == "Hard Lucid") {
+    return {12.0, 0.0};
+  }
+  if (label == "Normal Lucid") {
+    return {10.0, 0.0};
+  }
+  if (label == "Hard Will") {
+    return {13.0, 0.0};
+  }
+  if (label == "Normal Will") {
+    return {11.0, 0.0};
+  }
   if (label == "Hard Guard Captain Darknell" || label == "Hard Darknell") {
     return {14.0, 0.0};
   }
   if (label == "Normal Guard Captain Darknell" || label == "Normal Darknell") {
     return {11.0, 0.0};
   }
-  if (label == "Chaos Gloom") return {13.0, 0.0};
-  if (label == "Normal Gloom") return {11.0, 0.0};
-  if (label == "Hard Verus Hilla") return {19.0, 0.0};
-  if (label == "Normal Verus Hilla") return {17.0, 0.0};
-  if (label == "Chaos Guardian Angel Slime") return {14.0, 0.0};
-  if (label == "Normal Guardian Angel Slime") return {11.0, 0.0};
-  if (label == "Extreme Chosen Seren") return {31.0, 0.0};
-  if (label == "Hard Chosen Seren") return {27.0, 0.0};
-  if (label == "Normal Chosen Seren") return {25.0, 0.0};
-  if (label == "Extreme Black Mage") return {0.0, 50.0};
-  if (label == "Hard Black Mage") return {0.0, 42.0};
+  if (label == "Chaos Gloom") {
+    return {13.0, 0.0};
+  }
+  if (label == "Normal Gloom") {
+    return {11.0, 0.0};
+  }
+  if (label == "Hard Verus Hilla") {
+    return {19.0, 0.0};
+  }
+  if (label == "Normal Verus Hilla") {
+    return {17.0, 0.0};
+  }
+  if (label == "Chaos Guardian Angel Slime") {
+    return {14.0, 0.0};
+  }
+  if (label == "Normal Guardian Angel Slime") {
+    return {11.0, 0.0};
+  }
+  if (label == "Extreme Chosen Seren") {
+    return {31.0, 0.0};
+  }
+  if (label == "Hard Chosen Seren") {
+    return {27.0, 0.0};
+  }
+  if (label == "Normal Chosen Seren") {
+    return {25.0, 0.0};
+  }
+  if (label == "Extreme Black Mage") {
+    return {0.0, 50.0};
+  }
+  if (label == "Hard Black Mage") {
+    return {0.0, 42.0};
+  }
   return {0.0, 0.0};
 }
 

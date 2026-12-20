@@ -168,7 +168,8 @@ TEST(LiberationTest, ASealedMissionKeepsSealedStatsWhileBuffed) {
   MissionRules rules = LiberationRules(1);
   MissionRules unsealed = rules;
   unsealed.sealed = false;
-  CombatParams dressed = ComputeBossParams(*state, "magnus", magnus, 0, unsealed);
+  CombatParams dressed =
+      ComputeBossParams(*state, "magnus", magnus, 0, unsealed);
   CombatParams sealed;
   {
     const EquipPrototype* genesis = GenesisWeaponFor(*state);
