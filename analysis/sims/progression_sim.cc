@@ -287,6 +287,9 @@ ABSL_FLAG(bool, policy_hexa_ia_legion, true,
           "HEXA Stats + fragment saving; Farming +20% Meso IA before Bossing "
           "Unique sublines; Crit-capped Legion board; Lv285-protected 42-char "
           "Legion mule building to Rank 12.");
+ABSL_FLAG(bool, policy_unblock_23star, true,
+          "Policy fix 5: only hold back >22* starring in safe_stars when a "
+          "sub-22* piece actually has enough spares to attempt its next star.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -5850,6 +5853,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_policy_safe_stars), ";",
       absl::GetFlag(FLAGS_policy_sacred_force), ";",
       absl::GetFlag(FLAGS_policy_hexa_ia_legion), ";",
+      absl::GetFlag(FLAGS_policy_unblock_23star), ";",
       absl::GetFlag(FLAGS_econ_meso_mult), ";",
       absl::GetFlag(FLAGS_econ_unlimited_meso), ";",
       absl::GetFlag(FLAGS_econ_max_rolls_per_offer), ";",
@@ -9013,6 +9017,7 @@ int main(int argc, char** argv) {
   policy.safe_stars = absl::GetFlag(FLAGS_policy_safe_stars);
   policy.sacred_force = absl::GetFlag(FLAGS_policy_sacred_force);
   policy.hexa_ia_legion = absl::GetFlag(FLAGS_policy_hexa_ia_legion);
+  policy.unblock_23star = absl::GetFlag(FLAGS_policy_unblock_23star);
   ms::SetPolicy(policy);
   {
     ms::FidelityConfig cfg;

@@ -1325,5 +1325,66 @@ TEST_F(GearPlanTest,
   EXPECT_GT(fix_cernium, base_cernium * 1.5);
 }
 
+TEST_F(GearPlanTest, PolicyUnblock23StarAvoidsDeadlockOnUnstarrable21Star) {
+  Grow(260);
+  CharacterInstance& character = state_->character;
+  EquipPrototype hat = Sword();
+  hat.set_name("Test Eternal Hat");
+  hat.set_equip_slot(EQUIP_SLOT_HAT);
+  hat.set_required_level(250);
+  hat.clear_shop_price();
+  hat.add_unsupported_upgrades(UPGRADE_SCROLL);
+  hat.add_unsupported_upgrades(UPGRADE_CUBE);
+
+  EquipPrototype belt = Sword();
+  belt.set_name("Test Pitched Belt");
+  belt.set_equip_slot(EQUIP_SLOT_BELT);
+  belt.set_required_level(200);
+  belt.clear_shop_price();
+  belt.add_unsupported_upgrades(UPGRADE_SCROLL);
+  belt.add_unsupported_upgrades(UPGRADE_CUBE);
+
+  Equip hat_state;
+  hat_state.set_stars(21);
+  character.PickUp(std::make_unique<EquipInstance>(hat, hat_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+
+  Equip belt_state;
+  belt_state.set_stars(22);
+  character.PickUp(std::make_unique<EquipInstance>(belt, belt_state));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+
+  // Give belt 10 spares so 22->23* is covered, and hat only 1 spare
+  // (below StarForceRunTo(250, 21, 22).booms, so 21->22* cannot start yet).
+  for (int i = 0; i < 10; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(belt, Equip()));
+  }
+  character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
+  character.AddMeso(1'000'000'000'000LL);
+
+  auto has_23_belt = [&](bool unblock) {
+    PolicyConfig cfg;
+    cfg.safe_stars = true;
+    cfg.unblock_23star = unblock;
+    ScopedPolicy scoped(cfg);
+    GearShopper shopper{GearPlan()};
+    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+      if (offer.star && offer.slot == EQUIP_SLOT_BELT && offer.star_to >= 23) {
+        return true;
+      }
+    }
+    return false;
+  };
+  EXPECT_FALSE(has_23_belt(false));
+  EXPECT_TRUE(has_23_belt(true));
+
+  // Once the 21* hat has enough spares to attempt 21->22*, 23* on the belt
+  // waits until the hat finishes 22*.
+  for (int i = 0; i < 4; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
+  }
+  EXPECT_FALSE(has_23_belt(true));
+}
+
 }  // namespace
 }  // namespace ms

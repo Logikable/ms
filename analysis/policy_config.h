@@ -18,6 +18,7 @@ struct PolicyConfig {
   bool safe_stars = true;
   bool sacred_force = true;
   bool hexa_ia_legion = true;
+  bool unblock_23star = true;
 };
 
 const PolicyConfig& Policy();

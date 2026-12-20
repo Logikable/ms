@@ -589,11 +589,26 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       const int cap = std::min(
           plan_.star_ceiling,
           EquipTabItem::MaxStarsForLevel(piece->prototype().required_level()));
-      if (cap >= 22 && piece->stars() < 22 &&
-          (piece->stars() < 15 || plan_.free_star_replacement ||
-           CopiesFor(state, piece->prototype()) >= 1.0)) {
-        unfinished_under_22 = true;
-        break;
+      if (cap >= 22 && piece->stars() < 22) {
+        if (piece->stars() < 15 || plan_.free_star_replacement) {
+          unfinished_under_22 = true;
+          break;
+        }
+        const double extra =
+            trace_restore_ != nullptr
+                ? trace_restore_->AvailableRestores(piece->prototype(),
+                                                    state.equip_sets)
+                : 0.0;
+        const double piece_copies =
+            CopiesFor(state, piece->prototype()) + extra;
+        if (piece_copies >= 1.0 &&
+            (!Policy().unblock_23star ||
+             StarForceRunTo(piece->prototype().required_level(), piece->stars(),
+                            piece->stars() + 1)
+                     .booms <= piece_copies)) {
+          unfinished_under_22 = true;
+          break;
+        }
       }
     }
     if (unfinished_under_22) {
