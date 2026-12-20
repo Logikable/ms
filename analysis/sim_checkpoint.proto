@@ -20,7 +20,7 @@ message CheckpointFight {
   bool cleared_today = 3;
   bool near_miss = 4;
   double retry_at = 5;
-  int32 power_at_last_try = 6;
+  int64 power_at_last_try = 6;
   bool recalled_today = 7;
 }
 
@@ -39,7 +39,7 @@ message CheckpointBossLog {
   double first_clear_seconds = 12;
   double best_done = 13;
   double best_seconds = 9;
-  int32 best_power = 10;
+  int64 best_power = 10;
 }
 
 // One level of the climb, for --detail.
@@ -176,7 +176,7 @@ message CheckpointAlt {
 // allocation, which lives on the account rather than the saved character.
 message CheckpointLegion {
   bool measured = 1;
-  int32 power = 2;
+  int64 power = 2;
   CheckpointAim aim = 3;
   int32 points = 4;
   int32 rank = 5;
@@ -218,7 +218,7 @@ message SimCheckpoint {
   repeated CheckpointFight fights = 17;
   bool ability_measured = 18;
   // The CombatPower the worth table was measured at; see kRemeasureGrowth.
-  int32 ability_power = 25;
+  int64 ability_power = 25;
   // Both random streams, serialized by their own libraries: the world's, which
   // rolls every drop, and the run's, which decides when the player looks.
   string world_rng = 19;
@@ -236,12 +236,12 @@ message SimCheckpoint {
   // the same looks a full climb does. See MatrixChoice and SpendHyperPoints.
   CheckpointAim ability_aim = 26;
   bool hyper_measured = 27;
-  int32 hyper_power = 28;
+  int64 hyper_power = 28;
   CheckpointAim hyper_aim = 29;
   CheckpointWorth hyper_farming = 30;
   CheckpointWorth hyper_bossing = 31;
   bool matrix_planned = 32;
-  int32 matrix_power = 33;
+  int64 matrix_power = 33;
   reserved 34;  // matrix_aim, before the matrix keyed on the boss's defence
   double matrix_defence = 39;
 

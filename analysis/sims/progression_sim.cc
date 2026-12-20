@@ -797,7 +797,7 @@ struct MapChoice {
   std::vector<std::string> ranked;
   // The character's damage when the money map was last chosen. At the cap the
   // level stops changing, so the endgame re-picks on damage growth instead.
-  int power = 0;
+  int64_t power = 0;
 };
 
 // One line per slot with just the item's name. Both decisions below re-run on
@@ -894,7 +894,7 @@ constexpr double kReplanGrowth = 4.0;
 struct MatrixChoice {
   bool planned = false;
   double defence = 0.0;
-  int power = 0;
+  int64_t power = 0;
   MatrixMemo memo;
   // The HEXA Matrix, which is never replanned (GMS has no reset): Fragments
   // held after the last top-up, which waits for HexaTopUpFragments() more.
@@ -961,7 +961,7 @@ void ReplanBook(GameState& state, GearShopper& shopper, ToggleChoice& toggles,
       &toggles);
   // Plan the matrix after the book, on the same rate. See MatrixChoice.
   double defence = AimedDefence(state);
-  int power = PowerNow(state);
+  int64_t power = PowerNow(state);
   bool replan = !matrix.planned || defence != matrix.defence ||
                 power >= matrix.power * kReplanGrowth;
   if (replan && state.character.v_matrix_unlocked()) {
@@ -1102,7 +1102,7 @@ struct BossLog {
   // The fastest clear and the character's damage at the time. Zero if never
   // won.
   double best_seconds = 0.0;
-  int best_power = 0;
+  int64_t best_power = 0;
 };
 
 // Log key for a fight: the boss plus the difficulty, since the log has a row
@@ -1666,7 +1666,7 @@ constexpr double kSettledShare = 0.9;
 // Fights one boss once and returns the playtime it took. A failed run pays
 // nothing but still costs the time the player spent.
 double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
-                 int level, int power, double now, Climb& climb,
+                 int level, int64_t power, double now, Climb& climb,
                  BossOutcome* result) {
   const Boss& boss = state.bosses[fight.first];
   const BossDifficulty& difficulty = boss.difficulties(fight.second);
@@ -1787,7 +1787,7 @@ struct FightState {
   // it falls.
   bool recalled_today = false;
   double retry_at = 0.0;
-  int power_at_last_try = 0;
+  int64_t power_at_last_try = 0;
 };
 
 // Everything one run of one branch carries while it plays. Kept together
@@ -1857,7 +1857,7 @@ struct Session {
   HyperWorth hyper_farming;
   HyperWorth hyper_bossing;
   bool hyper_measured = false;
-  int hyper_power = 0;
+  int64_t hyper_power = 0;
   // The fight the tables above were measured against. Ignored defence's value
   // depends on the fight, and triples between Cygnus and Lotus, so a new target
   // is as good a reason to re-measure as a stronger character.
@@ -1867,7 +1867,7 @@ struct Session {
   LegionWorth legion_farming;
   LegionWorth legion_bossing;
   bool legion_measured = false;
-  int legion_power = 0;
+  int64_t legion_power = 0;
   std::pair<std::string, int> legion_aim;
   int legion_points = 0;
   // The Sacred dailies' last measured shares, and when; see ClaimDailySymbols.
@@ -1879,7 +1879,7 @@ struct Session {
   bool ability_measured = false;
   // The CombatPower the worth table was measured at, so it can be re-measured
   // once the character has outgrown it.
-  int ability_power = 0;
+  int64_t ability_power = 0;
   MatrixChoice matrix;
   // Where this climb is saved, and under what name.
   const Checkpointing* saves = nullptr;
@@ -2149,7 +2149,7 @@ void SpendHyperPoints(Session& run) {
   if (run.state.character.proto().level() < kHyperStatUnlockLevel) {
     return;
   }
-  int power = PowerNow(run.state);
+  int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
   if (!run.hyper_measured || aim != run.hyper_aim ||
@@ -2184,7 +2184,7 @@ void SpendLegionPlan(Session& run) {
     return;
   }
   const LegionSummary summary = run.state.character.legion_summary();
-  int power = PowerNow(run.state);
+  int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
   if (!run.legion_measured || aim != run.legion_aim ||
@@ -2239,7 +2239,7 @@ void SpendHonor(Session& run) {
   if (!run.state.character.inner_ability_unlocked()) {
     return;
   }
-  int power = PowerNow(run.state);
+  int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
   if (!run.ability_measured || aim != run.ability_aim ||
@@ -2292,7 +2292,7 @@ constexpr double kRetryPowerGain = 1.05;
 // lost. After a loss, only once something has changed: a level, kRetryPowerGain
 // more damage, or, after a near miss, kRetrySeconds to rule out bad luck.
 bool WorthATry(const Session& run, const FightState& fight, bool levelled,
-               int power) {
+               int64_t power) {
   if (fight.cleared_today) {
     return false;
   }
@@ -2344,7 +2344,7 @@ void CloseForToday(Session& run,
 // The Liberation, once it opens and until it is won: retried like any fight
 // after a loss, and its weapon worn the moment it is paid. Returns the
 // playtime it took.
-double TryLiberation(Session& run, int level, bool levelled, int power) {
+double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
   GameState& state = run.state;
   if (level < kLiberationLevel || Liberated(state.character) ||
       GenesisWeaponFor(state) == nullptr) {
@@ -2401,7 +2401,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       entry.second.recalled_today = false;
     }
   }
-  int power = PowerNow(run.state);
+  int64_t power = PowerNow(run.state);
   double spent = 0.0;
   for (const std::pair<std::string, std::vector<int>>& boss :
        OpenLadders(run.state, level)) {
@@ -3183,7 +3183,7 @@ void RestockAtCap(Session& run, const CombatParams& params,
   // Only re-picked once the character has outgrown the last answer. Probing
   // the maps plays a fight on each, and would otherwise be most of the
   // section's cost.
-  int power = PowerNow(run.state);
+  int64_t power = PowerNow(run.state);
   if (power >= run.mapped.power * kRemeasureGrowth) {
     run.mapped.power = power;
     PickMoneyMap(run.state, run.maps, run.window, run.step,
@@ -4001,9 +4001,10 @@ void PrintReadinessRow(const Catalogs& catalogs, const BossLog& log) {
   char rate[16];
   FormatShort(BossTotalHp(catalogs.mobs, *difficulty) / log.best_seconds, rate,
               sizeof(rate));
-  std::printf("  %-18s %8s %9s %7.0f%% %10s %9d\n", log.label.c_str(),
+  std::printf("  %-18s %8s %9s %7.0f%% %10s %9lld\n", log.label.c_str(),
               FightClock(log.best_seconds).c_str(), FightClock(clock).c_str(),
-              100.0 * log.best_seconds / clock, rate, log.best_power);
+              100.0 * log.best_seconds / clock, rate,
+              static_cast<long long>(log.best_power));
 }
 
 // How much of each fight's time limit the branch needed: a clear at nine tenths
