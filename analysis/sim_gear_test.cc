@@ -669,5 +669,89 @@ TEST(OutfitTest, PolicySmartEquipWaitsForSparesBeforeReplacingHighStarBossGear) 
             "Eternal Cape");
 }
 
+TEST(OpenBoxesTest,
+     PolicySafeStarsOpensMultiSlotPickBoxAndLifeRingBoxForGrindstone) {
+  EquipPrototype hat = Accessory("Eternal Knight Helm", 250, EQUIP_SLOT_HAT);
+  EquipPrototype top = Accessory("Eternal Knight Armor", 250, EQUIP_SLOT_TOP);
+  EquipPrototype mitra_str =
+      Accessory("Mitra's Rage: Warrior", 200, EQUIP_SLOT_EMBLEM);
+  mitra_str.mutable_base_stats()->set_str(40);
+  EquipPrototype mitra_dex =
+      Accessory("Mitra's Rage: Bowman", 200, EQUIP_SLOT_EMBLEM);
+  mitra_dex.mutable_base_stats()->set_dex(40);
+
+  EquipPrototype ror4 = Ring("Ring of Restraint Lv. 4", 110);
+  ror4.mutable_equipment_skill()->set_skill("Ring of Restraint");
+  ror4.mutable_equipment_skill()->set_level(4);
+  EquipPrototype ror5 = Ring("Ring of Restraint Lv. 5", 110);
+  ror5.mutable_equipment_skill()->set_skill("Ring of Restraint");
+  ror5.mutable_equipment_skill()->set_level(5);
+
+  ItemPrototype divine_box;
+  divine_box.set_name("Divine Eternal Armor Box");
+  divine_box.mutable_pick_box()->add_equips("Eternal Knight Helm");
+  divine_box.mutable_pick_box()->add_equips("Eternal Knight Armor");
+
+  ItemPrototype mitra_box;
+  mitra_box.set_name("Mitra's Rage Selection Box");
+  mitra_box.mutable_pick_box()->add_equips("Mitra's Rage: Warrior");
+  mitra_box.mutable_pick_box()->add_equips("Mitra's Rage: Bowman");
+
+  ItemPrototype grindstone;
+  grindstone.set_name("Grindstone of Life");
+  grindstone.mutable_grindstone()->set_ring_level(4);
+  grindstone.mutable_grindstone()->set_chance_per_stone(0.10);
+  grindstone.mutable_grindstone()->set_meso_per_stone(500'000'000);
+  grindstone.mutable_grindstone()->set_max_stones(10);
+
+  ItemPrototype life_ring_box;
+  life_ring_box.set_name("Life Boss Ring Box");
+  life_ring_box.mutable_ring_box()->add_skills("Ring of Restraint");
+  RingBox::LevelChance* lc = life_ring_box.mutable_ring_box()->add_levels();
+  lc->set_level(4);
+  lc->set_chance(1.0);
+  life_ring_box.mutable_ring_box()->add_items("grindstone_of_life");
+
+  std::unique_ptr<GameState> owner = HeroWith(
+      {{"hat", hat},
+       {"top", top},
+       {"mitra_str", mitra_str},
+       {"mitra_dex", mitra_dex},
+       {"ror4", ror4},
+       {"ror5", ror5}},
+      {},
+      {{"divine_box", divine_box},
+       {"mitra_box", mitra_box},
+       {"grindstone_of_life", grindstone},
+       {"life_ring_box", life_ring_box}});
+  while (owner->character.proto().level() < 250) {
+    owner->character.LevelUp();
+  }
+  owner->character.PickUp(std::make_unique<EquipInstance>(hat));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+  owner->character.PickUp(std::make_unique<EquipInstance>(mitra_str));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+  owner->character.PickUp(std::make_unique<EquipInstance>(ror4));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+
+  owner->character.AddItem(divine_box, 1);
+  owner->character.AddItem(mitra_box, 1);
+  owner->character.AddItem(life_ring_box, 1);
+
+  EXPECT_EQ(OpenBoxes(*owner), 2);
+  EXPECT_EQ(owner->character.CountItem(divine_box), 0);
+  EXPECT_EQ(owner->character.CountItem(mitra_box), 1);
+  EXPECT_EQ(owner->character.CountItem(life_ring_box), 0);
+  EXPECT_EQ(owner->character.CountItem(grindstone), 1);
+  bool found_top = false;
+  for (int i = 0; i < owner->character.inventory().size(); ++i) {
+    if (owner->character.inventory()[i].prototype().name() ==
+        "Eternal Knight Armor") {
+      found_top = true;
+    }
+  }
+  EXPECT_TRUE(found_top);
+}
+
 }  // namespace
 }  // namespace ms

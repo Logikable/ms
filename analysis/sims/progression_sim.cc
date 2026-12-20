@@ -267,6 +267,11 @@ ABSL_FLAG(bool, policy_smart_equip, true,
           "replace weakest slot); gate high-star boss gear swaps on spares; "
           "defer non-empty AfterFighting swaps to Restock; re-check Ring of "
           "Restraint after 6th job and starring.");
+ABSL_FLAG(bool, policy_safe_stars, true,
+          "Policy fix: open multi-slot Eternal pick_boxes and leftover Life "
+          "Boss Ring Boxes (for Grindstone of Life), count/open box and "
+          "pick_box spares in Star Force recovery, block uncovered booms on "
+          "drop-only gear, and finish <=22* before gambling 23*+.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -4694,6 +4699,7 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_fix_accessory_overwrite), ";",
       absl::GetFlag(FLAGS_fix_frenzy_purchase), ";",
       absl::GetFlag(FLAGS_policy_smart_equip), ";",
+      absl::GetFlag(FLAGS_policy_safe_stars), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -7348,6 +7354,7 @@ int main(int argc, char** argv) {
       absl::GetFlag(FLAGS_fix_accessory_overwrite);
   policy.fix_frenzy_purchase = absl::GetFlag(FLAGS_fix_frenzy_purchase);
   policy.smart_equip = absl::GetFlag(FLAGS_policy_smart_equip);
+  policy.safe_stars = absl::GetFlag(FLAGS_policy_safe_stars);
   ms::SetPolicy(policy);
   // The daily reset reads local time; see kSimEpoch.
   setenv("TZ", "UTC", /*overwrite=*/1);

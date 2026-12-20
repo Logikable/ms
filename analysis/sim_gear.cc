@@ -1064,7 +1064,17 @@ const EquipPrototype* BoxPick(const GameState& state,
     }
   }
   const EquipPrototype* best = nullptr;
-  if (box.has_pick_box()) {
+  bool single_slot = box.has_pick_box();
+  if (Policy().safe_stars && single_slot && !offered.empty()) {
+    const EquipSlot first_slot = offered.front()->equip_slot();
+    for (const EquipPrototype* piece : offered) {
+      if (piece->equip_slot() != first_slot) {
+        single_slot = false;
+        break;
+      }
+    }
+  }
+  if (single_slot) {
     // One slot, so owning any of them leaves nothing to gain.
     const StatField main = PrimaryStatField(character.proto().job());
     for (const EquipPrototype* piece : offered) {
@@ -1205,6 +1215,42 @@ int OpenBoxes(GameState& state) {
         if (!skill.empty() &&
             state.character.OpenRingBox(box, skill, state.equips) != nullptr) {
           again = true;
+        } else if (Policy().safe_stars && skill.empty() &&
+                   !box.ring_box().items().empty()) {
+          // Once every skill ring from the box is already at top level, extract
+          // Grindstones of Life (or other polishing items) to upgrade Lv4->Lv5.
+          for (const std::string& item_key : box.ring_box().items()) {
+            std::map<std::string, ItemPrototype>::const_iterator it =
+                state.items.find(item_key);
+            if (it == state.items.end() || !it->second.has_grindstone()) {
+              continue;
+            }
+            bool wanted = false;
+            for (StatPreset preset : {kBossGear, kFarmGear}) {
+              for (const std::pair<const EquipSlot, const EquipInstance*>&
+                       worn : state.character.equipped(preset)) {
+                if (GrindstonePolishes(it->second, worn.second->prototype())) {
+                  wanted = true;
+                  break;
+                }
+              }
+              if (wanted) {
+                break;
+              }
+            }
+            const InventoryInstance& bag = state.character.inventory();
+            for (int i = 0; !wanted && i < bag.size(); ++i) {
+              if (!bag[i].is_trace() &&
+                  GrindstonePolishes(it->second, bag[i].prototype())) {
+                wanted = true;
+              }
+            }
+            if (wanted &&
+                state.character.OpenBox(box, item_key, it->second)) {
+              again = true;
+              break;
+            }
+          }
         }
       } else if (box.has_box() || box.has_pick_box()) {
         const EquipPrototype* pick = BoxPick(state, box);

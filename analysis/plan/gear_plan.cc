@@ -31,6 +31,7 @@
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
+#include "src/item/shop.h"
 #include "src/item/upgrade/soul.h"
 #include "src/item/upgrade/spell_trace_cost.h"
 #include "src/item/upgrade/star_force_cost.h"
@@ -167,6 +168,30 @@ int SparesInBank(const GameState& state, const std::string& name) {
   return spares;
 }
 
+int BoxSparesFor(const GameState& state, const EquipPrototype& proto) {
+  int spares = 0;
+  for (const StackableItem& stack : state.character.stackables()) {
+    const ItemPrototype& box = stack.prototype();
+    if (stack.count() > 0 && BoxHolds(box, proto)) {
+      spares += stack.count();
+    }
+  }
+  return spares;
+}
+
+bool OpenBoxSpare(GameState& state, const EquipPrototype& proto) {
+  if (state.character.inventory().full()) {
+    return false;
+  }
+  for (const StackableItem& stack : state.character.stackables()) {
+    if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
+      const ItemPrototype box = stack.prototype();
+      return state.character.OpenBox(box, proto);
+    }
+  }
+  return false;
+}
+
 // How many booms on this piece could be recovered from: spares in the bag and
 // the bank, and copies the tokens held would buy. Unlimited for a shop piece.
 double CopiesFor(const GameState& state, const EquipPrototype& proto) {
@@ -175,6 +200,9 @@ double CopiesFor(const GameState& state, const EquipPrototype& proto) {
   }
   double copies = SparesInBag(state.character, proto.name()) +
                   SparesInBank(state, proto.name());
+  if (Policy().safe_stars) {
+    copies += BoxSparesFor(state, proto);
+  }
   for (const TokenPrice& price : proto.token_prices()) {
     std::map<std::string, ItemPrototype>::const_iterator token =
         state.items.find(price.token_item());
@@ -494,7 +522,7 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
                                                              EquipSlot slot,
                                                              int level,
                                                              int stars) {
-  const int ceiling =
+  int ceiling =
       std::min(plan_.star_ceiling, EquipTabItem::MaxStarsForLevel(level));
   if (stars >= ceiling) {
     return std::nullopt;
@@ -506,12 +534,39 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   if (item == nullptr) {
     return std::nullopt;
   }
+  const bool safe = Policy().safe_stars;
+  if (safe && ceiling > 22) {
+    bool unfinished_under_22 = false;
+    for (const std::pair<const EquipSlot, const EquipInstance*>& worn :
+         state.character.equipped(kBossGear)) {
+      const EquipInstance* piece = worn.second;
+      if (!piece->CanStarForce() ||
+          piece->equip_state().remaining_upgrade_slots() > 0) {
+        continue;
+      }
+      const int cap = std::min(
+          plan_.star_ceiling,
+          EquipTabItem::MaxStarsForLevel(piece->prototype().required_level()));
+      if (cap >= 22 && piece->stars() < 22 &&
+          (piece->stars() < 15 || CopiesFor(state, piece->prototype()) >= 1.0)) {
+        unfinished_under_22 = true;
+        break;
+      }
+    }
+    if (unfinished_under_22) {
+      ceiling = 22;
+      if (stars >= ceiling) {
+        return std::nullopt;
+      }
+    }
+  }
   // Risk the booms the copies at hand could recover from, and one more, as a
   // player stars a piece with no spare: the trace that boom leaves waits for
   // the tokens to buy a copy (see RecoverWaiting). Not the weapon: losing it
   // ends all farming and bossing, so nothing would ever earn the copy.
-  const double copies = CopiesFor(state, item->prototype()) +
-                        (slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
+  const double raw_copies = CopiesFor(state, item->prototype());
+  const double copies =
+      raw_copies + (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
   // A piece no shop stocks, with no copy in hand to restore it from, costs more
   // to lose than its sale price: until a copy drops, the slot loses everything
   // it gives, which is what the shelf would charge for that much power. Priced
@@ -520,7 +575,7 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   // the boom risked without one), a boom only spends the copy.
   double spare = static_cast<double>(SpareCost(item->prototype()));
   if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
-      copies < 2.0) {
+      (safe ? raw_copies < 1.0 : copies < 2.0)) {
     const double without = PowerWith(state, basis.yard, basis.derived,
                                      Minus(basis.worn, item->stats()));
     spare = std::max(spare,
@@ -538,6 +593,10 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   if (run.to == 0 || run.cost <= 0.0) {
     return std::nullopt;
   }
+  if (safe && run.to > 22 && item->prototype().shop_price() <= 0 &&
+      raw_copies < StarForceBoomsCovering(stars, run.to, 0.75)) {
+    return std::nullopt;
+  }
   // The whole run, bought through once started as a player sits at the Star
   // Force window, so one star's price is all the purse must hold to begin.
   Candidate offer;
@@ -546,7 +605,8 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   offer.star = true;
   offer.star_to = run.to;
   offer.cost = static_cast<int64_t>(run.cost);
-  offer.outlay = static_cast<int64_t>(run.step_cost);
+  offer.outlay =
+      (safe && run.to > 22) ? 0 : static_cast<int64_t>(run.step_cost);
   offer.gain = run.gain * basis.scale;
   offer.stats = Minus(item->StarForceStatGains(run.to), now);
   return offer;
@@ -1248,7 +1308,8 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
     // The run is priced on average booms, and a run can boom more. On the
     // weapon a boom with no copy to rebuild from ends every fight that would
     // earn one, so it stops short of any attempt that could.
-    if (slot == EQUIP_SLOT_PRIMARY_WEAPON &&
+    if ((slot == EQUIP_SLOT_PRIMARY_WEAPON ||
+         (Policy().safe_stars && item->prototype().shop_price() <= 0)) &&
         EquipInstance::RateAt(item->stars()).destroy > 0 &&
         CopiesFor(state, item->prototype()) < 1.0) {
       break;
@@ -1438,6 +1499,9 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
     }
   }
   if (spare_index < 0 && WithdrawSpare(state, proto.name())) {
+    spare_index = state.character.inventory().size() - 1;
+  }
+  if (spare_index < 0 && Policy().safe_stars && OpenBoxSpare(state, proto)) {
     spare_index = state.character.inventory().size() - 1;
   }
   const bool held = spare_index >= 0;

@@ -378,6 +378,9 @@ TEST_F(GearPlanTest, AReplacingRunShortOfMesoSettlesForAnyGain) {
 // with no spare, but never on the weapon, whose loss stops every fight that
 // would earn the copy. With the tokens in hand it goes further.
 TEST_F(GearPlanTest, TokensForASpareLengthenTheRunPastFifteen) {
+  PolicyConfig legacy;
+  legacy.safe_stars = false;
+  ScopedPolicy scoped(legacy);
   auto furthest_without_and_with_tokens = [this](EquipSlot slot) {
     EquipPrototype piece = Sword();
     piece.set_name("Token Piece");
@@ -438,6 +441,9 @@ TEST_F(GearPlanTest, TokensForASpareLengthenTheRunPastFifteen) {
 // next spend restores the piece once the tokens for a copy arrive. Not on the
 // weapon: its run stops short of an attempt that could destroy it.
 TEST_F(GearPlanTest, AnUncoveredBoomWaitsForTheTokens) {
+  PolicyConfig legacy;
+  legacy.safe_stars = false;
+  ScopedPolicy scoped(legacy);
   auto star_from_twenty = [this](EquipSlot slot) {
     EquipPrototype piece = Sword();
     piece.set_name("Token Piece");
@@ -802,6 +808,9 @@ TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
 }
 
 TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
+  PolicyConfig legacy;
+  legacy.safe_stars = false;
+  ScopedPolicy scoped(legacy);
   EquipPrototype eternal_hat = Sword();
   eternal_hat.set_name("Eternal Hat");
   eternal_hat.set_equip_slot(EQUIP_SLOT_HAT);
@@ -876,6 +885,9 @@ TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
 }
 
 TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
+  PolicyConfig legacy;
+  legacy.safe_stars = false;
+  ScopedPolicy scoped(legacy);
   auto boom_into_waiting = [this](const EquipPrototype& proto, int stars) {
     CharacterInstance& character = state_->character;
     Equip eq;
@@ -982,6 +994,9 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
 }
 
 TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
+  PolicyConfig legacy;
+  legacy.safe_stars = false;
+  ScopedPolicy scoped(legacy);
   EquipPrototype face = Sword();
   face.set_name("Berserked");
   face.set_equip_slot(EQUIP_SLOT_FACE_ACCESSORY);
@@ -1039,6 +1054,81 @@ TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
   ASSERT_NE(boss_worn, nullptr);
   EXPECT_EQ(boss_worn->equip_state().main_potential().rank(),
             POTENTIAL_RANK_LEGENDARY);
+}
+
+TEST_F(GearPlanTest, PolicySafeStarsCountsBoxAndPickBoxSparesAndRecoversBoom) {
+  EquipPrototype helm = Sword();
+  helm.set_name("Eternal Archer Hat");
+  helm.set_equip_slot(EQUIP_SLOT_HAT);
+  helm.set_required_level(250);
+  helm.clear_shop_price();
+  helm.add_unsupported_upgrades(UPGRADE_SCROLL);
+  helm.add_unsupported_upgrades(UPGRADE_CUBE);
+  TokenPrice* price = helm.add_token_prices();
+  price->set_token_item("kalos_token");
+  price->set_count(10);
+  Grow(250);
+  state_->equips["eternal_hat"] = helm;
+
+  ItemPrototype pick_box;
+  pick_box.set_name("Divine Eternal Armor Box");
+  pick_box.mutable_pick_box()->add_equips("Eternal Archer Hat");
+  pick_box.mutable_pick_box()->add_equips("Eternal Archer Hood");
+  state_->items["divine_eternal_armor_box"] = pick_box;
+
+  ItemPrototype token_box;
+  token_box.set_name("Armor Box");
+  token_box.mutable_box()->add_token_items("kalos_token");
+  token_box.mutable_box()->add_slots(EQUIP_SLOT_HAT);
+  state_->items["armor_box"] = token_box;
+
+  CharacterInstance& character = state_->character;
+  Equip twenty;
+  twenty.set_stars(20);
+  character.PickUp(std::make_unique<EquipInstance>(helm, twenty));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = character.inventory().size() - 1; i >= 0; --i) {
+    if (character.inventory().equip_instance(i) != nullptr) {
+      character.SellEquip(i);
+    }
+  }
+  character.AddMeso(1'000'000'000'000LL);
+  GearShopper shopper{GearPlan()};
+  auto max_star_to = [&]() {
+    int best = 0;
+    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+      if (offer.star && offer.slot == EQUIP_SLOT_HAT) {
+        best = std::max(best, offer.star_to);
+      }
+    }
+    return best;
+  };
+  // With 0 spares, uncovered booms above 15* are refused.
+  EXPECT_EQ(max_star_to(), 0);
+
+  // Adding a pick_box (Divine Eternal Armor Box) unlocks starring up to 22*.
+  character.AddItem(pick_box, 1);
+  const int with_pick_box = max_star_to();
+  EXPECT_GT(with_pick_box, 20);
+  EXPECT_LE(with_pick_box, 22);
+
+  // Removing pick_box and adding a regular token box also unlocks starring.
+  ASSERT_TRUE(character.SpendItem(pick_box.name(), 1));
+  character.AddItem(token_box, 1);
+  EXPECT_GT(max_star_to(), 20);
+
+  // Boom recovery opens a pick_box on demand when no spare sits in bag/bank.
+  ASSERT_TRUE(character.SpendItem(token_box.name(), 1));
+  character.AddItem(pick_box, 10);
+  GearShopper::Candidate push;
+  push.slot = EQUIP_SLOT_HAT;
+  push.gear = kBossGear;
+  push.star = true;
+  push.star_to = 22;
+  GearSpend spend;
+  EXPECT_TRUE(shopper.Buy(*state_, push, spend));
+  ASSERT_NE(character.WornAt(kBossGear, EQUIP_SLOT_HAT), nullptr);
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_HAT)->stars(), 22);
 }
 
 }  // namespace
