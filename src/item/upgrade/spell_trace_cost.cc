@@ -16,14 +16,17 @@ struct Band {
 
 // Two judgement calls on cells StrategyWiki marks "?": level 20-29 accessories
 // use 2/3/3, the only values that keep the column increasing between
-// neighbouring rows; level 250-259 publishes only Armor (850/1100/1325/1560)
-// and marks Gloves/Weapon/Accessory "?" (rev 1117739, 2025-04-06). Those three
-// columns follow the exact category-to-armor ratios of the Lv 150-200 rows,
-// rounded to the nearest 5 (Gloves = 4/3, Weapon = 5/3, Accessory = 5/6; and
-// 15% Gloves/Weapon = 1.2 * 30%, matching Lv 150-200; no 15% accessory scroll
-// exists in GMS). Leaving them 0 rejected scrolling in both the TUI
-// (SpendItem(0) returns false) and the sim (Buy(trace, 0) returns false).
-// Bands the wiki skips use the band below, as GMS does.
+// neighbouring rows; level 250-259 publishes Armor (850/1100/1325/1560,
+// StrategyWiki rev 1117739, 2025-04-06) and Gloves (1135/1475/1770/2080,
+// Namu Wiki 주문의 흔적 / maplespecup.com scroll-calculator-data.js
+// 2026-10-08, KMS 1.2.419; GMS matches KMS 1:1 on Spell Trace costs). No
+// authoritative GMS/KMS table publishes Lv 250 Weapon or Accessory (Destiny
+// weapons arrive pre-scrolled; Brilliant accessories use Premium/iCOG), so
+// those two columns keep the Lv 150-200 category-to-armor ratios rounded to 5
+// (Weapon = 5/3, Accessory = 5/6; 15% Weapon = 1.2 * 30%; no 15% accessory
+// scroll exists in GMS). Leaving any sold cell 0 rejected scrolling in both
+// the TUI (SpendItem(0)) and the sim (Buy(trace, 0)). Bands the wiki skips use
+// the band below, as GMS does.
 const Band kBands[] = {
     {0, {{1, 1, 1, 1}, {2, 1, 2, 2}, {2, 2, 3, 2}, {0, 0, 4, 0}}},
     {20, {{2, 1, 2, 2}, {2, 2, 3, 3}, {3, 2, 4, 3}, {0, 0, 5, 0}}},
@@ -70,9 +73,9 @@ const Band kBands[] = {
       {910, 1080, 1350, 0}}},
     {250,
      {{850, 1135, 1415, 710},
-      {1100, 1465, 1835, 915},
-      {1325, 1765, 2210, 1105},
-      {1560, 2120, 2650, 0}}},
+      {1100, 1475, 1835, 915},
+      {1325, 1770, 2210, 1105},
+      {1560, 2080, 2650, 0}}},
 };
 
 // -1 for a rate GMS doesn't sell, which is priced the same as a blank cell: no
