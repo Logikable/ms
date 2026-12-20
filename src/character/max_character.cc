@@ -1338,6 +1338,68 @@ void WearMaxSoul(CharacterInstance& character,
   character.TakeSoul(EQUIP_SLOT_PRIMARY_WEAPON, soul);
 }
 
+void SpendMaxBossAbility(CharacterInstance& character,
+                         const std::map<std::string, Skill>& skills,
+                         const std::map<std::string, Boss>& bosses,
+                         const std::map<std::string, Mob>& mobs) {
+  const int level = character.proto().level();
+  if (level < kLegendaryAbilityLevel) {
+    return;
+  }
+  const StatField primary = PrimaryStatField(character.proto().job());
+  AbilityLineType stat = ABILITY_LINE_TYPE_STR;
+  switch (primary) {
+    case STAT_FIELD_DEX:
+      stat = ABILITY_LINE_TYPE_DEX;
+      break;
+    case STAT_FIELD_INT:
+      stat = ABILITY_LINE_TYPE_INT;
+      break;
+    case STAT_FIELD_LUK:
+      stat = ABILITY_LINE_TYPE_LUK;
+      break;
+    default:
+      break;
+  }
+  const AbilityLineType offered[] = {
+      stat,
+      primary == STAT_FIELD_INT ? ABILITY_LINE_TYPE_MAGIC_ATTACK
+                                : ABILITY_LINE_TYPE_ATTACK,
+      ABILITY_LINE_TYPE_CRIT_RATE, ABILITY_LINE_TYPE_BOSS_DAMAGE};
+  // One Legendary line over two Epic ones, as MaxAbilityPreset reasons.
+  const AbilityRank ranks[] = {ABILITY_RANK_LEGENDARY, ABILITY_RANK_EPIC,
+                               ABILITY_RANK_EPIC};
+  const StatPreset slot = AutoswapSlotFor(Activity::kBossing);
+  const Mob* target = NominalTarget(bosses, mobs, level, Activity::kBossing);
+  AbilityPreset best;
+  double best_rate = -1.0;
+  for (AbilityLineType top : offered) {
+    for (AbilityLineType second : offered) {
+      for (AbilityLineType third : offered) {
+        if (third < second) {
+          continue;  // the two Epic lines in either order are one choice
+        }
+        AbilityPreset tried;
+        tried.set_rank(ABILITY_RANK_LEGENDARY);
+        const AbilityLineType types[] = {top, second, third};
+        for (int i = 0; i < kAbilityLines; ++i) {
+          AbilityLine& line = *tried.add_lines();
+          line.set_type(types[i]);
+          line.set_rank(ranks[i]);
+        }
+        character.SetAbility(tried, slot);
+        const double rate =
+            MaxHyperRate(character, skills, Activity::kBossing, target);
+        if (rate > best_rate) {
+          best_rate = rate;
+          best = tried;
+        }
+      }
+    }
+  }
+  character.SetAbility(best, slot);
+}
+
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level) {
   AbilityPreset built;
   // Meso on top and drop below it, the lines the sweep's farming rolls chase.

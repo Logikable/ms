@@ -1597,6 +1597,14 @@ void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
       state.character.SetAbility(MaxAbilityPreset(activity, primary, reached),
                                  AutoswapSlotFor(activity));
     }
+    // The ability's best lines depend on the Legion and Hyper Stats, and theirs
+    // on its crit: choose it, spend those again around it, and choose again.
+    SpendMaxBossAbility(state.character, state.skills, state.bosses,
+                        state.mobs);
+    SpendMaxLegion(state.character, state.skills, state.bosses, state.mobs);
+    SpendMaxHyperStats(state.character, state.skills, state.bosses, state.mobs);
+    SpendMaxBossAbility(state.character, state.skills, state.bosses,
+                        state.mobs);
   }
   BuyMaxConsumables(state);
 }

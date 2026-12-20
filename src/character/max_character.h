@@ -159,6 +159,16 @@ FamiliarBook MaxFamiliars(StatField primary, int level);
 // The three Inner Ability lines `preset` has at `level`.
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level);
 
+// Puts on the bossing preset the three Inner Ability lines that hit hardest,
+// measured on this character as Hyper Stats are, from Legendary rank on.
+// Crit Rate was fixed on top until 2026-12-19, and every 4th job at 300 read
+// 120-135% crit. Lines a hit can't see (Buff Duration, Attack Speed) are not
+// offered.
+void SpendMaxBossAbility(CharacterInstance& character,
+                         const std::map<std::string, Skill>& skills,
+                         const std::map<std::string, Boss>& bosses,
+                         const std::map<std::string, Mob>& mobs);
+
 // The boss mob with the most PDR among the fights `level` has unlocked, which
 // max mode values Ignore Defense against. Null when none has opened.
 const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
