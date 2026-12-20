@@ -679,13 +679,18 @@ struct Probe {
   double exp_per_second = 0.0;
   double meso_per_second = 0.0;
   bool died = false;
+  // Highest missing unlocked Arcane Symbol slot this map can expect to drop
+  // within a day of farming, or EQUIP_SLOT_UNSPECIFIED.
+  EquipSlot symbol_slot = EQUIP_SLOT_UNSPECIFIED;
 };
 
 // What `map` pays with the character as they are. The fight runs straight from
 // CombatParams rather than AdvanceCombat, so the probe costs no EXP, meso or
 // HP.
 Probe ProbeMap(const GameState& state, const DropBasis& basis,
-               const std::string& map, const ProbeWindow& window, double step) {
+               const std::string& map, const ProbeWindow& window, double step,
+               const std::vector<EquipSlot>& missing_symbols = {},
+               double drop_pct = 0.0) {
   CombatParams params = ComputeCombatParams(state, map);
 
   Probe probe;
@@ -700,6 +705,38 @@ Probe ProbeMap(const GameState& state, const DropBasis& basis,
   // to certain.
   probe.meso_per_second = MesoPerSecondFor(
       state, CrowdFor(state, basis, params, yield.kills_per_second));
+  if (!missing_symbols.empty()) {
+    std::map<EquipSlot, double> drops_per_day;
+    for (std::size_t i = 0; i < params.types.size(); ++i) {
+      if (params.types[i].mob == nullptr || yield.kills_per_second[i] <= 0.0) {
+        continue;
+      }
+      for (const MobDrop& drop : params.types[i].mob->drops()) {
+        if (drop.equip().empty() || drop.per_kill() <= 0.0) {
+          continue;
+        }
+        std::map<std::string, EquipPrototype>::const_iterator eq_it =
+            state.equips.find(drop.equip());
+        if (eq_it == state.equips.end()) {
+          continue;
+        }
+        const EquipSlot slot = eq_it->second.equip_slot();
+        if (std::find(missing_symbols.begin(), missing_symbols.end(), slot) ==
+            missing_symbols.end()) {
+          continue;
+        }
+        drops_per_day[slot] += yield.kills_per_second[i] * drop.per_kill() *
+                               DropRolls(drop) * (1.0 + drop_pct) * kDaySeconds;
+      }
+    }
+    for (EquipSlot slot : missing_symbols) {
+      std::map<EquipSlot, double>::const_iterator it = drops_per_day.find(slot);
+      if (it != drops_per_day.end() && it->second >= 1.0) {
+        probe.symbol_slot = slot;
+        break;  // missing_symbols is ordered highest slot first
+      }
+    }
+  }
   return probe;
 }
 
@@ -721,9 +758,17 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
                 const ProbeWindow& window, double step, double power_per_meso,
                 HeldYardstick& held, bool for_meso,
                 std::vector<std::string>* ranked = nullptr, bool full = true) {
+  // ClaimableSymbols only grants Arcane dailies up to HighestSymbolOwned. Fast
+  // leveling can jump straight from Arcana to Tenebris/Grandis and miss Esfera
+  // for the entire run (-440 AF, -30% FD on Extreme Black Mage). Main climbs
+  // (state.bosses non-empty) detour briefly to farm the highest missing Arcane
+  // Symbol whenever a map drops it within ~1 day; alts never do.
+  const std::vector<EquipSlot> missing_symbols =
+      state.bosses.empty() ? std::vector<EquipSlot>{}
+                           : MissingArcaneSymbolSlots(state);
   std::vector<std::string> near;
-  const bool partial =
-      !full && !Exact() && ranked != nullptr && !ranked->empty();
+  const bool partial = !full && !Exact() && missing_symbols.empty() &&
+                       ranked != nullptr && !ranked->empty();
   if (partial) {
     near = *ranked;
     if (std::find(near.begin(), near.end(), state.current_map) == near.end()) {
@@ -734,13 +779,21 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   // One basis for every map: a drop's value depends on the character, not the
   // map that dropped it.
   DropBasis basis = DropBasisFor(state, power_per_meso, held);
+  const double drop_pct =
+      missing_symbols.empty()
+          ? 0.0
+          : DerivedStatsFor(state.character, state.skills).item_drop_pct;
   const int level = state.character.proto().level();
   std::vector<const std::string*> probed;
   for (const std::string& map : candidates) {
     // Only maps near the character's level are probed: every probe plays a
     // fight, and a map far below pays little while one far above kills.
     std::map<std::string, MapData>::const_iterator data = state.maps.find(map);
-    if (data != state.maps.end() && map != state.current_map) {
+    const bool drops_missing =
+        !missing_symbols.empty() && data != state.maps.end() &&
+        MapDropsAnySymbolSlot(state, data->second, missing_symbols);
+    if (!drops_missing && data != state.maps.end() &&
+        map != state.current_map) {
       const double at = MapLevel(state.mobs, data->second);
       if (at < level - kMapLevelsBelow || at > level + kMapLevelsAbove) {
         continue;
@@ -751,10 +804,14 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   // Each probe only reads the character, so they're played side by side.
   std::vector<Probe> probes(probed.size());
   ParallelFor(static_cast<int>(probed.size()), [&](int i) {
-    probes[i] = ProbeMap(state, basis, *probed[i], window, step);
+    probes[i] = ProbeMap(state, basis, *probed[i], window, step,
+                         missing_symbols, drop_pct);
   });
   std::string best;
   double best_rate = 0.0;
+  EquipSlot best_symbol_slot = EQUIP_SLOT_UNSPECIFIED;
+  std::string best_symbol;
+  double best_symbol_rate = 0.0;
   std::vector<std::pair<double, std::string>> order;
   for (std::size_t i = 0; i < probed.size(); ++i) {
     const std::string& map = *probed[i];
@@ -764,11 +821,21 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
       continue;
     }
     order.push_back({-rate, map});
+    if (probe.symbol_slot != EQUIP_SLOT_UNSPECIFIED &&
+        (probe.symbol_slot > best_symbol_slot ||
+         (probe.symbol_slot == best_symbol_slot && rate > best_symbol_rate))) {
+      best_symbol_slot = probe.symbol_slot;
+      best_symbol_rate = rate;
+      best_symbol = map;
+    }
     if (rate <= best_rate) {
       continue;
     }
     best_rate = rate;
     best = map;
+  }
+  if (!best_symbol.empty()) {
+    best = best_symbol;
   }
   if (!best.empty()) {
     state.current_map = best;

@@ -537,5 +537,60 @@ TEST(OutfitTest, FixAccessoryOverwritePreservesDropBisEmblemAndMedal) {
             "Gold Maple Leaf Emblem");
 }
 
+TEST(ArcaneSymbolUnlockTest,
+     MissingArcaneSymbolSlotsReturnsUnlockedAreasAboveHighestOwned) {
+  auto make_symbol = [](const std::string& name, EquipSlot slot, int area_lv) {
+    EquipPrototype sym;
+    sym.set_name(name);
+    sym.set_equip_slot(slot);
+    sym.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+    sym.mutable_arcane_symbol()->set_meso_cost_base(10);
+    sym.mutable_arcane_symbol()->set_area_level(area_lv);
+    return sym;
+  };
+  EquipPrototype arcana =
+      make_symbol("Arcane Symbol: Arcana", EQUIP_SLOT_SYMBOL_ARCANA, 225);
+  EquipPrototype morass =
+      make_symbol("Arcane Symbol: Morass", EQUIP_SLOT_SYMBOL_MORASS, 230);
+  EquipPrototype esfera =
+      make_symbol("Arcane Symbol: Esfera", EQUIP_SLOT_SYMBOL_ESFERA, 235);
+
+  std::unique_ptr<GameState> owner = HeroWith(
+      {{"symbol_arcana", arcana},
+       {"symbol_morass", morass},
+       {"symbol_esfera", esfera}},
+      {}, {});
+  // Below area_level: nothing unlocked yet.
+  EXPECT_TRUE(MissingArcaneSymbolSlots(*owner).empty());
+
+  while (owner->character.proto().level() < 235) {
+    owner->character.LevelUp();
+  }
+  owner->character.PickUp(std::make_unique<EquipInstance>(arcana));
+  ASSERT_TRUE(owner->character.Equip(owner->character.inventory().size() - 1));
+
+  const std::vector<EquipSlot> missing = MissingArcaneSymbolSlots(*owner);
+  ASSERT_EQ(missing.size(), 2u);
+  EXPECT_EQ(missing[0], EQUIP_SLOT_SYMBOL_ESFERA);
+  EXPECT_EQ(missing[1], EQUIP_SLOT_SYMBOL_MORASS);
+
+  Mob aranea;
+  aranea.set_name("Aranea");
+  aranea.set_level(235);
+  aranea.set_max_hp(1000);
+  aranea.add_drops()->set_equip("symbol_esfera");
+  owner->mobs["aranea"] = aranea;
+  MapData esfera_map;
+  esfera_map.add_spawns()->set_mob("aranea");
+  MapData plain_map;
+  plain_map.add_spawns()->set_mob("snail");
+  EXPECT_TRUE(MapDropsAnySymbolSlot(*owner, esfera_map, missing));
+  EXPECT_FALSE(MapDropsAnySymbolSlot(*owner, plain_map, missing));
+
+  // Holding Esfera (even in bag, without Morass) unlocks all Arcane dailies.
+  owner->character.PickUp(std::make_unique<EquipInstance>(esfera));
+  EXPECT_TRUE(MissingArcaneSymbolSlots(*owner).empty());
+}
+
 }  // namespace
 }  // namespace ms

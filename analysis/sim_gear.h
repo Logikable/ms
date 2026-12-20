@@ -16,6 +16,7 @@
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/protos/equip.pb.h"
+#include "src/protos/map.pb.h"
 #include "src/protos/scroll.pb.h"
 
 namespace ms {
@@ -66,6 +67,17 @@ void OutfitWeapon(GameState& state, EquipType type);
 // waits at each Arcane River area. True for anything that isn't a symbol.
 bool ReachedSymbolArea(const CharacterInstance& character,
                        const EquipPrototype& proto);
+
+// Unlocked Arcane Symbol slots above the highest Arcane Symbol the character
+// already owns (worn or in bag), ordered highest slot first. ClaimableSymbols
+// grants dailies up to HighestSymbolOwned, so owning the highest unlocked area
+// unlocks every area at or below it.
+std::vector<EquipSlot> MissingArcaneSymbolSlots(const GameState& state);
+
+// Whether any mob spawned on `map_data` drops an equip belonging to one of
+// `slots`.
+bool MapDropsAnySymbolSlot(const GameState& state, const MapData& map_data,
+                           const std::vector<EquipSlot>& slots);
 
 // Feeds each worn Arcane Symbol the spare copies in the bag, and returns how
 // many it absorbed. Runs at every look, since an unabsorbed spare holds a bag

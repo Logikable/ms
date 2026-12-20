@@ -688,6 +688,64 @@ bool ReachedSymbolArea(const CharacterInstance& character,
          character.proto().level() >= proto.arcane_symbol().area_level();
 }
 
+std::vector<EquipSlot> MissingArcaneSymbolSlots(const GameState& state) {
+  EquipSlot highest_owned = EQUIP_SLOT_UNSPECIFIED;
+  for (StatPreset gear : {kBossGear, kFarmGear}) {
+    for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
+         state.character.equipped(gear)) {
+      if (IsArcaneSymbol(entry.second->prototype())) {
+        highest_owned = std::max(highest_owned, entry.first);
+      }
+    }
+  }
+  const InventoryInstance& bag = state.character.inventory();
+  for (int i = 0; i < bag.size(); ++i) {
+    const EquipInstance* item = bag.equip_instance(i);
+    if (item != nullptr && IsArcaneSymbol(item->prototype())) {
+      highest_owned =
+          std::max(highest_owned, item->prototype().equip_slot());
+    }
+  }
+  std::set<EquipSlot> missing;
+  for (const std::pair<const std::string, EquipPrototype>& entry :
+       state.equips) {
+    const EquipPrototype& proto = entry.second;
+    if (IsArcaneSymbol(proto) && ReachedSymbolArea(state.character, proto) &&
+        proto.equip_slot() > highest_owned) {
+      missing.insert(proto.equip_slot());
+    }
+  }
+  std::vector<EquipSlot> ordered(missing.rbegin(), missing.rend());
+  return ordered;
+}
+
+bool MapDropsAnySymbolSlot(const GameState& state, const MapData& map_data,
+                           const std::vector<EquipSlot>& slots) {
+  if (slots.empty()) {
+    return false;
+  }
+  for (const Spawn& spawn : map_data.spawns()) {
+    std::map<std::string, Mob>::const_iterator mob_it =
+        state.mobs.find(spawn.mob());
+    if (mob_it == state.mobs.end()) {
+      continue;
+    }
+    for (const MobDrop& drop : mob_it->second.drops()) {
+      if (drop.equip().empty()) {
+        continue;
+      }
+      std::map<std::string, EquipPrototype>::const_iterator eq_it =
+          state.equips.find(drop.equip());
+      if (eq_it != state.equips.end() &&
+          std::find(slots.begin(), slots.end(),
+                    eq_it->second.equip_slot()) != slots.end()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 int CollectSymbols(CharacterInstance& character) {
   // Collect the slots first, then absorb: absorbing a spare rebuilds the
   // symbol, so nothing should be iterating the worn map at that point.
