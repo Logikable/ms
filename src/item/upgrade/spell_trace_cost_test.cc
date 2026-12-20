@@ -85,10 +85,11 @@ TEST(SpellTraceCostTest, ACleanSlateCarriesItsOwnPrice) {
 // The same rule for anything else GMS doesn't sell: there's no band price, so
 // the file's own price is used instead of the scroll being free.
 TEST(SpellTraceCostTest, AnUnsoldScrollFallsBackToItsFile) {
-  Scroll armour = StatScroll(SCROLL_TARGET_ARMOUR, 15);  // none below Lv200
+  Scroll armour = StatScroll(SCROLL_TARGET_ARMOUR, 15);  // none below Lv100
   armour.set_trace_cost(40);
-  EXPECT_EQ(TraceCost(armour, 100), 40);
-  // GMS does sell it at 200, where the band price applies again.
+  EXPECT_EQ(TraceCost(armour, 90), 40);
+  // GMS sells 15% armour from Lv100 up, where the band price applies again.
+  EXPECT_EQ(TraceCost(armour, 100), 24);
   EXPECT_EQ(TraceCost(armour, 200),
             SpellTraceCost(200, TraceCategory::kArmor, 15));
 }
@@ -129,7 +130,7 @@ TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
                             100, 110, 120, 130, 140, 150, 160, 200, 250};
   constexpr TraceCategory kCategories[] = {
       TraceCategory::kArmor, TraceCategory::kGloves, TraceCategory::kWeapon,
-      TraceCategory::kAccessory};
+      TraceCategory::kAccessory, TraceCategory::kHeart};
   for (int level : kBands) {
     for (TraceCategory category : kCategories) {
       for (int rate : {100, 70, 30}) {
@@ -138,8 +139,13 @@ TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
             << " rate=" << rate;
       }
       if (category == TraceCategory::kWeapon ||
-          (level >= 200 && category != TraceCategory::kAccessory)) {
+          (level >= 100 && (category == TraceCategory::kArmor ||
+                            category == TraceCategory::kGloves))) {
         EXPECT_GT(SpellTraceCost(level, category, 15), 0)
+            << "level=" << level << " category=" << static_cast<int>(category)
+            << " rate=15";
+      } else {
+        EXPECT_EQ(SpellTraceCost(level, category, 15), 0)
             << "level=" << level << " category=" << static_cast<int>(category)
             << " rate=15";
       }
@@ -150,8 +156,10 @@ TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
           << "level=" << level << " rate=" << rate;
     }
   }
-  // Lv 250 must strictly exceed Lv 200 across every sold (category, rate).
-  for (TraceCategory category : kCategories) {
+  // Lv 250 must strictly exceed Lv 200 across every sold non-heart cell.
+  for (TraceCategory category :
+       {TraceCategory::kArmor, TraceCategory::kGloves, TraceCategory::kWeapon,
+        TraceCategory::kAccessory}) {
     for (int rate : {100, 70, 30, 15}) {
       if (rate == 15 && category == TraceCategory::kAccessory) {
         continue;
@@ -161,6 +169,32 @@ TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
           << "category=" << static_cast<int>(category) << " rate=" << rate;
     }
   }
+}
+
+TEST(SpellTraceCostTest, HeartsUseTheirOwnTableAndBandBelowRule) {
+  // Below lowest heart tier clamps to the Lv 100 band (same rule as kBands).
+  EXPECT_EQ(SpellTraceCost(70, TraceCategory::kHeart, 100), 36);
+  EXPECT_EQ(SpellTraceCost(100, TraceCategory::kHeart, 100), 36);
+  EXPECT_EQ(SpellTraceCost(100, TraceCategory::kHeart, 70), 47);
+  EXPECT_EQ(SpellTraceCost(100, TraceCategory::kHeart, 30), 56);
+  EXPECT_EQ(SpellTraceCost(120, TraceCategory::kHeart, 30), 56);
+  EXPECT_EQ(SpellTraceCost(129, TraceCategory::kHeart, 100), 36);
+  // 130-199 uses the Lv 130 band.
+  EXPECT_EQ(SpellTraceCost(130, TraceCategory::kHeart, 100), 200);
+  EXPECT_EQ(SpellTraceCost(130, TraceCategory::kHeart, 70), 260);
+  EXPECT_EQ(SpellTraceCost(130, TraceCategory::kHeart, 30), 310);
+  EXPECT_EQ(SpellTraceCost(160, TraceCategory::kHeart, 30), 310);
+  EXPECT_EQ(SpellTraceCost(199, TraceCategory::kHeart, 30), 310);
+  // 200+ uses the Lv 200 band (Total Control = Lv 200).
+  EXPECT_EQ(SpellTraceCost(200, TraceCategory::kHeart, 100), 725);
+  EXPECT_EQ(SpellTraceCost(200, TraceCategory::kHeart, 70), 940);
+  EXPECT_EQ(SpellTraceCost(200, TraceCategory::kHeart, 30), 1125);
+  EXPECT_EQ(SpellTraceCost(250, TraceCategory::kHeart, 30), 1125);
+  // No 15% heart scroll.
+  EXPECT_EQ(SpellTraceCost(200, TraceCategory::kHeart, 15), 0);
+  // TraceCost routes SCROLL_TARGET_HEART to the heart table, not accessory.
+  Scroll heart = StatScroll(SCROLL_TARGET_HEART, 30);
+  EXPECT_EQ(TraceCost(heart, 200), 1125);
 }
 
 }  // namespace

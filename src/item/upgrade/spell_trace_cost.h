@@ -17,14 +17,14 @@
 
 namespace ms {
 
-// GMS prices these four separately, and hearts are priced from the accessory
-// column: they have their own scroll type but not their own price.
-enum class TraceCategory { kArmor, kGloves, kWeapon, kAccessory };
+// GMS prices these five separately; hearts use their own three-tier table
+// (100/70/30% only, no 15%).
+enum class TraceCategory { kArmor, kGloves, kWeapon, kAccessory, kHeart };
 
 // Traces one scroll costs for an item of this required level, with
 // `success_rate` as a whole percent. 0 where GMS doesn't sell that scroll: 15%
-// is weapon-only below 200, above 250 only armour is priced, and the rates are
-// 100, 70, 30 and 15.
+// is weapon-only below 100 (and never sold for accessories or hearts), and the
+// rates are 100, 70, 30 and 15.
 int SpellTraceCost(int required_level, TraceCategory category,
                    int success_rate);
 

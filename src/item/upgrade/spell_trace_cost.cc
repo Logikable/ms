@@ -14,6 +14,20 @@ struct Band {
   int cost[4][4];
 };
 
+struct HeartBand {
+  int min_level;
+  int cost[3];  // 100, 70, 30% (no 15% heart scroll in GMS).
+};
+
+// Owner-supplied GMS/KMS heart costs (matches maplespecup.com 2026-10-08).
+// Uses the same band-below lookup as kBands (levels below 100 clamp to the
+// lowest row, 100; 100-129 -> 100; 130-199 -> 130; 200+ -> 200).
+const HeartBand kHeartBands[] = {
+    {100, {36, 47, 56}},
+    {130, {200, 260, 310}},
+    {200, {725, 940, 1125}},
+};
+
 // Two judgement calls on cells StrategyWiki marks "?": level 20-29 accessories
 // use 2/3/3, the only values that keep the column increasing between
 // neighbouring rows; level 250-259 publishes Armor (850/1100/1325/1560,
@@ -38,34 +52,34 @@ const Band kBands[] = {
     {80, {{8, 11, 14, 12}, {11, 14, 18, 15}, {13, 17, 22, 18}, {0, 0, 26, 0}}},
     {90, {{10, 14, 17, 15}, {14, 18, 23, 19}, {17, 22, 28, 23}, {0, 0, 33, 0}}},
     {100,
-     {{13, 17, 22, 18}, {17, 23, 28, 24}, {20, 27, 34, 28}, {0, 0, 40, 0}}},
+     {{13, 17, 22, 18}, {17, 23, 28, 24}, {20, 27, 34, 28}, {24, 32, 40, 0}}},
     {110,
-     {{16, 20, 26, 22}, {20, 27, 34, 28}, {24, 33, 40, 34}, {0, 0, 48, 0}}},
+     {{16, 20, 26, 22}, {20, 27, 34, 28}, {24, 33, 40, 34}, {29, 38, 48, 0}}},
     {120,
      {{57, 75, 93, 80},
       {72, 96, 120, 100},
       {87, 117, 144, 120},
-      {0, 0, 174, 0}}},
+      {104, 139, 174, 0}}},
     {130,
      {{72, 96, 120, 100},
       {93, 123, 156, 130},
       {114, 150, 186, 155},
-      {0, 0, 222, 0}}},
+      {133, 178, 222, 0}}},
     {140,
      {{90, 120, 144, 125},
       {117, 156, 192, 160},
       {138, 186, 228, 195},
-      {0, 0, 276, 0}}},
+      {166, 221, 276, 0}}},
     {150,
      {{185, 245, 300, 155},
       {240, 320, 390, 200},
       {290, 380, 480, 240},
-      {0, 0, 575, 0}}},
+      {342, 456, 575, 0}}},
     {160,
      {{220, 295, 370, 185},
       {285, 385, 480, 240},
       {345, 460, 575, 285},
-      {0, 0, 690, 0}}},
+      {414, 550, 690, 0}}},
     {200,
      {{435, 580, 725, 360},
       {565, 750, 940, 470},
@@ -102,10 +116,9 @@ TraceCategory CategoryFor(ScrollTarget target) {
     case SCROLL_TARGET_WEAPON:
       return TraceCategory::kWeapon;
     case SCROLL_TARGET_ACCESSORY:
-    // GMS's cost table has no heart column, so hearts are priced as
-    // accessories.
-    case SCROLL_TARGET_HEART:
       return TraceCategory::kAccessory;
+    case SCROLL_TARGET_HEART:
+      return TraceCategory::kHeart;
     case SCROLL_TARGET_GLOVES:
       return TraceCategory::kGloves;
     // A pet's only scroll is a dropped item, which costs no traces.
@@ -123,6 +136,18 @@ int SpellTraceCost(int required_level, TraceCategory category,
   int row = RateRow(success_rate);
   if (row < 0) {
     return 0;
+  }
+  if (category == TraceCategory::kHeart) {
+    if (row >= 3) {
+      return 0;
+    }
+    const HeartBand* found = &kHeartBands[0];
+    for (const HeartBand& band : kHeartBands) {
+      if (band.min_level <= required_level) {
+        found = &band;
+      }
+    }
+    return found->cost[row];
   }
   const Band* found = &kBands[0];
   for (int i = 0; i < static_cast<int>(sizeof(kBands) / sizeof(kBands[0]));
