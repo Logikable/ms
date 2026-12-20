@@ -514,6 +514,9 @@ class CharacterInstance {
   // Both leave the bag, and a new item gets the trace's scroll stats and
   // RecoveryStars() stars. Returns that star count.
   int RecoverTrace(int trace_index, int base_item_index);
+  // Restores the trace at `trace_index` in place without consuming a second
+  // bag item (for counterfactual recovery and full-bag spare recovery).
+  int RecoverTraceInPlace(int trace_index);
   // Restores the trace at `trace_index` in place without consuming a spare copy
   // or requiring an extra equip-tab slot (for Core/Trace Restoration).
   int RecoverTraceFree(int trace_index);

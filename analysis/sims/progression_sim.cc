@@ -84,6 +84,7 @@
 #include "analysis/checkpoint.h"
 #include "analysis/drop_use.h"
 #include "analysis/drop_value.h"
+#include "analysis/econ_config.h"
 #include "analysis/exact.h"
 #include "analysis/fidelity.h"
 #include "analysis/meso_rate.h"
@@ -125,6 +126,7 @@
 #include "src/character/inner_ability.h"
 #include "src/character/job_advancement.h"
 #include "src/character/job_branch.h"
+#include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/progression.h"
 #include "src/combat/boss/boss_run.h"
@@ -329,6 +331,37 @@ ABSL_FLAG(std::vector<std::string>, boss_gap_days,
           "binary search.");
 ABSL_FLAG(bool, sixth_job_only, false,
           "When --branch is empty, climb only branches with 6th job written.");
+ABSL_FLAG(bool, econ_stats, false,
+          "Emit economy diagnostics and day-120/180/270/365 snapshots to "
+          "--stats_out (also enabled automatically when any --econ_* flag is "
+          "active).");
+ABSL_FLAG(double, econ_meso_mult, 1.0,
+          "Scale meso income (mob, Etc, boss, sold gear) and perceived rates.");
+ABSL_FLAG(bool, econ_unlimited_meso, false,
+          "Keep meso topped up before every spend and unlock/enable buffs.");
+ABSL_FLAG(int, econ_max_rolls_per_offer, 0,
+          "Cap cube/flame/star rolls per offer per spend pass (0 = unlimited).");
+ABSL_FLAG(bool, econ_free_star_replacement, false,
+          "Restore boomed items without consuming a spare or meso.");
+ABSL_FLAG(std::string, econ_grandis_currency, "",
+          "Grandis boss currency rolls: '', 'by_difficulty' (1/2/3/4), or 'xN'.");
+ABSL_FLAG(int, econ_bellona_currency_rolls, 0,
+          "Override Bellona currency (enduring_vengeance) rolls "
+          "(0 = use grandis setting).");
+ABSL_FLAG(double, econ_boss_drop_mult, 1.0,
+          "Scale non-soul-shard boss drop per_kill rates.");
+ABSL_FLAG(int, econ_boss_clears_per_day, 1,
+          "Allowed clears per boss per daily reset.");
+ABSL_FLAG(int, econ_symbol_daily_mult, 1,
+          "Multiply daily Arcane and Sacred symbol copies claimed.");
+ABSL_FLAG(bool, econ_full_sacred_shares, false,
+          "Treat every Sacred daily share as 1.0 once in 6th job.");
+ABSL_FLAG(bool, econ_max_symbols, false,
+          "Grant maxed Arcane (Lv200+) and Sacred (Lv260+) symbols.");
+ABSL_FLAG(double, econ_hexa_mult, 1.0,
+          "Scale Sol Erda energy and fragment gains from mobs and bosses.");
+ABSL_FLAG(int, econ_exp_mult, 1,
+          "Set GameState::exp_multiplier for combat EXP.");
 ABSL_FLAG(bool, fid_boss_sol_erda, false,
           "Divide boss Sol Erda Energy by 7 (30 for Black Mage) to match daily "
           "reset cadence.");
@@ -378,6 +411,61 @@ ABSL_FLAG(std::string, power_decompose_out, "", "");
 
 namespace ms {
 namespace {
+
+constexpr int64_t kUnlimitedMesoTarget = 1'000'000'000'000'000'000LL;
+constexpr int64_t kUnlimitedMesoFloor = 500'000'000'000'000'000LL;
+
+EconConfig EconConfigFromFlags() {
+  EconConfig cfg;
+  cfg.meso_mult = std::max(0.0, absl::GetFlag(FLAGS_econ_meso_mult));
+  cfg.unlimited_meso = absl::GetFlag(FLAGS_econ_unlimited_meso);
+  cfg.max_rolls_per_offer =
+      std::max(0, absl::GetFlag(FLAGS_econ_max_rolls_per_offer));
+  cfg.free_star_replacement = absl::GetFlag(FLAGS_econ_free_star_replacement);
+  const std::string mode_text = absl::GetFlag(FLAGS_econ_grandis_currency);
+  if (!ParseGrandisCurrencyMode(mode_text, &cfg.grandis_mode,
+                                &cfg.grandis_flat_rolls)) {
+    LOG(FATAL) << "Invalid --econ_grandis_currency '" << mode_text << "'";
+  }
+  cfg.bellona_currency_rolls =
+      std::max(0, absl::GetFlag(FLAGS_econ_bellona_currency_rolls));
+  cfg.boss_drop_mult = std::max(0.0, absl::GetFlag(FLAGS_econ_boss_drop_mult));
+  cfg.boss_clears_per_day =
+      std::max(1, absl::GetFlag(FLAGS_econ_boss_clears_per_day));
+  cfg.symbol_daily_mult =
+      std::max(1, absl::GetFlag(FLAGS_econ_symbol_daily_mult));
+  cfg.full_sacred_shares = absl::GetFlag(FLAGS_econ_full_sacred_shares);
+  cfg.max_symbols = absl::GetFlag(FLAGS_econ_max_symbols);
+  cfg.hexa_mult = std::max(0.0, absl::GetFlag(FLAGS_econ_hexa_mult));
+  cfg.exp_mult = std::max(1, absl::GetFlag(FLAGS_econ_exp_mult));
+  return cfg;
+}
+
+double MesoIncomeScale() {
+  return absl::GetFlag(FLAGS_econ_unlimited_meso)
+             ? 1.0
+             : std::max(0.0, absl::GetFlag(FLAGS_econ_meso_mult));
+}
+
+bool AnyEconFlagEnabled() {
+  return absl::GetFlag(FLAGS_econ_meso_mult) != 1.0 ||
+         absl::GetFlag(FLAGS_econ_unlimited_meso) ||
+         absl::GetFlag(FLAGS_econ_max_rolls_per_offer) > 0 ||
+         absl::GetFlag(FLAGS_econ_free_star_replacement) ||
+         !absl::GetFlag(FLAGS_econ_grandis_currency).empty() ||
+         absl::GetFlag(FLAGS_econ_bellona_currency_rolls) > 0 ||
+         absl::GetFlag(FLAGS_econ_boss_drop_mult) != 1.0 ||
+         absl::GetFlag(FLAGS_econ_boss_clears_per_day) != 1 ||
+         absl::GetFlag(FLAGS_econ_symbol_daily_mult) != 1 ||
+         absl::GetFlag(FLAGS_econ_full_sacred_shares) ||
+         absl::GetFlag(FLAGS_econ_max_symbols) ||
+         absl::GetFlag(FLAGS_econ_hexa_mult) != 1.0 ||
+         absl::GetFlag(FLAGS_econ_exp_mult) != 1;
+}
+
+bool AnyEconStatsEnabled() {
+  return absl::GetFlag(FLAGS_econ_stats) || AnyEconFlagEnabled();
+}
 
 bool AnyFidelityFlagEnabled() {
   return absl::GetFlag(FLAGS_fid_boss_sol_erda) ||
@@ -531,7 +619,7 @@ double CrowdRate(const GameState& state, const DropBasis& basis) {
 // drops at the drop rate, valued via //analysis:drop_value.
 double BossPayout(const GameState& state, const DropBasis& basis,
                   const BossDifficulty& difficulty, double item_drop_pct) {
-  double paid = difficulty.meso();
+  double paid = difficulty.meso() * MesoIncomeScale();
   for (const MobDrop& drop : difficulty.drops()) {
     double rate = BossDropRate(drop, item_drop_pct) * DropRolls(drop);
     if (rate <= 0.0) {
@@ -1211,15 +1299,147 @@ void SpendOnFamiliars(GameState& state, GearShopper& shopper,
 // Everything the player does at a look, in the order that makes each step feed
 // the next: the advancement first, then the points it gives, then drops sold
 // for meso, then the weapon that meso buys, and only then where to farm.
+struct DayPowerSnap {
+  int day = 0;
+  int64_t boss_cp = 0;
+  int64_t gms_cp = 0;
+  double dpm_chaos_kalos = 0.0;
+  int64_t meso_held = 0;
+  int64_t meso_earned = 0;
+  double stars_mean = 0.0;
+  int arcane_force = 0;
+  int sacred_power = 0;
+  int level = 0;
+};
+
+struct EconMetrics {
+  int64_t meso_bonus_added = 0;
+  int64_t meso_unlimited_refilled = 0;
+  int64_t hexa_energy_bonus = 0;
+  int64_t hexa_fragments_bonus = 0;
+  int64_t symbol_copies_claimed = 0;
+  int64_t boss_clears_total = 0;
+  double boss_time_seconds = 0.0;
+  int64_t boss_items_dropped = 0;
+  std::map<std::string, int64_t> grandis_dropped;
+  double power_now_max = 0.0;
+  int64_t peak_boss_cp = 0;
+  int peak_boss_cp_day = 0;
+  int bag_first_full_day = 0;
+  int days_bag_full = 0;
+  int days_bag_full_120 = 0;
+  int daily_symbols_blocked_bag_full = 0;
+  int hexa_maxed_day = 0;
+  int v_points_capped_hits = 0;
+  int familiar_exp_capped_hits = 0;
+  int days_wanted_unaffordable = 0;
+  int days_wanted_unaffordable_120 = 0;
+  int days_no_offer_with_meso = 0;
+  int days_no_offer_with_meso_120 = 0;
+  int days_no_offer_ge1b_120 = 0;
+  int days_no_offer_ge10b_120 = 0;
+  int days_no_offer_ge100b_120 = 0;
+  int days_held_gt_1d_120 = 0;
+  int days_held_gt_7d_120 = 0;
+  int days_held_gt_30d_120 = 0;
+  int days_zero_spend_120 = 0;
+  int days_with_waiting_trace = 0;
+  int days_with_waiting_trace_120 = 0;
+  int slot_days_waiting_trace_120 = 0;
+  int star_slot_days_blocked_no_spare = 0;
+  int star_slot_days_blocked_no_spare_120 = 0;
+  int star_slot_days_capped_no_spare = 0;
+  int star_slot_days_capped_no_spare_120 = 0;
+  int star_slot_days_penalized_no_spare_120 = 0;
+  int star_slot_days_blocked_by_meso_120 = 0;
+  std::vector<DayPowerSnap> day_snaps;
+};
+
+void TopUpUnlimitedMeso(CharacterInstance& character, const EconConfig& econ,
+                        EconMetrics& metrics) {
+  if (!econ.unlimited_meso || character.meso() >= kUnlimitedMesoFloor) {
+    return;
+  }
+  const int64_t add = kUnlimitedMesoTarget - character.meso();
+  character.AddMeso(add);
+  metrics.meso_unlimited_refilled += add;
+}
+
+int64_t ApplyMesoBonus(CharacterInstance& character, const EconConfig& econ,
+                       EconMetrics& metrics, int64_t base) {
+  if (econ.unlimited_meso || econ.meso_mult == 1.0) {
+    return 0;
+  }
+  const int64_t extra = ExtraScaled(base, econ.meso_mult);
+  if (extra > 0) {
+    character.AddMeso(extra);
+    metrics.meso_bonus_added += extra;
+  }
+  return extra;
+}
+
+// Measures live-state boss DPM (including Ascent skills) against `boss_key` /
+// `difficulty_name`. Returns 0 if the fight is missing or inactive.
+double MeasureLiveBossDpm(const GameState& state, const std::string& boss_key,
+                          const std::string& difficulty_name,
+                          double* required_dpm = nullptr) {
+  auto it = state.bosses.find(boss_key);
+  if (it == state.bosses.end()) {
+    return 0.0;
+  }
+  const int idx = BossDifficultyIndex(it->second, difficulty_name);
+  if (idx < 0) {
+    return 0.0;
+  }
+  const BossDifficulty& diff = it->second.difficulties(idx);
+  const int64_t body = BossTotalHp(state.mobs, diff);
+  if (required_dpm != nullptr && diff.time_limit_seconds() > 0) {
+    *required_dpm =
+        static_cast<double>(body) / diff.time_limit_seconds() * 60.0;
+  }
+  const int phase = BossObjectivePhase(state.mobs, diff);
+  const CombatParams params = ComputeBossParams(state, boss_key, diff, phase);
+  if (!params.active) {
+    return 0.0;
+  }
+  constexpr double kWindow = 30.0 * 60.0;
+  const Sequence played = MeasureFight(params, kWindow);
+  if (played.seconds <= 0.0) {
+    return 0.0;
+  }
+  const double ascents = MeasureAscents(params, kWindow, played.damage);
+  const double dps =
+      WithAscents(played.damage / played.seconds, static_cast<double>(body),
+                  ascents, diff.time_limit_seconds());
+  return dps * 60.0;
+}
+
+double MeanBossStars(const CharacterInstance& character) {
+  int pieces = 0;
+  int stars = 0;
+  for (const auto& [slot, item] : character.equipped(kBossGear)) {
+    if (Supports(item->prototype(), UPGRADE_STAR_FORCE) &&
+        item->max_stars() > 0) {
+      ++pieces;
+      stars += item->stars();
+    }
+  }
+  return pieces == 0 ? 0.0 : static_cast<double>(stars) / pieces;
+}
+
 void Retool(GameState& state, const std::vector<Job>& path, int* taken,
             const std::vector<std::string>& maps, const ProbeWindow& window,
             double step, Purse& purse, GearShopper& shopper, WeaponScout& scout,
             PlanKey& planned, ToggleChoice& toggles, MatrixChoice& matrix,
             MapChoice& mapped, Ledger& ledger, std::string* ring_memo,
-            const FamiliarPrices& familiar_prices) {
+            const FamiliarPrices& familiar_prices, const EconConfig& econ,
+            EconMetrics& econ_metrics) {
   AdvanceIfReady(state, path, taken, scout);
   SpendPoints(state.character);
-  ledger.etc_sales += SellDrops(state.character);
+  const int64_t etc = SellDrops(state.character);
+  ledger.etc_sales +=
+      etc + ApplyMesoBonus(state.character, econ, econ_metrics, etc);
+  TopUpUnlimitedMeso(state.character, econ, econ_metrics);
   purse.Note(state.character);
   ledger.boxes_opened += OpenBoxes(state);
   PolishRings(state);
@@ -1240,6 +1460,7 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   // Measured around the shelf rather than inside it: Outfit buys the weapon,
   // off-hand and shop equipment, and the ledger wants all three under shop
   // spending.
+  TopUpUnlimitedMeso(state.character, econ, econ_metrics);
   int64_t before_shelf = state.character.meso();
   Outfit(state, /*budget=*/true, scout.settled);
   ledger.gear_bought +=
@@ -1264,14 +1485,17 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   // next weapon replaces it, slots and stars included. Dropped scrolls first,
   // so a trace doesn't take a slot one of them would fill for free.
   ledger.dropped_scrolls += UseDroppedScrolls(state);
+  TopUpUnlimitedMeso(state.character, econ, econ_metrics);
   SpendOnFamiliars(state, shopper, familiar_prices, ledger);
-  GearSpend spent = shopper.Spend(state);
-  ledger.buffs.bought += spent.consumable_unlocks;
+  const GearSpend pass_spend = shopper.Spend(state);
+  ledger.buffs.bought += pass_spend.consumable_unlocks;
   ++ledger.looks;
-  if (spent.meso() == 0 && recovered.meso() == 0 &&
-      spent.consumable_unlocks == 0) {
+  if (pass_spend.meso() == 0 && recovered.meso() == 0 &&
+      pass_spend.consumable_unlocks == 0) {
     ++ledger.zero_spend_looks;
   }
+  ApplyMesoBonus(state.character, econ, econ_metrics, pass_spend.sold);
+  TopUpUnlimitedMeso(state.character, econ, econ_metrics);
   purse.Note(state.character);
   std::string worn = WornNames(state);
   const int now_level = state.character.proto().level();
@@ -1768,6 +1992,7 @@ struct Climb {
   std::vector<int> level_by_day;
   std::map<std::string, double> map_seconds;
   std::map<std::string, double> buff_bought_at;
+  EconMetrics econ;
   int fid_boss_sol_erda_edits = 0;
   int fid_boss_minor_edits = 0;
   int64_t fid_daily_exp_total = 0;
@@ -2150,7 +2375,9 @@ constexpr double kSettledShare = 0.9;
 // nothing but still costs the time the player spent.
 double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
                  int level, int64_t power, double now, Climb& climb,
-                 BossOutcome* result, bool rented_other = false) {
+                 const EconConfig& econ, bool force_claim_repeat,
+                 double repeat_seconds, BossOutcome* result,
+                 bool rented_other = false) {
   const Boss& boss = state.bosses[fight.first];
   const BossDifficulty& difficulty = boss.difficulties(fight.second);
   BossLog& log = climb.bosses[FightKey(fight.first, fight.second)];
@@ -2164,6 +2391,7 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
   ++log.attempts;
   // Buff costs are charged on entry and counted before reading meso for the
   // clear, since what a fight pays isn't what it cost.
+  TopUpUnlimitedMeso(state.character, econ, climb.econ);
   EnterFightWithBuffs(state, &climb.ledger.buffs);
   int64_t before_fight = state.character.meso();
   // A fight whose fastest clear, scaled by how the character's power has moved
@@ -2173,19 +2401,45 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
                               ? log.best_seconds * log.best_power / power
                               : 0.0;
   const bool settled =
-      !rented_other && log.clears > 0 && expected > 0.0 &&
-      expected <= kSettledShare * difficulty.time_limit_seconds();
+      !rented_other &&
+      (force_claim_repeat ||
+       (log.clears > 0 && expected > 0.0 &&
+        expected <= kSettledShare * difficulty.time_limit_seconds()));
+  const double claim_sec =
+      force_claim_repeat ? repeat_seconds : expected;
   BossOutcome outcome =
-      settled ? ClaimBoss(state, fight.first, fight.second, expected)
+      settled ? ClaimBoss(state, fight.first, fight.second, claim_sec)
               : FightBoss(state, fight.first, fight.second);
-  climb.ledger.boss_clears +=
+  const int64_t gained =
       std::max<int64_t>(0, state.character.meso() - before_fight);
+  climb.ledger.boss_clears +=
+      gained + ApplyMesoBonus(state.character, econ, climb.econ, gained);
+  climb.econ.boss_time_seconds += outcome.seconds;
   *result = outcome;
   log.best_done = std::max(log.best_done, 1.0 - outcome.left_at_clock);
   if (!outcome.won) {
     return outcome.seconds;
   }
   ++log.clears;
+  ++climb.econ.boss_clears_total;
+  const int64_t extra_energy =
+      ExtraScaled(outcome.reward.sol_erda_energy, econ.hexa_mult);
+  if (extra_energy > 0) {
+    state.character.AddSolErdaEnergy(extra_energy);
+    climb.econ.hexa_energy_bonus += extra_energy;
+  }
+  for (const BossRewardItem& item : outcome.reward.items) {
+    climb.econ.boss_items_dropped += item.count;
+    for (const char* key : {"kalos_residual_determination",
+                            "echo_of_ancient_resolve",
+                            "ferocious_beast_entanglement_ring",
+                            "enduring_vengeance"}) {
+      auto it = state.items.find(key);
+      if (it != state.items.end() && it->second.name() == item.name) {
+        climb.econ.grandis_dropped[key] += item.count;
+      }
+    }
+  }
   if (climb.drop_tracker != nullptr) {
     climb.drop_tracker->Clear(fight.first, difficulty.name(), outcome.reward,
                               (now + outcome.seconds) / kDaySeconds);
@@ -2263,6 +2517,7 @@ struct FightState {
   // always worth a try once its lockout clears.
   bool lost = false;
   bool cleared_today = false;
+  int clears_today = 0;
   // Whether the last loss was close. Only a near miss is retried on time alone;
   // see WorthATry.
   bool near_miss = false;
@@ -2384,6 +2639,9 @@ struct Session {
   int stop_level = kMaxLevel;
   // The Special Skill Rings last weighed; see WearSkillRings.
   std::string ring_memo;
+  EconConfig econ;
+  int64_t prev_day_earned = 0;
+  int64_t prev_day_spent = 0;
   // Meso reserved for purchasing an active permanent-worthy rented buff.
   int64_t meso_reserve = 0;
   // Non-null only for main runs when --baseline_dump is set.
@@ -2487,6 +2745,47 @@ BuffPolicy BuffPolicyFor(const Session& run) {
 // fight shows whether the character was waiting on respawns.
 void PlanBuffsFor(Session& run, const CombatParams& params,
                   const Yield& yield) {
+  if (run.econ.unlimited_meso && BuffModeFromFlag() != BuffMode::kOff) {
+    TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
+    CharacterInstance& character = run.state.character;
+    const int level = character.proto().level();
+    ConsumableType best_totem = CONSUMABLE_TYPE_UNSPECIFIED;
+    double best_respawn = 0.0;
+    for (const ConsumableInfo& info : AllConsumables()) {
+      if (level >= info.unlock_level && info.respawn_seconds > 0.0 &&
+          (best_totem == CONSUMABLE_TYPE_UNSPECIFIED ||
+           info.respawn_seconds < best_respawn)) {
+        best_totem = info.type;
+        best_respawn = info.respawn_seconds;
+      }
+    }
+    bool bought_any = false;
+    for (const ConsumableInfo& info : AllConsumables()) {
+      if (level < info.unlock_level) {
+        continue;
+      }
+      if (info.respawn_seconds > 0.0 && info.type != best_totem) {
+        continue;
+      }
+      if (!character.ConsumableActive(info.type)) {
+        character.ToggleConsumable(info.type);
+      }
+      if (!character.ConsumableOwned(info.type) &&
+          character.BuyConsumable(info.type)) {
+        run.climb.ledger.buffs.bought += info.permanent_price;
+        bought_any = true;
+      }
+    }
+    if (bought_any) {
+      for (std::pair<const std::string, FightState>& entry : run.fights) {
+        entry.second.lost = false;
+      }
+    }
+    SyncPower(run, run.seconds / kDaySeconds);
+    run.meso_reserve = 0;
+    run.shopper.SetMesoReserve(0);
+    return;
+  }
   BuffYield rates;
   rates.crowd = CrowdFor(run.state,
                          DropBasisFor(run.state, run.shopper.power_per_meso(),
@@ -2538,7 +2837,31 @@ void PlanBuffsFor(Session& run, const CombatParams& params,
     }
   }
   const BuffPolicy buff_policy = BuffPolicyFor(run);
-  PlanBuffs(run.state, buff_policy, rates, &run.climb.ledger.buffs);
+  if (run.econ.meso_mult != 1.0) {
+    for (double& k : rates.crowd.kills_per_second) {
+      k *= run.econ.meso_mult;
+    }
+    for (Yield& c : counters) {
+      for (double& k : c.kills_per_second) {
+        k *= run.econ.meso_mult;
+      }
+    }
+    std::vector<double> scaled_yield = yield.kills_per_second;
+    for (double& k : scaled_yield) {
+      k *= run.econ.meso_mult;
+    }
+    if (rates.kills_without_totem.data() == yield.kills_per_second.data()) {
+      rates.kills_without_totem = absl::MakeConstSpan(scaled_yield);
+    }
+    for (BuffYield::TotemKills& t : rates.totems) {
+      if (t.kills.data() == yield.kills_per_second.data()) {
+        t.kills = absl::MakeConstSpan(scaled_yield);
+      }
+    }
+    PlanBuffs(run.state, buff_policy, rates, &run.climb.ledger.buffs);
+  } else {
+    PlanBuffs(run.state, buff_policy, rates, &run.climb.ledger.buffs);
+  }
   SyncPower(run, run.seconds / kDaySeconds);
   run.meso_reserve =
       (Policy().fix_frenzy_purchase && run.stop_level == kMaxLevel)
@@ -2600,8 +2923,9 @@ void SetShopperIncome(Session& run, const CombatParams& params,
       DerivedStatsFor(run.state.character, run.state.skills).meso_final_mult;
   CubeIncome income;
   income.seconds_left = std::max(0.0, run.horizon - run.seconds);
-  income.rate = [crowd, mult](double meso_bonus, double drop_pct) {
-    return MesoPerSecond(crowd, meso_bonus, mult, drop_pct);
+  const double meso_scale = MesoIncomeScale();
+  income.rate = [crowd, mult, meso_scale](double meso_bonus, double drop_pct) {
+    return MesoPerSecond(crowd, meso_bonus, mult, drop_pct) * meso_scale;
   };
   income.loot_per_drop = LootPerDrop(run, income.seconds_left);
   run.shopper.SetIncome(income);
@@ -2878,7 +3202,8 @@ constexpr double kRetryPowerGain = 1.05;
 // more damage, or, after a near miss, kRetrySeconds to rule out bad luck.
 bool WorthATry(const Session& run, const FightState& fight, bool levelled,
                int64_t power) {
-  if (fight.cleared_today) {
+  if (fight.cleared_today ||
+      fight.clears_today >= run.econ.boss_clears_per_day) {
     return false;
   }
   if (!fight.lost) {
@@ -2922,7 +3247,11 @@ std::vector<std::pair<std::string, std::vector<int>>> OpenLadders(
 void CloseForToday(Session& run,
                    const std::pair<std::string, std::vector<int>>& boss) {
   for (int index : boss.second) {
-    run.fights[FightKey(boss.first, index)].cleared_today = true;
+    FightState& f = run.fights[FightKey(boss.first, index)];
+    ++f.clears_today;
+    if (f.clears_today >= run.econ.boss_clears_per_day) {
+      f.cleared_today = true;
+    }
   }
 }
 
@@ -3056,10 +3385,14 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
     run.next_daily += kDaySeconds;
     for (std::pair<const std::string, FightState>& entry : run.fights) {
       entry.second.cleared_today = false;
+      entry.second.clears_today = 0;
       entry.second.recalled_today = false;
     }
   }
-  int64_t power = PowerNow(run.state);
+  const int64_t power64 = PowerNow(run.state);
+  run.climb.econ.power_now_max =
+      std::max(run.climb.econ.power_now_max, static_cast<double>(power64));
+  const int64_t power = power64;
   double spent = 0.0;
   const ConsumableInfo* other = nullptr;
   const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
@@ -3067,71 +3400,89 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
   double drop_pct = 0.0;
   for (const std::pair<std::string, std::vector<int>>& boss :
        OpenLadders(run.state, level)) {
-    // Hardest first, stepping down a difficulty whenever one is too hard. A
-    // clear pays what its difficulty is worth, and locks the boss for the day
-    // whichever difficulty won.
-    for (int index : boss.second) {
-      FightState& fight = run.fights[FightKey(boss.first, index)];
-      if (!WorthATry(run, fight, levelled, power)) {
-        continue;
-      }
-      fight.power_at_last_try = power;
-      BossOutcome outcome;
-      spent += FightOnce(run.state, {boss.first, index}, level, power,
-                         run.seconds + spent, run.climb, &outcome);
-      if (!outcome.won && can_rent_other &&
-          run.state.character.meso() >= other->price) {
-        const double done = 1.0 - outcome.left_at_clock;
-        const Boss& boss_proto = run.state.bosses.at(boss.first);
-        const BossDifficulty& difficulty = boss_proto.difficulties(index);
-        if (done > 0.0 &&
-            done * OtherConsumablesMultiplier(run.state, run.shopper.yardstick(),
-                                              difficulty) >= 1.0) {
-          if (!drop_basis.has_value()) {
-            drop_basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                      run.shopper.yardstick(), /*by_tier=*/true);
-            drop_pct = DerivedStatsFor(run.state.character, run.state.skills,
-                                       {}, {}, Activity::kBossing, kDropGear)
-                           .item_drop_pct;
-          }
-          const double payout =
-              BossPayout(run.state, *drop_basis, difficulty, drop_pct);
-          double fallback = 0.0;
-          for (int lower : boss.second) {
-            if (lower >= index) {
-              continue;
+    int won_index = -1;
+    double won_seconds = 0.0;
+    bool won_rented = false;
+    while (spent < kDaySeconds) {
+      bool cleared_this_pass = false;
+      for (int index : boss.second) {
+        if (won_index >= 0 && index != won_index) {
+          continue;
+        }
+        FightState& fight = run.fights[FightKey(boss.first, index)];
+        if (!WorthATry(run, fight, levelled, power)) {
+          continue;
+        }
+        fight.power_at_last_try = power;
+        BossOutcome outcome;
+        const bool repeat = won_index == index && !won_rented;
+        spent += FightOnce(run.state, {boss.first, index}, level, power,
+                           run.seconds + spent, run.climb, run.econ, repeat,
+                           won_seconds, &outcome);
+        bool rented = false;
+        if (!outcome.won && can_rent_other &&
+            run.state.character.meso() >= other->price) {
+          const double done = 1.0 - outcome.left_at_clock;
+          const Boss& boss_proto = run.state.bosses.at(boss.first);
+          const BossDifficulty& difficulty = boss_proto.difficulties(index);
+          if (done > 0.0 &&
+              done * OtherConsumablesMultiplier(run.state,
+                                                run.shopper.yardstick(),
+                                                difficulty) >= 1.0) {
+            if (!drop_basis.has_value()) {
+              drop_basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                                        run.shopper.yardstick(),
+                                        /*by_tier=*/true);
+              drop_pct = DerivedStatsFor(run.state.character, run.state.skills,
+                                         {}, {}, Activity::kBossing, kDropGear)
+                             .item_drop_pct;
             }
-            std::map<std::string, BossLog>::const_iterator lower_log =
-                run.climb.bosses.find(FightKey(boss.first, lower));
-            if (lower_log != run.climb.bosses.end() &&
-                lower_log->second.clears > 0) {
-              fallback = std::max(
-                  fallback, BossPayout(run.state, *drop_basis,
-                                       boss_proto.difficulties(lower),
-                                       drop_pct));
+            const double payout =
+                BossPayout(run.state, *drop_basis, difficulty, drop_pct);
+            double fallback = 0.0;
+            for (int lower : boss.second) {
+              if (lower >= index) {
+                continue;
+              }
+              std::map<std::string, BossLog>::const_iterator lower_log =
+                  run.climb.bosses.find(FightKey(boss.first, lower));
+              if (lower_log != run.climb.bosses.end() &&
+                  lower_log->second.clears > 0) {
+                fallback = std::max(
+                    fallback, BossPayout(run.state, *drop_basis,
+                                         boss_proto.difficulties(lower),
+                                         drop_pct));
+              }
             }
-          }
-          if (payout - fallback > static_cast<double>(other->price)) {
-            run.state.character.ToggleConsumable(other->type);
-            spent += FightOnce(run.state, {boss.first, index}, level, power,
-                               run.seconds + spent, run.climb, &outcome,
-                               /*rented_other=*/true);
-            run.state.character.ToggleConsumable(other->type);
+            if (payout - fallback > static_cast<double>(other->price)) {
+              run.state.character.ToggleConsumable(other->type);
+              spent += FightOnce(run.state, {boss.first, index}, level, power,
+                                 run.seconds + spent, run.climb, run.econ,
+                                 /*force_claim_repeat=*/false, 0.0, &outcome,
+                                 /*rented_other=*/true);
+              run.state.character.ToggleConsumable(other->type);
+              rented = true;
+            }
           }
         }
+        fight.lost = !outcome.won;
+        if (outcome.won) {
+          CloseForToday(run, boss);
+          won_index = index;
+          won_seconds = outcome.seconds;
+          won_rented = rented;
+          cleared_this_pass = true;
+          break;
+        }
+        fight.retry_at = run.seconds + spent + kRetrySeconds;
+        fight.near_miss = outcome.left <= kNearMiss;
+        if (fight.near_miss && !fight.recalled_today) {
+          fight.recalled_today = true;
+          run.next_look = std::min(run.next_look, fight.retry_at);
+        }
       }
-      fight.lost = !outcome.won;
-      if (outcome.won) {
-        CloseForToday(run, boss);
+      if (!cleared_this_pass || run.econ.boss_clears_per_day <= 1) {
         break;
-      }
-      fight.retry_at = run.seconds + spent + kRetrySeconds;
-      fight.near_miss = outcome.left <= kNearMiss;
-      // A near miss keeps the player at the keyboard, so the next look is moved
-      // up to meet it rather than waiting for the evening.
-      if (fight.near_miss && !fight.recalled_today) {
-        fight.recalled_today = true;
-        run.next_look = std::min(run.next_look, fight.retry_at);
       }
     }
   }
@@ -3591,26 +3942,106 @@ constexpr double kSacredRemeasureDays = 7.0;
 // The daily symbol claim, taken at a look before bag cleanup, so its symbols go
 // straight into the worn ones. Refused when the bag is full, and retried at the
 // next look, as a player would.
-void ClaimDailySymbols(Session& run) {
-  const int64_t now = kSimEpoch + static_cast<int64_t>(run.seconds);
-  const CharacterInstance& character = run.state.character;
-  if (character.proto().job_stage() >= kSixthJobStage &&
-      DailiesAvailable(character.DailiesClaimedAt(), now)) {
-    // Unless exact, a level or a week has to pass first: a share moves with
-    // the character's power, and a day's gear rarely moves it much.
-    const int level = character.proto().level();
-    const int sacred_power = character.sacred_power();
-    if (Exact() || level != run.sacred_level ||
-        (Policy().sacred_force && sacred_power != run.sacred_power) ||
-        run.seconds - run.sacred_seconds >=
-            kSacredRemeasureDays * kDaySeconds) {
-      run.sacred_shares = SacredShares(MeasureSacredAreas(run.state));
-      run.sacred_level = level;
-      run.sacred_power = sacred_power;
-      run.sacred_seconds = run.seconds;
+void GrantMaxSymbols(Session& run) {
+  CharacterInstance& character = run.state.character;
+  const int level = character.proto().level();
+  for (const auto& [key, proto] : run.state.equips) {
+    if (!IsSymbol(proto)) {
+      continue;
+    }
+    const bool ok = IsArcaneSymbol(proto)
+                        ? (level >= kArcaneForceHyperLevel &&
+                           ReachedSymbolArea(character, proto))
+                        : (level >= kGrandisLevel &&
+                           level >= proto.sacred_symbol().area_level());
+    if (!ok) {
+      continue;
+    }
+    const EquipSlot slot = proto.equip_slot();
+    const EquipInstance* worn = character.WornAt(kFarmGear, slot);
+    if (worn != nullptr && SymbolMaxed(proto, worn->equip_state())) {
+      continue;
+    }
+    if (worn != nullptr && character.Unequip(slot, kFarmGear)) {
+      character.TakeEquip(character.inventory().size() - 1);
+    }
+    if (character.inventory().full()) {
+      continue;
+    }
+    const int copies = 1 + SymbolExpRoom(proto, 1);
+    if (character.PickUp(std::make_unique<EquipInstance>(
+            proto, PackedSymbol(proto, copies)))) {
+      character.Equip(character.inventory().size() - 1, kFarmGear);
+      run.climb.econ.symbol_copies_claimed += copies;
     }
   }
-  ClaimDailies(run.state.character, run.state.equips, now, run.sacred_shares);
+}
+
+void ClaimDailySymbols(Session& run) {
+  const int64_t now = kSimEpoch + static_cast<int64_t>(run.seconds);
+  if (run.econ.max_symbols) {
+    GrantMaxSymbols(run);
+  } else {
+    const CharacterInstance& character = run.state.character;
+    const bool available = DailiesAvailable(character.DailiesClaimedAt(), now);
+    if (character.proto().job_stage() >= kSixthJobStage && available) {
+      if (run.econ.full_sacred_shares) {
+        const int level = character.proto().level();
+        for (const auto& [key, proto] : run.state.equips) {
+          if (IsSacredSymbol(proto) &&
+              level >= proto.sacred_symbol().area_level()) {
+            run.sacred_shares[proto.name()] = 1.0;
+          }
+        }
+      } else {
+        const int level = character.proto().level();
+        const int sacred_power = character.sacred_power();
+        if (Exact() || level != run.sacred_level ||
+            (Policy().sacred_force && sacred_power != run.sacred_power) ||
+            run.seconds - run.sacred_seconds >=
+                kSacredRemeasureDays * kDaySeconds) {
+          run.sacred_shares = SacredShares(MeasureSacredAreas(run.state));
+          run.sacred_level = level;
+          run.sacred_power = sacred_power;
+          run.sacred_seconds = run.seconds;
+        }
+      }
+    }
+    if (available) {
+      if (run.econ.symbol_daily_mult <= 1) {
+        const std::vector<DailyReward> claimable =
+            ClaimableSymbols(character, run.state.equips, run.sacred_shares);
+        if (ClaimDailies(run.state.character, run.state.equips, now,
+                         run.sacred_shares)) {
+          for (const DailyReward& reward : claimable) {
+            run.climb.econ.symbol_copies_claimed += reward.copies;
+          }
+        } else if (!claimable.empty()) {
+          ++run.climb.econ.daily_symbols_blocked_bag_full;
+        }
+      } else {
+        const std::vector<DailyReward> claimable =
+            ClaimableSymbols(character, run.state.equips, run.sacred_shares);
+        if (claimable.empty() ||
+            run.state.character.inventory().room() <
+                static_cast<int>(claimable.size())) {
+          if (!claimable.empty()) {
+            ++run.climb.econ.daily_symbols_blocked_bag_full;
+          }
+        } else {
+          for (const DailyReward& reward : claimable) {
+            const int cap = 1 + SymbolExpRoom(*reward.proto, 1);
+            const int copies =
+                std::min(cap, reward.copies * run.econ.symbol_daily_mult);
+            run.state.character.PickUp(std::make_unique<EquipInstance>(
+                *reward.proto, PackedSymbol(*reward.proto, copies)));
+            run.climb.econ.symbol_copies_claimed += copies;
+          }
+          run.state.character.RecordDailiesClaim(now);
+        }
+      }
+    }
+  }
   if (absl::GetFlag(FLAGS_fid_daily_exp) && run.stop_level == kMaxLevel) {
     const int day = static_cast<int>(run.seconds / kDaySeconds);
     while (run.fid_last_exp_day < day) {
@@ -3666,7 +4097,7 @@ void Restock(Session& run) {
   Retool(run.state, run.path, &run.taken, run.maps, run.window, run.step,
          run.purse, run.shopper, run.scout, run.planned, run.toggles,
          run.matrix, run.mapped, run.climb.ledger, &run.ring_memo,
-         FamiliarPricesFor(run));
+         FamiliarPricesFor(run), run.econ, run.climb.econ);
   if (run.climb.ledger.buffs.bought > buff_unlocks_before) {
     NoteBuffsBought(run);
     for (std::pair<const std::string, FightState>& entry : run.fights) {
@@ -3699,7 +4130,9 @@ double FarmRate(Session& run, const DropBasis& basis) {
     return 0.0;
   }
   return MesoPerSecondFor(
-      run.state, CrowdFor(run.state, basis, params, yield.kills_per_second));
+             run.state,
+             CrowdFor(run.state, basis, params, yield.kills_per_second)) *
+         MesoIncomeScale();
 }
 
 // What taking `step` is worth in meso, net of the farming it costs: the map's
@@ -3956,7 +4389,8 @@ void ConsiderAlts(Session& run) {
   WearAlts(run.state, run.alts, &run.legion_mules, run.power,
            run.seconds / kDaySeconds);
   run.alt_debt += best->seconds;
-  int64_t kept = std::max<int64_t>(0, best->meso);
+  int64_t kept =
+      run.econ.unlimited_meso ? 0 : std::max<int64_t>(0, best->meso);
   run.state.character.AddMeso(kept);
   run.climb.ledger.alt_meso += kept;
   run.purse.Note(run.state.character);
@@ -3966,6 +4400,30 @@ void ConsiderAlts(Session& run) {
 
 // Charges `farmed` seconds to the current map and closes any day the clock
 // just passed.
+void RecordDayPowerSnap(Session& run, int day) {
+  for (const DayPowerSnap& existing : run.climb.econ.day_snaps) {
+    if (existing.day == day) {
+      return;
+    }
+  }
+  const CharacterInstance& character = run.state.character;
+  DayPowerSnap snap;
+  snap.day = day;
+  snap.boss_cp =
+      CharacterCombatPower(character, run.state.skills, Activity::kBossing);
+  snap.gms_cp =
+      GmsCharacterCombatPower(character, run.state.skills, Activity::kBossing);
+  snap.dpm_chaos_kalos = MeasureLiveBossDpm(run.state, "kalos", "Chaos");
+  snap.meso_held = character.meso();
+  snap.meso_earned = run.purse.earned;
+  snap.stars_mean = MeanBossStars(character);
+  snap.arcane_force =
+      OwnedArcaneForce(character, run.state.skills, Activity::kBossing);
+  snap.sacred_power = character.sacred_power();
+  snap.level = character.proto().level();
+  run.climb.econ.day_snaps.push_back(snap);
+}
+
 void NoteFarmed(Session& run, double farmed) {
   run.climb.map_seconds[run.state.current_map] += farmed;
   std::vector<int64_t>& days = run.climb.earned_by_day;
@@ -4034,6 +4492,103 @@ void NoteFarmed(Session& run, double farmed) {
                                  &run.legion_mules);
       }
     }
+    if (AnyEconStatsEnabled()) {
+      const int day = day_num;
+      const bool late = day >= 120;
+      const int64_t held = character.meso();
+      const int64_t day_earned = run.purse.earned - run.prev_day_earned;
+      const int64_t day_spent = run.purse.spent - run.prev_day_spent;
+      run.prev_day_earned = run.purse.earned;
+      run.prev_day_spent = run.purse.spent;
+      EconMetrics& m = run.climb.econ;
+      const GearShopper::ShelfSnapshot& snap = run.shopper.last_shelf();
+      if (snap.has_unaffordable_offer) {
+        ++m.days_wanted_unaffordable;
+        if (late) {
+          ++m.days_wanted_unaffordable_120;
+        }
+      } else if (held > 0) {
+        ++m.days_no_offer_with_meso;
+        if (late) {
+          ++m.days_no_offer_with_meso_120;
+          if (held >= 1'000'000'000LL) {
+            ++m.days_no_offer_ge1b_120;
+          }
+          if (held >= 10'000'000'000LL) {
+            ++m.days_no_offer_ge10b_120;
+          }
+          if (held >= 100'000'000'000LL) {
+            ++m.days_no_offer_ge100b_120;
+          }
+        }
+      }
+      if (late) {
+        if (day_earned > 0) {
+          if (held > day_earned) {
+            ++m.days_held_gt_1d_120;
+          }
+          if (held > 7 * day_earned) {
+            ++m.days_held_gt_7d_120;
+          }
+          if (held > 30 * day_earned) {
+            ++m.days_held_gt_30d_120;
+          }
+        }
+        if (day_spent == 0) {
+          ++m.days_zero_spend_120;
+        }
+        m.star_slot_days_blocked_by_meso_120 += snap.star_slots_blocked_by_meso;
+        m.star_slot_days_penalized_no_spare_120 +=
+            snap.star_slots_penalized_no_spare;
+        m.star_slot_days_blocked_no_spare_120 += snap.star_slots_blocked_no_spare;
+        m.star_slot_days_capped_no_spare_120 += snap.star_slots_capped_no_spare;
+        m.slot_days_waiting_trace_120 += snap.waiting_traces;
+      }
+      m.star_slot_days_blocked_no_spare += snap.star_slots_blocked_no_spare;
+      m.star_slot_days_capped_no_spare += snap.star_slots_capped_no_spare;
+      if (snap.waiting_traces > 0) {
+        ++m.days_with_waiting_trace;
+        if (late) {
+          ++m.days_with_waiting_trace_120;
+        }
+      }
+      if (character.inventory().full()) {
+        if (m.bag_first_full_day == 0) {
+          m.bag_first_full_day = day;
+        }
+        ++m.days_bag_full;
+        if (late) {
+          ++m.days_bag_full_120;
+        }
+      }
+      const int64_t boss_cp_now =
+          CharacterCombatPower(character, run.state.skills, Activity::kBossing);
+      if (boss_cp_now > m.peak_boss_cp) {
+        m.peak_boss_cp = boss_cp_now;
+        m.peak_boss_cp_day = day;
+      }
+      m.power_now_max =
+          std::max(m.power_now_max, static_cast<double>(PowerNow(run.state)));
+      if (m.hexa_maxed_day == 0 &&
+          character.proto().job_stage() >= kSixthJobStage) {
+        int hsum = 0;
+        int hmax = 0;
+        for (const auto& [skey, skill] : run.state.skills) {
+          if (skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED &&
+              character.HasBookFor(skill)) {
+            hsum += character.skill_level(skill);
+            hmax += std::min(skill.max_level(),
+                             MaxHexaNodeLevel(skill.hexa_node()));
+          }
+        }
+        if (hmax > 0 && hsum >= hmax) {
+          m.hexa_maxed_day = day;
+        }
+      }
+      if (day == 120 || day == 180 || day == 270 || day == 365) {
+        RecordDayPowerSnap(run, day);
+      }
+    }
   }
 }
 
@@ -4063,12 +4618,34 @@ void BeginClimb(Session& run, ClimbCursor& cursor) {
 }
 
 // Skips the run ahead by `horizon` and pays out what the stretch earned.
+void ApplyCombatBonuses(Session& run, const RewardTally& tally) {
+  ApplyMesoBonus(run.state.character, run.econ, run.climb.econ, tally.meso);
+  const int64_t ee = ExtraScaled(tally.sol_erda_energy, run.econ.hexa_mult);
+  const int64_t ef = ExtraScaled(tally.sol_erda_fragments, run.econ.hexa_mult);
+  if (ee > 0) {
+    run.state.character.AddSolErdaEnergy(ee);
+    run.climb.econ.hexa_energy_bonus += ee;
+  }
+  if (ef > 0) {
+    run.state.character.AddSolErdaFragments(ef);
+    run.climb.econ.hexa_fragments_bonus += ef;
+  }
+  if (run.state.character.v_points() >= kMaxVPoints) {
+    ++run.climb.econ.v_points_capped_hits;
+  }
+  if (run.state.character.familiars().exp() >= kFamiliarExpCap) {
+    ++run.climb.econ.familiar_exp_capped_hits;
+  }
+}
+
 void EarnOver(Session& run, const CombatParams& params, const Yield& yield,
               double horizon, ClimbCursor& cursor) {
   double farmed = PayAltDebt(run, horizon);
   std::vector<int64_t> kills = KillsOver(yield, farmed, &cursor.carry);
-  AwardCombatRewards(run.state, params, kills);
+  const RewardTally tally = AwardCombatRewards(run.state, params, kills);
+  ApplyCombatBonuses(run, tally);
   NoteTokenChances(params, kills, run.climb);
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   // The stretch is skipped rather than ticked, so potions are charged for it
   // here; AdvanceCombat, which does it in the game, never runs.
   DrinkBuffs(run.state, farmed, &run.climb.ledger.buffs);
@@ -5023,7 +5600,8 @@ void ClimbToCap(Session& run) {
     // player's next look. Nothing else changes in between.
     const Character& proto = run.state.character.proto();
     double to_level =
-        (ExpToNextLevel(cursor.level) - proto.exp()) / yield.exp_per_second;
+        (ExpToNextLevel(cursor.level) - proto.exp()) /
+        (yield.exp_per_second * std::max(1, run.econ.exp_mult));
     double horizon = std::min(std::max(to_level, run.step),
                               std::max(run.next_look - run.seconds, run.step));
     horizon = std::min(horizon, give_up - run.seconds);
@@ -5071,7 +5649,10 @@ void ClimbToCap(Session& run) {
 // in the climb's Retool: it holds 128 stacks, and twenty days of drops fill it.
 void RestockAtCap(Session& run, const CombatParams& params,
                   const Yield& yield) {
-  run.climb.ledger.etc_sales += SellDrops(run.state.character);
+  const int64_t etc = SellDrops(run.state.character);
+  run.climb.ledger.etc_sales +=
+      etc + ApplyMesoBonus(run.state.character, run.econ, run.climb.econ, etc);
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   if (Policy().fix_bag_overflow) {
     CollectSymbols(run.state.character);
   }
@@ -5091,6 +5672,7 @@ void RestockAtCap(Session& run, const CombatParams& params,
   NoteBuffsBought(run);
   SetShopperIncome(run, params, yield);
   run.purse.Note(run.state.character);
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   int64_t before_shelf = run.state.character.meso();
   Outfit(run.state, /*budget=*/true);
   run.climb.ledger.gear_bought +=
@@ -5098,23 +5680,30 @@ void RestockAtCap(Session& run, const CombatParams& params,
   WearSkillRings(
       run.state, [&run](GameState& inner) { return run.shopper.Power(inner); },
       &run.ring_memo);
+  if (run.econ.exp_mult > 1) {
+    SpendSolErda(run.state, run.shopper, run.matrix, run.climb.ledger);
+  }
   // Before the shopper, so a trace doesn't take a slot one of them would fill.
   run.climb.ledger.dropped_scrolls += UseDroppedScrolls(run.state);
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   SpendOnFamiliars(run.state, run.shopper, FamiliarPricesFor(run),
                    run.climb.ledger);
-  GearSpend cap_spent = run.shopper.Spend(run.state);
+  const GearSpend pass_spend = run.shopper.Spend(run.state);
   ++run.climb.ledger.looks;
-  if (cap_spent.meso() == 0 && recovered.meso() == 0 &&
-      cap_spent.consumable_unlocks == 0) {
+  if (pass_spend.meso() == 0 && recovered.meso() == 0 &&
+      pass_spend.consumable_unlocks == 0) {
     ++run.climb.ledger.zero_spend_looks;
   }
-  if (cap_spent.consumable_unlocks > 0) {
-    run.climb.ledger.buffs.bought += cap_spent.consumable_unlocks;
+  if (pass_spend.consumable_unlocks > 0) {
+    run.climb.ledger.buffs.bought += pass_spend.consumable_unlocks;
     NoteBuffsBought(run);
     for (std::pair<const std::string, FightState>& entry : run.fights) {
       entry.second.lost = false;
     }
   }
+  ApplyMesoBonus(run.state.character, run.econ, run.climb.econ,
+                 pass_spend.sold);
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   if (Policy().fix_bag_overflow &&
       DailiesAvailable(run.state.character.DailiesClaimedAt(),
                        kSimEpoch + static_cast<int64_t>(run.seconds))) {
@@ -5206,7 +5795,9 @@ void FarmAtCap(Session& run) {
     jump = std::max(jump, run.step);
     double farmed = PayAltDebt(run, jump);
     std::vector<int64_t> kills = KillsOver(yield, farmed, &carry);
-    AwardCombatRewards(run.state, params, kills);
+    const RewardTally tally = AwardCombatRewards(run.state, params, kills);
+    ApplyCombatBonuses(run, tally);
+    TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
     DrinkBuffs(run.state, farmed, &run.climb.ledger.buffs);
     run.purse.Note(run.state.character);
     run.seconds += jump;
@@ -5247,6 +5838,19 @@ std::string ClimbSettings() {
       absl::GetFlag(FLAGS_policy_safe_stars), ";",
       absl::GetFlag(FLAGS_policy_sacred_force), ";",
       absl::GetFlag(FLAGS_policy_hexa_ia_legion), ";",
+      absl::GetFlag(FLAGS_econ_meso_mult), ";",
+      absl::GetFlag(FLAGS_econ_unlimited_meso), ";",
+      absl::GetFlag(FLAGS_econ_max_rolls_per_offer), ";",
+      absl::GetFlag(FLAGS_econ_free_star_replacement), ";",
+      absl::GetFlag(FLAGS_econ_grandis_currency), ";",
+      absl::GetFlag(FLAGS_econ_bellona_currency_rolls), ";",
+      absl::GetFlag(FLAGS_econ_boss_drop_mult), ";",
+      absl::GetFlag(FLAGS_econ_boss_clears_per_day), ";",
+      absl::GetFlag(FLAGS_econ_symbol_daily_mult), ";",
+      absl::GetFlag(FLAGS_econ_full_sacred_shares), ";",
+      absl::GetFlag(FLAGS_econ_max_symbols), ";",
+      absl::GetFlag(FLAGS_econ_hexa_mult), ";",
+      absl::GetFlag(FLAGS_econ_exp_mult), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
 
@@ -5417,7 +6021,7 @@ void AddWhereStats(RunStats& stats, const Climb& climb,
   for (const auto& [key, log] : climb.bosses) {
     stats.Add(absl::StrCat("boss_attempts/", log.label), log.attempts);
     stats.Add(absl::StrCat("boss_clears/", log.label), log.clears);
-    if (AnyFidelityFlagEnabled()) {
+    if (AnyFidelityFlagEnabled() || AnyEconStatsEnabled()) {
       stats.Add(absl::StrCat("boss_best_done/", log.label), log.best_done);
     }
     if (log.first_clear_seconds >= 0.0) {
@@ -5461,6 +6065,183 @@ RunStats StatsOf(const Catalogs& catalogs, const Session& run,
   AddHyperStats(stats, character);
   AddWhereStats(stats, climb, catalogs);
 
+  if (AnyEconStatsEnabled()) {
+  const EconMetrics& m = climb.econ;
+  const GearSpend& g = climb.ledger.gear;
+  stats.Add("econ/meso_bonus_added", static_cast<double>(m.meso_bonus_added));
+  stats.Add("econ/meso_unlimited_refilled",
+            static_cast<double>(m.meso_unlimited_refilled +
+                                g.unlimited_meso_refilled));
+  stats.Add("econ/meso_refused_offers", g.meso_refused_offers);
+  stats.Add("econ/free_replacements", g.free_replacements);
+  stats.Add("econ/free_replacements_no_spare", g.free_replacements_no_spare);
+  stats.Add("econ/free_replacements_bag_full", g.free_replacements_bag_full);
+  stats.Add("econ/roll_cap_hits", g.roll_cap_hits);
+  stats.Add("econ/weapon_star_stops_no_spare", g.weapon_star_stops_no_spare);
+  stats.Add("econ/booms_unrecovered_no_spare", g.booms_unrecovered_no_spare);
+  stats.Add("econ/booms_unrecovered_bag_full", g.booms_unrecovered_bag_full);
+  stats.Add("econ/hexa_energy_bonus", static_cast<double>(m.hexa_energy_bonus));
+  stats.Add("econ/hexa_fragments_bonus",
+            static_cast<double>(m.hexa_fragments_bonus));
+  stats.Add("econ/symbol_copies_claimed",
+            static_cast<double>(m.symbol_copies_claimed));
+  stats.Add("econ/boss_clears_total", static_cast<double>(m.boss_clears_total));
+  stats.Add("econ/boss_time_days", m.boss_time_seconds / kDaySeconds);
+  stats.Add("econ/boss_items_dropped",
+            static_cast<double>(m.boss_items_dropped));
+  for (const auto& [k, v] : m.grandis_dropped) {
+    stats.Add(absl::StrCat("econ/grandis_dropped/", k), static_cast<double>(v));
+  }
+  stats.Add("econ/power_now_max", m.power_now_max);
+  stats.Add("econ/boss_cp_max", static_cast<double>(m.peak_boss_cp));
+  stats.Add("econ/boss_cp_max_day", m.peak_boss_cp_day);
+  stats.Add("econ/bag_first_full_day", m.bag_first_full_day);
+  stats.Add("econ/days_bag_full", m.days_bag_full);
+  stats.Add("econ/days_bag_full_120", m.days_bag_full_120);
+  stats.Add("econ/daily_symbols_blocked_bag_full",
+            m.daily_symbols_blocked_bag_full);
+  stats.Add("econ/hexa_maxed_day", m.hexa_maxed_day);
+  stats.Add("econ/v_points_capped_hits", m.v_points_capped_hits);
+  stats.Add("econ/familiar_exp_capped_hits", m.familiar_exp_capped_hits);
+  stats.Add("econ/days_wanted_unaffordable", m.days_wanted_unaffordable);
+  stats.Add("econ/days_wanted_unaffordable_120",
+            m.days_wanted_unaffordable_120);
+  stats.Add("econ/days_no_offer_with_meso", m.days_no_offer_with_meso);
+  stats.Add("econ/days_no_offer_with_meso_120", m.days_no_offer_with_meso_120);
+  stats.Add("econ/days_no_offer_ge1b_120", m.days_no_offer_ge1b_120);
+  stats.Add("econ/days_no_offer_ge10b_120", m.days_no_offer_ge10b_120);
+  stats.Add("econ/days_no_offer_ge100b_120", m.days_no_offer_ge100b_120);
+  stats.Add("econ/days_held_gt_1d_120", m.days_held_gt_1d_120);
+  stats.Add("econ/days_held_gt_7d_120", m.days_held_gt_7d_120);
+  stats.Add("econ/days_held_gt_30d_120", m.days_held_gt_30d_120);
+  stats.Add("econ/days_zero_spend_120", m.days_zero_spend_120);
+  stats.Add("econ/days_with_waiting_trace", m.days_with_waiting_trace);
+  stats.Add("econ/days_with_waiting_trace_120", m.days_with_waiting_trace_120);
+  stats.Add("econ/slot_days_waiting_trace_120", m.slot_days_waiting_trace_120);
+  stats.Add("econ/star_slot_days_blocked_no_spare",
+            m.star_slot_days_blocked_no_spare);
+  stats.Add("econ/star_slot_days_blocked_no_spare_120",
+            m.star_slot_days_blocked_no_spare_120);
+  stats.Add("econ/star_slot_days_capped_no_spare",
+            m.star_slot_days_capped_no_spare);
+  stats.Add("econ/star_slot_days_capped_no_spare_120",
+            m.star_slot_days_capped_no_spare_120);
+  stats.Add("econ/star_slot_days_penalized_no_spare_120",
+            m.star_slot_days_penalized_no_spare_120);
+  stats.Add("econ/star_slot_days_blocked_by_meso_120",
+            m.star_slot_days_blocked_by_meso_120);
+  for (const DayPowerSnap& s : m.day_snaps) {
+    stats.Add(absl::StrCat("power/boss_cp_day_", s.day),
+              static_cast<double>(s.boss_cp));
+    stats.Add(absl::StrCat("power/gms_cp_day_", s.day),
+              static_cast<double>(s.gms_cp));
+    stats.Add(absl::StrCat("power/dpm_chaos_kalos_day_", s.day),
+              s.dpm_chaos_kalos);
+    stats.Add(absl::StrCat("meso/held_day_", s.day),
+              static_cast<double>(s.meso_held));
+    if (s.day != 120) {
+      stats.Add(absl::StrCat("meso/earned_by_day_", s.day),
+                static_cast<double>(s.meso_earned));
+    }
+    stats.Add(absl::StrCat("stars/mean_day_", s.day), s.stars_mean);
+    stats.Add(absl::StrCat("force/arcane_day_", s.day), s.arcane_force);
+    stats.Add(absl::StrCat("force/sacred_day_", s.day), s.sacred_power);
+    if (s.day == 120) {
+      stats.Add("level/by_day_120", s.level);
+    }
+  }
+  const std::pair<const char*, const char*> targets[] = {
+      {"kalos", "Chaos"},    {"kaling", "Hard"}, {"first_adversary", "Hard"},
+      {"seren", "Extreme"},  {"black_mage", "Extreme"}, {"bellona", "Normal"},
+      {"kalos", "Normal"},   {"kaling", "Normal"},
+  };
+  for (const auto& [bkey, dname] : targets) {
+    double req = 0.0;
+    const double dpm = MeasureLiveBossDpm(run.state, bkey, dname, &req);
+    stats.Add(absl::StrCat("dpm_end/", bkey, "_", dname), dpm);
+    stats.Add(absl::StrCat("dpm_end_req/", bkey, "_", dname), req);
+  }
+  int boss_pieces = 0;
+  int boss_stars = 0;
+  int boss_min = 99;
+  int boss_max = 0;
+  int ge_17 = 0;
+  int ge_22 = 0;
+  int arcane_sum = 0;
+  int sacred_sum = 0;
+  int eternal_worn = 0;
+  int pitched_worn = 0;
+  for (const auto& [slot, item] : character.equipped(kBossGear)) {
+    if (IsArcaneSymbol(item->prototype())) {
+      arcane_sum += SymbolLevel(item->equip_state());
+      continue;
+    }
+    if (IsSacredSymbol(item->prototype())) {
+      if (!IsGrandSacredSymbol(item->prototype())) {
+        sacred_sum += SymbolLevel(item->equip_state());
+      }
+      continue;
+    }
+    const std::string set_label = SetLabelOf(run.state, item->prototype());
+    if (set_label == "Eternal") {
+      ++eternal_worn;
+    } else if (set_label == "Pitched") {
+      ++pitched_worn;
+    }
+    if (Supports(item->prototype(), UPGRADE_STAR_FORCE) &&
+        item->max_stars() > 0) {
+      ++boss_pieces;
+      const int st = item->stars();
+      boss_stars += st;
+      boss_min = std::min(boss_min, st);
+      boss_max = std::max(boss_max, st);
+      ge_17 += st >= 17 ? 1 : 0;
+      ge_22 += st >= 22 ? 1 : 0;
+      stats.Add(absl::StrCat("stars/slot_",
+                             WithoutPrefix(EquipSlot_Name(slot), "EQUIP_SLOT_")),
+                st);
+    }
+  }
+  stats.Add("stars/boss_worn_count", boss_pieces);
+  stats.Add("stars/boss_mean",
+            boss_pieces == 0 ? 0.0
+                             : static_cast<double>(boss_stars) / boss_pieces);
+  stats.Add("stars/boss_min", boss_pieces == 0 ? 0 : boss_min);
+  stats.Add("stars/boss_max", boss_max);
+  stats.Add("stars/count_ge_17", ge_17);
+  stats.Add("stars/count_ge_22", ge_22);
+  stats.Add("stars/eternal_worn", eternal_worn);
+  stats.Add("stars/pitched_worn", pitched_worn);
+  stats.Add("stars/waiting_traces", run.shopper.waiting_count());
+  stats.Add("stars/waiting_traces_with_spare",
+            run.shopper.waiting_with_spare_count(run.state));
+  stats.Add("econ/symbols_arcane_sum", arcane_sum);
+  stats.Add("econ/symbols_sacred_sum", sacred_sum);
+  stats.Add("level/end", character.proto().level());
+  stats.Add("bag/equip_used", character.inventory().size());
+  int bank_used = 0;
+  for (int page = 0; page < kBankPages; ++page) {
+    bank_used += run.state.account.bank().page(page).size();
+  }
+  stats.Add("bag/bank_used", bank_used);
+  int hexa_sum = 0;
+  int hexa_max = 0;
+  for (const auto& [skey, skill] : run.state.skills) {
+    if (skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED &&
+        character.HasBookFor(skill)) {
+      hexa_sum += character.skill_level(skill);
+      hexa_max += std::min(skill.max_level(), MaxHexaNodeLevel(skill.hexa_node()));
+    }
+  }
+  stats.Add("hexa/nodes_sum", hexa_sum);
+  stats.Add("hexa/nodes_max", hexa_max);
+  int hexa_stat_sum = 0;
+  for (const HexaStatNode& node : character.hexa_stats().nodes()) {
+    hexa_stat_sum +=
+        node.primary_level() + node.first_level() + node.second_level();
+  }
+  stats.Add("hexa/stat_levels_sum", hexa_stat_sum);
+  }
   // Live-character day-365 telemetry (with Legion & links still attached,
   // avoiding the RestoreFrom drop in FinalDpm/PrintCharacterSheet). Emitted
   // only when at least one --fid_* switch is enabled so default output stays
@@ -5662,7 +6443,10 @@ Climb Play(const Catalogs& catalogs, Job branch,
   GameState state = NewState(catalogs, seed);
   // A plain field rather than a constructor argument, so a sim that fights
   // bosses must opt in. This one runs the dailies.
+  const EconConfig econ = EconConfigFromFlags();
   state.bosses = catalogs.bosses;
+  state.exp_multiplier = econ.exp_mult;
+  ApplyBossEconomy(econ, catalogs.items, state.bosses);
   Climb climb;
   climb.fid_boss_sol_erda_edits = g_fid_boss_sol_erda_edits;
   climb.fid_boss_minor_edits = g_fid_boss_minor_edits;
@@ -5679,6 +6463,9 @@ Climb Play(const Catalogs& catalogs, Job branch,
   const BuffMode buff_mode = BuffModeFromFlag();
   plan.buy_consumables =
       buff_mode == BuffMode::kAuto || buff_mode == BuffMode::kBuy;
+  plan.free_star_replacement = econ.free_star_replacement;
+  plan.unlimited_meso = econ.unlimited_meso;
+  plan.max_rolls_per_offer = econ.max_rolls_per_offer;
   if (absl::GetFlag(FLAGS_hold_dropped_scrolls)) {
     plan.holds = [&climb, &state](const std::string& paid_with) {
       return FightsClearedDrop(climb, state, paid_with);
@@ -5704,6 +6491,8 @@ Climb Play(const Catalogs& catalogs, Job branch,
   run.seed = seed;
   climb.seed = seed;
   run.ladders = ladders;
+  run.econ = econ;
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   if (!absl::GetFlag(FLAGS_baseline_dump).empty()) {
     run.baseline_catalogs = &catalogs;
     run.baseline_snap_days = ParseDayList(absl::GetFlag(FLAGS_snapshot_days));
@@ -5733,6 +6522,18 @@ Climb Play(const Catalogs& catalogs, Job branch,
                  BranchName(branch).c_str(), seed, climbing.count(),
                  farming.count());
   }
+  if (run.seconds >= 365.0 * kDaySeconds - 60.0) {
+    RecordDayPowerSnap(run, 365);
+  }
+  const int64_t end_cp =
+      CharacterCombatPower(state.character, state.skills, Activity::kBossing);
+  if (end_cp > climb.econ.peak_boss_cp) {
+    climb.econ.peak_boss_cp = end_cp;
+    climb.econ.peak_boss_cp_day =
+        static_cast<int>(run.seconds / kDaySeconds);
+  }
+  climb.econ.power_now_max =
+      std::max(climb.econ.power_now_max, static_cast<double>(PowerNow(state)));
   // Read the shopper's lifetime totals where every run ends, not where the
   // endgame section does: it spends at every level of the climb, and a run that
   // never reaches the cap would report none of it.
@@ -5827,6 +6628,8 @@ AltLadder ClimbAlt(const Catalogs& catalogs, Job branch,
   GameState state = NewState(catalogs, seed);
   state.inactive_characters.emplace_back().mutable_character()->set_level(
       kLinkRungLevels[kLinkRungsPerLine - 1]);
+  const EconConfig econ = EconConfigFromFlags();
+  state.exp_multiplier = econ.exp_mult;
   Climb climb;
   GearPlan plan;
   plan.star_ceiling = absl::GetFlag(FLAGS_star_ceiling);
@@ -5835,12 +6638,16 @@ AltLadder ClimbAlt(const Catalogs& catalogs, Job branch,
   plan.clean_slates = absl::GetFlag(FLAGS_clean_slates);
   plan.cubes = false;
   plan.flames = false;
+  plan.unlimited_meso = econ.unlimited_meso;
+  plan.max_rolls_per_offer = econ.max_rolls_per_offer;
   Session run = {state,          maps,
                  PathTo(branch), 0,
                  Purse(),        GearShopper(plan),
                  WeaponScout(),  PlanKey(),
                  ToggleChoice(), MapChoice(),
                  climb};
+  run.econ = econ;
+  TopUpUnlimitedMeso(run.state.character, run.econ, run.climb.econ);
   run.step = absl::GetFlag(FLAGS_step);
   run.window = {absl::GetFlag(FLAGS_settle_beats),
                 absl::GetFlag(FLAGS_measure_seconds)};

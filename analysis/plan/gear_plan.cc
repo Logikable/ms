@@ -1,6 +1,7 @@
 #include "analysis/plan/gear_plan.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -379,6 +380,46 @@ bool AwaitsDroppedScroll(const GameState& state, const EquipPrototype& proto,
   return false;
 }
 
+constexpr int64_t kUnlimitedMesoTarget = 1'000'000'000'000'000'000LL;
+constexpr int64_t kUnlimitedMesoFloor = 500'000'000'000'000'000LL;
+
+void RefillUnlimitedMeso(CharacterInstance& character, bool enabled,
+                         GearSpend& spend) {
+  if (!enabled || character.meso() >= kUnlimitedMesoFloor) {
+    return;
+  }
+  const int64_t add = kUnlimitedMesoTarget - character.meso();
+  character.AddMeso(add);
+  spend.unlimited_meso_refilled += add;
+}
+
+int OfferCapKind(const GearShopper::Candidate& offer) {
+  if (offer.star) {
+    return 0;
+  }
+  if (offer.cube) {
+    return CubeOf(offer.cube_type).track == PotentialTrack::kMain ? 1 : 2;
+  }
+  if (offer.flame) {
+    return 3;
+  }
+  return -1;
+}
+
+std::array<int, 3> OfferCapKey(EquipSlot slot, StatPreset gear, int kind) {
+  return {static_cast<int>(slot), static_cast<int>(gear), kind};
+}
+
+bool IsCapped(const std::vector<std::array<int, 3>>& capped,
+              const GearShopper::Candidate& offer) {
+  const int kind = OfferCapKind(offer);
+  if (kind < 0) {
+    return false;
+  }
+  return std::find(capped.begin(), capped.end(),
+                   OfferCapKey(offer.slot, offer.gear, kind)) != capped.end();
+}
+
 // Lowest required_level currently worn across all slots of `slot`'s family on
 // both presets (0 if any slot is empty).
 int MinWornLevelForSlot(const CharacterInstance& character, EquipSlot slot) {
@@ -549,7 +590,8 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
           plan_.star_ceiling,
           EquipTabItem::MaxStarsForLevel(piece->prototype().required_level()));
       if (cap >= 22 && piece->stars() < 22 &&
-          (piece->stars() < 15 || CopiesFor(state, piece->prototype()) >= 1.0)) {
+          (piece->stars() < 15 || plan_.free_star_replacement ||
+           CopiesFor(state, piece->prototype()) >= 1.0)) {
         unfinished_under_22 = true;
         break;
       }
@@ -561,10 +603,6 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       }
     }
   }
-  // Risk the booms the copies at hand could recover from, and one more, as a
-  // player stars a piece with no spare: the trace that boom leaves waits for
-  // the tokens to buy a copy (see RecoverWaiting). Not the weapon: losing it
-  // ends all farming and bossing, so nothing would ever earn the copy.
   const double extra_copies =
       trace_restore_ != nullptr
           ? trace_restore_->AvailableRestores(item->prototype(),
@@ -572,34 +610,48 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
           : 0.0;
   const double raw_copies = CopiesFor(state, item->prototype()) + extra_copies;
   const double copies =
-      raw_copies + (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
-  // A piece no shop stocks, with no copy in hand to restore it from, costs more
-  // to lose than its sale price: until a copy drops, the slot loses everything
-  // it gives, which is what the shelf would charge for that much power. Priced
-  // at its sale price, a sweep boomed three Eternal Helms and fought a year in
-  // a level-90 hat and bare hands. With a copy held (copies counts one more,
-  // the boom risked without one), a boom only spends the copy.
-  double spare = static_cast<double>(SpareCost(item->prototype()));
-  if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
-      (safe ? raw_copies < 1.0 : copies < 2.0)) {
+      plan_.free_star_replacement
+          ? std::numeric_limits<double>::infinity()
+          : raw_copies + (safe || slot == EQUIP_SLOT_PRIMARY_WEAPON ? 0.0 : 1.0);
+  double spare = plan_.free_star_replacement
+                     ? 0.0
+                     : static_cast<double>(SpareCost(item->prototype()));
+  if (!plan_.free_star_replacement && item->prototype().shop_price() <= 0 &&
+      power_per_meso() > 0.0 && (safe ? raw_copies < 1.0 : copies < 2.0)) {
+    if (basis.gear == kBossGear && CanEverDestroy(item->prototype())) {
+      ++pending_star_penalized_no_spare_;
+    }
     const double without = PowerWith(state, basis.yard, basis.derived,
                                      Minus(basis.worn, item->stats()));
     spare = std::max(spare,
                      (basis.power - without) * basis.scale / power_per_meso());
   }
   const EquipStats now = item->StarForceStatGains(stars);
-  StarRunChoice run = BestStarRun(
-      level, stars, ceiling, spare, copies,
-      [&state, &basis, item, &now](int to) {
-        return PowerWith(
-                   state, basis.yard, basis.derived,
-                   Plus(basis.worn, Minus(item->StarForceStatGains(to), now))) -
-               basis.power;
-      });
-  if (run.to == 0 || run.cost <= 0.0) {
+  const auto gain_fn = [&state, &basis, item, &now](int to) {
+    return PowerWith(
+               state, basis.yard, basis.derived,
+               Plus(basis.worn, Minus(item->StarForceStatGains(to), now))) -
+           basis.power;
+  };
+  StarRunChoice run =
+      BestStarRun(level, stars, ceiling, spare, copies, gain_fn);
+  if (!plan_.free_star_replacement && basis.gear == kBossGear &&
+      std::isfinite(copies) && CanEverDestroy(item->prototype())) {
+    const StarRunChoice uncapped = BestStarRun(
+        level, stars, ceiling, spare, std::numeric_limits<double>::infinity(),
+        gain_fn);
+    if (run.to == 0 && uncapped.to > 0) {
+      ++pending_star_blocked_no_spare_;
+    } else if (run.to > 0 && uncapped.to > run.to) {
+      ++pending_star_capped_no_spare_;
+    }
+  }
+  if (run.to == 0 || run.cost <= 0.0 ||
+      run.cost >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
     return std::nullopt;
   }
-  if (safe && run.to > 22 && item->prototype().shop_price() <= 0 &&
+  if (safe && !plan_.free_star_replacement && run.to > 22 &&
+      item->prototype().shop_price() <= 0 &&
       raw_copies < StarForceBoomsCovering(stars, run.to, 0.75)) {
     return std::nullopt;
   }
@@ -959,6 +1011,9 @@ std::optional<GearShopper::Candidate> GearShopper::ConsumableOffer(
 }
 
 std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
+  pending_star_blocked_no_spare_ = 0;
+  pending_star_capped_no_spare_ = 0;
+  pending_star_penalized_no_spare_ = 0;
   Basis basis;
   basis.trace = TraceItem(state);
   basis.worn = WornAndGranted(state, basis.derived);
@@ -1310,11 +1365,15 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
     }
     const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
     if (need > spendable) {
+      ++spend.meso_refused_offers;
       if (offer.consumable != CONSUMABLE_TYPE_UNSPECIFIED) {
         // Every offer above this one already had its turn; hold back strictly
         // lower-ROI offers below so the purse saves for this permanent unlock.
         return nullptr;
       }
+      continue;
+    }
+    if (plan_.max_rolls_per_offer > 0 && IsCapped(capped_this_pass_, offer)) {
       continue;
     }
     if (BuyOffer(state, offer, spend)) {
@@ -1345,7 +1404,9 @@ bool GearShopper::BuyCube(GameState& state, EquipSlot slot, StatPreset gear,
       gear == kFarmGear && state.character.WornAt(kBossGear, slot) !=
                                state.character.WornAt(kFarmGear, slot);
   bool bought = false;
+  int rolls = 0;
   do {
+    RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
     if (state.character.meso() - shelf.cost < meso_reserve_) {
       break;
     }
@@ -1354,6 +1415,7 @@ bool GearShopper::BuyCube(GameState& state, EquipSlot slot, StatPreset gear,
       break;  // refused for meso or by the item
     }
     bought = true;
+    ++rolls;
     spend.cubes += shelf.cost;
     ++spend.cubes_bought;
     ++spend.bought_by_cube[which];
@@ -1363,6 +1425,13 @@ bool GearShopper::BuyCube(GameState& state, EquipSlot slot, StatPreset gear,
       ++spend.cubes_kept;
       ++spend.kept_by_cube[which];
       spend.farm_cubes_kept += farm;
+    }
+    if (plan_.max_rolls_per_offer > 0 && rolls >= plan_.max_rolls_per_offer &&
+        run.Continues(state)) {
+      ++spend.roll_cap_hits;
+      capped_this_pass_.push_back(OfferCapKey(
+          slot, gear, shelf.track == PotentialTrack::kMain ? 1 : 2));
+      break;
     }
   } while (run.Continues(state) &&
            !(!shelf.choose &&
@@ -1380,7 +1449,9 @@ bool GearShopper::BuyFlame(GameState& state, EquipSlot slot, FlameType flame,
   const Flame& shelf = FlameOf(flame);
   const int which = static_cast<int>(flame);
   bool bought = false;
+  int rolls = 0;
   do {
+    RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
     if (state.character.meso() - shelf.cost < meso_reserve_) {
       break;
     }
@@ -1394,12 +1465,19 @@ bool GearShopper::BuyFlame(GameState& state, EquipSlot slot, FlameType flame,
       break;  // refused for meso or by the item
     }
     bought = true;
+    ++rolls;
     spend.flames += shelf.cost;
     ++spend.bought_by_flame[which];
     ++spend.flames_by_slot[slot][which];
     if (!shelf.choose || run.Takes(state, *rolled)) {
       state.character.TakeFlame(slot, *rolled, kBossGear);
       ++spend.kept_by_flame[which];
+    }
+    if (plan_.max_rolls_per_offer > 0 && rolls >= plan_.max_rolls_per_offer &&
+        run.Continues(state)) {
+      ++spend.roll_cap_hits;
+      capped_this_pass_.push_back(OfferCapKey(slot, kBossGear, 3));
+      break;
     }
   } while (run.Continues(state) &&
            !(!shelf.choose &&
@@ -1423,8 +1501,12 @@ bool GearShopper::BuyScroll(GameState& state, const Candidate& candidate,
   // A grind attempts only with the meso for the slate a failure needs, so a
   // short purse leaves the slot open rather than spent.
   bool bought = false;
-  while (state.character.meso() - meso_reserve_ >=
-         static_cast<int64_t>(traces + slates) * trace->shop_price()) {
+  while (true) {
+    RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
+    if (state.character.meso() - meso_reserve_ <
+        static_cast<int64_t>(traces + slates) * trace->shop_price()) {
+      break;
+    }
     if (!state.character.Buy(*trace, traces) ||
         !state.character.SpendItem(kSpellTraceName, traces)) {
       return bought;  // the bag refused them, not a lack of meso
@@ -1460,13 +1542,25 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
   // Copy the prototype: a boom destroys the EquipInstance, and recovery needs
   // to know what was lost.
   EquipPrototype proto = item == nullptr ? EquipPrototype() : item->prototype();
+  int rolls = 0;
   while (true) {
+    RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
     item = Owned(state.character, owner, slot);
     if (item == nullptr) {
       // The last attempt destroyed it. The trace plus a spare copy rebuilds the
       // piece, several stars lower with its scrolls intact, and the run
       // continues from there. That loop is what the offer's price solved.
       if (!RecoverBoom(state, owner, proto, spend)) {
+        ++spend.booms_unrecovered_no_spare;
+        const bool can_afford_shop =
+            proto.shop_price() > 0 &&
+            state.character.meso() >= proto.shop_price();
+        const bool has_nonshop_spare =
+            proto.shop_price() <= 0 && CopiesFor(state, proto) >= 1.0;
+        if (state.character.inventory().full() &&
+            (can_afford_shop || has_nonshop_spare)) {
+          ++spend.booms_unrecovered_bag_full;
+        }
         const bool already_waiting = std::any_of(
             waiting_.begin(), waiting_.end(),
             [owner, &proto](const std::pair<StatPreset, EquipPrototype>& w) {
@@ -1482,10 +1576,16 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
     if (item->stars() >= to) {
       break;
     }
+    if (plan_.max_rolls_per_offer > 0 && rolls >= plan_.max_rolls_per_offer) {
+      ++spend.roll_cap_hits;
+      capped_this_pass_.push_back(OfferCapKey(slot, gear, 0));
+      break;
+    }
     // The run is priced on average booms, and a run can boom more. On the
     // weapon a boom with no copy to rebuild from ends every fight that would
     // earn one, so it stops short of any attempt that could.
-    if ((slot == EQUIP_SLOT_PRIMARY_WEAPON ||
+    if (!plan_.free_star_replacement &&
+        (slot == EQUIP_SLOT_PRIMARY_WEAPON ||
          (Policy().safe_stars && item->prototype().shop_price() <= 0)) &&
         EquipInstance::RateAt(item->stars()).destroy > 0 &&
         CopiesFor(state, item->prototype()) +
@@ -1494,6 +1594,9 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
                                                          state.equip_sets)
                      : 0.0) <
             1.0) {
+      if (slot == EQUIP_SLOT_PRIMARY_WEAPON) {
+        ++spend.weapon_star_stops_no_spare;
+      }
       break;
     }
     int64_t attempt =
@@ -1505,6 +1608,7 @@ bool GearShopper::BuyStar(GameState& state, EquipSlot slot, StatPreset gear,
     if (outcome == kStarForceNoMeso) {
       break;
     }
+    ++rolls;
     ++spend.star_attempts;
     spend.star_fails += outcome == kStarForceFail ? 1 : 0;
     spend.star_destroys += outcome == kStarForceDestroy ? 1 : 0;
@@ -1657,6 +1761,21 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
   if (trace_index < 0) {
     return false;
   }
+  if (plan_.free_star_replacement) {
+    const bool bag_full = state.character.inventory().full();
+    const bool had_spare =
+        spare_index >= 0 || CopiesFor(state, proto) >= 1.0;
+    state.character.RecoverTraceInPlace(trace_index);
+    ++spend.booms;
+    ++spend.free_replacements;
+    if (!had_spare) {
+      ++spend.free_replacements_no_spare;
+    }
+    if (bag_full) {
+      ++spend.free_replacements_bag_full;
+    }
+    return state.character.Equip(trace_index, owner);
+  }
   if (Policy().fix_bag_overflow && spare_index < 0 &&
       state.character.inventory().full()) {
     // Free bag room before withdrawing or buying a spare so a full bag never
@@ -1732,6 +1851,17 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
   }
   // RecoverTrace appends the restored piece, which is what goes back on.
   return state.character.Equip(state.character.inventory().size() - 1, owner);
+}
+
+int GearShopper::waiting_with_spare_count(const GameState& state) const {
+  int count = 0;
+  for (const std::pair<StatPreset, EquipPrototype>& entry : waiting_) {
+    if (entry.second.shop_price() > 0 ||
+        CopiesFor(state, entry.second) >= 1.0) {
+      ++count;
+    }
+  }
+  return count;
 }
 
 namespace {
@@ -2078,6 +2208,8 @@ void GearShopper::ApplySouls(GameState& state, GearSpend& spend) {
 GearSpend GearShopper::Spend(GameState& state) {
   GearSpend spend;
   splits_.reset();
+  capped_this_pass_.clear();
+  RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
   // Before anything spends the tokens a waiting piece's copy needs.
   RecoverWaiting(state, spend);
   SellSpares(state, spend);
@@ -2090,6 +2222,7 @@ GearSpend GearShopper::Spend(GameState& state) {
   std::vector<Candidate> shelf;
   int stale = 0;
   while (true) {
+    RefillUnlimitedMeso(state.character, plan_.unlimited_meso, spend);
     const bool fresh = shelf.empty() || stale >= kStaleBuys || Exact();
     if (fresh) {
       shelf = Shelf(state);
@@ -2098,6 +2231,28 @@ GearSpend GearShopper::Spend(GameState& state) {
     const Candidate* bought = BuyFrom(state, shelf, spend);
     if (bought == nullptr) {
       if (fresh) {
+        last_shelf_ = ShelfSnapshot{};
+        last_shelf_.waiting_traces = static_cast<int>(waiting_.size());
+        last_shelf_.star_slots_blocked_no_spare =
+            pending_star_blocked_no_spare_;
+        last_shelf_.star_slots_capped_no_spare = pending_star_capped_no_spare_;
+        last_shelf_.star_slots_penalized_no_spare =
+            pending_star_penalized_no_spare_;
+        for (const Candidate& offer : shelf) {
+          if (offer.gain <= 0.0 || offer.cost <= 0) {
+            continue;
+          }
+          last_shelf_.has_positive_offer = true;
+          const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
+          const int64_t spendable =
+              std::max<int64_t>(0, state.character.meso() - meso_reserve_);
+          if (need > spendable) {
+            last_shelf_.has_unaffordable_offer = true;
+            if (offer.star && offer.gear == kBossGear) {
+              ++last_shelf_.star_slots_blocked_by_meso;
+            }
+          }
+        }
         break;
       }
       shelf.clear();

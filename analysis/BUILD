@@ -481,3 +481,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "econ_config",
+    srcs = ["econ_config.cc"],
+    hdrs = ["econ_config.h"],
+    deps = [
+        "//src/protos:boss_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "@abseil-cpp//absl/strings",
+    ],
+)
+
+cc_test(
+    name = "econ_config_test",
+    size = "small",
+    srcs = ["econ_config_test.cc"],
+    deps = [
+        ":econ_config",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:item_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)

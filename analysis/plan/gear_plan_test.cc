@@ -555,6 +555,124 @@ TEST_F(GearPlanTest, SparesOfADropOnlyPieceWaitInTheBank) {
   EXPECT_GT(to, 15);
 }
 
+TEST_F(GearPlanTest, FreeStarReplacementRestoresWithoutConsumingSpare) {
+  EquipPrototype weapon = Sword();
+  weapon.set_required_level(200);
+  weapon.clear_shop_price();
+  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
+  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
+  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
+  Grow(200, weapon);
+  CharacterInstance& character = state_->character;
+  Equip twenty;
+  twenty.set_stars(20);
+  character.PickUp(std::make_unique<EquipInstance>(weapon, twenty));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = character.inventory().size() - 1; i >= 0; --i) {
+    if (character.inventory().equip_instance(i) != nullptr) {
+      character.SellEquip(i);
+    }
+  }
+  character.PickUp(std::make_unique<EquipInstance>(weapon));
+  ASSERT_EQ(character.inventory().size(), 1);
+  character.AddMeso(100'000'000'000'000LL);
+  GearPlan plan;
+  plan.free_star_replacement = true;
+  plan.cubes = false;
+  plan.flames = false;
+  GearShopper shopper(plan);
+  GearShopper::Candidate offer;
+  offer.slot = EQUIP_SLOT_PRIMARY_WEAPON;
+  offer.gear = kBossGear;
+  offer.star = true;
+  offer.star_to = 26;
+  GearSpend spend;
+  EXPECT_TRUE(shopper.Buy(*state_, offer, spend));
+  EXPECT_GT(spend.free_replacements, 0);
+  EXPECT_TRUE(spend.held_spares_used.empty());
+  EXPECT_EQ(shopper.waiting_count(), 0);
+  EXPECT_EQ(character.inventory().size(), 1) << "spare must remain unconsumed";
+  const EquipInstance* worn =
+      character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON);
+  ASSERT_NE(worn, nullptr);
+  EXPECT_EQ(worn->stars(), 26);
+}
+
+TEST_F(GearPlanTest, UnlimitedMesoAndDiagnosticsTrackConstraints) {
+  EquipPrototype weapon = Sword();
+  weapon.set_required_level(160);
+  weapon.set_shop_price(1000);
+  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
+  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
+  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
+  Grow(200, weapon);
+  CharacterInstance& character = state_->character;
+  character.SpendMeso(character.meso());
+  GearPlan base_plan;
+  base_plan.star_ceiling = 10;
+  base_plan.cubes = false;
+  base_plan.flames = false;
+  GearShopper broke(base_plan);
+  broke.Spend(*state_);
+  EXPECT_TRUE(broke.last_shelf().has_unaffordable_offer);
+  EXPECT_EQ(broke.last_shelf().star_slots_blocked_by_meso, 1);
+
+  GearPlan rich_plan = base_plan;
+  rich_plan.unlimited_meso = true;
+  rich_plan.max_rolls_per_offer = 200;
+  GearShopper rich(rich_plan);
+  const GearSpend spend = rich.Spend(*state_);
+  EXPECT_GT(spend.unlimited_meso_refilled, 0);
+  EXPECT_EQ(spend.meso_refused_offers, 0);
+  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON)->stars(),
+            10);
+  EXPECT_FALSE(rich.last_shelf().has_unaffordable_offer);
+}
+
+TEST_F(GearPlanTest, LastShelfReportsWeaponBlockedWithoutSpare) {
+  EquipPrototype weapon = Sword();
+  weapon.set_required_level(160);
+  weapon.clear_shop_price();
+  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
+  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
+  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
+  Grow(200, weapon);
+  CharacterInstance& character = state_->character;
+  Equip fifteen;
+  fifteen.set_stars(15);
+  character.PickUp(std::make_unique<EquipInstance>(weapon, fifteen));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = character.inventory().size() - 1; i >= 0; --i) {
+    if (character.inventory().equip_instance(i) != nullptr) {
+      character.SellEquip(i);
+    }
+  }
+  character.AddMeso(1'000'000'000'000LL);
+  GearPlan plan;
+  plan.star_ceiling = 20;
+  plan.cubes = false;
+  plan.flames = false;
+  GearShopper shopper(plan);
+  shopper.Spend(*state_);
+  EXPECT_EQ(shopper.last_shelf().star_slots_blocked_no_spare, 1);
+
+  EquipPrototype ring;
+  ring.set_name("Shop Ring");
+  ring.set_equip_slot(EQUIP_SLOT_RING);
+  ring.set_required_level(160);
+  ring.set_shop_price(1000);
+  ring.add_unsupported_upgrades(UPGRADE_SCROLL);
+  ring.add_unsupported_upgrades(UPGRADE_CUBE);
+  ring.add_unsupported_upgrades(UPGRADE_FLAME);
+  ring.mutable_base_stats()->set_str(10);
+  character.PickUp(std::make_unique<EquipInstance>(ring));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  character.SpendMeso(character.meso());
+  shopper.Shelf(*state_);  // sets power_per_meso > 0 from Shop Ring
+  shopper.Spend(*state_);
+  EXPECT_EQ(shopper.last_shelf().star_slots_penalized_no_spare, 1);
+}
+
 TEST_F(GearPlanTest, FixBagOverflowSellsMaxedSymbolsAndObsoleteGear) {
   Grow(260);
   CharacterInstance& character = state_->character;

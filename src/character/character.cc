@@ -3430,6 +3430,18 @@ int CharacterInstance::RecoverTrace(int trace_index, int base_item_index) {
   return recovery_stars;
 }
 
+int CharacterInstance::RecoverTraceInPlace(int trace_index) {
+  int recovery_stars =
+      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
+  EquipPrototype proto = inventory_[trace_index].prototype();
+  ::ms::Equip new_state = inventory_[trace_index].equip_state();
+  new_state.set_equip_name(proto.name());
+  new_state.set_stars(recovery_stars);
+  inventory_.set(trace_index,
+                 std::make_unique<EquipInstance>(proto, new_state));
+  return recovery_stars;
+}
+
 int CharacterInstance::RecoverTraceFree(int trace_index) {
   int recovery_stars =
       EquipInstance::RecoveryStars(inventory_[trace_index].stars());
