@@ -20,6 +20,7 @@
 #include "analysis/star_force_curve.h"
 #include "analysis/yardstick.h"
 #include "src/character/character_stats.h"
+#include "src/character/consumables.h"
 #include "src/character/exp_table.h"
 #include "src/character/force/arcane_force.h"
 #include "src/character/force/symbol.h"
@@ -732,6 +733,36 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
   return best;
 }
 
+std::optional<GearShopper::Candidate> GearShopper::ConsumableOffer(
+    GameState& state, const Basis& basis) {
+  if (!plan_.buy_consumables) {
+    return std::nullopt;
+  }
+  const ConsumableInfo* info =
+      ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+  if (info == nullptr ||
+      state.character.proto().level() < info->unlock_level ||
+      info->permanent_price <= 0 ||
+      state.character.ConsumableOwned(info->type) ||
+      state.character.ConsumableActive(info->type)) {
+    return std::nullopt;
+  }
+  state.character.ToggleConsumable(info->type);
+  DerivedStats with;
+  const EquipStats worn = WornAndGranted(state, with);
+  const double after = PowerWith(state, basis.yard, with, worn);
+  state.character.ToggleConsumable(info->type);
+  if (after <= basis.power) {
+    return std::nullopt;
+  }
+  Candidate offer;
+  offer.consumable = info->type;
+  offer.cost = info->permanent_price;
+  offer.outlay = info->permanent_price;
+  offer.gain = after - basis.power;
+  return offer;
+}
+
 std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
   Basis basis;
   basis.trace = TraceItem(state);
@@ -755,6 +786,10 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
   std::optional<Candidate> force_run = ForceRunOffer(state, basis);
   if (force_run.has_value()) {
     offers.push_back(*force_run);
+  }
+  std::optional<Candidate> consumable = ConsumableOffer(state, basis);
+  if (consumable.has_value()) {
+    offers.push_back(*consumable);
   }
   // Farm, split and cube offers come after the rest, which set what a meso is
   // worth. They pay in income, and only that rate lets it rank against damage.
@@ -1033,8 +1068,16 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
   const int64_t spendable =
       std::max<int64_t>(0, state.character.meso() - meso_reserve_);
   for (const Candidate& offer : offers) {
-    if (offer.gain <= 0.0 || offer.cost <= 0 ||
-        (offer.outlay > 0 ? offer.outlay : offer.cost) > spendable) {
+    if (offer.gain <= 0.0 || offer.cost <= 0) {
+      continue;
+    }
+    const int64_t need = offer.outlay > 0 ? offer.outlay : offer.cost;
+    if (need > spendable) {
+      if (offer.consumable != CONSUMABLE_TYPE_UNSPECIFIED) {
+        // Every offer above this one already had its turn; hold back strictly
+        // lower-ROI offers below so the purse saves for this permanent unlock.
+        return nullptr;
+      }
       continue;
     }
     if (BuyOffer(state, offer, spend)) {
@@ -1274,8 +1317,26 @@ bool GearShopper::BuySplit(GameState& state, EquipSlot slot, GearSpend& spend) {
   return true;
 }
 
+bool GearShopper::BuyConsumableOffer(GameState& state, ConsumableType type,
+                                     GearSpend& spend) {
+  const ConsumableInfo* info = ConsumableInfoFor(type);
+  if (info == nullptr || info->permanent_price <= 0 ||
+      state.character.meso() - info->permanent_price < meso_reserve_ ||
+      !state.character.BuyConsumable(type)) {
+    return false;
+  }
+  if (!state.character.ConsumableActive(type)) {
+    state.character.ToggleConsumable(type);
+  }
+  spend.consumable_unlocks += info->permanent_price;
+  return true;
+}
+
 bool GearShopper::BuyOffer(GameState& state, const Candidate& candidate,
                            GearSpend& spend) {
+  if (candidate.consumable != CONSUMABLE_TYPE_UNSPECIFIED) {
+    return BuyConsumableOffer(state, candidate.consumable, spend);
+  }
   if (candidate.split) {
     return BuySplit(state, candidate.slot, spend);
   }
@@ -1711,7 +1772,8 @@ GearSpend GearShopper::Spend(GameState& state) {
     }
     const EquipSlot slot = bought->slot;
     const bool everything =
-        bought->symbol || !bought->symbol_run.empty() || bought->split;
+        bought->symbol || !bought->symbol_run.empty() || bought->split ||
+        bought->consumable != CONSUMABLE_TYPE_UNSPECIFIED;
     if (everything) {
       shelf.clear();
       continue;

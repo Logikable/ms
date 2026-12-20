@@ -195,6 +195,7 @@ sim_binary(
         "//analysis:sim_jobs",
         "//analysis:sim_world",
         "//analysis:star_force_curve",
+        "//analysis:yardstick",
         "//analysis/plan:ability_plan",
         "//analysis/plan:alt_plan",
         "//analysis/plan:buff_plan",

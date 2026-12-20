@@ -11,6 +11,7 @@
 
 #include "analysis/sim_gear.h"
 #include "analysis/star_force_curve.h"
+#include "src/character/consumables.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
 #include "src/character/skill_placement.h"
@@ -689,6 +690,115 @@ TEST_F(GearPlanTest, FixBagOverflowSellsSparesOfFullExpUnleveledSymbol) {
   character.SpendMeso(character.meso());
   GearShopper{GearPlan()}.Spend(*state_);
   EXPECT_EQ(character.inventory().size(), 0);
+}
+
+TEST_F(GearPlanTest, Level230WithUnder10BStillBuysHigherRoiGearNotFrozen) {
+  GrowScrollableSword();
+  // Raise to Lv230 (Other Consumables unlock) with a boss target and <10B meso.
+  CharacterInstance& character = state_->character;
+  while (character.proto().level() < 230) {
+    character.LevelUp();
+  }
+  while (character.AllocateStat(STAT_FIELD_STR, 1)) {
+  }
+  Mob target = SnailMob();
+  target.set_name("Boss");
+  target.set_level(230);
+  target.set_max_hp(1'000'000'000'000LL);
+  target.set_boss(true);
+  target.set_pdr(50);
+  state_->mobs["boss"] = target;
+  Boss boss;
+  boss.set_name("Boss");
+  BossDifficulty* normal = boss.add_difficulties();
+  normal->set_name("Normal");
+  normal->set_unlock_level(230);
+  normal->set_time_limit_seconds(1800);
+  BossPhase* phase = normal->add_phases();
+  Spawn* spawn = phase->add_spawns();
+  spawn->set_mob("boss");
+  spawn->add_spots()->set_x(2);
+  ArenaSpot* stand = phase->add_player_spots();
+  stand->set_x(2);
+  stand->set_y(1);
+  state_->bosses["boss"] = boss;
+
+  // Give 1B (<10B permanent price of Other Consumables): cheap scrolls have far
+  // higher damage per meso and must not be frozen behind Other Consumables.
+  character.SpendMeso(character.meso());
+  character.AddMeso(1'000'000'000LL);
+  GearPlan plan;
+  plan.cubes = false;
+  plan.flames = false;
+  plan.buy_consumables = true;
+  GearShopper shopper{plan};
+  shopper.Shelf(*state_);  // prime slot_rate_ for clean_slates scroll offers
+  GearSpend spend = shopper.Spend(*state_);
+  EXPECT_GT(spend.slots_filled, 0);
+  EXPECT_GT(spend.scrolls, 0);
+  EXPECT_EQ(spend.consumable_unlocks, 0);
+  EXPECT_FALSE(character.ConsumableOwned(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+}
+
+TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
+  EquipPrototype weapon = Sword();
+  weapon.set_required_level(200);
+  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
+  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
+  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
+  Grow(230, weapon);
+  CharacterInstance& character = state_->character;
+  Mob target = SnailMob();
+  target.set_name("Boss");
+  target.set_level(230);
+  target.set_max_hp(1'000'000'000'000LL);
+  target.set_boss(true);
+  target.set_pdr(50);
+  state_->mobs["boss"] = target;
+  Boss boss;
+  boss.set_name("Boss");
+  BossDifficulty* normal = boss.add_difficulties();
+  normal->set_name("Normal");
+  normal->set_unlock_level(230);
+  normal->set_time_limit_seconds(1800);
+  BossPhase* phase = normal->add_phases();
+  Spawn* spawn = phase->add_spawns();
+  spawn->set_mob("boss");
+  spawn->add_spots()->set_x(2);
+  ArenaSpot* stand = phase->add_player_spots();
+  stand->set_x(2);
+  stand->set_y(1);
+  state_->bosses["boss"] = boss;
+
+  // Give a 22* weapon so 23* star attempts are lower ROI than 10B Other
+  // Consumables. At 5B meso the shopper must hold back lower-ROI stars to save
+  // for Other Consumables; once at 10B it buys and activates it immediately.
+  Equip starred;
+  starred.set_stars(22);
+  character.PickUp(std::make_unique<EquipInstance>(weapon, starred));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  const int64_t price =
+      ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES)->permanent_price;
+  character.SpendMeso(character.meso());
+  character.AddMeso(price / 2);
+
+  GearPlan plan;
+  plan.cubes = false;
+  plan.flames = false;
+  plan.buy_consumables = true;
+  GearShopper shopper(plan);
+  GearSpend saved_pass = shopper.Spend(*state_);
+  EXPECT_EQ(saved_pass.stars, 0);
+  EXPECT_EQ(saved_pass.consumable_unlocks, 0);
+  EXPECT_EQ(character.meso(), price / 2);
+  EXPECT_FALSE(character.ConsumableOwned(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+
+  character.AddMeso(price - character.meso());
+  GearSpend bought_pass = shopper.Spend(*state_);
+  EXPECT_EQ(bought_pass.consumable_unlocks, price);
+  EXPECT_EQ(bought_pass.meso(), 0);
+  EXPECT_TRUE(character.ConsumableOwned(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  EXPECT_TRUE(character.ConsumableActive(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
 }
 
 }  // namespace

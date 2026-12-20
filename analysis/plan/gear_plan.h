@@ -28,6 +28,7 @@
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/item/upgrade/flame.h"
+#include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/scroll.pb.h"
 
@@ -58,6 +59,9 @@ struct GearPlan {
   // is the sims' speed; at it the cheapest runs are priced short of what they
   // cost, which a report on one save can't afford.
   int samples = kCubeSamples;
+  // Whether permanent boss-damage consumables (Other Consumables) compete on
+  // the shelf on damage per meso.
+  bool buy_consumables = false;
   // The dropped scrolls, by the item they're paid with, that a boss-gear slot
   // is left open for instead of traced. Unset, every slot is traced. A held
   // slot holds off the piece's stars too, since stars wait for full slots.
@@ -95,6 +99,7 @@ struct GearSpend {
   int64_t symbols = 0;       // Arcane Symbol level-ups
   int64_t replacements = 0;  // copies bought to replace destroyed pieces
   int64_t copies = 0;        // copies bought to give farming its own piece
+  int64_t consumable_unlocks = 0;  // permanent consumables bought off the shelf
   int slots_filled = 0;
   int stars_gained = 0;
   // Every star force roll, and the ones that failed or destroyed the piece.
@@ -148,6 +153,7 @@ struct GearSpend {
     symbols += other.symbols;
     replacements += other.replacements;
     copies += other.copies;
+    consumable_unlocks += other.consumable_unlocks;
     slots_filled += other.slots_filled;
     stars_gained += other.stars_gained;
     star_attempts += other.star_attempts;
@@ -260,6 +266,8 @@ class GearShopper {
     // A copy of what both presets wear in `slot`, put on for farming so a
     // meso line can be cubed onto it. Priced with the cube run that follows.
     bool split = false;
+    // A permanent boss-damage consumable unlock competing on damage per meso.
+    ConsumableType consumable = CONSUMABLE_TYPE_UNSPECIFIED;
     // Whose piece the offer is for: the boss gear's, or a farm-only piece's.
     // Symbols and splits are always the boss gear's.
     StatPreset gear = kBossGear;
@@ -335,6 +343,10 @@ class GearShopper {
   // answer to the same problem. Nothing when no fight asks for force, it is
   // already met at 150%, or the duplicates can't reach the next bracket.
   std::optional<Candidate> ForceRunOffer(GameState& state, const Basis& basis);
+  // Permanent unlock of boss-only consumables (Other Consumables), priced at
+  // its permanent meso cost against the boss damage it adds.
+  std::optional<Candidate> ConsumableOffer(GameState& state,
+                                           const Basis& basis);
   // Cube offers for every slot that takes one, priced against `best`: the
   // combat power a meso buys elsewhere on the shelf. Income lines convert at
   // this rate.
@@ -384,6 +396,8 @@ class GearShopper {
   bool BuyStar(GameState& state, EquipSlot slot, StatPreset gear, int to,
                GearSpend& spend);
   bool BuySplit(GameState& state, EquipSlot slot, GearSpend& spend);
+  bool BuyConsumableOffer(GameState& state, ConsumableType type,
+                          GearSpend& spend);
   bool BuySymbol(GameState& state, EquipSlot slot, GearSpend& spend);
   // Levels each slot of `run` in turn until the purse refuses. True if any
   // level was bought.

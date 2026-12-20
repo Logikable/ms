@@ -116,9 +116,9 @@ TEST_F(BuffPlanTest, BuffMesoReserveSavesForPermanentFrenzyTotem) {
   EXPECT_EQ(BuffMesoReserve(state_, policy), 0);
 }
 
-TEST_F(BuffPlanTest, OtherConsumablesSwitchesOnAndReservesBeforeFrenzy) {
+TEST_F(BuffPlanTest, OtherConsumablesStaysOffAndUnreservedUntilOwned) {
   Plan(1.0, 2.0, 10.0);
-  EXPECT_TRUE(On(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  EXPECT_FALSE(On(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
   BuffPolicy policy;
   policy.mode = BuffMode::kAuto;
   policy.seconds_left = 100.0 * 86400.0;
@@ -131,15 +131,21 @@ TEST_F(BuffPlanTest, OtherConsumablesSwitchesOnAndReservesBeforeFrenzy) {
     ASSERT_TRUE(state_.character.BuyConsumable(
         CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
   }
+  const int64_t frenzy =
+      ConsumableInfoFor(CONSUMABLE_TYPE_FRENZY_TOTEM)->permanent_price;
+  // Unowned Other Consumables must not hijack the reserve ahead of Frenzy or
+  // freeze a Lv230 character's gear spending.
+  EXPECT_EQ(BuffMesoReserve(state_, policy), frenzy);
   const int64_t other =
       ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES)->permanent_price;
-  EXPECT_EQ(BuffMesoReserve(state_, policy), other);
   state_.character.AddMeso(other);
   ASSERT_TRUE(
       state_.character.BuyConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
-  const int64_t frenzy =
-      ConsumableInfoFor(CONSUMABLE_TYPE_FRENZY_TOTEM)->permanent_price;
-  EXPECT_EQ(BuffMesoReserve(state_, policy), frenzy);
+  Plan(1.0, 2.0, 10.0);
+  EXPECT_TRUE(On(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
+  BuffSpend spend;
+  EnterFightWithBuffs(state_, &spend);
+  EXPECT_EQ(spend.drained, 0);
 }
 
 }  // namespace

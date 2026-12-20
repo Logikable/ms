@@ -102,6 +102,7 @@
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
 #include "analysis/star_force_curve.h"
+#include "analysis/yardstick.h"
 #include "src/character/account/familiar.h"
 #include "src/character/account/legion.h"
 #include "src/character/account/link.h"
@@ -1068,7 +1069,8 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
   // so a trace doesn't take a slot one of them would fill for free.
   ledger.dropped_scrolls += UseDroppedScrolls(state);
   SpendOnFamiliars(state, shopper, familiar_prices, ledger);
-  shopper.Spend(state);
+  GearSpend spent = shopper.Spend(state);
+  ledger.buffs.bought += spent.consumable_unlocks;
   purse.Note(state.character);
   std::string worn = WornNames(state);
   const int now_level = state.character.proto().level();
@@ -1667,7 +1669,7 @@ constexpr double kSettledShare = 0.9;
 // nothing but still costs the time the player spent.
 double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
                  int level, int64_t power, double now, Climb& climb,
-                 BossOutcome* result) {
+                 BossOutcome* result, bool rented_other = false) {
   const Boss& boss = state.bosses[fight.first];
   const BossDifficulty& difficulty = boss.difficulties(fight.second);
   BossLog& log = climb.bosses[FightKey(fight.first, fight.second)];
@@ -1690,7 +1692,7 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
                               ? log.best_seconds * log.best_power / power
                               : 0.0;
   const bool settled =
-      log.clears > 0 && expected > 0.0 &&
+      !rented_other && log.clears > 0 && expected > 0.0 &&
       expected <= kSettledShare * difficulty.time_limit_seconds();
   BossOutcome outcome =
       settled ? ClaimBoss(state, fight.first, fight.second, expected)
@@ -1711,7 +1713,8 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
     log.first_clear_level = level;
     log.first_clear_seconds = now + outcome.seconds;
   }
-  if (log.best_seconds == 0.0 || outcome.seconds < log.best_seconds) {
+  if (!rented_other &&
+      (log.best_seconds == 0.0 || outcome.seconds < log.best_seconds)) {
     log.best_seconds = outcome.seconds;
     log.best_power = power;
   }
@@ -2341,6 +2344,63 @@ void CloseForToday(Session& run,
   }
 }
 
+// Boss damage multiplier from toggling Other Consumables on against
+// `difficulty`'s objective phase. Always restores the buff to off.
+double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
+                                  const BossDifficulty& difficulty) {
+  Yardstick fight_yard = held.For(state);
+  if (fight_yard.strands.empty()) {
+    return 1.0;
+  }
+  const int phase = BossObjectivePhase(state.mobs, difficulty);
+  const Mob* toughest = nullptr;
+  for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
+    std::map<std::string, Mob>::const_iterator it =
+        state.mobs.find(spawn.mob());
+    if (it == state.mobs.end()) {
+      continue;
+    }
+    if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
+      toughest = &it->second;
+    }
+  }
+  if (toughest != nullptr) {
+    fight_yard.target = *toughest;
+  }
+  DerivedStats off = DerivedStatsFor(state.character, state.skills, {}, {},
+                                     Activity::kBossing);
+  const double without =
+      WorthOf(state, fight_yard, TotalEquipStats(state.character, off),
+              PassiveOffenseFor(off));
+  if (without <= 0.0) {
+    return 1.0;
+  }
+  state.character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+  DerivedStats on = DerivedStatsFor(state.character, state.skills, {}, {},
+                                    Activity::kBossing);
+  const double with =
+      WorthOf(state, fight_yard, TotalEquipStats(state.character, on),
+              PassiveOffenseFor(on));
+  state.character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+  return with / without;
+}
+
+// Whether Other Consumables is unlocked, allowed by --buffs, unowned, and off,
+// so a single fight may rent it on demand.
+bool CanRentOtherConsumables(const GameState& state, int level,
+                             const ConsumableInfo** info_out) {
+  const ConsumableInfo* info =
+      ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
+  if (info == nullptr || BuffModeFromFlag() == BuffMode::kOff ||
+      level < info->unlock_level ||
+      state.character.ConsumableOwned(info->type) ||
+      state.character.ConsumableActive(info->type)) {
+    return false;
+  }
+  *info_out = info;
+  return true;
+}
+
 // The Liberation, once it opens and until it is won: retried like any fight
 // after a loss, and its weapon worn the moment it is paid. Returns the
 // playtime it took.
@@ -2363,15 +2423,31 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
     log.first_attempt_level = level;
   }
   ++log.attempts;
-  const BossOutcome outcome = FightLiberation(state);
+  BossOutcome outcome = FightLiberation(state);
+  double total_seconds = outcome.seconds;
+  // If unowned Other Consumables is available and Liberation got past the
+  // early missions (failing on Will, Lucid, or Verus Hilla), rent it once:
+  // the Genesis Weapon is worth far more than the 40M entry cost.
+  const ConsumableInfo* other = nullptr;
+  if (!outcome.won && CanRentOtherConsumables(state, level, &other) &&
+      state.character.meso() >= other->price &&
+      outcome.left <= 3.0 / kLiberationMissionCount) {
+    state.character.ToggleConsumable(other->type);
+    run.climb.ledger.buffs.drained +=
+        state.character.ChargeConsumable(other->type, 1);
+    ++log.attempts;
+    outcome = FightLiberation(state);
+    state.character.ToggleConsumable(other->type);
+    total_seconds += outcome.seconds;
+  }
   log.best_done = std::max(log.best_done, 1.0 - outcome.left_at_clock);
   fight.lost = !outcome.won;
-  fight.retry_at = run.seconds + outcome.seconds + kRetrySeconds;
+  fight.retry_at = run.seconds + total_seconds + kRetrySeconds;
   fight.near_miss = outcome.left <= kNearMiss;
   if (outcome.won) {
     ++log.clears;
     log.first_clear_level = level;
-    log.first_clear_seconds = run.seconds + outcome.seconds;
+    log.first_clear_seconds = run.seconds + total_seconds;
     log.best_seconds = outcome.seconds;
     log.best_power = power;
     // Paid fresh into the bag, and worn over whatever weapon was: nothing of
@@ -2384,7 +2460,7 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
       }
     }
   }
-  return outcome.seconds;
+  return total_seconds;
 }
 
 // Attempts every open fight worth trying, wears what dropped, and returns
@@ -2403,6 +2479,10 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
   }
   int64_t power = PowerNow(run.state);
   double spent = 0.0;
+  const ConsumableInfo* other = nullptr;
+  const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
+  std::optional<DropBasis> drop_basis;
+  double drop_pct = 0.0;
   for (const std::pair<std::string, std::vector<int>>& boss :
        OpenLadders(run.state, level)) {
     // Hardest first, stepping down a difficulty whenever one is too hard. A
@@ -2417,6 +2497,47 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       BossOutcome outcome;
       spent += FightOnce(run.state, {boss.first, index}, level, power,
                          run.seconds + spent, run.climb, &outcome);
+      if (!outcome.won && can_rent_other &&
+          run.state.character.meso() >= other->price) {
+        const double done = 1.0 - outcome.left_at_clock;
+        const Boss& boss_proto = run.state.bosses.at(boss.first);
+        const BossDifficulty& difficulty = boss_proto.difficulties(index);
+        if (done > 0.0 &&
+            done * OtherConsumablesMultiplier(run.state, run.shopper.yardstick(),
+                                              difficulty) >= 1.0) {
+          if (!drop_basis.has_value()) {
+            drop_basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                                      run.shopper.yardstick(), /*by_tier=*/true);
+            drop_pct = DerivedStatsFor(run.state.character, run.state.skills,
+                                       {}, {}, Activity::kBossing, kDropGear)
+                           .item_drop_pct;
+          }
+          const double payout =
+              BossPayout(run.state, *drop_basis, difficulty, drop_pct);
+          double fallback = 0.0;
+          for (int lower : boss.second) {
+            if (lower >= index) {
+              continue;
+            }
+            std::map<std::string, BossLog>::const_iterator lower_log =
+                run.climb.bosses.find(FightKey(boss.first, lower));
+            if (lower_log != run.climb.bosses.end() &&
+                lower_log->second.clears > 0) {
+              fallback = std::max(
+                  fallback, BossPayout(run.state, *drop_basis,
+                                       boss_proto.difficulties(lower),
+                                       drop_pct));
+            }
+          }
+          if (payout - fallback > static_cast<double>(other->price)) {
+            run.state.character.ToggleConsumable(other->type);
+            spent += FightOnce(run.state, {boss.first, index}, level, power,
+                               run.seconds + spent, run.climb, &outcome,
+                               /*rented_other=*/true);
+            run.state.character.ToggleConsumable(other->type);
+          }
+        }
+      }
       fight.lost = !outcome.won;
       if (outcome.won) {
         CloseForToday(run, boss);
@@ -2861,6 +2982,14 @@ void ClaimDailySymbols(Session& run) {
   ClaimDailies(run.state.character, run.state.equips, now, run.sacred_shares);
 }
 
+void NoteBuffsBought(Session& run) {
+  for (const ConsumableInfo& info : AllConsumables()) {
+    if (run.state.character.ConsumableOwned(info.type)) {
+      run.climb.buff_bought_at.emplace(info.name, run.seconds);
+    }
+  }
+}
+
 // What every look does after shopping for drops: buy the gear the character can
 // now afford, then spend waiting points.
 void Restock(Session& run) {
@@ -2870,10 +2999,17 @@ void Restock(Session& run) {
     CollectSymbols(run.state.character);
   }
   ClaimDailySymbols(run);
+  const int64_t buff_unlocks_before = run.climb.ledger.buffs.bought;
   Retool(run.state, run.path, &run.taken, run.maps, run.window, run.step,
          run.purse, run.shopper, run.scout, run.planned, run.toggles,
          run.matrix, run.mapped, run.climb.ledger, &run.ring_memo,
          FamiliarPricesFor(run));
+  if (run.climb.ledger.buffs.bought > buff_unlocks_before) {
+    NoteBuffsBought(run);
+    for (std::pair<const std::string, FightState>& entry : run.fights) {
+      entry.second.lost = false;
+    }
+  }
   if (Policy().fix_bag_overflow &&
       DailiesAvailable(run.state.character.DailiesClaimedAt(),
                        kSimEpoch + static_cast<int64_t>(run.seconds))) {
@@ -2991,14 +3127,6 @@ void NoteFarmed(Session& run, double farmed) {
     run.climb.fragments_spent_by_day.push_back(ledger.hexa_fragments_spent);
     run.climb.energy_spent_by_day.push_back(ledger.hexa_energy_spent);
     run.climb.level_by_day.push_back(character.proto().level());
-  }
-}
-
-void NoteBuffsBought(Session& run) {
-  for (const ConsumableInfo& info : AllConsumables()) {
-    if (run.state.character.ConsumableOwned(info.type)) {
-      run.climb.buff_bought_at.emplace(info.name, run.seconds);
-    }
   }
 }
 
@@ -3160,7 +3288,14 @@ void RestockAtCap(Session& run, const CombatParams& params,
   run.climb.ledger.dropped_scrolls += UseDroppedScrolls(run.state);
   SpendOnFamiliars(run.state, run.shopper, FamiliarPricesFor(run),
                    run.climb.ledger);
-  run.shopper.Spend(run.state);
+  GearSpend cap_spent = run.shopper.Spend(run.state);
+  if (cap_spent.consumable_unlocks > 0) {
+    run.climb.ledger.buffs.bought += cap_spent.consumable_unlocks;
+    NoteBuffsBought(run);
+    for (std::pair<const std::string, FightState>& entry : run.fights) {
+      entry.second.lost = false;
+    }
+  }
   if (Policy().fix_bag_overflow &&
       DailiesAvailable(run.state.character.DailiesClaimedAt(),
                        kSimEpoch + static_cast<int64_t>(run.seconds))) {
@@ -3520,6 +3655,9 @@ Climb Play(const Catalogs& catalogs, Job branch,
   plan.clean_slates = absl::GetFlag(FLAGS_clean_slates);
   plan.cubes = absl::GetFlag(FLAGS_cubes);
   plan.flames = absl::GetFlag(FLAGS_flames);
+  const BuffMode buff_mode = BuffModeFromFlag();
+  plan.buy_consumables =
+      buff_mode == BuffMode::kAuto || buff_mode == BuffMode::kBuy;
   if (absl::GetFlag(FLAGS_hold_dropped_scrolls)) {
     plan.holds = [&climb, &state](const std::string& paid_with) {
       return FightsClearedDrop(climb, state, paid_with);

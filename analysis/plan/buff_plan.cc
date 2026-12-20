@@ -132,7 +132,13 @@ bool WorthSwitchingOn(GameState& state, const BuffYield& yield,
       // until the player is somewhere worth using it.
       return WealthPotionGain(state, yield) > info.price;
     case CONSUMABLE_TYPE_OTHER_CONSUMABLES:
-      return true;
+      // Never rent unconditionally on every boss entry: a Lv230 character's
+      // daily boss entries would drain 600-800M/day in rent on trivial clears
+      // while a 10B reserve freezes gear upgrades. Once owned it is free and
+      // always on; before ownership, TakeOnBosses rents it per fight only when
+      // it flips a loss into a profitable clear and GearShopper competes its
+      // 10B permanent unlock on damage per meso.
+      return state.character.ConsumableOwned(info.type);
     case CONSUMABLE_TYPE_EXTREME_GREEN_POTION:
     default:
       // One attack speed stage for a million meso, in a fight whose clear is
