@@ -230,12 +230,13 @@ difficulties {
         range: RANGE_ROW_STEP
         dash { interval_ms: 30000 cells: 4 step_ms: 120 }
       }
-      # Dawn raises a shield of 10% of her HP that grows 0.024% a second, Hard's:
-      # namu gives Extreme's as "?"; what holds as Noon returns heals her.
+      # Dawn raises a shield of 10% of her HP that grows 0.03% a second: namu
+      # gives Extreme's as "?", so the user's, Hard's step over Normal (x1.25)
+      # again. What holds as Noon returns heals her.
       self_shield {
         percent: 10
         form: "Dawn"
-        percent_per_second: 0.024
+        percent_per_second: 0.03
       }
     }
     player_spots { x: 4 y: 5 }
