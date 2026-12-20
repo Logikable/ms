@@ -1451,17 +1451,30 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
     bool boom_spares = false;
   };
   std::map<std::string, Allowance> allowance;
+  std::set<std::string> traces_seen;
   int i = 0;
   while (i < state.character.inventory().size()) {
     const EquipInstance* item = state.character.inventory().equip_instance(i);
     if (item == nullptr) {
+      if (Policy().fix_bag_overflow) {
+        const EquipPrototype& tproto = state.character.inventory()[i].prototype();
+        const bool obsolete =
+            tproto.required_level() <
+            MinWornLevelForSlot(state.character, tproto.equip_slot());
+        const bool duplicate = !traces_seen.insert(tproto.name()).second;
+        if (obsolete || duplicate) {
+          spend.sold += state.character.SellEquip(i);
+          continue;
+        }
+      }
       ++i;  // a trace, the other half of a recovery
       continue;
     }
     const EquipPrototype& proto = item->prototype();
     // Never sell a spare of a worn symbol: it levels the worn one. Once the
-    // worn symbol is maxed, extra copies can't be absorbed and would fill the
-    // bag, so sell them.
+    // worn symbol is maxed or has already absorbed all the EXP it can hold up
+    // to max level, extra copies can't be absorbed and would fill the bag, so
+    // sell them.
     if (IsSymbol(proto) && WornStars(state.character, proto.name()) >= 0) {
       if (Policy().fix_bag_overflow) {
         const EquipInstance* worn_sym =
@@ -1470,7 +1483,10 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
           worn_sym = state.character.WornAt(kBossGear, proto.equip_slot());
         }
         if (worn_sym != nullptr &&
-            SymbolMaxed(worn_sym->prototype(), worn_sym->equip_state())) {
+            (SymbolMaxed(worn_sym->prototype(), worn_sym->equip_state()) ||
+             worn_sym->equip_state().symbol_exp() >=
+                 SymbolExpRoom(worn_sym->prototype(),
+                               SymbolLevel(worn_sym->equip_state())))) {
           spend.sold += state.character.SellEquip(i);
           continue;
         }

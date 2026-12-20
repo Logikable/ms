@@ -668,5 +668,28 @@ TEST_F(GearPlanTest, MesoReserveBlocksGearSpendBelowTarget) {
   EXPECT_EQ(state_->character.meso(), 10'000'000'000LL);
 }
 
+TEST_F(GearPlanTest, FixBagOverflowSellsSparesOfFullExpUnleveledSymbol) {
+  Grow(290);
+  CharacterInstance& character = state_->character;
+  EquipPrototype tallahart;
+  tallahart.set_name("Grand Sacred Symbol: Tallahart");
+  tallahart.set_equip_slot(EQUIP_SLOT_SYMBOL_TALLAHART);
+  tallahart.mutable_sacred_symbol()->set_meso_cost_base(39.8);
+  tallahart.mutable_sacred_symbol()->set_grand(true);
+  // Lv1 symbol whose EXP already fills SymbolExpRoom up to max level:
+  // CombineSymbols refuses to absorb any more copies even though level < 11.
+  Equip full_exp;
+  full_exp.set_symbol_level(1);
+  full_exp.set_symbol_exp(SymbolExpRoom(tallahart, 1));
+  character.PickUp(std::make_unique<EquipInstance>(tallahart, full_exp));
+  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
+  for (int i = 0; i < 5; ++i) {
+    character.PickUp(std::make_unique<EquipInstance>(tallahart));
+  }
+  character.SpendMeso(character.meso());
+  GearShopper{GearPlan()}.Spend(*state_);
+  EXPECT_EQ(character.inventory().size(), 0);
+}
+
 }  // namespace
 }  // namespace ms
