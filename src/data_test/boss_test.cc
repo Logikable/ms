@@ -285,7 +285,7 @@ TEST_F(BossDataTest, EveryHarderFightIsItsNormalShapeAtGmsNumbers) {
       {"lotus", "Hard", {6830082000000LL, 6830082000000LL, 9106776000000LL}},
       {"lotus",
        "Extreme",
-       {250521000000000LL, 250521000000000LL, 330999600000000LL},
+       {369500000000000LL, 369500000000000LL, 488200000000000LL},
        380},
       {"guardian_angel_slime", "Chaos", {61650000000000LL}},
       {"lucid", "Hard", {36322000000000LL, 38610000000000LL, 12800000000000LL}},
@@ -377,9 +377,9 @@ TEST_F(BossDataTest, BouncesAndFormGuardsHaveWhatTheyHangOn) {
 TEST_F(BossDataTest, EveryLateHarderTierIsItsNormalAtGmsHp) {
   // Each tier's HP over every phase, every spawn counted.
   const std::map<std::string, int64_t> kTotals = {
-      {"kalos Chaos", 2284560000000000LL},
-      {"kalos Extreme", 9625011600000000LL},
-      {"seren Extreme", 2681982100000000LL},
+      {"kalos Chaos", 3420000000000000LL},
+      {"kalos Extreme", 14408700000000000LL},
+      {"seren Extreme", 4399900000000000LL},
       {"first_adversary Hard", 7177900000000000LL},
       {"first_adversary Extreme", 22753200000000000LL},
       {"kaling Hard", 6873300000000000LL},

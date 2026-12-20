@@ -1,9 +1,8 @@
-# GMS's figure, from the wiki.
 name: "Kalos the Guardian"
 level: 280
 attack: 22000
-# GMS v272 cut 33.2%.
-max_hp: 320907200000000
+# GMS v272+ HP (maplestorywiki.net Kalos/Monster rev 553923; already cut 33.2%).
+max_hp: 480400000000000
 exp: 0
 pdr: 380
 boss: true
