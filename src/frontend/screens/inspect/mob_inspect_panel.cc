@@ -133,13 +133,9 @@ void MobInspectPanel::RenderForce(std::vector<ftxui::Element>& rows) const {
     return;
   }
   MapForce force = MapForceFor(it->second, state_.character, state_.skills);
-  ftxui::Element carried = RedUnless(ftxui::text(std::to_string(force.owned)),
-                                     force.owned >= force.required);
-  rows.push_back(ftxui::hbox({
-      ftxui::text("  " + PadRight(force.name, kTollLabelWidth)),
-      std::move(carried),
-      ftxui::text(" / " + std::to_string(force.required)),
-  }));
+  rows.push_back(ftxui::text("  " + PadRight(force.name, kTollLabelWidth) +
+                             std::to_string(force.owned) + " / " +
+                             std::to_string(force.required)));
   const ForceFactors& factors = force.factors;
   rows.push_back(ftxui::text(
       "  " +

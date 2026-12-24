@@ -126,18 +126,15 @@ int WeightedLevel(const GameState& state, const MapData& map) {
   return static_cast<int>(MapLevel(state.mobs, map));
 }
 
-// The force cell of a map row: what the map requires, in red where the
-// character doesn't have enough. Red on the cell rather than dimming the row,
-// because a map short of force can still be farmed: it is a penalty, not a
-// locked door.
+// The force cell of a map row: what the map requires. Never red when the
+// character is short: that is a penalty, not a locked door, and players read
+// red as one.
 ftxui::Element ForceCell(const GameState& state, const MapData& map) {
   MapForce force = MapForceFor(map, state.character, state.skills);
   if (force.required == 0) {
     return ftxui::text(std::string(kForceWidth, ' '));
   }
-  return RedUnless(
-      ftxui::text(PadRight(std::to_string(force.required), kForceWidth)),
-      force.owned >= force.required);
+  return ftxui::text(PadRight(std::to_string(force.required), kForceWidth));
 }
 
 }  // namespace
