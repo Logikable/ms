@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include "src/protos/reload_note.pb.h"
+
 namespace ms {
 namespace {
 
@@ -185,6 +187,62 @@ TEST(BattleAnalysisTest, TimeOnlyPassesWhenItIsFed) {
   EXPECT_EQ(analysis.seconds(), 2.0);
   analysis.Advance(Tick(2.0, 0.0, 0, 0, 0));
   EXPECT_EQ(analysis.seconds(), 4.0);
+}
+
+// A reload keeps whole cycles only, and leaves out the time until the first
+// respawn after it.
+TEST(BattleAnalysisTest, AReloadCarriesTheWholeCyclesOver) {
+  BattleAnalysis before;
+  before.Start();
+  before.Advance(Beat(1.0));
+  before.Advance(Tick(9.0, 100.0, 5, 50, 500));
+  before.Advance(Beat(1.0));
+  before.Advance(Tick(3.0, 40.0, 2, 20, 200));
+
+  BattleAnalysis after;
+  after.Resume(before.Progress());
+  EXPECT_EQ(after.state(), AnalysisState::kRunning);
+  EXPECT_EQ(after.seconds(), 10.0);
+  EXPECT_EQ(after.cycles(), 1);
+  EXPECT_EQ(after.damage(), 100);
+
+  after.Advance(Tick(5.0, 60.0, 3, 30, 300));
+  EXPECT_EQ(after.seconds(), 10.0) << "no respawn yet";
+  after.Advance(Beat(1.0));
+  after.Advance(Tick(9.0, 100.0, 5, 50, 500));
+  after.Advance(Beat(1.0));
+  EXPECT_EQ(after.cycles(), 2);
+  EXPECT_EQ(after.seconds(), 21.0);
+  EXPECT_EQ(after.kills(), 10);
+}
+
+TEST(BattleAnalysisTest, AStopWhileResumingEndsOnTheCyclesItHad) {
+  BattleAnalysis before;
+  before.Start();
+  before.Advance(Beat(1.0));
+  before.Advance(Tick(9.0, 100.0, 5, 50, 500));
+  before.Advance(Beat(1.0));
+
+  BattleAnalysis after;
+  after.Resume(before.Progress());
+  after.Stop();
+  after.Advance(Tick(5.0, 60.0, 3, 30, 300));
+  after.Advance(Beat(1.0));
+  EXPECT_EQ(after.state(), AnalysisState::kStopped);
+  EXPECT_EQ(after.seconds(), 10.0);
+
+  BattleAnalysis again;
+  again.Resume(after.Progress());
+  EXPECT_EQ(again.state(), AnalysisState::kStopped);
+  EXPECT_EQ(again.kills(), 5) << "a result survives as it stood";
+}
+
+TEST(BattleAnalysisTest, AReloadKeepsAnArmedToolWaiting) {
+  BattleAnalysis before;
+  before.Start();
+  BattleAnalysis after;
+  after.Resume(before.Progress());
+  EXPECT_EQ(after.state(), AnalysisState::kWaitingToStart);
 }
 
 }  // namespace

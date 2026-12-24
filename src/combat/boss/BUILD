@@ -6,6 +6,7 @@ cc_library(
     name = "battle_analysis",
     srcs = ["battle_analysis.cc"],
     hdrs = ["battle_analysis.h"],
+    deps = ["//src/protos:reload_note_proto_cc"],
 )
 
 cc_test(
@@ -14,6 +15,7 @@ cc_test(
     srcs = ["battle_analysis_test.cc"],
     deps = [
         ":battle_analysis",
+        "//src/protos:reload_note_proto_cc",
         "@googletest//:gtest_main",
     ],
 )

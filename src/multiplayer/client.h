@@ -137,6 +137,8 @@ class MultiplayerClient {
   void CreateParty();
   void JoinParty(const std::string& party_id);
   void LeaveParty();
+  // Asks the server to keep this player's place while the page reloads.
+  void HoldSeat();
   void SetReady(bool ready);
   void Kick(const std::string& account_id);
   void Promote(const std::string& account_id);

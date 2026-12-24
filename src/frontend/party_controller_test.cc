@@ -376,14 +376,36 @@ class PartyControllerTest : public ::testing::Test {
 TEST_F(PartyControllerTest, MakesAPartyAndJoinsIt) {
   std::unique_ptr<Client> leader = Connect("Dagger");
   std::unique_ptr<Client> guest = Connect("Wand");
-  EXPECT_FALSE(guest->controller->ReloadInterrupts());
   MakeParty(*leader, *guest);
 
-  EXPECT_TRUE(guest->controller->ReloadInterrupts());
   EXPECT_TRUE(leader->party_panel.is_leader());
   EXPECT_FALSE(guest->party_panel.is_leader());
   EXPECT_EQ(guest->session.Snapshot().party.members(0).player().name(),
             "Dagger");
+}
+
+// The page reloading into an update: the same account on a new connection finds
+// its party, though it hung up on the server in between.
+TEST_F(PartyControllerTest, AReloadComesBackToTheParty) {
+  std::unique_ptr<Client> leader = Connect("Dagger");
+  std::unique_ptr<Client> guest = Connect("Wand");
+  MakeParty(*leader, *guest);
+  const std::string party = leader->session.Snapshot().party.id();
+
+  leader->session.client().HoldSeat();
+  // A request the server answers, so the one before it has been read.
+  leader->session.client().WatchPlayer(guest->session.Snapshot().account_id);
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
+    return !leader->session.Snapshot().watched.account_id().empty();
+  }));
+  leader->session.Stop();
+  leader->session.Start(*leader->state);
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
+    return leader->session.Snapshot().party.members_size() == 2;
+  }));
+  EXPECT_EQ(leader->session.Snapshot().party.id(), party);
+  EXPECT_EQ(leader->session.Snapshot().party.leader_account_id(),
+            leader->session.Snapshot().account_id);
 }
 
 TEST_F(PartyControllerTest, AMemberSaysTheyAreReady) {

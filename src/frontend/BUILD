@@ -501,6 +501,7 @@ cc_library(
         "//src/multiplayer:session",
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",
+        "//src/protos:reload_note_proto_cc",
         "//src/protos:skill_proto_cc",
         "//src/save",
         "//src/web:page",

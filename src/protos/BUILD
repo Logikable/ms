@@ -200,6 +200,16 @@ cc_proto_library(
 )
 
 proto_library(
+    name = "reload_note_proto",
+    srcs = ["reload_note.proto"],
+)
+
+cc_proto_library(
+    name = "reload_note_proto_cc",
+    deps = [":reload_note_proto"],
+)
+
+proto_library(
     name = "multiplayer_proto",
     srcs = ["multiplayer.proto"],
     deps = [

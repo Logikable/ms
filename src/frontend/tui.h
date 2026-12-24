@@ -70,6 +70,7 @@
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/multiplayer/session.h"
+#include "src/protos/reload_note.pb.h"
 #include "src/save/save.h"
 
 namespace ms {
@@ -86,6 +87,9 @@ class Tui {
   // Called before Run(), so the player sees it first. A report not worth a card
   // shows nothing.
   void ShowOfflineReport(OfflineReport report);
+  // Carries on the Battle Analysis an automatic reload interrupted. Only for
+  // the character it was measuring.
+  void ResumeAnalysis(const AnalysisProgress& progress);
   void Run();
 
  private:
@@ -195,6 +199,9 @@ class Tui {
   // session's playtime. Both use one reading of a monotonic clock, so they
   // always agree on the tick's length.
   void Tick();
+  // Gets ready for the page to reload into an update: the note and the save
+  // are written, and the server keeps the player's place in their party.
+  void PrepareReload(std::chrono::steady_clock::time_point now);
   // Restarts the session for the character just chosen on the character select:
   // a new fight, and both watchers reset for them. Everything else (the
   // account, keys, music) belongs to the player, not the character, and is

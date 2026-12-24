@@ -41,6 +41,9 @@ constexpr char kDesktopRetiredMessage[] =
     "The desktop game is retired. Play at msidle.logikable.com.";
 constexpr char kBrowserReloadMessage[] =
     "A new version is out. Reload the page to play with others.";
+// How long a reloading player's place in their party is kept. A reload takes
+// seconds; a player gone this long isn't coming back on their own.
+constexpr std::chrono::seconds kSeatHold(60);
 constexpr char kMaintenanceMessage[] = "The server went down.";
 
 // Account ids are short enough to read in logs. Tokens are long enough that
@@ -251,6 +254,7 @@ void Server::Step(std::chrono::steady_clock::time_point now,
       }
     }
   }
+  ExpireSeats(now);
   // Publish before writing, so changes from the reads go out this pass.
   PublishFights(now);
   PublishLobby();
@@ -263,6 +267,57 @@ void Server::Step(std::chrono::steady_clock::time_point now,
     }
   }
   DropFinished(now);
+}
+
+void Server::ExpireSeats(std::chrono::steady_clock::time_point now) {
+  for (std::map<std::string, SeatHold>::iterator it = seat_holds_.begin();
+       it != seat_holds_.end();) {
+    if (now < it->second.until) {
+      ++it;
+      continue;
+    }
+    if (it->second.gone) {
+      LOG(INFO) << it->first << " never came back, and loses their seat";
+      lobby_.Disconnect(it->first);
+    }
+    it = seat_holds_.erase(it);
+  }
+}
+
+void Server::ResumeSeat(Session& session) {
+  if (seat_holds_.erase(session.account_id) == 0) {
+    return;
+  }
+  const Party party = lobby_.StateFor(session.account_id);
+  if (party.id().empty()) {
+    // Removed while they were away, when there was nobody to tell.
+    ServerMessage message;
+    message.mutable_party_event()->set_kind(PartyEvent::KICKED);
+    message.mutable_party_event()->set_message(
+        "You were removed from the party.");
+    Send(session, message);
+    return;
+  }
+  for (const PartyMember& member : party.members()) {
+    if (member.player().account_id() == session.account_id &&
+        member.player().name() != session.player.name()) {
+      // Another character, which leaves the party as switching does.
+      lobby_.Leave(session.account_id);
+      return;
+    }
+  }
+  // Sends everyone the party, the returning player included.
+  lobby_.UpdatePlayer(session.player);
+}
+
+std::string Server::ReloadingMember(const std::string& account_id) const {
+  const Party party = lobby_.StateFor(account_id);
+  for (const PartyMember& member : party.members()) {
+    if (seat_holds_.count(member.player().account_id()) > 0) {
+      return member.player().name();
+    }
+  }
+  return "";
 }
 
 void Server::DropFinished(std::chrono::steady_clock::time_point now) {
@@ -291,7 +346,14 @@ void Server::DropFinished(std::chrono::steady_clock::time_point now) {
       if (fight != nullptr) {
         fight->Disconnect(session->account_id);
       }
-      lobby_.Disconnect(session->account_id);
+      std::map<std::string, SeatHold>::iterator hold =
+          seat_holds_.find(session->account_id);
+      if (hold != seat_holds_.end() && fight == nullptr) {
+        hold->second = {now + kSeatHold, /*gone=*/true};
+      } else {
+        seat_holds_.erase(session->account_id);
+        lobby_.Disconnect(session->account_id);
+      }
       trades_.Leave(session->account_id);
       session->account_id.clear();
     }
@@ -760,6 +822,12 @@ void Server::Handle(Session& session, const ClientMessage& message) {
     case ClientMessage::KIND_NOT_SET:
       Reject(session, Rejected::REASON_MALFORMED, "Empty message.");
       return;
+    case ClientMessage::kHoldSeat:
+      if (!lobby_.StateFor(session.account_id).id().empty()) {
+        LOG(INFO) << Describe(session) << " is reloading";
+        seat_holds_[session.account_id] = {session.last_heard + kSeatHold};
+      }
+      return;
     default:
       HandleLobby(session, message);
       return;
@@ -803,6 +871,8 @@ void Server::HandleLobby(Session& session, const ClientMessage& message) {
     PublishWatched(session.account_id);
     return;
   }
+  // A player still acting isn't reloading after all.
+  seat_holds_.erase(session.account_id);
   std::string asked = AskedFor(message);
   LobbyResult result;
   switch (message.kind_case()) {
@@ -815,10 +885,17 @@ void Server::HandleLobby(Session& session, const ClientMessage& message) {
     case ClientMessage::kLeaveParty:
       result = lobby_.Leave(session.account_id);
       break;
-    case ClientMessage::kStartFight:
+    case ClientMessage::kStartFight: {
+      std::string reloading = ReloadingMember(session.account_id);
+      if (!reloading.empty()) {
+        result.reason = Refused::REASON_NOT_READY;
+        result.message = reloading + " is updating. Try again in a moment.";
+        break;
+      }
       result = lobby_.Start(session.account_id, message.start_fight(),
                             static_cast<int64_t>(std::time(nullptr)));
       break;
+    }
     case ClientMessage::kSetReady:
       result = lobby_.SetReady(session.account_id, message.set_ready().ready());
       break;
@@ -964,6 +1041,7 @@ void Server::HandleHello(Session& session, const Hello& hello) {
   welcome.mutable_welcome()->set_token(token);
   Send(session, welcome);
   SendListing(session);
+  ResumeSeat(session);
   // The roster now includes them. This pass's broadcast sends it to everyone,
   // the new player included.
   online_changed_ = true;

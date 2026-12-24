@@ -22,6 +22,7 @@
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
 #include "src/protos/keybinds.pb.h"
+#include "src/protos/reload_note.pb.h"
 #include "src/protos/save.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/roster.h"
@@ -1063,6 +1064,48 @@ TEST_F(SaveTest, ASaveTaughtPastAMaximumIsPutBackInsideItsBook) {
   EXPECT_EQ(loaded->character.skill_level(skills.at("Slash Blast")), 10);
   EXPECT_EQ(loaded->character.skill_level(skills.at("Iron Body")), 10)
       << "the ten it gave up went nowhere";
+}
+
+// An automatic reload comes back to the alt being played, and the offline
+// check stays where the player put it.
+TEST_F(SaveTest, AReloadNoteOpensOnTheCharacterInPlay) {
+  std::unique_ptr<GameState> state = MakeState();
+  state->character.SetUsername("Main");
+  CreateCharacter(*state);
+  state->character.SetUsername("Alt");
+  ASSERT_EQ(state->played_slot, 1);
+  ASSERT_EQ(state->offline_slot, 0);
+  AnalysisProgress analysis;
+  analysis.set_running(true);
+  analysis.set_kills(7);
+  const ReloadNote note = WriteReloadNote(*state, analysis);
+  EXPECT_EQ(note.analysis().kills(), 7);
+  const std::string bytes = SaveGameToBytes(*state);
+
+  std::unique_ptr<GameState> loaded = MakeState();
+  LoadResult result = LoadGameFromBytes(*loaded, bytes, note);
+  ASSERT_EQ(result.status, LoadStatus::kLoaded);
+  EXPECT_TRUE(result.resumed);
+  EXPECT_EQ(loaded->character.username(), "Alt");
+  EXPECT_EQ(loaded->offline_slot, 0);
+
+  // Every note that no longer fits opens on the checked character.
+  ReloadNote stale = note;
+  stale.set_written_unix_seconds(note.written_unix_seconds() -
+                                 kReloadNoteSeconds - 1);
+  ReloadNote gone = note;
+  gone.set_slot(2);
+  ReloadNote moved = note;
+  moved.set_slot(0);
+  ReloadNote remade = note;
+  remade.set_character_created_unix_seconds(1);
+  for (const ReloadNote& bad : {ReloadNote(), stale, gone, moved, remade}) {
+    std::unique_ptr<GameState> other = MakeState();
+    result = LoadGameFromBytes(*other, bytes, bad);
+    ASSERT_EQ(result.status, LoadStatus::kLoaded);
+    EXPECT_FALSE(result.resumed);
+    EXPECT_EQ(other->character.username(), "Main");
+  }
 }
 
 }  // namespace

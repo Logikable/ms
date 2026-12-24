@@ -34,6 +34,15 @@ const expLine = (text) => {
   return m ? m[1] : null;
 };
 
+// A save of level 50 characters, the first with the offline check: SaveGame in
+// src/protos/save.proto, written by hand since nothing here can read a .proto.
+const rosterSave = (names) => {
+  const field = (number, bytes) => [number << 3 | 2, bytes.length, ...bytes];
+  const characters = names.map((name) =>
+      field(9, field(1, [...field(1, [...Buffer.from(name)]), 2 << 3, 50])));
+  return Buffer.from([1 << 3, 5, ...characters.flat()]);
+};
+
 (async () => {
   const url = process.argv[2];
   const browser = await chromium.launch();
@@ -51,9 +60,9 @@ const expLine = (text) => {
   const origin = new URL(url).origin;
   // Each run its own accounts, so a kept local database can't confuse it.
   const run = Date.now().toString(36);
-  const signIn = async (p, who) => {
+  const signIn = async (p, who, options = "") => {
     await p.goto(origin + "/api/auth/dev?account=" + who + "-" + run);
-    await p.goto(url);
+    await p.goto(url + options);
   };
   const overlayText = (p) => p.evaluate(
       () => document.getElementById("overlay").innerText);
@@ -174,6 +183,54 @@ const expLine = (text) => {
   await page.context().unroute("**/version");
   await page.goto(url);
   await waitFor(page, "the game after an update", (t) => expLine(t) !== null);
+
+  // An update brings back an alt without the offline check, their party and
+  // their Battle Analysis. A reload by hand still opens on the check.
+  const roster = await browser.newContext({
+    viewport: { width: 1600, height: 900 },
+  });
+  const alt = await roster.newPage();
+  alt.on("pageerror", (e) => errors.push(e.message));
+  const press = async (...keys) => {
+    for (const key of keys) {
+      await alt.keyboard.press(key);
+      await alt.waitForTimeout(300);
+    }
+  };
+  await signIn(alt, "alt", "&update_ms=3000");
+  const picker = alt.waitForEvent("filechooser");
+  await alt.getByRole("button", { name: "Load ms.save…" }).click();
+  await (await picker).setFiles({
+    name: "ms.save",
+    mimeType: "application/octet-stream",
+    buffer: rosterSave(["Mainly", "Altern"]),
+  });
+  await waitFor(alt, "the first character", (t) => t.includes("Mainly"));
+  await press("Tab", "Tab", "ArrowRight", "ArrowRight", "Enter", "ArrowDown",
+              "Enter", "ArrowDown", "Enter", "Enter");
+  await waitFor(alt, "the switch to the alt", (t) => t.includes("Altern"));
+  await press("Tab", "Tab", "ArrowLeft", "Enter", "ArrowDown", "ArrowDown",
+              "Enter", "Enter");
+  await waitFor(alt, "a party", (t) => t.includes("Leave Party"));
+  await press("Escape", "Escape", "ArrowLeft", "Enter", "ArrowDown", "Enter");
+  await waitFor(alt, "a running analysis", (t) => /> Stop\b/.test(t));
+  await alt.evaluate(() => { window.beforeUpdate = true; });
+  await roster.route("**/version", (route) =>
+      route.fulfill({ body: "0123456789ab" }));
+  await alt.waitForFunction(() => !window.beforeUpdate, null,
+                            { timeout: 30000 });
+  await waitFor(alt, "the alt after an update", (t) => t.includes("Altern"));
+  await press("Tab", "Tab", "Enter");
+  await waitFor(alt, "the analysis still running after an update",
+                (t) => /[│>] +Stop\b/.test(t), 5);
+  await press("Escape", "ArrowRight", "Enter", "ArrowDown", "ArrowDown",
+              "Enter");
+  await waitFor(alt, "the party after an update",
+                (t) => t.includes("♛") && t.includes("Leave Party"), 5);
+  await alt.reload();
+  await waitFor(alt, "the checked character after a reload by hand",
+                (t) => t.includes("Mainly"));
+  await roster.close();
 
   // Another device, signed in to the same account, opens the cloud's save
   // straight away...

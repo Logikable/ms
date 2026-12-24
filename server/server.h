@@ -182,6 +182,14 @@ class Server {
   void Reject(Session& session, Rejected::Reason reason,
               const std::string& message, const std::string& why = "");
 
+  // Gives up the seats of players who didn't come back in time.
+  void ExpireSeats(std::chrono::steady_clock::time_point now);
+  // Puts a returning player back in the seat kept for them, if any.
+  void ResumeSeat(Session& session);
+  // The name of a member of `account_id`'s party whose page is reloading, or
+  // empty.
+  std::string ReloadingMember(const std::string& account_id) const;
+
   // Queues the open party list for a newly arrived `session`.
   void SendListing(Session& session);
 
@@ -193,6 +201,13 @@ class Server {
   const std::map<std::string, Mob>* mobs_ = nullptr;
   Lobby lobby_;
   Trades trades_;
+  // Players whose page is reloading into an update, by account. Their place in
+  // the party is kept until `until`. `gone` once their connection has dropped.
+  struct SeatHold {
+    std::chrono::steady_clock::time_point until;
+    bool gone = false;
+  };
+  std::map<std::string, SeatHold> seat_holds_;
   // Fights in progress, by party id. A party has at most one fight, and is
   // not listed in the lobby during it.
   std::map<std::string, std::unique_ptr<PartyFight>> fights_;

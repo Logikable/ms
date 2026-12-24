@@ -136,6 +136,10 @@ message JoinParty {
 
 message LeaveParty {}
 
+// The page is about to reload into an update. The server keeps the player's
+// place in their party until they are back, or for a minute.
+message HoldSeat {}
+
 // Leader only. The party leaves the lobby list and the fight begins.
 message StartFight {
   // Which fight: a key into the boss catalog and an index into its
@@ -434,6 +438,7 @@ message ClientMessage {
     LeaveTrade leave_trade = 16;
     AcceptTrade accept_trade = 17;
     ConfirmTrade confirm_trade = 18;
+    HoldSeat hold_seat = 19;
   }
 }
 

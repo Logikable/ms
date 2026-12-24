@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
@@ -31,6 +32,7 @@
 #include "src/protos/equip_set.pb.h"
 #include "src/protos/map.pb.h"
 #include "src/protos/mob.pb.h"
+#include "src/protos/reload_note.pb.h"
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/save/save.h"
@@ -174,10 +176,26 @@ std::unique_ptr<ms::GameState> NewGameState(ms::GameMode mode,
       std::move(sets), std::move(bosses));
 }
 
+// The note an automatic reload left for this launch, or an empty one.
+ms::ReloadNote ReadReloadNote() {
+  ms::ReloadNote note;
+  if (ms::kWebBuild) {
+    std::ifstream in(ms::kWebReloadNotePath, std::ios::binary);
+    if (!in || !note.ParseFromIstream(&in)) {
+      note.Clear();
+    }
+  }
+  return note;
+}
+
 // Loads the save and pays out the absence, or says why the game won't start.
+// `note` is cleared unless the game opened where it says.
 bool LoadSave(ms::GameState& state, const std::string& save_path,
-              ms::OfflineReport& offline) {
-  ms::LoadResult load = ms::LoadGameFromFile(state, save_path);
+              ms::ReloadNote& note, ms::OfflineReport& offline) {
+  ms::LoadResult load = ms::LoadGameFromFile(state, save_path, note);
+  if (!load.resumed) {
+    note.Clear();
+  }
   if (load.status == ms::LoadStatus::kUnreadable ||
       load.status == ms::LoadStatus::kFromTheFuture) {
     // Refused instead of starting over. An unreadable save might still be
@@ -232,6 +250,7 @@ int main(int argc, char** argv) {
   // state every run, and must never overwrite a real character.
   std::string save_path;
   ms::OfflineReport offline;
+  ms::ReloadNote note = ReadReloadNote();
   std::unique_ptr<ms::SaveLock> save_lock;
   if (mode == ms::GameMode::kPlay) {
     // The browser build's save is in the page's storage, and the page holds
@@ -247,7 +266,7 @@ int main(int argc, char** argv) {
                    "the game from a second folder with a new save.\n");
       return 1;
     }
-    if (!LoadSave(state, save_path, offline)) {
+    if (!LoadSave(state, save_path, note, offline)) {
       return 1;
     }
   }
@@ -261,6 +280,7 @@ int main(int argc, char** argv) {
   }
   ms::Tui tui(state, save_path, server, absl::GetFlag(FLAGS_bgm));
   tui.ShowOfflineReport(offline);
+  tui.ResumeAnalysis(note.analysis());
   tui.Run();
   return 0;
 }

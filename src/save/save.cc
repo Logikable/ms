@@ -18,6 +18,7 @@
 #include "src/account.h"
 #include "src/game_state.h"
 #include "src/item/item.h"
+#include "src/protos/reload_note.pb.h"
 #include "src/protos/save.pb.h"
 #include "src/roster.h"
 #include "src/save/save_migration.h"
@@ -103,15 +104,32 @@ void LoadAccount(const SaveGame& save, GameState& state) {
   }
 }
 
+// Whether `note` was written moments ago about a character `save` still has in
+// that slot. Another device may have changed the roster since.
+bool NoteHolds(const ReloadNote& note, const SaveGame& save) {
+  const int64_t age =
+      static_cast<int64_t>(std::time(nullptr)) - note.written_unix_seconds();
+  if (age < 0 || age > kReloadNoteSeconds || note.slot() < 0 ||
+      note.slot() >= save.characters_size()) {
+    return false;
+  }
+  const CharacterSave& slot = save.characters(note.slot());
+  return slot.character().name() == note.character_name() &&
+         slot.created_unix_seconds() == note.character_created_unix_seconds();
+}
+
 // Opens the save on the character with the offline check, and keeps the rest as
 // they are. A launch starts there: it's who was left farming, and the absence
-// about to be paid is theirs.
-void LoadCharacters(const SaveGame& save, GameState& state) {
+// about to be paid is theirs. Unless `note` says the page only reloaded under
+// another one; returns whether it did.
+bool LoadCharacters(const SaveGame& save, const ReloadNote& note,
+                    GameState& state) {
   std::vector<CharacterSave> all(save.characters().begin(),
                                  save.characters().end());
-  int slot = OfflineSlot(save);
-  PutIntoPlay(state, all, slot);
-  state.offline_slot = slot;
+  bool resumed = NoteHolds(note, save);
+  PutIntoPlay(state, all, resumed ? note.slot() : OfflineSlot(save));
+  state.offline_slot = OfflineSlot(save);
+  return resumed;
 }
 
 }  // namespace
@@ -125,6 +143,17 @@ std::string SavePathFor(const std::string& argv0) {
     return kSaveFileName;
   }
   return (directory / kSaveFileName).string();
+}
+
+ReloadNote WriteReloadNote(const GameState& state,
+                           const AnalysisProgress& analysis) {
+  ReloadNote note;
+  note.set_written_unix_seconds(static_cast<int64_t>(std::time(nullptr)));
+  note.set_slot(state.played_slot);
+  note.set_character_name(state.character.username());
+  note.set_character_created_unix_seconds(state.created_unix_seconds);
+  *note.mutable_analysis() = analysis;
+  return note;
 }
 
 std::string SaveGameToBytes(const GameState& state) {
@@ -185,7 +214,8 @@ bool SaveGameToFile(const GameState& state, const std::string& path) {
   return !bytes.empty() && WriteSaveBytes(bytes, path);
 }
 
-LoadResult LoadGameFromFile(GameState& state, const std::string& path) {
+LoadResult LoadGameFromFile(GameState& state, const std::string& path,
+                            const ReloadNote& note) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
     return {LoadStatus::kMissing, ""};
@@ -196,14 +226,15 @@ LoadResult LoadGameFromFile(GameState& state, const std::string& path) {
     return {LoadStatus::kUnreadable,
             "The save file could not be read: " + path};
   }
-  LoadResult result = LoadGameFromBytes(state, bytes);
+  LoadResult result = LoadGameFromBytes(state, bytes, note);
   if (!result.message.empty()) {
     result.message += ": " + path;
   }
   return result;
 }
 
-LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes) {
+LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
+                             const ReloadNote& note) {
   SaveGame save;
   // ParseFromString rejects a truncated or non-proto file. It doesn't catch
   // every corruption, since proto has no checksum, but it catches what a
@@ -226,9 +257,9 @@ LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes) {
   }
 
   LoadAccount(save, state);
-  LoadCharacters(save, state);
+  bool resumed = LoadCharacters(save, note, state);
   state.last_seen_unix_seconds = save.last_seen_unix_seconds();
-  return {LoadStatus::kLoaded, ""};
+  return {LoadStatus::kLoaded, "", resumed};
 }
 
 std::unique_ptr<GameState> RestoreCopy(const GameState& state,

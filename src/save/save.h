@@ -20,6 +20,7 @@
 
 #include "src/build_config.h"
 #include "src/game_state.h"
+#include "src/protos/reload_note.pb.h"
 #include "src/protos/save.pb.h"
 
 namespace ms {
@@ -53,7 +54,17 @@ enum class LoadStatus {
 struct LoadResult {
   LoadStatus status = LoadStatus::kMissing;
   std::string message;
+  // Whether the game opened where a ReloadNote left it.
+  bool resumed = false;
 };
+
+// How long after its writing a ReloadNote still counts as the same visit.
+inline constexpr int64_t kReloadNoteSeconds = 120;
+
+// What an automatic reload should bring back beside the save: who is in play,
+// whether or not they have the offline check, and `analysis`.
+ReloadNote WriteReloadNote(const GameState& state,
+                           const AnalysisProgress& analysis);
 
 // Writes `state` to `path`, replacing what's there. Returns false if the save
 // couldn't be written, in which case the previous save is untouched.
@@ -62,14 +73,18 @@ bool SaveGameToFile(const GameState& state, const std::string& path);
 // Reads `path` into `state`, resolving items against the catalogs it already
 // has. The character with the offline check becomes the played one; the rest
 // are kept untouched so the next write preserves them. Leaves `state` unchanged
-// unless the status is kLoaded.
-LoadResult LoadGameFromFile(GameState& state, const std::string& path);
+// unless the status is kLoaded. A `note` written moments ago puts the character
+// it names in play instead, if their slot still holds them; the offline check
+// stays where it is.
+LoadResult LoadGameFromFile(GameState& state, const std::string& path,
+                            const ReloadNote& note = ReloadNote());
 
 // The save `SaveGameToFile` would write, as bytes.
 std::string SaveGameToBytes(const GameState& state);
 
 // Reads a save from `bytes` as LoadGameFromFile reads one from a file.
-LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes);
+LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
+                             const ReloadNote& note = ReloadNote());
 
 // A separate game holding `state`'s catalogs and a copy of its account, with
 // the same character in play, for a measurement run on another thread while

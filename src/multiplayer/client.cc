@@ -152,6 +152,12 @@ void MultiplayerClient::LeaveParty() {
   Ask(message);
 }
 
+void MultiplayerClient::HoldSeat() {
+  ClientMessage message;
+  message.mutable_hold_seat();
+  Ask(message);
+}
+
 void MultiplayerClient::SetReady(bool ready) {
   ClientMessage message;
   message.mutable_set_ready()->set_ready(ready);

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <thread>
@@ -350,6 +351,8 @@ void Tui::Run() {
           // Saved first: the page sends the save on before it signs out.
           save_policy_.Save(state_, now);
           ms::SignOut();
+        } else if (ms::TakePageReloadRequest()) {
+          PrepareReload(now);
         } else if (controller_.TakeSaveRequest() || ms::TakePageSaveRequest()) {
           save_policy_.Save(state_, now);
         } else {
@@ -752,6 +755,21 @@ ftxui::Element Tui::NoticeDialog() {
 
 void Tui::ShowOfflineReport(OfflineReport report) {
   controller_.OpenOfflineReport(std::move(report));
+}
+
+void Tui::ResumeAnalysis(const AnalysisProgress& progress) {
+  analysis_.Resume(progress);
+}
+
+void Tui::PrepareReload(std::chrono::steady_clock::time_point now) {
+  std::ofstream out(kWebReloadNotePath, std::ios::binary);
+  WriteReloadNote(state_, analysis_.Progress()).SerializeToOstream(&out);
+  out.close();
+  if (multiplayer_ != nullptr && !multiplayer_->Snapshot().party.id().empty()) {
+    multiplayer_->client().HoldSeat();
+  }
+  save_policy_.Save(state_, now);
+  ms::ReadyToReload();
 }
 
 ftxui::Element Tui::BossAbortDialog() {

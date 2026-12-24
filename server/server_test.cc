@@ -1115,5 +1115,120 @@ TEST_F(ServerTest, TakesAPartyWithThePlayerWhoLeft) {
   EXPECT_EQ(listing.party_list().parties_size(), 0);
 }
 
+// A leader and a member in one party, for the seat a reload keeps.
+class SeatTest : public ServerTest {
+ protected:
+  void SetUp() override {
+    ServerTest::SetUp();
+    leader_ = Greeted("Dagger", &leader_welcome_);
+    member_ = Greeted("Wand", &member_welcome_);
+    leader_->Send(CreatePartyMessage());
+    party_ = AwaitKind(*leader_, ServerMessage::kPartyState)
+                 .party_state()
+                 .party()
+                 .id();
+    ClientMessage join;
+    join.mutable_join_party()->set_party_id(party_);
+    member_->Send(join);
+    AwaitParty(*leader_, 2);
+  }
+
+  // Waits for a party of `size` on `client`.
+  Party AwaitParty(TestClient& client, int size) {
+    Party party;
+    EXPECT_TRUE(StepUntil([&]() {
+      ServerMessage message;
+      if (!client.Take(message) || !message.has_party_state()) {
+        return false;
+      }
+      party = message.party_state().party();
+      return party.members_size() == size;
+    }));
+    return party;
+  }
+
+  // Has `client` announce a reload and drop its connection.
+  void Reload(std::unique_ptr<TestClient>& client) {
+    ClientMessage hold;
+    hold.mutable_hold_seat();
+    client->Send(hold);
+    // The pong shows the server has read both.
+    ClientMessage ping;
+    ping.mutable_ping();
+    client->Send(ping);
+    AwaitKind(*client, ServerMessage::kPong);
+    int before = server_->session_count();
+    client.reset();
+    EXPECT_TRUE(StepUntil([&]() { return server_->session_count() < before; }));
+  }
+
+  std::unique_ptr<TestClient> Return(const std::string& name,
+                                     const Welcome& welcome) {
+    std::unique_ptr<TestClient> client = std::make_unique<TestClient>();
+    EXPECT_TRUE(client->Open(port_));
+    client->SayHello(name, welcome.account_id(), welcome.token());
+    return client;
+  }
+
+  Welcome leader_welcome_;
+  Welcome member_welcome_;
+  std::unique_ptr<TestClient> leader_;
+  std::unique_ptr<TestClient> member_;
+  std::string party_;
+};
+
+TEST_F(SeatTest, AReloadingLeaderComesBackToTheirParty) {
+  Reload(leader_);
+  leader_ = Return("Dagger", leader_welcome_);
+  Party party = AwaitParty(*leader_, 2);
+  EXPECT_EQ(party.id(), party_);
+  EXPECT_EQ(party.leader_account_id(), leader_welcome_.account_id());
+}
+
+TEST_F(SeatTest, NoFightStartsWhileAMemberReloads) {
+  Reload(member_);
+  ClientMessage start;
+  start.mutable_start_fight()->set_boss_key("zakum");
+  leader_->Send(start);
+  ServerMessage refused = AwaitKind(*leader_, ServerMessage::kRefused);
+  EXPECT_NE(refused.refused().message().find("Wand"), std::string::npos);
+  EXPECT_EQ(server_->fight_count(), 0);
+}
+
+TEST_F(SeatTest, ASeatIsGivenUpAfterAMinute) {
+  Reload(member_);
+  now_ += std::chrono::seconds(50);
+  // Kept from going quiet itself, as a real client's heartbeat does.
+  ClientMessage ping;
+  ping.mutable_ping();
+  leader_->Send(ping);
+  AwaitKind(*leader_, ServerMessage::kPong);
+  now_ += std::chrono::seconds(11);
+  EXPECT_EQ(AwaitParty(*leader_, 1).id(), party_);
+}
+
+TEST_F(SeatTest, APlayerRemovedMeanwhileIsTold) {
+  Reload(member_);
+  ClientMessage kick;
+  kick.mutable_kick_member()->set_account_id(member_welcome_.account_id());
+  leader_->Send(kick);
+  AwaitParty(*leader_, 1);
+  member_ = Return("Wand", member_welcome_);
+  EXPECT_EQ(
+      AwaitKind(*member_, ServerMessage::kPartyEvent).party_event().kind(),
+      PartyEvent::KICKED);
+}
+
+TEST_F(SeatTest, AnotherCharacterLosesTheSeat) {
+  Reload(member_);
+  member_ = Return("Bow", member_welcome_);
+  AwaitParty(*leader_, 1);
+}
+
+TEST_F(SeatTest, AnOrdinaryDropStillLeavesAtOnce) {
+  member_.reset();
+  AwaitParty(*leader_, 1);
+}
+
 }  // namespace
 }  // namespace ms

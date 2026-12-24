@@ -682,9 +682,7 @@ class TuiController {
   }
 
   // Whether reloading the game now would cost the player something: a running
-  // fight, their place in a party, or a trade. Also true while playing a
-  // character without the offline check, since a launch opens on the one with
-  // it.
+  // fight or a trade. Everything else is carried over (Tui::PrepareReload).
   bool ReloadInterrupts() const;
 
   // True once the quit dialog is confirmed. The controller doesn't own the

@@ -39,6 +39,10 @@
   // The version this tab last reloaded for, so one that won't load can't
   // reload it forever.
   const UPDATED_KEY = "ms-updated-to";
+  // The game's note to itself across that reload: who was in play, and their
+  // Battle Analysis (src/protos/reload_note.proto).
+  const NOTE_KEY = "ms-reload-note";
+  const NOTE_PATH = "/reload_note";
   // What this browser knows of its save beside the cloud's: whose it is, the
   // cloud version it was last in step with, and whether it has moved on since.
   // `chosen` names a file the player loaded that the game hasn't read yet:
@@ -240,6 +244,9 @@
 
   async function start() {
     show("Loading…");
+    // Left by an update's reload, for this launch only.
+    const reloadNote = sessionStorage.getItem(NOTE_KEY);
+    sessionStorage.removeItem(NOTE_KEY);
     // Signing in comes first: the save lives in the player's account.
     let account = null;
     try {
@@ -486,9 +493,7 @@
       return uploading;
     };
     // The game wrote its save and the browser stored it.
-    let onSaved = null;
     const saved = () => {
-      if (onSaved) onSaved();
       if (lost) return;
       meta.dirty = true;
       meta.saved_at = Date.now();
@@ -508,6 +513,8 @@
     let game = null;
 
     // --- Updates ---
+    // Called once the game has written its save and its note.
+    let onReady = () => {};
     // Reloads into a newer version once the player pauses. Everything is saved
     // and in the cloud first; if that fails, it tries again later.
     const updateWhenIdle = () => {
@@ -537,13 +544,12 @@
       };
       const update = async () => {
         show("Updating…");
-        const stored = new Promise((resolve) => { onSaved = resolve; });
-        msPage.save();
+        const ready = new Promise((resolve) => { onReady = resolve; });
+        game._ms_prepare_reload();
         const wrote = await Promise.race([
-          stored.then(() => true),
+          ready.then(() => persist()).then(() => true),
           new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
         ]);
-        onSaved = null;
         if (uploading) await uploading;
         await upload();
         // Each of these has its own message up.
@@ -555,6 +561,8 @@
           return;
         }
         sessionStorage.setItem(UPDATED_KEY, next);
+        sessionStorage.setItem(
+          NOTE_KEY, String.fromCharCode(...game.FS.readFile(NOTE_PATH)));
         location.reload();
         // The page lives on for a moment; nothing more should start in it.
         await new Promise(() => {});
@@ -587,6 +595,7 @@
 
     window.msPage = {
       persist,
+      readyToReload: () => onReady(),
       // Behind the save's own persist, which the game asked for first.
       async signOut() {
         show("Signing out…");
@@ -778,6 +787,10 @@
         module.FS.init(() => (stdin.length ? stdin.shift() : 0),
                        onStdout,
                        (code) => stderr.push(code));
+        if (reloadNote) {
+          module.FS.writeFile(
+            NOTE_PATH, Uint8Array.from(reloadNote, (c) => c.charCodeAt(0)));
+        }
         module.FS.mkdir(SAVE_DIR);
         module.FS.mount(module.IDBFS, { autoPersist: false }, SAVE_DIR);
         module.addRunDependency("save");
