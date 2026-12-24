@@ -141,7 +141,8 @@ TEST(SpendFamiliarsTest, TheDropPresetGetsADropFamiliar) {
   EXPECT_EQ(std::find(bossing.begin(), bossing.end(), drop), bossing.end());
 }
 
-TEST(SpendFamiliarsTest, FamiliarGuardSkipsCubingAtZeroPriceAndProtectsGoodLines) {
+TEST(SpendFamiliarsTest,
+     FamiliarGuardSkipsCubingAtZeroPriceAndProtectsGoodLines) {
   GameState state({}, {}, {}, {}, {}, {}, GameMode::kPlay, {}, /*seed=*/1);
   SetLevel(state, kFamiliarsLevel);
   FamiliarBook book;

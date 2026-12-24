@@ -557,8 +557,8 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
     double reserve = 0.0;
     double p_stop = 1.0;
     if (Policy().familiar_guard) {
-      const RollDist dist = ExactMainRolls(
-          state, state.character.familiars(), main, power, prices);
+      const RollDist dist = ExactMainRolls(state, state.character.familiars(),
+                                           main, power, prices);
       reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
       p_stop = StoppingChance(dist, reserve);
     } else {

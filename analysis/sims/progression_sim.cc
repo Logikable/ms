@@ -304,10 +304,11 @@ ABSL_FLAG(bool, policy_boss_tracking, true,
           "preset, retry lost bosses on boss-DPS/SAC/AF upgrades, aim at the "
           "next uncleared progression boss, and run Sol Erda + Restock before "
           "bossing at cap.");
-ABSL_FLAG(bool, policy_endgame_tuning, true,
-          "Policy fix 9: tighten Bossing Unique IA sublines to top-2, retry "
-          "lost bosses at 2% power gain, remeasure Hyper/Legion/IA at 5% "
-          "power growth, and allow post-Lv285 Lv140->200 Legion mule upgrades.");
+ABSL_FLAG(
+    bool, policy_endgame_tuning, true,
+    "Policy fix 9: tighten Bossing Unique IA sublines to top-2, retry "
+    "lost bosses at 2% power gain, remeasure Hyper/Legion/IA at 5% "
+    "power growth, and allow post-Lv285 Lv140->200 Legion mule upgrades.");
 ABSL_FLAG(int, checkpoint_at, 0,
           "Write each branch's climb down the moment it reaches this level, "
           "and start the next run there instead of climbing to it again. 0 "
@@ -3070,8 +3071,7 @@ void SpendHyperPoints(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
-  const double remeasure =
-      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
+  const double remeasure = Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.hyper_measured || aim != run.hyper_aim ||
       power >= run.hyper_power * remeasure) {
     // One basis for the whole table: a Hyper Stat point changes the character's
@@ -3107,8 +3107,7 @@ void SpendLegionPlan(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
-  const double remeasure =
-      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
+  const double remeasure = Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.legion_measured || aim != run.legion_aim ||
       power >= run.legion_power * remeasure ||
       summary.points != run.legion_points || summary.rank != run.legion_rank) {
@@ -3165,8 +3164,7 @@ void SpendHonor(Session& run) {
   int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
-  const double remeasure =
-      Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
+  const double remeasure = Policy().endgame_tuning ? 1.05 : kRemeasureGrowth;
   if (!run.ability_measured || aim != run.ability_aim ||
       power >= run.ability_power * remeasure) {
     DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
@@ -3260,8 +3258,7 @@ bool WorthATry(const Session& run, const FightState& fight, bool levelled,
   if (!fight.lost) {
     return true;
   }
-  const double retry_gain =
-      Policy().endgame_tuning ? 1.02 : kRetryPowerGain;
+  const double retry_gain = Policy().endgame_tuning ? 1.02 : kRetryPowerGain;
   if (levelled || power >= fight.power_at_last_try * retry_gain) {
     return true;
   }
@@ -4487,9 +4484,9 @@ void ConsiderAlts(Session& run) {
         batch.meso = std::max<int64_t>(0, ladder.meso_200 - ladder.meso_140);
         batch.label_line = target.job;
         batch.label_level = 200;
-        const double worth = EvaluateRosterWorth(
-            run, basis, run.alts, batch.next_mules, batch.seconds, batch.meso,
-            rate, boss, power);
+        const double worth =
+            EvaluateRosterWorth(run, basis, run.alts, batch.next_mules,
+                                batch.seconds, batch.meso, rate, boss, power);
         if (worth > best_worth) {
           best_worth = worth;
           best = nullptr;

@@ -594,11 +594,10 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
           unfinished_under_22 = true;
           break;
         }
-        const double extra =
-            trace_restore_ != nullptr
-                ? trace_restore_->AvailableRestores(piece->prototype(),
-                                                    state.equip_sets)
-                : 0.0;
+        const double extra = trace_restore_ != nullptr
+                                 ? trace_restore_->AvailableRestores(
+                                       piece->prototype(), state.equip_sets)
+                                 : 0.0;
         const double piece_copies =
             CopiesFor(state, piece->prototype()) + extra;
         if (piece_copies >= 1.0 &&

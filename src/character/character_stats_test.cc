@@ -4857,11 +4857,10 @@ TEST(GmsCharacterOffenseTest, CountsNoConsumableRentedOrOwned) {
   const int64_t own_boss_before =
       CharacterCombatPower(c, {}, Activity::kBossing);
 
-  for (ConsumableType type : {CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION,
-                              CONSUMABLE_TYPE_EXTREME_GREEN_POTION,
-                              CONSUMABLE_TYPE_WILD_TOTEM,
-                              CONSUMABLE_TYPE_OTHER_CONSUMABLES,
-                              CONSUMABLE_TYPE_FRENZY_TOTEM}) {
+  for (ConsumableType type :
+       {CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION,
+        CONSUMABLE_TYPE_EXTREME_GREEN_POTION, CONSUMABLE_TYPE_WILD_TOTEM,
+        CONSUMABLE_TYPE_OTHER_CONSUMABLES, CONSUMABLE_TYPE_FRENZY_TOTEM}) {
     ASSERT_TRUE(c.ToggleConsumable(type));
   }
   ASSERT_GT(CharacterCombatPower(c, {}, Activity::kBossing), own_boss_before);
