@@ -142,6 +142,39 @@ const expLine = (text) => {
     fail("the save didn't survive a reload: had " + saved, text);
   }
 
+  // A new version reloads an idle page by itself, with its progress, and only
+  // once: here the version never really arrives. A busy player is left alone.
+  await page.context().route("**/version", (route) =>
+      route.fulfill({ body: "0123456789ab" }));
+  await page.goto(url + "&update_ms=3000");
+  await waitFor(page, "the game before an update", (t) => expLine(t) !== null);
+  await page.evaluate(() => { window.beforeUpdate = true; });
+  for (let i = 0; i < 10; ++i) {
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(1000);
+  }
+  if (!(await page.evaluate(() => window.beforeUpdate))) {
+    fail("an update reloaded the page under a player pressing keys");
+  }
+  if (await page.locator("#update").isHidden()) {
+    fail("a waiting update wasn't announced");
+  }
+  await page.waitForFunction(() => !window.beforeUpdate, null,
+                             { timeout: 30000 });
+  text = await waitFor(page, "the updated game", (t) => expLine(t) !== null);
+  if (BigInt(expLine(text).replace(/,/g, "")) <
+      BigInt(saved.replace(/,/g, ""))) {
+    fail("the update lost EXP: had " + saved, text);
+  }
+  await page.evaluate(() => { window.beforeUpdate = true; });
+  await page.waitForTimeout(12000);
+  if (!(await page.evaluate(() => window.beforeUpdate))) {
+    fail("the page reloaded twice for one version");
+  }
+  await page.context().unroute("**/version");
+  await page.goto(url);
+  await waitFor(page, "the game after an update", (t) => expLine(t) !== null);
+
   // Another device, signed in to the same account, opens the cloud's save
   // straight away...
   const bytes = await page.evaluate(() => msPage.readSave());

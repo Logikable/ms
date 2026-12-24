@@ -10,6 +10,9 @@ bool TakePageSaveRequest() {
   return false;
 }
 
+void TellPage(bool /*reload_interrupts*/, bool /*outdated*/) {
+}
+
 void SignOut() {
 }
 

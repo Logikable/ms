@@ -681,6 +681,12 @@ class TuiController {
     return boss_run_ != nullptr && !boss_run_->done();
   }
 
+  // Whether reloading the game now would cost the player something: a running
+  // fight, their place in a party, or a trade. Also true while playing a
+  // character without the offline check, since a launch opens on the one with
+  // it.
+  bool ReloadInterrupts() const;
+
   // True once the quit dialog is confirmed. The controller doesn't own the
   // ftxui screen, so it sets this and Tui does the quitting.
   bool quit_requested() const {

@@ -12,12 +12,25 @@ namespace {
 // Set from the page's own thread, read on the game's.
 std::atomic<bool> g_save_requested = false;
 
+// Set from the game's thread, read on the page's. A game that hasn't ticked
+// yet isn't one to reload.
+std::atomic<bool> g_reload_interrupts = true;
+std::atomic<bool> g_outdated = false;
+
 }  // namespace
 
 extern "C" {
 
 EMSCRIPTEN_KEEPALIVE void ms_request_save() {
   g_save_requested = true;
+}
+
+EMSCRIPTEN_KEEPALIVE int ms_reload_interrupts() {
+  return g_reload_interrupts;
+}
+
+EMSCRIPTEN_KEEPALIVE int ms_outdated() {
+  return g_outdated;
 }
 
 // The columns ftxui lays `codepoint` out in. The page's terminal asks this for
@@ -54,6 +67,11 @@ void PersistSaves() {
 
 bool TakePageSaveRequest() {
   return g_save_requested.exchange(false);
+}
+
+void TellPage(bool reload_interrupts, bool outdated) {
+  g_reload_interrupts = reload_interrupts;
+  g_outdated = outdated;
 }
 
 void SignOut() {

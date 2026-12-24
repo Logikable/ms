@@ -2837,6 +2837,15 @@ bool IsOnline(const MultiplayerSnapshot& lobby, const std::string& account_id) {
 
 }  // namespace
 
+bool TuiController::ReloadInterrupts() const {
+  if (boss_fight_running() || OnTradeScreen() ||
+      state_.played_slot != state_.offline_slot) {
+    return true;
+  }
+  MultiplayerSnapshot lobby = Lobby();
+  return !lobby.party.id().empty() || !lobby.trade.id().empty();
+}
+
 MultiplayerSnapshot TuiController::Lobby() const {
   return multiplayer_ == nullptr ? MultiplayerSnapshot()
                                  : multiplayer_->Snapshot();

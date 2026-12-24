@@ -25,6 +25,20 @@
   const UPLOAD_EVERY_MS = 5 * 60 * 1000;
   // How often the page checks that no other device has opened the save.
   const LEASE_CHECK_MS = 60 * 1000;
+  // A new version reloads the page once the player has been away from the keys
+  // this long, and no sooner than this after it was first seen, so every edge
+  // of the site has it. `?update_ms=` shortens every update timing for tests.
+  const UPDATE_MS = Number(params.get("update_ms")) || 0;
+  const UPDATE_IDLE_MS = UPDATE_MS || 60 * 1000;
+  // How often the page asks for the live version: usually, and once the server
+  // has refused this one. The server deploys first, so the page may be behind.
+  const VERSION_CHECK_MS = UPDATE_MS || 5 * 60 * 1000;
+  const OUTDATED_CHECK_MS = UPDATE_MS || 30 * 1000;
+  const UPDATE_TICK_MS = UPDATE_MS || 5 * 1000;
+  const VERSION = BASE.split("/").pop();
+  // The version this tab last reloaded for, so one that won't load can't
+  // reload it forever.
+  const UPDATED_KEY = "ms-updated-to";
   // What this browser knows of its save beside the cloud's: whose it is, the
   // cloud version it was last in step with, and whether it has moved on since.
   // `chosen` names a file the player loaded that the game hasn't read yet:
@@ -408,6 +422,8 @@
     // --- The cloud save ---
     // Set once another device opens the save: this tab stops writing it.
     let lost = false;
+    // Set once the site says the player is signed out.
+    let signedOut = false;
     let lastUpload = 0;
     let uploading = null;
     let uploadTimer = null;
@@ -439,6 +455,7 @@
           { method: "PUT", body: bytes, keepalive: keepalive && bytes.length < 60000 });
         if (response.status === 409) return loseLease();
         if (response.status === 401) {
+          signedOut = true;
           show("You were signed out. Sign in again to keep saving.",
                [["Sign in with Google", () => { location.href = "/api/auth/start"; }]]);
           return;
@@ -469,7 +486,9 @@
       return uploading;
     };
     // The game wrote its save and the browser stored it.
+    let onSaved = null;
     const saved = () => {
+      if (onSaved) onSaved();
       if (lost) return;
       meta.dirty = true;
       meta.saved_at = Date.now();
@@ -487,6 +506,85 @@
     }, LEASE_CHECK_MS);
 
     let game = null;
+
+    // --- Updates ---
+    // Reloads into a newer version once the player pauses. Everything is saved
+    // and in the cloud first; if that fails, it tries again later.
+    const updateWhenIdle = () => {
+      const notice = document.getElementById("update");
+      let lastInput = Date.now();
+      for (const type of ["keydown", "pointerdown"]) {
+        addEventListener(type, () => { lastInput = Date.now(); },
+                         { capture: true });
+      }
+      let lastCheck = Date.now();
+      let next = null;
+      let seenAt = 0;
+      let notBefore = 0;
+      const check = async () => {
+        lastCheck = Date.now();
+        const response = await fetch("/version", { cache: "no-store" });
+        if (!response.ok) return;
+        const live = (await response.text()).trim();
+        // Anything else is an error page.
+        if (!/^[0-9a-f]{12}$/.test(live)) return;
+        if (live === VERSION || live === sessionStorage.getItem(UPDATED_KEY)) {
+          next = null;
+        } else if (live !== next) {
+          next = live;
+          seenAt = Date.now();
+        }
+      };
+      const update = async () => {
+        show("Updating…");
+        const stored = new Promise((resolve) => { onSaved = resolve; });
+        msPage.save();
+        const wrote = await Promise.race([
+          stored.then(() => true),
+          new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+        ]);
+        onSaved = null;
+        if (uploading) await uploading;
+        await upload();
+        // Each of these has its own message up.
+        if (lost || signedOut || over) return;
+        if (!wrote || meta.dirty || game._ms_reload_interrupts()) {
+          show(null);
+          term.focus();
+          notBefore = Date.now() + UPDATE_IDLE_MS;
+          return;
+        }
+        sessionStorage.setItem(UPDATED_KEY, next);
+        location.reload();
+        // The page lives on for a moment; nothing more should start in it.
+        await new Promise(() => {});
+      };
+      const tick = async () => {
+        if (lost || signedOut || over) {
+          notice.hidden = true;
+          return;
+        }
+        const every = game._ms_outdated() ? OUTDATED_CHECK_MS : VERSION_CHECK_MS;
+        if (Date.now() - lastCheck >= every) await check();
+        notice.hidden = next === null;
+        const now = Date.now();
+        if (next !== null && now - lastInput >= UPDATE_IDLE_MS &&
+            now - seenAt >= UPDATE_IDLE_MS && now >= notBefore &&
+            !game._ms_reload_interrupts()) {
+          await update();
+        }
+      };
+      const loop = async () => {
+        try {
+          await tick();
+        } catch (e) {
+          console.warn("Couldn't check for an update:", e);
+        }
+        setTimeout(loop, UPDATE_TICK_MS);
+      };
+      loop();
+    };
+
     window.msPage = {
       persist,
       // Behind the save's own persist, which the game asked for first.
@@ -534,7 +632,9 @@
     };
 
     // What to do when the game stops: show why, and the ways forward.
+    let over = false;
     const stopped = () => {
+      over = true;
       if (meta.chosen) {
         // The file the player chose at the welcome didn't load: back there,
         // to choose another or start anew.
@@ -705,6 +805,8 @@
     term.focus();
     // A save kept from before (played here, never sent) goes up now.
     sync(true);
+
+    updateWhenIdle();
 
     // A hidden tab may never come back, so the game saves on the way out, and
     // the save goes to the cloud as the tab goes.

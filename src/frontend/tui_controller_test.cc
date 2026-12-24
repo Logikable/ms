@@ -4836,9 +4836,15 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
   ASSERT_EQ(controller_->screen(), kBossFight);
   ASSERT_NE(controller_->boss_run(), nullptr);
   EXPECT_TRUE(controller_->boss_run()->practice());
+  EXPECT_TRUE(controller_->ReloadInterrupts());
 
   RunFightToEnd();
   ASSERT_EQ(controller_->screen(), kBossClear);
+  EXPECT_FALSE(controller_->ReloadInterrupts()) << "only the card is left";
+  // A launch would open on the other character.
+  state_->offline_slot = state_->played_slot + 1;
+  EXPECT_TRUE(controller_->ReloadInterrupts());
+  state_->offline_slot = state_->played_slot;
   EXPECT_EQ(state_->character.BossClearedAt("zakum", "Normal"), cleared)
       << "the clock never heard about it";
   EXPECT_EQ(controller_->boss_clear_reward().meso, 0);

@@ -376,8 +376,10 @@ class PartyControllerTest : public ::testing::Test {
 TEST_F(PartyControllerTest, MakesAPartyAndJoinsIt) {
   std::unique_ptr<Client> leader = Connect("Dagger");
   std::unique_ptr<Client> guest = Connect("Wand");
+  EXPECT_FALSE(guest->controller->ReloadInterrupts());
   MakeParty(*leader, *guest);
 
+  EXPECT_TRUE(guest->controller->ReloadInterrupts());
   EXPECT_TRUE(leader->party_panel.is_leader());
   EXPECT_FALSE(guest->party_panel.is_leader());
   EXPECT_EQ(guest->session.Snapshot().party.members(0).player().name(),
@@ -711,6 +713,7 @@ TEST_F(PartyControllerTest, BothPlayersLandOnTheTradeScreen) {
   // The other window is still unnamed: the asker is alone on the screen.
   EXPECT_FALSE(asker->session.Snapshot().trade.partner_joined());
   EXPECT_NE(asked->controller->screen(), kTrade);
+  EXPECT_TRUE(asker->controller->ReloadInterrupts());
 
   AskToTrade(*asked, "Dagger");
   ASSERT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {

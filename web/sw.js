@@ -62,9 +62,10 @@ const ranged = async (request, response) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   // The server side (sign-in, the cloud save) is never cached: a sign-in
-  // navigation stored as the page would replace the game.
+  // navigation stored as the page would replace the game. Nor is the live
+  // version, which tells a running page it is out of date.
   if (url.origin !== location.origin || event.request.method !== "GET" ||
-      url.pathname.startsWith("/api/")) {
+      url.pathname.startsWith("/api/") || url.pathname === "/version") {
     return;
   }
   if (event.request.mode === "navigate") {
