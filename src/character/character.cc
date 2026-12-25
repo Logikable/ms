@@ -623,9 +623,7 @@ void CharacterInstance::RecordBossClear(const std::string& boss,
 }
 
 bool CharacterInstance::HasDefeated(const std::string& boss) const {
-  const google::protobuf::RepeatedPtrField<std::string>& defeated =
-      character_.bosses_defeated();
-  return std::find(defeated.begin(), defeated.end(), boss) != defeated.end();
+  return absl::c_linear_search(character_.bosses_defeated(), boss);
 }
 
 bool CharacterInstance::RecordDefeat(const std::string& boss) {
@@ -637,16 +635,12 @@ bool CharacterInstance::RecordDefeat(const std::string& boss) {
 }
 
 bool CharacterInstance::ScrollPinned(const std::string& key) const {
-  const google::protobuf::RepeatedPtrField<std::string>& pinned =
-      character_.pinned_scrolls();
-  return std::find(pinned.begin(), pinned.end(), key) != pinned.end();
+  return absl::c_linear_search(character_.pinned_scrolls(), key);
 }
 
 void CharacterInstance::ToggleScrollPin(const std::string& key) {
-  google::protobuf::RepeatedPtrField<std::string>* pinned =
-      character_.mutable_pinned_scrolls();
-  google::protobuf::RepeatedPtrField<std::string>::iterator it =
-      std::find(pinned->begin(), pinned->end(), key);
+  auto* pinned = character_.mutable_pinned_scrolls();
+  auto it = absl::c_find(*pinned, key);
   if (it == pinned->end()) {
     pinned->Add(std::string(key));
     return;
@@ -1260,25 +1254,18 @@ bool CharacterInstance::MeetsSkillRequirement(const Skill& skill) const {
 }
 
 bool CharacterInstance::SkillToggledOn(const std::string& name) const {
-  for (const std::string& active : character_.active_skill()) {
-    if (active == name) {
-      return true;
-    }
-  }
-  return false;
+  return absl::c_linear_search(character_.active_skill(), name);
 }
 
 bool CharacterInstance::ToggleSkill(const Skill& skill) {
   if (!skill.toggle() || skill_level(skill) <= 0) {
     return false;
   }
-  google::protobuf::RepeatedPtrField<std::string>& active =
-      *character_.mutable_active_skill();
-  for (int i = 0; i < active.size(); ++i) {
-    if (active.Get(i) == skill.name()) {
-      active.DeleteSubrange(i, 1);
-      return false;
-    }
+  auto& active = *character_.mutable_active_skill();
+  auto it = absl::c_find(active, skill.name());
+  if (it != active.end()) {
+    active.erase(it);
+    return false;
   }
   active.Add(std::string(skill.name()));
   return true;
@@ -2188,10 +2175,7 @@ bool CharacterInstance::PickUp(std::unique_ptr<EquipTabItem> item) {
 }
 
 void CharacterInstance::ClearEquipInventory() {
-  // Backwards, so removing one doesn't shift the ones not yet checked.
-  for (int i = inventory_.size() - 1; i >= 0; --i) {
-    inventory_.remove_equip(i);
-  }
+  inventory_ = InventoryInstance();
 }
 
 int CharacterInstance::RoomFor(const EquipPrototype& proto) const {
@@ -2291,27 +2275,12 @@ void CharacterInstance::AddMeso(int64_t amount) {
   character_.set_meso(character_.meso() + amount);
 }
 
-namespace {
-
-// The index of `type` in `list`, or -1 if it isn't there.
-int IndexOfConsumable(const google::protobuf::RepeatedField<int>& list,
-                      ConsumableType type) {
-  for (int i = 0; i < list.size(); ++i) {
-    if (list.Get(i) == type) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-}  // namespace
-
 bool CharacterInstance::ConsumableOwned(ConsumableType type) const {
-  return IndexOfConsumable(character_.consumables().owned(), type) >= 0;
+  return absl::c_linear_search(character_.consumables().owned(), type);
 }
 
 bool CharacterInstance::ConsumableActive(ConsumableType type) const {
-  return IndexOfConsumable(character_.consumables().active(), type) >= 0;
+  return absl::c_linear_search(character_.consumables().active(), type);
 }
 
 bool CharacterInstance::ConsumableInEffect(ConsumableType type) const {
@@ -2339,18 +2308,17 @@ bool CharacterInstance::ToggleConsumable(ConsumableType type) {
   if (info == nullptr || character_.level() < info->unlock_level) {
     return false;
   }
-  google::protobuf::RepeatedField<int>& active =
-      *character_.mutable_consumables()->mutable_active();
-  int at = IndexOfConsumable(active, type);
-  if (at >= 0) {
-    active.erase(active.begin() + at);
+  auto& active = *character_.mutable_consumables()->mutable_active();
+  if (auto it = absl::c_find(active, type); it != active.end()) {
+    active.erase(it);
     return false;
   }
   if (info->respawn_seconds > 0.0) {
     for (const ConsumableInfo& other : AllConsumables()) {
-      int other_at = IndexOfConsumable(active, other.type);
-      if (other.respawn_seconds > 0.0 && other_at >= 0) {
-        active.erase(active.begin() + other_at);
+      if (other.respawn_seconds > 0.0) {
+        if (auto it = absl::c_find(active, other.type); it != active.end()) {
+          active.erase(it);
+        }
       }
     }
   }
@@ -2948,7 +2916,7 @@ ScrollOutcome CharacterInstance::ScrollEquipped(EquipSlot slot,
   }
   ScrollOutcome result = item->Scroll(scroll, rng_);
   if (result == kScrollSuccess) {
-    RecomputeEquipStats();
+    RecomputeWornTotals();
   }
   return result;
 }
@@ -2993,8 +2961,10 @@ StarForceOutcome CharacterInstance::StarForceEquipped(EquipSlot slot,
     if (!TakeWorn(preset, slot).has_value()) {
       TakeWorn(StatPreset::kFirst, slot);
     }
+    RecomputeEquipStats();
+  } else if (outcome == kStarForceSuccess) {
+    RecomputeWornTotals();
   }
-  RecomputeEquipStats();
   return outcome;
 }
 
@@ -3029,30 +2999,6 @@ int CharacterInstance::RecoverTrace(int trace_index, int base_item_index) {
   int hi = std::max(trace_index, base_item_index);
   inventory_.remove_equip(hi);
   inventory_.remove_equip(lo);
-  inventory_.add(std::make_unique<EquipInstance>(proto, new_state));
-  return recovery_stars;
-}
-
-int CharacterInstance::RecoverTraceInPlace(int trace_index) {
-  int recovery_stars =
-      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
-  EquipPrototype proto = inventory_[trace_index].prototype();
-  ::ms::Equip new_state = inventory_[trace_index].equip_state();
-  new_state.set_equip_name(proto.name());
-  new_state.set_stars(recovery_stars);
-  inventory_.set(trace_index,
-                 std::make_unique<EquipInstance>(proto, new_state));
-  return recovery_stars;
-}
-
-int CharacterInstance::RecoverTraceFree(int trace_index) {
-  int recovery_stars =
-      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
-  EquipPrototype proto = inventory_[trace_index].prototype();
-  ::ms::Equip new_state = inventory_[trace_index].equip_state();
-  new_state.set_equip_name(proto.name());
-  new_state.set_stars(recovery_stars);
-  inventory_.remove_equip(trace_index);
   inventory_.add(std::make_unique<EquipInstance>(proto, new_state));
   return recovery_stars;
 }
