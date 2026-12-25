@@ -198,27 +198,18 @@
     }
   };
 
-  // The service worker keeps the game for offline play, and adds the two
-  // headers threads need on a host that doesn't send them.
+  // Not awaited: registering asks the network for sw.js, which would hold up
+  // the start.
   if ("serviceWorker" in navigator) {
-    try {
-      await navigator.serviceWorker.register("sw.js");
-    } catch (e) {
-      console.warn("No service worker:", e);
-    }
+    navigator.serviceWorker.register("sw.js").catch(
+      (e) => console.warn("No service worker:", e));
   }
+  // Threads need the two headers in web/_headers.
   if (!window.crossOriginIsolated) {
-    if (navigator.serviceWorker && navigator.serviceWorker.controller === null &&
-        !sessionStorage.getItem("ms-reloaded")) {
-      sessionStorage.setItem("ms-reloaded", "1");
-      location.reload();
-      return;
-    }
     show("This browser can't run the game: it needs SharedArrayBuffer. " +
          "Try a current Chrome, Edge, Firefox or Safari.");
     return;
   }
-  sessionStorage.removeItem("ms-reloaded");
 
   // One tab at a time: two would each write their own copy of the save.
   if (!navigator.locks) {

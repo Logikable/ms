@@ -9,19 +9,6 @@ const FILES = @FILES@;
 const GAME_CACHE = "game-" + VERSION;
 const MUSIC_CACHE = "music";
 
-// Threads need these on the page, and a host that doesn't send them gets
-// them here.
-const isolate = (response) => {
-  const headers = new Headers(response.headers);
-  headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  headers.set("Cross-Origin-Embedder-Policy", "require-corp");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-};
-
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(GAME_CACHE);
@@ -74,10 +61,9 @@ self.addEventListener("fetch", (event) => {
         const response = await fetch(event.request);
         const cache = await caches.open(GAME_CACHE);
         await cache.put("./", response.clone());
-        return isolate(response);
+        return response;
       } catch {
-        const cached = await caches.match("./");
-        return cached ? isolate(cached) : Response.error();
+        return (await caches.match("./")) || Response.error();
       }
     })());
     return;
