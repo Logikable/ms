@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "absl/strings/str_cat.h"
 #include "server/ids.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/multiplayer.pb.h"

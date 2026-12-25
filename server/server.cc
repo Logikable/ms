@@ -7,7 +7,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -171,19 +170,8 @@ std::string AskedFor(const ClientMessage& message) {
     case ClientMessage::kRequestTrade:
       return absl::StrCat("asks to trade with ",
                           message.request_trade().account_id());
-    case ClientMessage::kSetTradeOffer:
-      return absl::StrCat(
-          "offers ", message.set_trade_offer().offer().meso(), " meso, ",
-          message.set_trade_offer().offer().spell_traces(), " spell traces, ",
-          message.set_trade_offer().offer().v_points(), " V Points and ",
-          message.set_trade_offer().offer().equips_size() +
-              message.set_trade_offer().offer().stacks_size(),
-          " items");
     case ClientMessage::kLeaveTrade:
       return "leaves the trade";
-    case ClientMessage::kAcceptTrade:
-      return message.accept_trade().accepted() ? "accepts the trade"
-                                               : "unaccepts the trade";
     case ClientMessage::kConfirmTrade:
       return message.confirm_trade().confirmed() ? "confirms the trade"
                                                  : "cancels the trade";
