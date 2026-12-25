@@ -8,12 +8,8 @@ import "src/protos/item.proto";
 import "src/protos/keybinds.proto";
 import "src/protos/legion.proto";
 
-// Settings and progress the player owns, shared by every character. A second
-// character starts at level 1 but finds the game already open.
-//
-// When adding a field, ask whether a new character starts over with it or
-// inherits it. What a character earns belongs to that character; what the
-// player learned or set up belongs here.
+// Settings and progress shared by every character. A new field belongs here if
+// a new character inherits it, and on Character if they start over with it.
 message Account {
   // What the player has bound their keys to.
   Keybinds keybinds = 1;
@@ -25,15 +21,12 @@ message Account {
   int32 max_job_stage = 3;
 
   // The name the multiplayer server knows this player by, and the token that
-  // proves the account is theirs. The server issues both. They live on the
-  // account because the server knows the player; which character they bring is
-  // decided each time they connect.
+  // proves the account is theirs. The server issues both.
   string multiplayer_account_id = 5;
   string multiplayer_token = 6;
 
   // Things the player has already been shown once, such as tabs opened and gold
-  // trails walked. The frontend owns the keys (see chrome.h and
-  // progression.cc); this field only stores them.
+  // trails walked. The frontend owns the keys (chrome.h, progression.cc).
   repeated string seen_keys = 4;
 
   // What the player has switched on and off on the Options screen.
@@ -91,9 +84,6 @@ message Bank {
   repeated BankPage equip_pages = 6;
   repeated StackableStack stacks = 2;
 
-  // Stored meso, with the other currencies beside it. Meso has its own field
-  // for the same reason the character keeps it apart: everything is priced in
-  // meso, so it is read far more often than the rest.
   int64 meso = 3;
   map<string, int64> currencies = 4;
   // A counter on the character rather than an item, so not in `currencies`.
@@ -139,11 +129,8 @@ message Options {
   // title lit without pulsing.
   bool panel_title_blink = 1;
 
-  // Music volume on a map and in a boss fight, 0 to 100.
-  //
-  // The two volumes are optional, unlike the other options, because of the same
-  // rule: the shipped volume is 10, but a plain int32 defaults to 0, which is
-  // silence. Field presence lets an unset volume mean the shipped one.
+  // Music volume on a map and in a boss fight, 0 to 100. Optional because the
+  // shipped volume is 10, and a plain int32's default would be silence.
   optional int32 map_bgm_volume = 2;
   optional int32 boss_bgm_volume = 3;
 
@@ -182,9 +169,6 @@ message Options {
   // Which number stands for a character's strength.
   PowerDisplay power_display = 13;
 
-  // Field 5 was a shuffle switch on the Options screen, replaced by
-  // `jukebox_mode`. It isn't migrated. It shipped off, so a save that had it on
-  // costs the player one keypress on the Jukebox screen, while reading it would
-  // need a save version and a migration kept forever.
+  // A shuffle switch, replaced by `jukebox_mode` and not migrated.
   reserved 5;
 }

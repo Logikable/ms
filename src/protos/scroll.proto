@@ -74,13 +74,9 @@ message Scroll {
   int32 success_rate = 5;
   EquipStats stats = 6;
   repeated EquipJobCategory applicable_job_categories = 7;
-  // Spell traces per copy, for clean slates and the Innocence Scroll only. GMS
-  // sells neither for traces, so there is no price band to use.
-  //
-  // Every other scroll leaves this unset; its price comes from the level of the
-  // item it is used on, through TraceCost in
-  // src/item/upgrade/spell_trace_cost.h. A data test rejects a value here,
-  // because it would be ignored.
+  // Spell traces per copy, for clean slates and the Innocence Scroll only,
+  // which GMS doesn't sell for traces. Every other scroll's price comes from
+  // TraceCost in src/item/upgrade/spell_trace_cost.h.
   int32 trace_cost = 8;
   ScrollTarget target = 9;
   // The name of the Etc item one use spends, for a scroll that drops instead

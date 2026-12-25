@@ -134,9 +134,7 @@ message ArenaJump {
   // Must be longer than `hang_ms`, or the next jump is due before this one
   // lands.
   int32 interval_ms = 1;
-  // The row it jumps to. Usually above its walking row, since arena rows count
-  // downwards, but nothing requires that: a monster dropping into a pit is
-  // written the same way.
+  // The row it jumps to. Rows count downwards.
   int32 y = 2;
   // Milliseconds it stays up.
   int32 hang_ms = 3;
@@ -152,9 +150,8 @@ message ArenaDash {
   int32 interval_ms = 1;
   // How many cells one dash covers, unless a wall stops it.
   int32 cells = 2;
-  // Milliseconds per cell. This is what makes it look like a dash and not a
-  // walk. The arena is redrawn every kFightPublishInterval, so a cell faster
-  // than that would look like a jump instead of a run.
+  // Milliseconds per cell. The arena is redrawn every kFightPublishInterval, so
+  // a cell faster than that would look like a jump instead of a run.
   int32 step_ms = 3;
 }
 
