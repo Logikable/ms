@@ -31,12 +31,8 @@ struct HexaPrice {
 // The max level of a node of `kind`: 30, or 0 for a skill that isn't a node.
 int MaxHexaNodeLevel(HexaNodeKind kind);
 
-// The price of reaching `level` from the level below. An Origin's first level
-// is free.
-HexaPrice HexaNodeStepPrice(HexaNodeKind kind, int level);
-
-// The price of raising a node of `kind` from `from` to `to`. Zero if `to`
-// isn't higher than `from`.
+// The price of raising a node of `kind` from `from` to `to`. An Origin's first
+// level is free. Zero if `to` isn't higher than `from`.
 HexaPrice HexaNodePrice(HexaNodeKind kind, int from, int to);
 
 }  // namespace ms

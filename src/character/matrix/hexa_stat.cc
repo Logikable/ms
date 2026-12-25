@@ -223,9 +223,13 @@ int64_t HexaStatEnhancePrice(const HexaStatNode& node) {
   return kEnhancePrices[std::clamp(node.primary_level(), 0, kHexaStatMaxLevel)];
 }
 
+namespace {
+
 double HexaStatPrimaryChance(int primary_level) {
   return kPrimaryChances[std::clamp(primary_level, 0, kHexaStatMaxLevel)];
 }
+
+}  // namespace
 
 HexaStatChances HexaStatLevelChances(const HexaStatNode& node) {
   HexaStatChances chances;

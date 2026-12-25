@@ -18,17 +18,11 @@ int LinkRungsFor(int level) {
 }
 
 const LinkPreset& PresetOf(const LinkSkills& link, StatPreset slot) {
-  if (IndexOf(slot) >= link.presets_size()) {
-    return LinkPreset::default_instance();
-  }
-  return link.presets(IndexOf(slot));
+  return PresetAt(link, slot);
 }
 
 LinkPreset& PresetOf(LinkSkills& link, StatPreset slot) {
-  while (link.presets_size() < kNumStatPresets) {
-    link.add_presets();
-  }
-  return *link.mutable_presets(IndexOf(slot));
+  return MutablePresetAt(link, slot);
 }
 
 void LinkTally::Record(Job job, int level) {

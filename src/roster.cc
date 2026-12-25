@@ -38,8 +38,6 @@ void KeepBeside(GameState& state, const std::vector<CharacterSave>& all,
   }
 }
 
-}  // namespace
-
 CharacterSave PlayedCharacterSave(const GameState& state) {
   CharacterSave slot;
   *slot.mutable_character() = state.character.ToProto();
@@ -49,6 +47,8 @@ CharacterSave PlayedCharacterSave(const GameState& state) {
   slot.set_last_played_unix_seconds(state.last_played_unix_seconds);
   return slot;
 }
+
+}  // namespace
 
 std::vector<CharacterSave> AllCharacters(const GameState& state) {
   const std::vector<CharacterSave>& others = state.inactive_characters;

@@ -128,23 +128,11 @@ AbilityLine RollLine(AbilityRank rank, std::set<AbilityLineType>& taken,
 }  // namespace
 
 void MigrateInnerAbility(InnerAbility& ability) {
-  if (ability.has_legacy_farming() || ability.has_legacy_bossing()) {
-    ability.clear_presets();
-    *ability.add_presets() = ability.legacy_farming();
-    *ability.add_presets() = ability.legacy_bossing();
-    ability.clear_legacy_farming();
-    ability.clear_legacy_bossing();
-  }
-  while (ability.presets_size() < kNumStatPresets) {
-    ability.add_presets();
-  }
+  MigrateLegacyPairPresets(ability);
 }
 
 const AbilityPreset& PresetOf(const InnerAbility& ability, StatPreset slot) {
-  if (IndexOf(slot) >= ability.presets_size()) {
-    return AbilityPreset::default_instance();
-  }
-  return ability.presets(IndexOf(slot));
+  return PresetAt(ability, slot);
 }
 
 AbilityPreset& PresetOf(InnerAbility& ability, StatPreset slot) {

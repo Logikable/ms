@@ -2,8 +2,7 @@ syntax = "proto3";
 
 package ms;
 
-// Actions the game understands. Every key press is translated to one of these
-// before any screen sees it, so panels check actions, not keys.
+// Saved on disk by tag number: never renumber.
 enum KeyAction {
   KEY_ACTION_UNSPECIFIED = 0;
   KEY_ACTION_UP = 1;
@@ -14,22 +13,16 @@ enum KeyAction {
   KEY_ACTION_CANCEL = 6;
   KEY_ACTION_NEXT_PANEL = 7;
   KEY_ACTION_PREV_PANEL = 8;
-  // Turns the music off or back on. No screen reads it; the key is consumed
-  // where it is pressed.
   KEY_ACTION_MUTE = 9;
 }
 
-// One action and the keys bound to it, in slot order. Keys are stored by the
-// name the Keybinds screen shows ("A", "Ctrl+A", "Page Down"), so a save
-// doesn't contain terminal bytes. A name this build doesn't know is dropped on
-// load. An empty slot is an empty string.
 message Keybind {
   KeyAction action = 1;
+  // Key display names ("A", "Ctrl+A", "Page Down"); empty string is an empty
+  // slot.
   repeated string keys = 2;
 }
 
-// All of the player's bindings. The first key of an action with a default key
-// can't be changed, so a save that loses one is still playable.
 message Keybinds {
   repeated Keybind binds = 1;
 }

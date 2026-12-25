@@ -37,10 +37,6 @@ struct DailyReward {
   int copies = 0;
 };
 
-// Copies of `proto` one day's claim gives: kSymbolsPerDay for an Arcane
-// Symbol, the data's daily_copies for a Sacred one.
-int DailySymbolCopies(const EquipPrototype& proto);
-
 // The copies a `share` of `daily_copies` pays, rounded down.
 int SacredCopies(int daily_copies, double share);
 

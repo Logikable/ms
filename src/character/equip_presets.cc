@@ -12,16 +12,11 @@ void MigrateEquipPresets(Character& character) {
     *presets.add_presets()->mutable_equipped() = character.legacy_equipped();
     character.clear_legacy_equipped();
   }
-  while (presets.presets_size() < kNumStatPresets) {
-    presets.add_presets();
-  }
+  PadPresets(presets);
 }
 
 const EquipPreset& PresetOf(const EquipPresets& presets, StatPreset slot) {
-  if (IndexOf(slot) >= presets.presets_size()) {
-    return EquipPreset::default_instance();
-  }
-  return presets.presets(IndexOf(slot));
+  return PresetAt(presets, slot);
 }
 
 }  // namespace ms

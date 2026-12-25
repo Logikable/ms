@@ -1,6 +1,7 @@
 #include "src/character/set_pieces.h"
 
-#include <iterator>
+#include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -9,331 +10,286 @@
 #include "src/protos/equip.pb.h"
 
 namespace ms {
+namespace {
+
+struct JobSetItems {
+  Job job;
+  const char* fafnir;
+  const char* princess_no;
+  const char* absolab;
+  const char* arcane;
+};
+
+constexpr JobSetItems kJobItems[] = {
+    {JOB_HERO, "fafnir_battle_cleaver", "princess_nos_medal",
+     "absolab_broad_axe", "arcane_umbra_two_handed_axe"},
+    {JOB_PALADIN, "fafnir_lightning_striker", "princess_nos_rosary",
+     "absolab_broad_hammer", "arcane_umbra_two_handed_hammer"},
+    {JOB_DARK_KNIGHT, "fafnir_brionak", "princess_nos_flower_chain",
+     "absolab_piercing_spear", "arcane_umbra_spear"},
+    {JOB_BOW_MASTER, "fafnir_wind_chaser", "princess_nos_feather",
+     "absolab_sureshot_bow", "arcane_umbra_bow"},
+    {JOB_MARKSMAN, "fafnir_windwing_shooter", "princess_nos_wreath",
+     "absolab_crossbow", "arcane_umbra_crossbow"},
+    {JOB_FIRE_POISON_ARCH_MAGE, "fafnir_mana_crown",
+     "princess_nos_flaming_book", "absolab_spellsong_staff",
+     "arcane_umbra_staff"},
+    {JOB_ICE_LIGHTNING_ARCH_MAGE, "fafnir_mana_crown", "princess_nos_damp_book",
+     "absolab_spellsong_staff", "arcane_umbra_staff"},
+    {JOB_BISHOP, "fafnir_mana_crown", "princess_nos_golden_book",
+     "absolab_spellsong_staff", "arcane_umbra_staff"},
+    {JOB_NIGHT_LORD, "fafnir_risk_holder", "princess_nos_charm",
+     "absolab_revenge_guard", "arcane_umbra_guards"},
+    {JOB_SHADOWER, "fafnir_damascus", "princess_nos_purple_shadow",
+     "absolab_blade_lord", "arcane_umbra_dagger"},
+};
+
+struct BranchSetItems {
+  JobBranch branch;
+  const char* slug;
+  const char* absolab_branch;
+  const char* absolab_hat;
+  const char* mitras_rage;
+  const char* cursed_spellbook;
+  std::array<const char*, 3> root_abyss;
+  std::array<const char*, 4> eternal;
+};
+
+constexpr BranchSetItems kBranchItems[] = {
+    {JobBranch::kWarrior,
+     "knight",
+     "knight",
+     "helm",
+     "mitras_rage_warrior",
+     "cursed_red_spellbook",
+     {"royal_warrior_helm", "eagle_eye_warrior_armor", "trixter_warrior_pants"},
+     {"eternal_knight_helm", "eternal_knight_armor", "eternal_knight_pants",
+      "eternal_knight_shoulder"}},
+    {JobBranch::kArcher,
+     "archer",
+     "archer",
+     "hood",
+     "mitras_rage_bowman",
+     "cursed_green_spellbook",
+     {"royal_ranger_beret", "eagle_eye_ranger_cowl", "trixter_ranger_pants"},
+     {"eternal_archer_hat", "eternal_archer_hood", "eternal_archer_pants",
+      "eternal_archer_shoulder"}},
+    {JobBranch::kMagician,
+     "mage",
+     "mage",
+     "crown",
+     "mitras_rage_magician",
+     "cursed_blue_spellbook",
+     {"royal_dunwitch_hat", "eagle_eye_dunwitch_robe",
+      "trixter_dunwitch_pants"},
+     {"eternal_mage_hat", "eternal_mage_robe", "eternal_mage_pants",
+      "eternal_mage_shoulder"}},
+    {JobBranch::kRogue,
+     "thief",
+     "bandit",
+     "cap",
+     "mitras_rage_thief",
+     "cursed_yellow_spellbook",
+     {"royal_assassin_hood", "eagle_eye_assassin_shirt",
+      "trixter_assassin_pants"},
+     {"eternal_thief_bandana", "eternal_thief_shirt", "eternal_thief_pants",
+      "eternal_thief_shoulder"}},
+};
+
+constexpr EquipSlot kArmourSlots[7] = {
+    EQUIP_SLOT_HAT,    EQUIP_SLOT_TOP,  EQUIP_SLOT_BOTTOM,  EQUIP_SLOT_SHOES,
+    EQUIP_SLOT_GLOVES, EQUIP_SLOT_CAPE, EQUIP_SLOT_SHOULDER};
+constexpr const char* kAbsoLabParts[7] = {nullptr,  "armor", "pants",   "shoes",
+                                          "gloves", "cape",  "shoulder"};
+constexpr const char* kArcaneParts[7] = {"hat",    "suit", "pants",   "shoes",
+                                         "gloves", "cape", "shoulder"};
+constexpr EquipSlot kEternalCoreSlots[4] = {EQUIP_SLOT_HAT, EQUIP_SLOT_TOP,
+                                            EQUIP_SLOT_BOTTOM,
+                                            EQUIP_SLOT_SHOULDER};
+constexpr EquipSlot kEternalLimbSlots[3] = {
+    EQUIP_SLOT_SHOES, EQUIP_SLOT_GLOVES, EQUIP_SLOT_CAPE};
+constexpr const char* kEternalLimbParts[3] = {"shoes", "gloves", "cape"};
+
+const JobSetItems* JobItemsFor(Job job) {
+  for (const JobSetItems& row : kJobItems) {
+    if (row.job == job) {
+      return &row;
+    }
+  }
+  return nullptr;
+}
+
+const BranchSetItems* BranchItemsFor(Job job) {
+  const JobBranch branch = BranchOf(job);
+  for (const BranchSetItems& row : kBranchItems) {
+    if (row.branch == branch) {
+      return &row;
+    }
+  }
+  return nullptr;
+}
+
+template <size_t N>
+int SlotIndexIn(const EquipSlot (&slots)[N], EquipSlot slot) {
+  for (size_t i = 0; i < N; ++i) {
+    if (slots[i] == slot) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+std::string AbsoLabPiece(const BranchSetItems& row, size_t index) {
+  const char* part = index == 0 ? row.absolab_hat : kAbsoLabParts[index];
+  return std::string("absolab_") + row.absolab_branch + "_" + part;
+}
+
+std::string ArcanePiece(const BranchSetItems& row, size_t index) {
+  return std::string("arcane_umbra_") + row.slug + "_" + kArcaneParts[index];
+}
+
+std::string EternalLimbPiece(const BranchSetItems& row, size_t index) {
+  return std::string("eternal_") + row.slug + "_" + kEternalLimbParts[index];
+}
+
+}  // namespace
 
 std::vector<std::string> RootAbyssArmour(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return {"royal_warrior_helm", "eagle_eye_warrior_armor",
-              "trixter_warrior_pants"};
-    case JobBranch::kArcher:
-      return {"royal_ranger_beret", "eagle_eye_ranger_cowl",
-              "trixter_ranger_pants"};
-    case JobBranch::kMagician:
-      return {"royal_dunwitch_hat", "eagle_eye_dunwitch_robe",
-              "trixter_dunwitch_pants"};
-    case JobBranch::kRogue:
-      return {"royal_assassin_hood", "eagle_eye_assassin_shirt",
-              "trixter_assassin_pants"};
-    default:
-      return {};
-  }
+  const BranchSetItems* row = BranchItemsFor(job);
+  return row == nullptr ? std::vector<std::string>{}
+                        : std::vector<std::string>(row->root_abyss.begin(),
+                                                   row->root_abyss.end());
 }
 
 std::string RootAbyssWeapon(Job job) {
-  switch (job) {
-    case JOB_HERO:
-      return "fafnir_battle_cleaver";
-    case JOB_PALADIN:
-      return "fafnir_lightning_striker";
-    case JOB_DARK_KNIGHT:
-      return "fafnir_brionak";
-    case JOB_BOW_MASTER:
-      return "fafnir_wind_chaser";
-    case JOB_MARKSMAN:
-      return "fafnir_windwing_shooter";
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-    case JOB_BISHOP:
-      return "fafnir_mana_crown";
-    case JOB_NIGHT_LORD:
-      return "fafnir_risk_holder";
-    case JOB_SHADOWER:
-      return "fafnir_damascus";
-    default:
-      return "";
-  }
+  const JobSetItems* row = JobItemsFor(job);
+  return row == nullptr ? "" : row->fafnir;
 }
 
 std::vector<std::string> PrincessNoSecondary(Job job) {
-  switch (job) {
-    case JOB_HERO:
-      return {"princess_nos_medal"};
-    case JOB_PALADIN:
-      return {"princess_nos_rosary"};
-    case JOB_DARK_KNIGHT:
-      return {"princess_nos_flower_chain"};
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return {"princess_nos_flaming_book"};
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return {"princess_nos_damp_book"};
-    case JOB_BISHOP:
-      return {"princess_nos_golden_book"};
-    case JOB_BOW_MASTER:
-      return {"princess_nos_feather"};
-    case JOB_MARKSMAN:
-      return {"princess_nos_wreath"};
-    case JOB_NIGHT_LORD:
-      return {"princess_nos_charm"};
-    case JOB_SHADOWER:
-      return {"princess_nos_purple_shadow"};
-    default:
-      return {};
-  }
+  const JobSetItems* row = JobItemsFor(job);
+  return row == nullptr ? std::vector<std::string>{}
+                        : std::vector<std::string>{row->princess_no};
 }
 
 std::string AbsoLabWeapon(Job job) {
-  switch (job) {
-    case JOB_HERO:
-      return "absolab_broad_axe";
-    case JOB_PALADIN:
-      return "absolab_broad_hammer";
-    case JOB_DARK_KNIGHT:
-      return "absolab_piercing_spear";
-    case JOB_BOW_MASTER:
-      return "absolab_sureshot_bow";
-    case JOB_MARKSMAN:
-      return "absolab_crossbow";
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-    case JOB_BISHOP:
-      return "absolab_spellsong_staff";
-    case JOB_NIGHT_LORD:
-      return "absolab_revenge_guard";
-    case JOB_SHADOWER:
-      return "absolab_blade_lord";
-    default:
-      return "";
-  }
+  const JobSetItems* row = JobItemsFor(job);
+  return row == nullptr ? "" : row->absolab;
 }
 
 std::vector<std::string> AbsoLabArmour(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return {"absolab_knight_helm",    "absolab_knight_armor",
-              "absolab_knight_pants",   "absolab_knight_shoes",
-              "absolab_knight_gloves",  "absolab_knight_cape",
-              "absolab_knight_shoulder"};
-    case JobBranch::kArcher:
-      return {"absolab_archer_hood",    "absolab_archer_armor",
-              "absolab_archer_pants",   "absolab_archer_shoes",
-              "absolab_archer_gloves",  "absolab_archer_cape",
-              "absolab_archer_shoulder"};
-    case JobBranch::kMagician:
-      return {"absolab_mage_crown",   "absolab_mage_armor",
-              "absolab_mage_pants",   "absolab_mage_shoes",
-              "absolab_mage_gloves",  "absolab_mage_cape",
-              "absolab_mage_shoulder"};
-    case JobBranch::kRogue:
-      return {"absolab_bandit_cap",     "absolab_bandit_armor",
-              "absolab_bandit_pants",   "absolab_bandit_shoes",
-              "absolab_bandit_gloves",  "absolab_bandit_cape",
-              "absolab_bandit_shoulder"};
-    default:
-      return {};
+  const BranchSetItems* row = BranchItemsFor(job);
+  if (row == nullptr) {
+    return {};
   }
+  std::vector<std::string> names;
+  names.reserve(7);
+  for (size_t i = 0; i < 7; ++i) {
+    names.push_back(AbsoLabPiece(*row, i));
+  }
+  return names;
 }
 
 std::string ArcaneUmbraWeapon(Job job) {
-  switch (job) {
-    case JOB_HERO:
-      return "arcane_umbra_two_handed_axe";
-    case JOB_PALADIN:
-      return "arcane_umbra_two_handed_hammer";
-    case JOB_DARK_KNIGHT:
-      return "arcane_umbra_spear";
-    case JOB_BOW_MASTER:
-      return "arcane_umbra_bow";
-    case JOB_MARKSMAN:
-      return "arcane_umbra_crossbow";
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-    case JOB_BISHOP:
-      return "arcane_umbra_staff";
-    case JOB_NIGHT_LORD:
-      return "arcane_umbra_guards";
-    case JOB_SHADOWER:
-      return "arcane_umbra_dagger";
-    default:
-      return "";
-  }
+  const JobSetItems* row = JobItemsFor(job);
+  return row == nullptr ? "" : row->arcane;
 }
 
 std::vector<std::string> ArcaneUmbraArmour(Job job) {
-  std::string branch;
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      branch = "knight";
-      break;
-    case JobBranch::kArcher:
-      branch = "archer";
-      break;
-    case JobBranch::kMagician:
-      branch = "mage";
-      break;
-    case JobBranch::kRogue:
-      branch = "thief";
-      break;
-    default:
-      return {};
+  const BranchSetItems* row = BranchItemsFor(job);
+  if (row == nullptr) {
+    return {};
   }
   std::vector<std::string> names;
-  for (const char* piece :
-       {"hat", "suit", "pants", "shoes", "gloves", "cape", "shoulder"}) {
-    names.push_back("arcane_umbra_" + branch + "_" + piece);
+  names.reserve(7);
+  for (size_t i = 0; i < 7; ++i) {
+    names.push_back(ArcanePiece(*row, i));
   }
   return names;
 }
 
 std::vector<std::string> EternalArmour(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return {"eternal_knight_helm", "eternal_knight_armor",
-              "eternal_knight_pants", "eternal_knight_shoulder"};
-    case JobBranch::kArcher:
-      return {"eternal_archer_hat", "eternal_archer_hood",
-              "eternal_archer_pants", "eternal_archer_shoulder"};
-    case JobBranch::kMagician:
-      return {"eternal_mage_hat", "eternal_mage_robe", "eternal_mage_pants",
-              "eternal_mage_shoulder"};
-    case JobBranch::kRogue:
-      return {"eternal_thief_bandana", "eternal_thief_shirt",
-              "eternal_thief_pants", "eternal_thief_shoulder"};
-    default:
-      return {};
-  }
+  const BranchSetItems* row = BranchItemsFor(job);
+  return row == nullptr ? std::vector<std::string>{}
+                        : std::vector<std::string>(row->eternal.begin(),
+                                                   row->eternal.end());
 }
 
 std::vector<std::string> EternalLimbArmour(Job job) {
-  std::string branch;
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      branch = "knight";
-      break;
-    case JobBranch::kArcher:
-      branch = "archer";
-      break;
-    case JobBranch::kMagician:
-      branch = "mage";
-      break;
-    case JobBranch::kRogue:
-      branch = "thief";
-      break;
-    default:
-      return {};
+  const BranchSetItems* row = BranchItemsFor(job);
+  if (row == nullptr) {
+    return {};
   }
   std::vector<std::string> names;
-  for (const char* piece : {"shoes", "gloves", "cape"}) {
-    names.push_back("eternal_" + branch + "_" + piece);
+  names.reserve(3);
+  for (size_t i = 0; i < 3; ++i) {
+    names.push_back(EternalLimbPiece(*row, i));
   }
   return names;
 }
 
-std::string CygnusShoulder(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return "lionheart_battle_shoulder";
-    case JobBranch::kArcher:
-      return "falcon_wing_sentinel_shoulder";
-    case JobBranch::kMagician:
-      return "dragon_tail_mage_shoulder";
-    case JobBranch::kRogue:
-      return "raven_horn_chaser_shoulder";
-    default:
-      return "";
-  }
-}
-
-namespace {
-
-// The slots AbsoLabArmour and ArcaneUmbraArmour list, in their order. Root
-// Abyss lists the first three.
-constexpr EquipSlot kArmourSlots[] = {
-    EQUIP_SLOT_HAT,    EQUIP_SLOT_TOP,  EQUIP_SLOT_BOTTOM,  EQUIP_SLOT_SHOES,
-    EQUIP_SLOT_GLOVES, EQUIP_SLOT_CAPE, EQUIP_SLOT_SHOULDER};
-
-std::string ArmourPiece(const std::vector<std::string>& armour,
-                        EquipSlot slot) {
-  for (size_t i = 0; i < armour.size() && i < std::size(kArmourSlots); ++i) {
-    if (kArmourSlots[i] == slot) {
-      return armour[i];
-    }
-  }
-  return "";
-}
-
-}  // namespace
-
 std::string MitrasRage(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return "mitras_rage_warrior";
-    case JobBranch::kMagician:
-      return "mitras_rage_magician";
-    case JobBranch::kArcher:
-      return "mitras_rage_bowman";
-    case JobBranch::kRogue:
-      return "mitras_rage_thief";
-    default:
-      return "";
-  }
+  const BranchSetItems* row = BranchItemsFor(job);
+  return row == nullptr ? "" : row->mitras_rage;
 }
 
 std::string CursedSpellbook(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return "cursed_red_spellbook";
-    case JobBranch::kMagician:
-      return "cursed_blue_spellbook";
-    case JobBranch::kArcher:
-      return "cursed_green_spellbook";
-    case JobBranch::kRogue:
-      return "cursed_yellow_spellbook";
-    default:
-      return "";
-  }
+  const BranchSetItems* row = BranchItemsFor(job);
+  return row == nullptr ? "" : row->cursed_spellbook;
 }
 
 std::string SetPieceFor(SetFamily family, EquipSlot slot, Job job) {
+  if (family == SetFamily::kPrincessNo) {
+    const JobSetItems* row = JobItemsFor(job);
+    return slot == EQUIP_SLOT_SECONDARY && row != nullptr ? row->princess_no
+                                                          : "";
+  }
+  const BranchSetItems* branch = BranchItemsFor(job);
   switch (family) {
-    case SetFamily::kRootAbyss:
-      return slot == EQUIP_SLOT_PRIMARY_WEAPON
-                 ? RootAbyssWeapon(job)
-                 : ArmourPiece(RootAbyssArmour(job), slot);
-    case SetFamily::kPrincessNo: {
-      const std::vector<std::string> secondary = PrincessNoSecondary(job);
-      return slot == EQUIP_SLOT_SECONDARY && !secondary.empty() ? secondary[0]
-                                                                : "";
-    }
-    case SetFamily::kAbsoLab:
-      return slot == EQUIP_SLOT_PRIMARY_WEAPON
-                 ? AbsoLabWeapon(job)
-                 : ArmourPiece(AbsoLabArmour(job), slot);
-    case SetFamily::kArcaneUmbra:
-      return slot == EQUIP_SLOT_PRIMARY_WEAPON
-                 ? ArcaneUmbraWeapon(job)
-                 : ArmourPiece(ArcaneUmbraArmour(job), slot);
-    case SetFamily::kCygnus:
-      return slot == EQUIP_SLOT_SHOULDER ? CygnusShoulder(job) : "";
-    case SetFamily::kMitrasRage:
-      return slot == EQUIP_SLOT_EMBLEM ? MitrasRage(job) : "";
-    case SetFamily::kCursedSpellbook:
-      return slot == EQUIP_SLOT_POCKET ? CursedSpellbook(job) : "";
-    case SetFamily::kEternal: {
-      std::vector<std::string> armour = EternalArmour(job);
-      for (std::string& limb : EternalLimbArmour(job)) {
-        armour.push_back(std::move(limb));
+    case SetFamily::kRootAbyss: {
+      if (slot == EQUIP_SLOT_PRIMARY_WEAPON) {
+        return RootAbyssWeapon(job);
       }
-      const EquipSlot kSlots[] = {EQUIP_SLOT_HAT,    EQUIP_SLOT_TOP,
-                                  EQUIP_SLOT_BOTTOM, EQUIP_SLOT_SHOULDER,
-                                  EQUIP_SLOT_SHOES,  EQUIP_SLOT_GLOVES,
-                                  EQUIP_SLOT_CAPE};
-      for (size_t i = 0; i < armour.size() && i < std::size(kSlots); ++i) {
-        if (kSlots[i] == slot) {
-          return armour[i];
-        }
+      const int idx = SlotIndexIn(kArmourSlots, slot);
+      return branch != nullptr && idx >= 0 && idx < 3 ? branch->root_abyss[idx]
+                                                      : "";
+    }
+    case SetFamily::kAbsoLab: {
+      if (slot == EQUIP_SLOT_PRIMARY_WEAPON) {
+        return AbsoLabWeapon(job);
+      }
+      const int idx = SlotIndexIn(kArmourSlots, slot);
+      return branch != nullptr && idx >= 0 ? AbsoLabPiece(*branch, idx) : "";
+    }
+    case SetFamily::kArcaneUmbra: {
+      if (slot == EQUIP_SLOT_PRIMARY_WEAPON) {
+        return ArcaneUmbraWeapon(job);
+      }
+      const int idx = SlotIndexIn(kArmourSlots, slot);
+      return branch != nullptr && idx >= 0 ? ArcanePiece(*branch, idx) : "";
+    }
+    case SetFamily::kMitrasRage:
+      return slot == EQUIP_SLOT_EMBLEM && branch != nullptr
+                 ? branch->mitras_rage
+                 : "";
+    case SetFamily::kCursedSpellbook:
+      return slot == EQUIP_SLOT_POCKET && branch != nullptr
+                 ? branch->cursed_spellbook
+                 : "";
+    case SetFamily::kEternal: {
+      if (branch == nullptr) {
+        return "";
+      }
+      if (const int idx = SlotIndexIn(kEternalCoreSlots, slot); idx >= 0) {
+        return branch->eternal[idx];
+      }
+      if (const int idx = SlotIndexIn(kEternalLimbSlots, slot); idx >= 0) {
+        return EternalLimbPiece(*branch, idx);
       }
       return "";
     }
+    case SetFamily::kPrincessNo:
+      break;
   }
   return "";
 }

@@ -353,12 +353,16 @@ bool SlotTakesPotential(EquipSlot slot) {
   return PotentialGroupOf(slot) != PotentialGroup::kNone;
 }
 
+namespace {
+
 PotentialRank NextPotentialRank(PotentialRank rank) {
   if (rank >= POTENTIAL_RANK_LEGENDARY) {
     return POTENTIAL_RANK_LEGENDARY;
   }
   return static_cast<PotentialRank>(rank + 1);
 }
+
+}  // namespace
 
 PotentialRank PreviousPotentialRank(PotentialRank rank) {
   if (rank <= POTENTIAL_RANK_RARE) {

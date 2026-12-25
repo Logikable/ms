@@ -8,85 +8,45 @@ import "src/protos/item.proto";
 import "src/protos/keybinds.proto";
 import "src/protos/legion.proto";
 
-// Settings and progress shared by every character. A new field belongs here if
-// a new character inherits it, and on Character if they start over with it.
+// Shared across all characters on a save. Saved on disk: never renumber.
 message Account {
-  // What the player has bound their keys to.
   Keybinds keybinds = 1;
-
-  // The highest level and job stage any character has reached. Level-gated
-  // features check against this. It is computed from the characters in the
-  // save, and the character being played counts at their own level.
   int32 max_level = 2;
   int32 max_job_stage = 3;
-
-  // The name the multiplayer server knows this player by, and the token that
-  // proves the account is theirs. The server issues both.
   string multiplayer_account_id = 5;
   string multiplayer_token = 6;
-
-  // Things the player has already been shown once, such as tabs opened and gold
-  // trails walked. The frontend owns the keys (chrome.h, progression.cc).
+  // Tabs/trails already shown once; keys owned by chrome.h and progression.cc.
   repeated string seen_keys = 4;
-
-  // What the player has switched on and off on the Options screen.
   Options options = 7;
-
-  // Storage every character can reach. This is the only way an item moves from
-  // one character to another.
   Bank bank = 8;
-
-  // Every boss difficulty a character on the account has beaten alone, Practice
-  // aside. They pay the Noblesse SP every character spends; see
-  // //src/character/account:guild.
+  // Non-practice solo clears paying account Noblesse SP.
   repeated SoloClear solo_clears = 9;
-
-  // Familiars, briefly the account's before they became each character's.
   reserved 10;
-
-  // How the Legion's points are spent. Copied onto the character being played;
-  // see GameState::MirrorAccount.
   Legion legion = 11;
-
-  // When the account was created, in seconds since the Unix epoch: when its
-  // first save was started, or for a save from before version 5, its oldest
-  // character's creation time.
   int64 created_unix_seconds = 12;
-
-  // What the account has earned, in the order it earned them. See
-  // //src/achievement.h.
   repeated EarnedAchievement achievements = 13;
-
-  // How many times the account has cleared each boss since each of its drops
-  // came in, for MobDrop.pity.
+  // Clears since last drop per (boss, drop) for MobDrop.pity.
   repeated BossPity boss_pity = 14;
 }
 
-// One drop of one boss, named by the boss's key and the drop's catalog key.
 message BossPity {
-  string boss = 1;
-  string drop = 2;
+  string boss = 1;  // file stem
+  string drop = 2;  // file stem
   int32 kills = 3;
 }
 
-// One boss difficulty, named as BossClear names it.
 message SoloClear {
   string boss = 1;
   string difficulty = 2;
 }
 
-// The bank: an Equip tab of eight pages, an Etc tab and a purse, shared by
-// every character on the account. The tabs match the bag's (see Inventory and
-// Character.stacks), since everything in the bank came out of a bag.
 message Bank {
-  // Read only: a save from before the pages. Its items fill the pages in order.
+  // Legacy unpaged bank equips; migrated into equip_pages on load.
   repeated Equip legacy_equip_tab = 1;
   repeated BankPage equip_pages = 6;
   repeated StackableStack stacks = 2;
-
   int64 meso = 3;
   map<string, int64> currencies = 4;
-  // A counter on the character rather than an item, so not in `currencies`.
   int64 v_points = 5;
 }
 
@@ -94,81 +54,36 @@ message BankPage {
   repeated Equip equips = 1;
 }
 
-// Where the game's music comes from. Zero is the shipped default, so a save
-// from before the Jukebox existed still follows the map. See Options for the
-// rule.
+// 0 must remain the shipped default so older saves follow the map.
 enum JukeboxMode {
-  // Loop the track the map, or the boss being fought, names.
   JUKEBOX_MODE_FOLLOW_MAP = 0;
-  // Play the song list in order and start over at the end.
   JUKEBOX_MODE_PLAYLIST = 1;
-  // Play a random track, skipping the last few played.
   JUKEBOX_MODE_SHUFFLE = 2;
-  // Loop one song, `Options.jukebox_repeat_track`, whatever the map plays.
   JUKEBOX_MODE_REPEAT_ONE = 3;
 }
 
-// Which number stands for a character's strength everywhere one is shown.
-// UNSPECIFIED is a save from before the setting: see Options.power_display.
 enum PowerDisplay {
-  POWER_DISPLAY_UNSPECIFIED = 0;
-  // Ours, which tracks one character's growth. The shipped default.
+  POWER_DISPLAY_UNSPECIFIED = 0;  // older save; falls back to gms_combat_power
   POWER_DISPLAY_CUSTOM_CP = 1;
-  // GMS's Combat Power, which compares characters across jobs.
   POWER_DISPLAY_GMS_CP = 2;
-  // The boss damage score of //src/character:converted_stat.
   POWER_DISPLAY_HEXA_CONVERTED = 3;
 }
 
-// The switches on the Options screen, one field each. Each field's default (an
-// unset field, which is what a save from before the option existed holds) must
-// be the shipped state. An option that ships turned on has to be named for what
-// it turns off.
+// Each unset field default must match the shipped state for old saves.
 message Options {
-  // Whether the title of the focused panel blinks. Off, the default, keeps the
-  // title lit without pulsing.
   bool panel_title_blink = 1;
-
-  // Music volume on a map and in a boss fight, 0 to 100. Optional because the
-  // shipped volume is 10, and a plain int32's default would be silence.
+  // Optional because shipped default volume is 10, not 0.
   optional int32 map_bgm_volume = 2;
   optional int32 boss_bgm_volume = 3;
-
-  // Whether the game picks a preset from what the character is doing: the first
-  // while farming, the second at a boss. Off, the default, labels presets by
-  // number and leaves the player to pick one. See stat_preset.h.
   bool autoswap_presets = 4;
-
-  // Where the music comes from. Only the Jukebox screen sets this.
   JukeboxMode jukebox_mode = 6;
-
-  // Whether the charge bar shows a dot at each end for each active buff, on a
-  // map and in a boss fight. Off by default.
   bool buff_indicators = 7;
-
-  // Whether the music is silenced. Off by default. The two volumes are kept, so
-  // unmuting brings them back.
   bool mute = 8;
-
-  // Whether boss fights drop no equips. Only the boss screen's options row sets
-  // this. Remembered, unlike Practice, since it costs no clear.
   bool void_boss_drops = 9;
-
-  // Whether an Inner Ability line's lock is drawn as the letter L or U rather
-  // than a padlock emoji, for a terminal that can't draw one. Off by default.
   bool plain_ability_locks = 10;
-
-  // The switch `power_display` replaced. Read only while that is unset, so a
-  // save that had GMS Combat Power on keeps it.
+  // Legacy fallback read only when power_display is UNSPECIFIED.
   bool gms_combat_power = 11;
-
-  // The song Repeat One loops, kept so a restart loops it again. Empty, or a
-  // track this build lacks, loops the map's own track instead.
   string jukebox_repeat_track = 12;
-
-  // Which number stands for a character's strength.
   PowerDisplay power_display = 13;
-
-  // A shuffle switch, replaced by `jukebox_mode` and not migrated.
   reserved 5;
 }

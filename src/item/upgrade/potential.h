@@ -111,10 +111,7 @@ inline constexpr Cube kCubes[] = {
 // The shelf entry for `type`.
 const Cube& CubeOf(CubeType type);
 
-// The rank above `rank`, and the rank below. Both stop at the ends: nothing
-// goes past Legendary, and a non-prime line on a Rare potential stays Rare,
-// since there's nothing below it.
-PotentialRank NextPotentialRank(PotentialRank rank);
+// The rank below `rank`, stopping at Rare.
 PotentialRank PreviousPotentialRank(PotentialRank rank);
 
 // Chance one use of `cube` raises a potential at `rank` to the next rank. Zero

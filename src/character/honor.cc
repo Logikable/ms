@@ -16,8 +16,6 @@ constexpr int64_t kHonorPerBand = 100;
 // The base is paid for every level up to and including 59.
 constexpr int kFirstBandLevel = 60;
 
-}  // namespace
-
 int64_t HonorForLevelUp(int level) {
   if (level < 2) {
     return 0;  // nothing climbs to level 1
@@ -25,6 +23,8 @@ int64_t HonorForLevelUp(int level) {
   int bands = std::max(0, level / 10 - kFirstBandLevel / 10 + 1);
   return kBaseLevelHonor + bands * kHonorPerBand;
 }
+
+}  // namespace
 
 int64_t HonorForLevels(int from_level, int to_level) {
   int64_t total = 0;

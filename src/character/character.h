@@ -477,12 +477,6 @@ class CharacterInstance {
   // Both leave the bag, and a new item gets the trace's scroll stats and
   // RecoveryStars() stars. Returns that star count.
   int RecoverTrace(int trace_index, int base_item_index);
-  // Restores the trace at `trace_index` in place without consuming a second
-  // bag item (for counterfactual recovery and full-bag spare recovery).
-  int RecoverTraceInPlace(int trace_index);
-  // Restores the trace at `trace_index` in place without consuming a spare copy
-  // or requiring an extra equip-tab slot (for Core/Trace Restoration).
-  int RecoverTraceFree(int trace_index);
 
   // Sorts the equip tab into the Sort button's order. Every row may move, so no
   // row index stays valid afterwards.
@@ -654,9 +648,6 @@ class CharacterInstance {
   // screen offering it shows this. The character's own line's skill is at least
   // 1 from level 1, and another line's waits for its first rung.
   int LinkSkillLevelOffered(const Skill& skill) const;
-  // A line-held skill's level: 1 for a line it overrides, 0 for any other
-  // or before the 2nd job. See Skill.line_held.
-  int LineSkillLevel(const Skill& skill) const;
   // The level of an equipment skill: the level the item `gear` wears that
   // grants it says, or 0 if none does. See Skill.granted_by_equip.
   int EquipmentSkillLevel(const Skill& skill, StatPreset gear) const;
@@ -1012,11 +1003,6 @@ class CharacterInstance {
   // instead.
   std::string WornOfFamily(const std::string& family,
                            StatPreset preset = StatPreset::kFirst) const;
-  // The worn piece that fills this member, or "" for none. A member listing
-  // several alternatives accepts any one, and counts once however many are
-  // worn.
-  std::string WornOfMember(const EquipSetMember& member,
-                           StatPreset preset = StatPreset::kFirst) const;
   // How many pieces of `set` are currently worn. Every tier is measured against
   // this, and the inspect screen greys out unearned tiers by it.
   int PiecesWornOf(const EquipSet& set,
@@ -1081,6 +1067,9 @@ class CharacterInstance {
     return std::min(SkillMaxLevel(skill),
                     account_max_level() / skill.account_levels_per_level());
   }
+  int LineSkillLevel(const Skill& skill) const;
+  std::string WornOfMember(const EquipSetMember& member,
+                           StatPreset preset) const;
 
   // Gives a nameless character kDefaultUsername. Both ways a Character is
   // loaded call it, which is why username() is never empty.

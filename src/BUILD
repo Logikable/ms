@@ -237,6 +237,8 @@ cc_library(
     name = "game_state",
     srcs = [
         "bis_search.cc",
+        "game_seeding.cc",
+        "game_seeding.h",
         "game_state.cc",
     ],
     hdrs = [
