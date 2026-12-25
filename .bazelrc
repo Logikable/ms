@@ -14,6 +14,7 @@ build -c opt
 # the game share one analysis cache and stay at -O2. The three data-heavy tests
 # stay optimized because their COMDAT template instantiations slow down at -O0.
 build --per_file_copt=.*_test\.cc$,-.*(bis|screen_fit|converted_stat_books)_test\.cc$@-O0
+build --per_file_copt=src/embedded_data\.cc$@-O0
 
 # One action cache shared by every checkout and worktree, so a new worktree or
 # a release branch reuses what master already compiled instead of starting
