@@ -78,9 +78,9 @@ TEST_F(ProgressionTest, TheStatBlockReportsTheAdvancementLevel) {
 // moving a gate doesn't require changing this test.
 TEST_F(ProgressionTest, AFeatureOpensOnTheLevelItNames) {
   const Feature kLevelGated[] = {
-      Feature::kEquipped,  Feature::kBag,         Feature::kUnequip,
-      Feature::kShop,      Feature::kScrolling,   Feature::kStarForce,
-      Feature::kPotential, Feature::kConsumables,
+      Feature::kEquipped,   Feature::kBag,       Feature::kUnequip,
+      Feature::kShop,       Feature::kScrolling, Feature::kStarForce,
+      Feature::kPotential,  Feature::kConsumables, Feature::kFamiliars,
   };
   for (Feature feature : kLevelGated) {
     int level = UnlockLevel(feature);
@@ -88,6 +88,12 @@ TEST_F(ProgressionTest, AFeatureOpensOnTheLevelItNames) {
     EXPECT_FALSE(Unlocked(feature, MakeCharacter(level - 1), account_));
     EXPECT_TRUE(Unlocked(feature, MakeCharacter(level), account_));
   }
+  // The skills tab unlocks on level alone, with or without a job, since every
+  // character starts with the beginner's book.
+  EXPECT_FALSE(
+      Unlocked(Feature::kSkills, MakeCharacter(9, JOB_SWORDMAN), account_));
+  EXPECT_TRUE(
+      Unlocked(Feature::kSkills, MakeCharacter(10, JOB_BEGINNER), account_));
 }
 
 // An upgrade unlocked above the cap could only be used from the workbench, so
@@ -100,16 +106,22 @@ TEST_F(ProgressionTest, EveryUpgradeFallsInsideTheCap) {
 // --- what the account opens ---
 
 // The point of the account: a player who has been through the early game once
-// starts their next character with all of it unlocked at level 1.
+// starts their next character with all of it unlocked at level 1. The account
+// is a minimum, not a maximum: a character ahead of it unlocks on their own.
 TEST_F(ProgressionTest, ASecondCharacterStartsWithTheAccountsUnlocks) {
+  account_.RecordProgress(3, 0);
+  EXPECT_TRUE(Unlocked(Feature::kShop,
+                       MakeCharacter(UnlockLevel(Feature::kShop)), account_));
+
   account_.RecordProgress(140, 4);
   CharacterInstance fresh = MakeCharacter(1);
 
   const Feature kAll[] = {
       Feature::kEquipped,    Feature::kBag,         Feature::kUnequip,
-      Feature::kMenu,        Feature::kShop,        Feature::kScrolling,
-      Feature::kStarForce,   Feature::kBoss,        Feature::kMultiplayer,
-      Feature::kCombatStats, Feature::kDamageStats, Feature::kAdvancedStats,
+      Feature::kMenu,        Feature::kSkills,      Feature::kShop,
+      Feature::kScrolling,   Feature::kStarForce,   Feature::kBoss,
+      Feature::kMultiplayer, Feature::kCombatStats, Feature::kDamageStats,
+      Feature::kAdvancedStats,
   };
   for (Feature feature : kAll) {
     SCOPED_TRACE(FeatureName(feature));
@@ -117,47 +129,9 @@ TEST_F(ProgressionTest, ASecondCharacterStartsWithTheAccountsUnlocks) {
   }
   EXPECT_FALSE(Unlocked(Feature::kPotential, fresh, account_))
       << "an account that stopped at 140 never reached cubing";
-}
 
-// The skills tab unlocks on level alone, with or without a job, since every
-// character starts with the beginner's book. So it waits until 10 for the
-// account's first character and is there immediately for later ones.
-TEST_F(ProgressionTest, TheSkillsTabOpensOnTheLevelAlone) {
-  EXPECT_FALSE(
-      Unlocked(Feature::kSkills, MakeCharacter(9, JOB_SWORDMAN), account_));
-  EXPECT_TRUE(
-      Unlocked(Feature::kSkills, MakeCharacter(10, JOB_BEGINNER), account_));
-  account_.RecordProgress(140, 4);
-  EXPECT_TRUE(Unlocked(Feature::kSkills, MakeCharacter(1), account_));
-}
-
-// The account is a minimum, not a maximum: a character who has passed the level
-// the save recorded unlocks things on their own.
-TEST_F(ProgressionTest, TheCharactersOwnLevelStillCounts) {
-  account_.RecordProgress(3, 0);
-  EXPECT_TRUE(Unlocked(Feature::kShop,
-                       MakeCharacter(UnlockLevel(Feature::kShop)), account_));
-}
-
-// The corner shows the menu or the tip, never both. The menu comes with the
-// account, so the tip must go with it.
-TEST_F(ProgressionTest, TheHotkeysTipIsGoneForASecondCharacter) {
-  CharacterInstance fresh = MakeCharacter(1);
-  EXPECT_TRUE(HotkeysTipVisible(fresh, account_));
-
-  account_.RecordProgress(HotkeysTipRetireLevel(), 1);
-  EXPECT_FALSE(HotkeysTipVisible(fresh, account_));
-}
-
-// A gold trail is followed once per account, not once per character.
-TEST_F(ProgressionTest, AWalkedTrailStaysWalkedForTheNextCharacter) {
-  CharacterInstance first = MakeCharacter(UnlockLevel(Feature::kScrolling));
-  FollowedToWeapon(first, account_);
-  FollowedToAction(Feature::kScrolling, account_);
-
-  CharacterInstance second = MakeCharacter(1);
-  EXPECT_FALSE(LeadToWeapon(second, account_));
-  EXPECT_FALSE(LeadToAction(Feature::kScrolling, second, account_));
+  account_.RecordProgress(UnlockLevel(Feature::kFamiliars), 4);
+  EXPECT_TRUE(Unlocked(Feature::kFamiliars, fresh, account_));
 }
 
 // In unlock order: following the menu clears every cube unlocked so far.
@@ -199,19 +173,15 @@ TEST_F(ProgressionTest, EachCubeRowLeadsUntilOneIsUsed) {
 
 // --- the upgrades a climb opened ---
 
-TEST_F(ProgressionTest, NamesTheUpgradeThatOpened) {
+// Checks the whole range past what the account already reached, announcing
+// only item-menu upgrades.
+TEST_F(ProgressionTest, UpgradesUnlockedBetweenReadsTheSpanPastTheAccount) {
   int level = UnlockLevel(Feature::kScrolling);
   std::vector<Feature> opened =
       UpgradesUnlockedBetween(level - 1, level, /*account_level=*/0);
   ASSERT_EQ(opened.size(), 1u);
   EXPECT_EQ(FeatureName(opened[0]), "Scrolling");
-}
 
-// Checks the whole range, not the level reached: one offline period can take a
-// character past a threshold, and checking only the end would mean they are
-// never told.
-TEST_F(ProgressionTest, ReadsTheWholeSpanNotTheLevelLandedOn) {
-  int level = UnlockLevel(Feature::kScrolling);
   EXPECT_EQ(
       UpgradesUnlockedBetween(level - 5, level + 5, /*account_level=*/0).size(),
       1u);
@@ -220,12 +190,6 @@ TEST_F(ProgressionTest, ReadsTheWholeSpanNotTheLevelLandedOn) {
       << "a climb starting on the unlock has already been through it";
   EXPECT_TRUE(UpgradesUnlockedBetween(level - 5, level - 1, /*account_level=*/0)
                   .empty());
-}
-
-// A second character passing 40 isn't getting scrolling for the first time: the
-// account unlocked it, so their card has nothing to announce.
-TEST_F(ProgressionTest, GroundTheAccountHasCoveredAnnouncesNothing) {
-  int level = UnlockLevel(Feature::kScrolling);
   EXPECT_TRUE(
       UpgradesUnlockedBetween(level - 1, level, /*account_level=*/140).empty());
   EXPECT_EQ(
@@ -233,11 +197,6 @@ TEST_F(ProgressionTest, GroundTheAccountHasCoveredAnnouncesNothing) {
       7u)
       << "star force, cubing, all three cubes after Red, souls "
          "and flames are ahead of an account that stopped at 50";
-}
-
-// Panels and tabs highlight themselves in gold when they unlock; only item menu
-// upgrades need the card to name them.
-TEST_F(ProgressionTest, OnlyTheItemMenuUpgradesAreAnnounced) {
   EXPECT_TRUE(UpgradesUnlockedBetween(1, UnlockLevel(Feature::kShop),
                                       /*account_level=*/0)
                   .empty());
@@ -277,29 +236,17 @@ TEST_F(ProgressionTest, TheFlameEntryLeadsFrom180UntilPressed) {
       << "one character following it clears it for all";
 }
 
-// The trail appears the first time the account reaches the first threshold, for
-// whichever character is being played.
-TEST_F(ProgressionTest, TheLinkTrailWaitsForTheAccountsFirstRung) {
-  EXPECT_EQ(UnlockLevel(Feature::kLinkSkills), kLinkSkillsLevel);
-  account_.RecordProgress(kLinkSkillsLevel, 4);
-
-  EXPECT_TRUE(Unlocked(Feature::kLinkSkills, MakeCharacter(1), account_))
-      << "a Beginner has the row too";
-  EXPECT_TRUE(Unlocked(Feature::kLinkSkills, MakeAdvanced(10, JOB_SWORDMAN, 1),
-                       account_));
-
-  AccountInstance fresh;
-  EXPECT_FALSE(Unlocked(Feature::kLinkSkills,
-                        MakeAdvanced(kLinkSkillsLevel - 1, JOB_CRUSADER, 3),
-                        fresh))
-      << "nobody on the account has paid the first rung";
-}
-
 // --- the gold trail ---
 
-// Three markers, each shown until the player passes it, and none before the
-// system unlocks.
-TEST_F(ProgressionTest, TheLinkTrailIsWalkedOneStepAtATime) {
+// Link skills open once the account reaches the first rung, and its three
+// markers clear one step at a time.
+TEST_F(ProgressionTest, TheLinkTrailWaitsForTheFirstRungAndWalksOneStepAtATime) {
+  EXPECT_EQ(UnlockLevel(Feature::kLinkSkills), kLinkSkillsLevel);
+  EXPECT_FALSE(Unlocked(Feature::kLinkSkills,
+                        MakeAdvanced(kLinkSkillsLevel - 1, JOB_CRUSADER, 3),
+                        account_))
+      << "nobody on the account has paid the first rung";
+
   const LinkTrailStep kSteps[] = {LinkTrailStep::kSkillsTab,
                                   LinkTrailStep::kBeginnerPage,
                                   LinkTrailStep::kLinkRow};
@@ -310,6 +257,9 @@ TEST_F(ProgressionTest, TheLinkTrailIsWalkedOneStepAtATime) {
   }
 
   account_.RecordProgress(kLinkSkillsLevel, 4);
+  EXPECT_TRUE(Unlocked(Feature::kLinkSkills, MakeCharacter(1), account_))
+      << "a Beginner has the row too";
+  EXPECT_TRUE(Unlocked(Feature::kLinkSkills, hero, account_));
   for (LinkTrailStep step : kSteps) {
     EXPECT_TRUE(LeadToLinkSkills(step, hero, account_));
   }
@@ -317,44 +267,31 @@ TEST_F(ProgressionTest, TheLinkTrailIsWalkedOneStepAtATime) {
   EXPECT_FALSE(LeadToLinkSkills(LinkTrailStep::kSkillsTab, hero, account_));
   EXPECT_TRUE(LeadToLinkSkills(LinkTrailStep::kBeginnerPage, hero, account_))
       << "one step walked is not the next";
-  // The keys belong to the account and are distinct, so no step can clear
-  // another.
   EXPECT_NE(LinkTrailKey(LinkTrailStep::kBeginnerPage),
             LinkTrailKey(LinkTrailStep::kLinkRow));
 }
 
-TEST_F(ProgressionTest, NothingIsLedBeforeTheUpgradeOpens) {
-  CharacterInstance c = MakeCharacter(UnlockLevel(Feature::kScrolling) - 1);
-  EXPECT_FALSE(LeadToWeapon(c, account_));
-  EXPECT_FALSE(LeadToAction(Feature::kScrolling, c, account_));
-}
+// Each upgrade lights when it opens, clears step by step per account, and
+// star force only lights the menu entry without re-lighting the weapon.
+TEST_F(ProgressionTest, UpgradeTrailsOpenClearAndStayWalkedForAlts) {
+  CharacterInstance before = MakeCharacter(UnlockLevel(Feature::kScrolling) - 1);
+  EXPECT_FALSE(LeadToWeapon(before, account_));
+  EXPECT_FALSE(LeadToAction(Feature::kScrolling, before, account_));
 
-TEST_F(ProgressionTest, TheUpgradeThatOpensLightsBothSignposts) {
   CharacterInstance c = MakeCharacter(UnlockLevel(Feature::kScrolling));
   EXPECT_TRUE(LeadToWeapon(c, account_));
   EXPECT_TRUE(LeadToAction(Feature::kScrolling, c, account_));
-}
 
-// Two steps, each cleared separately: opening the menu clears the weapon's
-// gold, and only pressing the entry clears the entry's.
-TEST_F(ProgressionTest, EachStepGoesOutOnItsOwn) {
-  CharacterInstance c = MakeCharacter(UnlockLevel(Feature::kScrolling));
   FollowedToWeapon(c, account_);
   EXPECT_FALSE(LeadToWeapon(c, account_));
   EXPECT_TRUE(LeadToAction(Feature::kScrolling, c, account_));
 
   FollowedToAction(Feature::kScrolling, account_);
   EXPECT_FALSE(LeadToAction(Feature::kScrolling, c, account_));
-}
 
-// Each upgrade has its own keys, so a player led to scrolling at 40 is led to
-// star force when it unlocks. Star force only lights the menu entry: a gold
-// weapon name would distract from the row that matters.
-TEST_F(ProgressionTest, TheNextUpgradeLightsTheTrailAgain) {
-  CharacterInstance c = MakeCharacter(UnlockLevel(Feature::kScrolling));
-  FollowedToWeapon(c, account_);
-  FollowedToAction(Feature::kScrolling, account_);
-  ASSERT_FALSE(LeadToWeapon(c, account_));
+  CharacterInstance second = MakeCharacter(1);
+  EXPECT_FALSE(LeadToWeapon(second, account_));
+  EXPECT_FALSE(LeadToAction(Feature::kScrolling, second, account_));
 
   while (c.proto().level() < UnlockLevel(Feature::kStarForce)) {
     c.LevelUp();
@@ -401,27 +338,6 @@ TEST_F(ProgressionTest, HyperStatsWaitForThisCharactersOwnLevel) {
   EXPECT_TRUE(Unlocked(Feature::kHyperStats, MakeCharacter(level), account_));
 }
 
-// Familiars open on the first character at their level, and on every alt
-// after from level 1.
-TEST_F(ProgressionTest, FamiliarsOpenOnAnAltAtLevelOne) {
-  const int level = UnlockLevel(Feature::kFamiliars);
-  EXPECT_FALSE(
-      Unlocked(Feature::kFamiliars, MakeCharacter(level - 1), account_));
-  EXPECT_TRUE(Unlocked(Feature::kFamiliars, MakeCharacter(level), account_));
-  account_.RecordProgress(level, /*job_stage=*/4);
-  EXPECT_TRUE(Unlocked(Feature::kFamiliars, MakeCharacter(1), account_));
-}
-
-// No feature depends on which job the character took.
-TEST_F(ProgressionTest, NoFeatureCaresAboutTheJob) {
-  EXPECT_TRUE(Unlocked(
-      Feature::kScrolling,
-      MakeCharacter(UnlockLevel(Feature::kScrolling), JOB_BEGINNER), account_));
-  EXPECT_TRUE(Unlocked(Feature::kShop,
-                       MakeCharacter(UnlockLevel(Feature::kShop), JOB_BEGINNER),
-                       account_));
-}
-
 // --- GameSpeedFactor ---
 
 // The game only gets slower. A band that dipped would make a level-up speed the
@@ -435,25 +351,23 @@ TEST_F(ProgressionTest, ThePaceNeverQuickens) {
 
 // --- the hotkeys tip ---
 
-// The one thing that goes away instead of unlocking, so both directions matter:
-// every level it should be shown at, and every level after it goes.
-TEST_F(ProgressionTest, TheTipStandsUntilItRetires) {
+// The tip outlasts the panels it explains, stands at every level before
+// retiring, and is gone once the account reaches that level.
+TEST_F(ProgressionTest, TheTipStandsUntilItRetiresOrTheAccountReachesIt) {
+  EXPECT_GT(HotkeysTipRetireLevel(), UnlockLevel(Feature::kEquipped));
+  EXPECT_GT(HotkeysTipRetireLevel(), UnlockLevel(Feature::kBag));
   for (int level = 1; level < HotkeysTipRetireLevel(); ++level) {
     CharacterInstance c = MakeCharacter(level);
     EXPECT_TRUE(HotkeysTipVisible(c, account_))
         << "should still be up at " << level;
   }
-  CharacterInstance retired = MakeCharacter(HotkeysTipRetireLevel());
-  EXPECT_FALSE(HotkeysTipVisible(retired, account_));
-  CharacterInstance later = MakeCharacter(HotkeysTipRetireLevel() + 20);
-  EXPECT_FALSE(HotkeysTipVisible(later, account_));
-}
+  EXPECT_FALSE(
+      HotkeysTipVisible(MakeCharacter(HotkeysTipRetireLevel()), account_));
+  EXPECT_FALSE(
+      HotkeysTipVisible(MakeCharacter(HotkeysTipRetireLevel() + 20), account_));
 
-// It explains the panels unlocking around it, so it must stay until after the
-// last of them instead of leaving while one is still new.
-TEST_F(ProgressionTest, TheHotkeysTipOutlastsEveryPanelItExplains) {
-  EXPECT_GT(HotkeysTipRetireLevel(), UnlockLevel(Feature::kEquipped));
-  EXPECT_GT(HotkeysTipRetireLevel(), UnlockLevel(Feature::kBag));
+  account_.RecordProgress(HotkeysTipRetireLevel(), 1);
+  EXPECT_FALSE(HotkeysTipVisible(MakeCharacter(1), account_));
 }
 
 }  // namespace
