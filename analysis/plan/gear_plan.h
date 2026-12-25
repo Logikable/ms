@@ -349,10 +349,12 @@ class GearShopper {
   // Cube offers for every slot that takes one, priced against `best`: the
   // combat power a meso buys elsewhere on the shelf. Income lines convert at
   // this rate.
-  std::vector<Candidate> CubeOffers(GameState& state, double best);
+  std::vector<Candidate> CubeOffers(GameState& state, double best,
+                                    const CubeBasis& basis);
   // Flame offers for every boss piece that takes one, priced against `best`
   // as cubes are.
-  std::vector<Candidate> FlameOffers(GameState& state, double best);
+  std::vector<Candidate> FlameOffers(GameState& state, double best,
+                                     const CubeBasis& basis);
   // Scroll and star offers for one piece in `basis.gear`; see ScrollOffer and
   // StarOffer.
   void PieceOffers(GameState& state, const Basis& basis, EquipSlot slot,

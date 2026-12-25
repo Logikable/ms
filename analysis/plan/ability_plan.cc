@@ -35,8 +35,8 @@ bool GoalLanded(const AbilityPreset& preset, const AbilityWorth& worth) {
          preset.lines(0).type() == BestTypeAt(worth, preset.rank());
 }
 
-// For Legendary presets under hexa_ia_legion, target Unique rank on lines 2 & 3
-// among the top 3 remaining positive Unique line types.
+// For Legendary presets, target Unique rank on lines 2 & 3 among the top 2
+// remaining positive Unique line types.
 struct UniqueTargets {
   int needed = 0;
   double threshold = 0.0;
@@ -61,7 +61,7 @@ UniqueTargets UniqueTargetsFor(const AbilityWorth& worth,
   std::sort(values.rbegin(), values.rend());
   const int k = std::min<int>(2, static_cast<int>(values.size()));
   UniqueTargets out;
-  out.needed = std::min<int>(2, static_cast<int>(values.size()));
+  out.needed = k;
   out.threshold = values[k - 1] * 0.999;
   return out;
 }
@@ -107,42 +107,6 @@ std::vector<int> BestSlots(const AbilityPreset& preset,
     slots.push_back(ranked[i].second);
   }
   return slots;
-}
-
-bool BasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
-                  const AbilityWorth& worth) {
-  if (preset.rank() < climb_to || !GoalLanded(preset, worth)) {
-    return false;
-  }
-  for (int i = 1; i < preset.lines_size(); ++i) {
-    if (worth.Of(preset.lines(i)) <= 0.0) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Whether this preset is finished: rank reached, target line on top, and no
-// dead weight below it. The last check stops a finished preset from being
-// rerolled away.
-bool Settled(const AbilityPreset& preset, AbilityRank climb_to,
-             const AbilityWorth& worth) {
-  if (!BasicSettled(preset, climb_to, worth)) {
-    return false;
-  }
-  if (climb_to >= ABILITY_RANK_LEGENDARY) {
-    const UniqueTargets targets =
-        UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
-    int good_unique = 0;
-    for (int i = 1; i < preset.lines_size(); ++i) {
-      if (preset.lines(i).rank() == ABILITY_RANK_UNIQUE &&
-          worth.Of(preset.lines(i)) >= targets.threshold) {
-        ++good_unique;
-      }
-    }
-    return good_unique >= targets.needed;
-  }
-  return true;
 }
 
 // Sets which lines to lock for the next reroll. Unlocks every line first, since
@@ -205,7 +169,7 @@ AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
 int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
                             StatPreset preset, const AbilityWorth& worth) {
   int64_t spent = 0;
-  while (!Settled(state.character.ability(preset), climb_to, worth)) {
+  while (!AbilitySettled(state.character.ability(preset), climb_to, worth)) {
     HoldForChase(state.character, preset, climb_to, worth);
     const int64_t cost = state.character.ability_reset_cost(preset);
     if (!state.character.ResetAbility(preset)) {
@@ -218,12 +182,35 @@ int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
 
 bool AbilitySettled(const AbilityPreset& preset, AbilityRank climb_to,
                     const AbilityWorth& worth) {
-  return Settled(preset, climb_to, worth);
+  if (!AbilityBasicSettled(preset, climb_to, worth)) {
+    return false;
+  }
+  if (climb_to >= ABILITY_RANK_LEGENDARY) {
+    const UniqueTargets targets =
+        UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
+    int good_unique = 0;
+    for (int i = 1; i < preset.lines_size(); ++i) {
+      if (preset.lines(i).rank() == ABILITY_RANK_UNIQUE &&
+          worth.Of(preset.lines(i)) >= targets.threshold) {
+        ++good_unique;
+      }
+    }
+    return good_unique >= targets.needed;
+  }
+  return true;
 }
 
 bool AbilityBasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
                          const AbilityWorth& worth) {
-  return BasicSettled(preset, climb_to, worth);
+  if (preset.rank() < climb_to || !GoalLanded(preset, worth)) {
+    return false;
+  }
+  for (int i = 1; i < preset.lines_size(); ++i) {
+    if (worth.Of(preset.lines(i)) <= 0.0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace ms

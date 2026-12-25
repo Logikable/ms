@@ -313,8 +313,8 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
     }
     state.character.RestoreFrom(before, state.equips, state.items);
   }
-  // Under hexa_ia_legion, check whether saving <=600 fragments for the next
-  // single level of this node beats every affordable node.
+  // Check whether saving <=600 fragments for the next single level of this node
+  // beats every affordable node.
   const CharacterInstance& character = state.character;
   const int room = MaxHexaNodeLevel(offer->skill->hexa_node()) -
                    character.skill_level(*offer->skill);
@@ -790,19 +790,19 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
       offers.push_back({&entry.second});
     }
   }
+  const auto price = [&rate](GameState& inner, double held, Offer* offer) {
+    PriceHexaNode(inner, held, rate, offer);
+  };
+  const auto take = [bought](GameState& inner, const Offer& offer) {
+    inner.character.LearnSkill(*offer.skill, offer.levels);
+    if (bought != nullptr) {
+      bought->push_back({offer.skill, offer.levels, offer.rate});
+    }
+  };
   const double stat_roi = EstimateHexaStatRoi(state, srate);
-  const bool saving_skill = SpendGreedily(
-      state, rate, offers,
-      [&rate](GameState& inner, double held, Offer* offer) {
-        PriceHexaNode(inner, held, rate, offer);
-      },
-      [bought](GameState& inner, const Offer& offer) {
-        inner.character.LearnSkill(*offer.skill, offer.levels);
-        if (bought != nullptr) {
-          bought->push_back({offer.skill, offer.levels, offer.rate});
-        }
-      },
-      memo, /*reprice_zeros=*/true, /*score_floor=*/stat_roi);
+  const bool saving_skill = SpendGreedily(state, rate, offers, price, take,
+                                          memo, /*reprice_zeros=*/true,
+                                          /*score_floor=*/stat_roi);
   if (!saving_skill) {
     SpendHexaStats(state, srate);
     // Spend any leftover fragments on skills if HEXA Stats maxed or couldn't
@@ -812,18 +812,8 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
         offer.measured = false;
         offer.save_for = false;
       }
-      SpendGreedily(
-          state, rate, offers,
-          [&rate](GameState& inner, double held, Offer* offer) {
-            PriceHexaNode(inner, held, rate, offer);
-          },
-          [bought](GameState& inner, const Offer& offer) {
-            inner.character.LearnSkill(*offer.skill, offer.levels);
-            if (bought != nullptr) {
-              bought->push_back({offer.skill, offer.levels, offer.rate});
-            }
-          },
-          memo, /*reprice_zeros=*/true, /*score_floor=*/0.0);
+      SpendGreedily(state, rate, offers, price, take, memo,
+                    /*reprice_zeros=*/true, /*score_floor=*/0.0);
     }
   }
 }
