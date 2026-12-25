@@ -161,8 +161,12 @@ TEST_F(DailiesTest, AClaimPacksADaysCopiesIntoOneItem) {
 }
 
 TEST_F(DailiesTest, TheClaimIsOncePerReset) {
-  PutInBag(EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY);
   int64_t noon = LocalTime(2026, 8, 20, 12);
+  EXPECT_FALSE(ClaimDailies(c_, equips_, noon))
+      << "nothing to claim is not a claim";
+  EXPECT_EQ(c_.DailiesClaimedAt(), 0);
+
+  PutInBag(EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY);
   ASSERT_TRUE(ClaimDailies(c_, equips_, noon));
   EXPECT_FALSE(DailiesAvailable(c_.DailiesClaimedAt(), noon));
   EXPECT_FALSE(ClaimDailies(c_, equips_, LocalTime(2026, 8, 21, 3)))
@@ -248,11 +252,6 @@ TEST_F(DailiesTest, ASacredClaimPaysItsShareOfEachCount) {
             (std::vector<int>{24}));
   EXPECT_EQ(sixth.SpareSymbolWorths(EQUIP_SLOT_SYMBOL_ARCUS),
             (std::vector<int>{7}));
-}
-
-TEST_F(DailiesTest, NothingToClaimIsNotAClaim) {
-  EXPECT_FALSE(ClaimDailies(c_, equips_, LocalTime(2026, 8, 20, 12)));
-  EXPECT_EQ(c_.DailiesClaimedAt(), 0);
 }
 
 }  // namespace

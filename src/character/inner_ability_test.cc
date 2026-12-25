@@ -132,6 +132,19 @@ TEST(InnerAbilityTest, RerollKeepsThePresetWellFormed) {
     EXPECT_GE(preset.rank(), before);
     ExpectWellFormed(preset);
   }
+  // A Rare ability's lines are all Rare, since there's no rank below it.
+  std::mt19937 rare_rng(37);
+  for (int i = 0; i < 200; ++i) {
+    AbilityPreset rare = DefaultAbilityPreset();
+    RerollAbility(rare, rare_rng);
+    if (rare.rank() != ABILITY_RANK_RARE) {
+      continue;
+    }
+    ExpectWellFormed(rare);
+    for (const AbilityLine& line : rare.lines()) {
+      EXPECT_EQ(line.rank(), ABILITY_RANK_RARE);
+    }
+  }
 }
 
 // A reset has a five percent chance to raise a Rare ability, and the rank can
@@ -149,7 +162,7 @@ TEST(InnerAbilityTest, RankOnlyClimbs) {
   EXPECT_GT(reached_legendary, 0);
 }
 
-TEST(InnerAbilityTest, HeldLinesSurviveTheReroll) {
+TEST(InnerAbilityTest, HeldLinesKeepTheirSlotsAcrossRerolls) {
   std::mt19937 rng(11);
   for (int i = 0; i < 200; ++i) {
     AbilityPreset preset = MakePreset(
@@ -159,25 +172,19 @@ TEST(InnerAbilityTest, HeldLinesSurviveTheReroll) {
         MakeLine(ABILITY_LINE_TYPE_MESO, ABILITY_RANK_EPIC));
     RerollAbility(preset, rng);
     ExpectWellFormed(preset);
-    // A locked top line at the ability's rank keeps its slot, and the other
-    // locked line keeps its own.
     EXPECT_EQ(preset.lines(0).type(), ABILITY_LINE_TYPE_BOSS_DAMAGE);
     EXPECT_EQ(preset.lines(1).type(), ABILITY_LINE_TYPE_ATTACK);
     EXPECT_EQ(preset.lines(1).rank(), ABILITY_RANK_UNIQUE);
   }
-}
-
-// A locked line stays in place when the slots above it are free, instead of
-// moving to the top.
-TEST(InnerAbilityTest, HeldLineKeepsItsSlot) {
-  std::mt19937 rng(13);
+  // A locked lower line stays in place even when the slots above it are free.
+  std::mt19937 lower_rng(13);
   for (int i = 0; i < 200; ++i) {
     AbilityPreset preset = MakePreset(
         ABILITY_RANK_LEGENDARY,
         MakeLine(ABILITY_LINE_TYPE_STR, ABILITY_RANK_LEGENDARY),
         MakeLine(ABILITY_LINE_TYPE_MESO, ABILITY_RANK_EPIC),
         MakeLine(ABILITY_LINE_TYPE_ATTACK, ABILITY_RANK_UNIQUE, true));
-    RerollAbility(preset, rng);
+    RerollAbility(preset, lower_rng);
     ExpectWellFormed(preset);
     EXPECT_EQ(preset.lines(2).type(), ABILITY_LINE_TYPE_ATTACK);
     EXPECT_EQ(preset.lines(2).rank(), ABILITY_RANK_UNIQUE);
@@ -258,22 +265,6 @@ TEST(InnerAbilityTest, LowerLinesRollBelowTheAbilityRank) {
     }
   }
   EXPECT_NEAR(static_cast<double>(unique) / lower, 0.15, 0.02);
-}
-
-// A Rare ability's lines are all Rare, since there's no rank below it.
-TEST(InnerAbilityTest, RareAbilityRollsRareThroughout) {
-  std::mt19937 rng(37);
-  for (int i = 0; i < 200; ++i) {
-    AbilityPreset preset = DefaultAbilityPreset();
-    RerollAbility(preset, rng);
-    if (preset.rank() != ABILITY_RANK_RARE) {
-      continue;
-    }
-    ExpectWellFormed(preset);
-    for (const AbilityLine& line : preset.lines()) {
-      EXPECT_EQ(line.rank(), ABILITY_RANK_RARE);
-    }
-  }
 }
 
 }  // namespace

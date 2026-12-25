@@ -51,71 +51,38 @@ std::vector<Advanceable> AdvanceableJobs() {
   return jobs;
 }
 
-// The advancements that give items: the 1st and the 2nd. Everything after is
-// bought.
-std::vector<Advanceable> GiftedJobs() {
-  std::vector<Advanceable> jobs;
+// Every starter equip key exists in data/equip at its advancement's level;
+// 2nd jobs get only their off-hand; 3rd and 4th jobs hand over nothing.
+TEST_F(JobAdvancementTest, StarterEquipsMatchTheCatalogAndAdvancementTiers) {
   for (const Advanceable& entry : AdvanceableJobs()) {
-    if (entry.stage <= 2) {
-      jobs.push_back(entry);
-    }
-  }
-  return jobs;
-}
-
-// The names in StarterEquipsFor are catalog keys, and nothing ties them to the
-// files on disk; renaming a textproto would leave a job silently advancing with
-// no gear.
-TEST_F(JobAdvancementTest, EveryStarterEquipExistsInTheCatalog) {
-  for (const Advanceable& entry : GiftedJobs()) {
     std::vector<std::string> names = StarterEquipsFor(entry.job);
+    if (entry.stage > 2) {
+      EXPECT_TRUE(names.empty())
+          << Job_Name(entry.job) << " is handed gear it should have bought";
+      continue;
+    }
     EXPECT_FALSE(names.empty())
         << Job_Name(entry.job) << " advances with nothing";
     for (const std::string& name : names) {
-      EXPECT_NE(state_.equips.find(name), state_.equips.end())
+      ASSERT_NE(state_.equips.find(name), state_.equips.end())
           << name << " is not in data/equip";
-    }
-  }
-}
-
-// A 2nd job gets its off-hand and no weapon: a free weapon would take away the
-// choice of which tier to buy, and nothing else would fill the off-hand slot.
-TEST_F(JobAdvancementTest, ASecondJobIsHandedItsOffHandAndNoWeapon) {
-  for (const Advanceable& entry : GiftedJobs()) {
-    if (entry.stage == 1) {
-      continue;
-    }
-    std::vector<std::string> names = StarterEquipsFor(entry.job);
-    ASSERT_EQ(names.size(), 1u)
-        << Job_Name(entry.job) << " advances with the wrong number of items";
-    EXPECT_EQ(state_.equips.at(names[0]).equip_slot(), EQUIP_SLOT_SECONDARY)
-        << Job_Name(entry.job) << " is handed something it should have bought";
-  }
-}
-
-// The gear must be for the level the advancement happens at, not just gear that
-// level can wear. Either kind of drift would give something below the tier, or
-// something that can't be equipped at all.
-TEST_F(JobAdvancementTest, StarterEquipsAreTheirTiers) {
-  for (const Advanceable& entry : GiftedJobs()) {
-    for (const std::string& name : StarterEquipsFor(entry.job)) {
       EXPECT_EQ(state_.equips.at(name).required_level(), entry.level)
           << name << " is not level " << entry.level << " gear";
     }
+    if (entry.stage == 2) {
+      ASSERT_EQ(names.size(), 1u)
+          << Job_Name(entry.job) << " advances with the wrong number of items";
+      EXPECT_EQ(state_.equips.at(names[0]).equip_slot(), EQUIP_SLOT_SECONDARY)
+          << Job_Name(entry.job) << " is handed something it should have bought";
+    }
   }
 }
 
-TEST_F(JobAdvancementTest, AdvancingSetsTheJobAndItsStage) {
-  // Measured from where the starting character already is, so this test doesn't
-  // depend on the testing setting in game_state.cc.
+TEST_F(JobAdvancementTest, TheFirstAdvancementSetsJobStageAndStats) {
   int before = state_.character.proto().job_stage();
-  PerformJobAdvancement(state_, JOB_ARCHER);
-  EXPECT_EQ(state_.character.proto().job(), JOB_ARCHER);
-  EXPECT_EQ(state_.character.proto().job_stage(), before + 1);
-}
-
-TEST_F(JobAdvancementTest, TheFirstAdvancementReseatsTheStats) {
   PerformJobAdvancement(state_, JOB_MAGICIAN);
+  EXPECT_EQ(state_.character.proto().job(), JOB_MAGICIAN);
+  EXPECT_EQ(state_.character.proto().job_stage(), before + 1);
   EXPECT_EQ(state_.character.proto().allocated_stats().int_(), 25);
   EXPECT_EQ(state_.character.proto().allocated_stats().str(), 4);
 }
@@ -139,38 +106,22 @@ TEST_F(JobAdvancementTest, TheSecondAdvancementLeavesTheStatsAlone) {
 }
 
 // The gear goes in the bag, not on the character: equipping it is the first
-// thing the game asks a new job to do.
+// thing the game asks a new job to do. A Rogue receives both weapons and stars.
 TEST_F(JobAdvancementTest, StarterGearLandsInTheBag) {
   PerformJobAdvancement(state_, JOB_SWORDMAN);
   ASSERT_EQ(state_.character.inventory().size(), 1);
   EXPECT_EQ(state_.character.inventory().equip_instance(0)->prototype().name(),
             state_.equips.at("long_sword").name());
-  // Still wearing what they started the game in: advancing gives the gear, it
-  // doesn't equip it.
   ASSERT_TRUE(state_.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
   EXPECT_EQ(state_.character.equipped()
                 .at(EQUIP_SLOT_PRIMARY_WEAPON)
                 ->prototype()
                 .name(),
             state_.equips.at("sword").name());
-}
 
-// A 3rd or 4th job opens no slot and unlocks no tier, so it gives nothing. The
-// bag's Equip tab checks this to decide whether to point the player at an
-// advancement.
-TEST_F(JobAdvancementTest, ThirdAndFourthAdvancementsHandOverNothing) {
-  for (const Advanceable& entry : AdvanceableJobs()) {
-    if (entry.stage <= 2) {
-      continue;
-    }
-    EXPECT_TRUE(StarterEquipsFor(entry.job).empty())
-        << Job_Name(entry.job) << " is handed gear it should have bought";
-  }
-}
-
-TEST_F(JobAdvancementTest, ARogueIsHandedBothWeaponsAndTheStars) {
-  PerformJobAdvancement(state_, JOB_ROGUE);
-  EXPECT_EQ(state_.character.inventory().size(), 3);
+  GameState rogue(state_.equips, {}, {}, {}, {});
+  PerformJobAdvancement(rogue, JOB_ROGUE);
+  EXPECT_EQ(rogue.character.inventory().size(), 3);
 }
 
 }  // namespace

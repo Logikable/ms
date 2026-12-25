@@ -17,6 +17,14 @@ TEST(AccountTest, SeenKeysLatch) {
   EXPECT_TRUE(account.Seen("skills"));
   EXPECT_FALSE(account.Seen("shop"));
   EXPECT_EQ(account.proto().seen_keys_size(), 1);
+
+  Account proto;
+  proto.set_max_level(30);
+  proto.add_seen_keys("bag");
+  proto.mutable_keybinds();
+  AccountInstance wrapped(proto);
+  EXPECT_EQ(wrapped.max_level(), 30);
+  EXPECT_TRUE(wrapped.Seen("bag"));
 }
 
 TEST(AccountTest, ASoloClearIsRecordedOnce) {
@@ -62,17 +70,6 @@ TEST(AccountTest, KeepsWhatTheServerIssued) {
   account.SetMultiplayerAccount("abc123", "a-token");
   EXPECT_EQ(account.multiplayer_account_id(), "abc123");
   EXPECT_EQ(account.multiplayer_token(), "a-token");
-}
-
-TEST(AccountTest, WrapsTheProtoItWasGiven) {
-  Account proto;
-  proto.set_max_level(30);
-  proto.add_seen_keys("bag");
-  proto.mutable_keybinds();
-
-  AccountInstance account(proto);
-  EXPECT_EQ(account.max_level(), 30);
-  EXPECT_TRUE(account.Seen("bag"));
 }
 
 TEST(AccountTest, BgmVolumesDefaultToTenAndClamp) {
