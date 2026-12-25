@@ -16,6 +16,7 @@
 #include "src/game_state.h"
 
 namespace ms {
+
 std::string Clock(double seconds) {
   if (seconds < 0.0) {
     return "-";

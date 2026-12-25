@@ -22,6 +22,7 @@
 #include "src/protos/familiar.pb.h"
 
 namespace ms {
+
 int PiecesWorn(const GameState& state, const std::string& key) {
   std::map<std::string, EquipSet>::const_iterator it =
       state.character.equip_sets().find(key);

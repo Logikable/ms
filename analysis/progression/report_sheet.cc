@@ -43,6 +43,7 @@
 #include "src/protos/skill.pb.h"
 
 namespace ms {
+
 int WeakestBranch(const Catalogs& catalogs, const std::vector<Climb>& climbs) {
   std::vector<FightRow> fights = LiveFights(catalogs);
   int weakest = 0;

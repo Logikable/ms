@@ -40,6 +40,7 @@
 #include "src/protos/skill.pb.h"
 
 namespace ms {
+
 std::vector<int> PotentialLevels() {
   std::vector<int> levels;
   for (const std::string& text : absl::GetFlag(FLAGS_potential_levels)) {

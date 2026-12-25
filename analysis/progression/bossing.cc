@@ -301,6 +301,51 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power,
   return total_seconds;
 }
 
+// What a boss's drops are priced by, taken the first time a look needs it.
+struct RentBasis {
+  std::optional<DropBasis> drops;
+  double drop_pct = 0.0;
+};
+
+// Whether renting `other` for one more try at `boss`'s difficulty `index` turns
+// a loss that took off `done` of its HP into a clear worth the rent, over the
+// best lower difficulty the climb has cleared.
+bool RentPays(Session& run, RentBasis& rent, const ConsumableInfo& other,
+              const std::pair<std::string, std::vector<int>>& boss, int index,
+              double done) {
+  const Boss& proto = run.state.bosses.at(boss.first);
+  const BossDifficulty& difficulty = proto.difficulties(index);
+  if (done <= 0.0 ||
+      done * OtherConsumablesMultiplier(run.state, run.shopper.yardstick(),
+                                        difficulty) <
+          1.0) {
+    return false;
+  }
+  if (!rent.drops.has_value()) {
+    rent.drops = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                              run.shopper.yardstick(), /*by_tier=*/true);
+    rent.drop_pct = DerivedStatsFor(run.state.character, run.state.skills, {},
+                                    {}, Activity::kBossing, kDropGear)
+                        .item_drop_pct;
+  }
+  double fallback = 0.0;
+  for (int lower : boss.second) {
+    if (lower >= index) {
+      continue;
+    }
+    std::map<std::string, BossLog>::const_iterator log =
+        run.climb.bosses.find(FightKey(boss.first, lower));
+    if (log != run.climb.bosses.end() && log->second.clears > 0) {
+      fallback = std::max(fallback,
+                          BossPayout(run.state, *rent.drops,
+                                     proto.difficulties(lower), rent.drop_pct));
+    }
+  }
+  return BossPayout(run.state, *rent.drops, difficulty, rent.drop_pct) -
+             fallback >
+         static_cast<double>(other.price);
+}
+
 }  // namespace
 
 bool TakeOnBosses(Session& run, int level, bool levelled) {
@@ -319,8 +364,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
   double spent = 0.0;
   const ConsumableInfo* other = nullptr;
   const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
-  std::optional<DropBasis> drop_basis;
-  double drop_pct = 0.0;
+  RentBasis rent;
   for (const std::pair<std::string, std::vector<int>>& boss :
        OpenLadders(run.state, level)) {
     if (spent >= kDaySeconds) {
@@ -340,47 +384,14 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       spent += FightOnce(run.state, {boss.first, index}, level, power,
                          run.seconds + spent, run.climb, &outcome);
       if (!outcome.won && can_rent_other &&
-          run.state.character.meso() >= other->price) {
-        const double done = 1.0 - outcome.left_at_clock;
-        const Boss& boss_proto = run.state.bosses.at(boss.first);
-        const BossDifficulty& difficulty = boss_proto.difficulties(index);
-        if (done > 0.0 &&
-            done * OtherConsumablesMultiplier(
-                       run.state, run.shopper.yardstick(), difficulty) >=
-                1.0) {
-          if (!drop_basis.has_value()) {
-            drop_basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                      run.shopper.yardstick(),
-                                      /*by_tier=*/true);
-            drop_pct = DerivedStatsFor(run.state.character, run.state.skills,
-                                       {}, {}, Activity::kBossing, kDropGear)
-                           .item_drop_pct;
-          }
-          const double payout =
-              BossPayout(run.state, *drop_basis, difficulty, drop_pct);
-          double fallback = 0.0;
-          for (int lower : boss.second) {
-            if (lower >= index) {
-              continue;
-            }
-            std::map<std::string, BossLog>::const_iterator lower_log =
-                run.climb.bosses.find(FightKey(boss.first, lower));
-            if (lower_log != run.climb.bosses.end() &&
-                lower_log->second.clears > 0) {
-              fallback =
-                  std::max(fallback, BossPayout(run.state, *drop_basis,
-                                                boss_proto.difficulties(lower),
-                                                drop_pct));
-            }
-          }
-          if (payout - fallback > static_cast<double>(other->price)) {
-            run.state.character.ToggleConsumable(other->type);
-            spent += FightOnce(run.state, {boss.first, index}, level, power,
-                               run.seconds + spent, run.climb, &outcome,
-                               /*rented_other=*/true);
-            run.state.character.ToggleConsumable(other->type);
-          }
-        }
+          run.state.character.meso() >= other->price &&
+          RentPays(run, rent, *other, boss, index,
+                   1.0 - outcome.left_at_clock)) {
+        run.state.character.ToggleConsumable(other->type);
+        spent += FightOnce(run.state, {boss.first, index}, level, power,
+                           run.seconds + spent, run.climb, &outcome,
+                           /*rented_other=*/true);
+        run.state.character.ToggleConsumable(other->type);
       }
       fight.lost = !outcome.won;
       if (outcome.won) {

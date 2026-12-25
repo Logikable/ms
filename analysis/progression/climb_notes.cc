@@ -21,6 +21,7 @@
 #include "src/protos/mob.pb.h"
 
 namespace ms {
+
 void NoteTokenChances(const CombatParams& params,
                       const std::vector<int64_t>& kills, Climb& climb) {
   for (std::size_t i = 0; i < params.types.size(); ++i) {

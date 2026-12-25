@@ -1,9 +1,7 @@
 #include "analysis/progression/alts.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -29,6 +27,7 @@
 #include "src/protos/legion.pb.h"
 
 namespace ms {
+
 void WearAlts(GameState& state, const AltLevels& alts,
               const std::vector<LegionMember>* mules) {
   state.character.set_link_tally(AltTally(alts));
@@ -66,18 +65,37 @@ double FarmRate(Session& run, const DropBasis& basis) {
       run.state, CrowdFor(run.state, basis, params, yield.kills_per_second));
 }
 
-// What taking `step` is worth in meso, net of the farming it costs: the map's
-// extra income over the rest of the run, plus the boss damage priced at what
-// the shelf charges for as much. Measured by playing both fights with the alt
-// in place, since two of the four link skills are buffs no closed form sees.
-double EvaluateRosterWorth(Session& run, const DropBasis& basis,
-                           const AltLevels& next_alts,
-                           const std::vector<LegionMember>& next_mules,
-                           double seconds_cost, int64_t meso_kept, double rate,
-                           double boss, double power) {
+// A roster the player could raise next: the alts and mules it would leave, the
+// farming seconds and meso it takes to get there, and the last line raised, for
+// the report.
+struct RosterChange {
+  AltLevels alts;
+  std::vector<LegionMember> mules;
+  double seconds = 0.0;
+  int64_t meso = 0;
+  Job line = JOB_UNSPECIFIED;
+  int level = 0;
+  bool raises_mules = false;
+};
+
+// What the main makes before any change, which each is weighed against.
+struct RosterBaseline {
+  DropBasis basis;
+  double rate = 0.0;   // meso a second on the map
+  double boss = 0.0;   // BossRateOver
+  double power = 0.0;  // the shopper's yardstick power
+};
+
+// What `change` is worth in meso, net of the farming it costs: the map's extra
+// income over the rest of the run, plus the boss damage priced at what the
+// shelf charges for as much. Measured by playing both fights with the alts in
+// place, since two of the four link skills are buffs no closed form sees.
+double WorthOf(Session& run, const RosterBaseline& now,
+               const RosterChange& change) {
+  const DropBasis& basis = now.basis;
   const Legion prev_legion = run.state.character.legion();
   const LegionSummary old_summary = run.state.character.legion_summary();
-  WearAlts(run.state, next_alts, &next_mules);
+  WearAlts(run.state, change.alts, &change.mules);
   if (run.state.character.legion_unlocked()) {
     const LegionSummary new_summary = run.state.character.legion_summary();
     const bool new_outer =
@@ -112,23 +130,193 @@ double EvaluateRosterWorth(Session& run, const DropBasis& basis,
   WearAlts(run.state, run.alts, &run.legion_mules);
   run.state.character.set_legion(prev_legion);
 
-  double kept = static_cast<double>(std::max<int64_t>(0, meso_kept));
+  double kept = static_cast<double>(std::max<int64_t>(0, change.meso));
   double left =
-      std::max(0.0, run.horizon - run.seconds - run.alt_debt - seconds_cost);
-  double worth = (rate_after - rate) * left + kept - seconds_cost * rate;
+      std::max(0.0, run.horizon - run.seconds - run.alt_debt - change.seconds);
+  double worth =
+      (rate_after - now.rate) * left + kept - change.seconds * now.rate;
   double per_meso = run.shopper.power_per_meso();
-  if (boss > 0.0 && per_meso > 0.0) {
-    worth += (boss_after / boss - 1.0) * power / per_meso;
+  if (now.boss > 0.0 && per_meso > 0.0) {
+    worth += (boss_after / now.boss - 1.0) * now.power / per_meso;
   }
   return worth;
 }
 
-double AltWorth(Session& run, const DropBasis& basis, const AltStep& step,
-                double rate, double boss, double power) {
-  AltLevels with = run.alts;
-  with[step.line] = step.level;
-  return EvaluateRosterWorth(run, basis, with, run.legion_mules, step.seconds,
-                             step.meso, rate, boss, power);
+// The roster as it stands, for a change to be made to.
+RosterChange Standing(const Session& run) {
+  RosterChange change;
+  change.alts = run.alts;
+  change.mules = run.legion_mules;
+  change.raises_mules = true;
+  return change;
+}
+
+// Every link line a mule can be leveled from, in job order.
+constexpr Job kMuleLines[] = {JOB_FIGHTER,
+                              JOB_PAGE,
+                              JOB_SPEARMAN,
+                              JOB_FIRE_POISON_WIZARD,
+                              JOB_ICE_LIGHTNING_WIZARD,
+                              JOB_CLERIC,
+                              JOB_HUNTER,
+                              JOB_CROSSBOWMAN,
+                              JOB_ASSASSIN,
+                              JOB_BANDIT};
+
+constexpr int kMaxAlts = kLegionLevelsCounted - 1;
+
+int AltsLeveled(const Session& run) {
+  return static_cast<int>(run.alts.size() + run.legion_mules.size());
+}
+
+// Adds fast Lv120 mules (~0.5d each, 2.6x more Legion levels per day of
+// alt_debt than Lv140) to cross the next outer-grid rank quickly (reaching Rank
+// 12 / 6,000 Legion = full 40/40 outer grid in ~16 days).
+std::optional<RosterChange> AddMules(const Session& run) {
+  constexpr int kMaxAdd = 10;
+  const AltLadders& ladders = run.ladders->get();
+  std::vector<Job> lines;
+  for (Job line : kMuleLines) {
+    AltLadders::const_iterator it = ladders.find(line);
+    if (it != ladders.end() && it->second.seconds[1] > 0.0 &&
+        it->second.seconds_140 > it->second.seconds[1] &&
+        it->second.seconds_200 > it->second.seconds_140) {
+      lines.push_back(line);
+    }
+  }
+  const int room = kMaxAlts - AltsLeveled(run);
+  if (lines.empty() || room <= 0) {
+    return std::nullopt;
+  }
+  const LegionSummary summary = run.state.character.legion_summary();
+  // Outer Legion grid expands only on even ranks (4, 6, 8, 10, 12 = 2k..6k).
+  // Aiming at the next even rank avoids stalling on odd stepping-stone ranks
+  // (e.g. Rank 8 -> Rank 9) that add zero outer-grid squares.
+  const int target_rank = summary.rank < 12
+                              ? std::min(12, ((summary.rank / 2) + 1) * 2)
+                              : summary.rank + 1;
+  const int deficit =
+      std::max(1, target_rank * kLegionLevelPerRank - summary.legion_level);
+  const int count =
+      std::clamp((deficit + 119) / 120, 1, std::min(kMaxAdd, room));
+  RosterChange change = Standing(run);
+  change.level = 120;
+  for (int i = 0; i < count; ++i) {
+    change.line = lines[(run.legion_mules.size() + i) % lines.size()];
+    const AltLadder& ladder = ladders.at(change.line);
+    change.mules.push_back({change.line, change.level});
+    change.seconds += ladder.seconds[1];
+    change.meso += std::max<int64_t>(0, ladder.meso[1]);
+  }
+  return change;
+}
+
+// Raises Lv120 mules to Lv140 (+20 levels and +1 Legion point each). Before
+// Rank 12, only once all 41 slots are filled and the main is Lv275+, to unlock
+// the 40/40 outer grid; from Rank 12, only at main Lv285+, so the extra points
+// never steal Lv285 boss level parity.
+std::optional<RosterChange> RaiseMulesTo140(const Session& run) {
+  constexpr int kMaxRaised = 6;
+  const AltLadders& ladders = run.ladders->get();
+  const LegionSummary summary = run.state.character.legion_summary();
+  const int main_level = run.state.character.proto().level();
+  const bool filling = summary.rank < 12;
+  if (filling ? AltsLeveled(run) < kMaxAlts || main_level < 275
+              : main_level < 285) {
+    return std::nullopt;
+  }
+  int count = kMaxRaised;
+  if (filling) {
+    count = std::max(
+        count, (12 * kLegionLevelPerRank - summary.legion_level + 19) / 20);
+  }
+  RosterChange change = Standing(run);
+  change.level = 140;
+  int raised = 0;
+  for (LegionMember& mule : change.mules) {
+    if (raised >= count) {
+      break;
+    }
+    if (mule.level >= 140 || ladders.count(mule.job) == 0) {
+      continue;
+    }
+    const AltLadder& ladder = ladders.at(mule.job);
+    if (ladder.seconds_140 <= ladder.seconds[1]) {
+      continue;
+    }
+    mule.level = 140;
+    change.line = mule.job;
+    change.seconds += ladder.seconds_140 - ladder.seconds[1];
+    change.meso += std::max<int64_t>(0, ladder.meso_140 - ladder.meso[1]);
+    ++raised;
+  }
+  if (raised == 0) {
+    return std::nullopt;
+  }
+  return change;
+}
+
+// Raises the quickest Lv140 mule to Lv200, between Rank 12 and 16 for a main at
+// Lv285+.
+std::optional<RosterChange> RaiseAMuleTo200(const Session& run) {
+  const int rank = run.state.character.legion_summary().rank;
+  if (rank < 12 || rank >= 16 || run.state.character.proto().level() < 285) {
+    return std::nullopt;
+  }
+  const AltLadders& ladders = run.ladders->get();
+  RosterChange change = Standing(run);
+  LegionMember* quickest = nullptr;
+  for (LegionMember& mule : change.mules) {
+    if (mule.level < 140 || mule.level >= 200 || ladders.count(mule.job) == 0) {
+      continue;
+    }
+    const AltLadder& ladder = ladders.at(mule.job);
+    const double seconds = ladder.seconds_200 - ladder.seconds_140;
+    if (seconds <= 0.0 || (quickest != nullptr && seconds >= change.seconds)) {
+      continue;
+    }
+    quickest = &mule;
+    change.seconds = seconds;
+    change.meso = std::max<int64_t>(0, ladder.meso_200 - ladder.meso_140);
+  }
+  if (quickest == nullptr) {
+    return std::nullopt;
+  }
+  quickest->level = 200;
+  change.line = quickest->job;
+  change.level = 200;
+  return change;
+}
+
+// Every change on offer today: the next rung of each link line, then the mules.
+std::vector<RosterChange> RosterChanges(const Session& run) {
+  std::vector<RosterChange> changes;
+  for (const AltStep& step : AltSteps(run.ladders->get(), run.alts,
+                                      run.state.character.proto().job())) {
+    RosterChange change = Standing(run);
+    change.raises_mules = false;
+    change.alts[step.line] = step.level;
+    change.line = step.line;
+    change.level = step.level;
+    change.seconds = step.seconds;
+    change.meso = step.meso;
+    changes.push_back(std::move(change));
+  }
+  // Wait until 6th Job (Lv260) before building non-link Legion mules so early
+  // leveling, 6th Job unlock and daily Sacred Symbol start are never delayed.
+  // Past day 240, protect Lv285 boss level parity before taking more mule debt.
+  const int main_level = run.state.character.proto().level();
+  if (!run.state.character.legion_unlocked() || main_level < 260 ||
+      (main_level < 285 && run.seconds >= 240.0 * kDaySeconds)) {
+    return changes;
+  }
+  for (std::optional<RosterChange> change :
+       {AddMules(run), RaiseMulesTo140(run), RaiseAMuleTo200(run)}) {
+    if (change.has_value()) {
+      changes.push_back(*std::move(change));
+    }
+  }
+  return changes;
 }
 
 }  // namespace
@@ -142,218 +330,36 @@ void ConsiderAlts(Session& run) {
   if (run.alt_debt > 0.0) {
     return;
   }
-  std::vector<AltStep> steps =
-      AltSteps(run.ladders->get(), run.alts, run.state.character.proto().job());
-  // Wait until 6th Job (Lv260) before building non-link Legion mules so early
-  // leveling, 6th Job unlock and daily Sacred Symbol start are never delayed.
-  // Past day 240, protect Lv285 boss level parity before taking more mule debt.
-  const int main_level = run.state.character.proto().level();
-  const bool lv285_safe =
-      main_level >= 285 || run.seconds < 240.0 * kDaySeconds;
-  const bool try_mules =
-      run.state.character.legion_unlocked() && main_level >= 260 && lv285_safe;
-  if (steps.empty() && !try_mules) {
+  const std::vector<RosterChange> changes = RosterChanges(run);
+  if (changes.empty()) {
     return;
   }
-  DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                 run.shopper.yardstick());
-  double rate = FarmRate(run, basis);
-  double boss = BossRateOver(run.state, basis, kBookSeconds);
-  double power = run.shopper.Power(run.state);
-  const AltStep* best = nullptr;
+  RosterBaseline now;
+  now.basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                           run.shopper.yardstick());
+  now.rate = FarmRate(run, now.basis);
+  now.boss = BossRateOver(run.state, now.basis, kBookSeconds);
+  now.power = run.shopper.Power(run.state);
+  const RosterChange* best = nullptr;
   double best_worth = 0.0;
-  for (const AltStep& step : steps) {
-    double worth = AltWorth(run, basis, step, rate, boss, power);
+  for (const RosterChange& change : changes) {
+    const double worth = WorthOf(run, now, change);
     if (worth > best_worth) {
-      best = &step;
+      best = &change;
       best_worth = worth;
     }
-  }
-  struct MuleBatch {
-    std::vector<LegionMember> next_mules;
-    double seconds = 0.0;
-    int64_t meso = 0;
-    Job label_line = JOB_UNSPECIFIED;
-    int label_level = 0;
-  };
-  std::optional<MuleBatch> best_mule;
-  if (try_mules) {
-    const AltLadders& ladders = run.ladders->get();
-    static constexpr Job kMuleLines[] = {JOB_FIGHTER,
-                                         JOB_PAGE,
-                                         JOB_SPEARMAN,
-                                         JOB_FIRE_POISON_WIZARD,
-                                         JOB_ICE_LIGHTNING_WIZARD,
-                                         JOB_CLERIC,
-                                         JOB_HUNTER,
-                                         JOB_CROSSBOWMAN,
-                                         JOB_ASSASSIN,
-                                         JOB_BANDIT};
-    std::vector<Job> avail_lines;
-    for (Job line : kMuleLines) {
-      auto it = ladders.find(line);
-      if (it != ladders.end() && it->second.seconds[1] > 0.0 &&
-          it->second.seconds_140 > it->second.seconds[1] &&
-          it->second.seconds_200 > it->second.seconds_140) {
-        avail_lines.push_back(line);
-      }
-    }
-    const int max_alts = kLegionLevelsCounted - 1;
-    const int cur_alts =
-        static_cast<int>(run.alts.size() + run.legion_mules.size());
-    const LegionSummary summary = run.state.character.legion_summary();
-    // Outer Legion grid expands only on even ranks (4, 6, 8, 10, 12 = 2k..6k).
-    // Aiming at the next even rank avoids stalling on odd stepping-stone ranks
-    // (e.g. Rank 8 -> Rank 9) that add zero outer-grid squares.
-    const int target_rank = summary.rank < 12
-                                ? std::min(12, ((summary.rank / 2) + 1) * 2)
-                                : summary.rank + 1;
-    const int next_rank_level = target_rank * kLegionLevelPerRank;
-    const int deficit = std::max(1, next_rank_level - summary.legion_level);
-
-    // Candidate A: add fast Lv120 mules (~0.5d each, 2.6x more Legion levels
-    // per day of alt_debt than Lv140) to cross the next outer-grid rank quickly
-    // (reaching Rank 12 / 6,000 Legion = full 40/40 outer grid in ~16 days).
-    const int max_add = 10;
-    if (!avail_lines.empty() && cur_alts < max_alts) {
-      const int add_count = std::clamp((deficit + 119) / 120, 1,
-                                       std::min(max_add, max_alts - cur_alts));
-      MuleBatch batch;
-      batch.next_mules = run.legion_mules;
-      for (int i = 0; i < add_count; ++i) {
-        const Job line =
-            avail_lines[(run.legion_mules.size() + i) % avail_lines.size()];
-        const AltLadder& ladder = ladders.at(line);
-        batch.next_mules.push_back({line, 120});
-        batch.seconds += ladder.seconds[1];
-        batch.meso += std::max<int64_t>(0, ladder.meso[1]);
-        batch.label_line = line;
-        batch.label_level = 120;
-      }
-      const double worth =
-          EvaluateRosterWorth(run, basis, run.alts, batch.next_mules,
-                              batch.seconds, batch.meso, rate, boss, power);
-      if (worth > best_worth) {
-        best_worth = worth;
-        best = nullptr;
-        best_mule = std::move(batch);
-      }
-    }
-    // Candidate B: upgrade Lv120 mules -> Lv140 (+20 levels and +1 Legion point
-    // each). Before Rank 12, allow once all 41 slots are filled and main is
-    // Lv275+ to unlock the 40/40 outer grid; once Rank 12 is reached, wait for
-    // main Lv285+ so extra points never steal Lv285 boss level parity.
-    const bool allow_up140 =
-        (summary.rank < 12 && cur_alts >= max_alts && main_level >= 275) ||
-        (summary.rank >= 12 && main_level >= 285);
-    if (allow_up140) {
-      int up140 = 0;
-      for (const LegionMember& m : run.legion_mules) {
-        if (m.level < 140 && ladders.count(m.job) > 0 &&
-            ladders.at(m.job).seconds_140 > ladders.at(m.job).seconds[1]) {
-          ++up140;
-        }
-      }
-      if (up140 > 0) {
-        const int max_up = 6;
-        const int up_count =
-            summary.rank < 12
-                ? std::min(up140, std::max(max_up, (12 * kLegionLevelPerRank -
-                                                    summary.legion_level + 19) /
-                                                       20))
-                : std::min(max_up, up140);
-        MuleBatch batch;
-        batch.next_mules = run.legion_mules;
-        int upgraded = 0;
-        for (LegionMember& m : batch.next_mules) {
-          if (upgraded >= up_count) {
-            break;
-          }
-          if (m.level >= 140 || ladders.count(m.job) == 0) {
-            continue;
-          }
-          const AltLadder& ladder = ladders.at(m.job);
-          if (ladder.seconds_140 <= ladder.seconds[1]) {
-            continue;
-          }
-          m.level = 140;
-          batch.seconds += ladder.seconds_140 - ladder.seconds[1];
-          batch.meso += std::max<int64_t>(0, ladder.meso_140 - ladder.meso[1]);
-          batch.label_line = m.job;
-          batch.label_level = 140;
-          ++upgraded;
-        }
-        if (upgraded > 0) {
-          const double worth =
-              EvaluateRosterWorth(run, basis, run.alts, batch.next_mules,
-                                  batch.seconds, batch.meso, rate, boss, power);
-          if (worth > best_worth) {
-            best_worth = worth;
-            best = nullptr;
-            best_mule = std::move(batch);
-          }
-        }
-      }
-    }
-    if (summary.rank >= 12 && summary.rank < 16 && main_level >= 285) {
-      int best_idx = -1;
-      double best_dt = std::numeric_limits<double>::max();
-      for (std::size_t i = 0; i < run.legion_mules.size(); ++i) {
-        const LegionMember& m = run.legion_mules[i];
-        if (m.level < 140 || m.level >= 200 || ladders.count(m.job) == 0) {
-          continue;
-        }
-        const AltLadder& ladder = ladders.at(m.job);
-        if (ladder.seconds_200 <= ladder.seconds_140) {
-          continue;
-        }
-        const double dt = ladder.seconds_200 - ladder.seconds_140;
-        if (dt < best_dt) {
-          best_dt = dt;
-          best_idx = static_cast<int>(i);
-        }
-      }
-      if (best_idx >= 0) {
-        MuleBatch batch;
-        batch.next_mules = run.legion_mules;
-        LegionMember& target = batch.next_mules[best_idx];
-        const AltLadder& ladder = ladders.at(target.job);
-        target.level = 200;
-        batch.seconds = ladder.seconds_200 - ladder.seconds_140;
-        batch.meso = std::max<int64_t>(0, ladder.meso_200 - ladder.meso_140);
-        batch.label_line = target.job;
-        batch.label_level = 200;
-        const double worth =
-            EvaluateRosterWorth(run, basis, run.alts, batch.next_mules,
-                                batch.seconds, batch.meso, rate, boss, power);
-        if (worth > best_worth) {
-          best_worth = worth;
-          best = nullptr;
-          best_mule = std::move(batch);
-        }
-      }
-    }
-  }
-  if (best_mule.has_value()) {
-    run.legion_mules = std::move(best_mule->next_mules);
-    WearAlts(run.state, run.alts, &run.legion_mules);
-    run.legion_measured = false;
-    run.alt_debt += best_mule->seconds;
-    const int64_t kept = std::max<int64_t>(0, best_mule->meso);
-    run.state.character.AddMeso(kept);
-    run.climb.ledger.alt_meso += kept;
-    run.purse.Note(run.state.character);
-    run.climb.alts.push_back({best_mule->label_line, best_mule->label_level,
-                              run.seconds, best_mule->seconds});
-    return;
   }
   if (best == nullptr) {
     return;
   }
-  run.alts[best->line] = best->level;
+  run.alts = best->alts;
+  run.legion_mules = best->mules;
   WearAlts(run.state, run.alts, &run.legion_mules);
+  if (best->raises_mules) {
+    run.legion_measured = false;
+  }
   run.alt_debt += best->seconds;
-  int64_t kept = std::max<int64_t>(0, best->meso);
+  const int64_t kept = std::max<int64_t>(0, best->meso);
   run.state.character.AddMeso(kept);
   run.climb.ledger.alt_meso += kept;
   run.purse.Note(run.state.character);

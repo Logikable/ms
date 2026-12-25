@@ -39,6 +39,7 @@
 #include "src/protos/familiar.pb.h"
 
 namespace ms {
+
 void PrintDefence(const Catalogs& catalogs, const std::vector<Job>& branches,
                   const std::vector<Climb>& climbs) {
   std::printf(
