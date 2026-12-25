@@ -20,7 +20,6 @@
 #include "src/item/ring_box.h"
 #include "src/item/shop.h"
 #include "src/item/upgrade/potential.h"
-#include "src/item/upgrade/spell_trace_cost.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
@@ -503,21 +502,13 @@ void WearBestOfFamily(CharacterInstance& character, EquipSlot family,
   }
 }
 
-// Whether `proto` is ready to replace `worn`:
-// never swap off a starred piece for an unscrollable piece (e.g. Lv250 Gloves
-// while SpellTraceCost==0), and never rip off a >=17* boss piece for a 0-spare
-// token-bought piece (require >=3 copies total: 1 worn + >=2 spares so it can
-// actually star past 15* toward 21*-22*).
+// Whether `proto` is ready to replace `worn`: never rip off a >=17* boss piece
+// for a 0-spare token-bought piece (require >=3 copies total: 1 worn + >=2
+// spares so it can actually star past 15* toward 21*-22*).
 bool ReadyToReplaceStarred(const GameState& state, const EquipInstance* worn,
                            const EquipPrototype& proto) {
   if (worn == nullptr) {
     return true;
-  }
-  if (worn->stars() > 0 && proto.equip_slot() == EQUIP_SLOT_GLOVES &&
-      proto.upgrade_slots() > 0 &&
-      SpellTraceCost(proto.required_level(), TraceCategory::kGloves, 100) <=
-          0) {
-    return false;
   }
   if (worn->stars() >= 17 && proto.shop_price() <= 0 &&
       !proto.token_prices().empty() && Supports(proto, UPGRADE_STAR_FORCE) &&
