@@ -1,4 +1,4 @@
-// The desktop build has no page around it.
+// A native build has no page around it.
 #include "src/web/page.h"
 
 namespace ms {

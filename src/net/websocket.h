@@ -1,7 +1,7 @@
 /* The server's half of a WebSocket (RFC 6455), for the browser build.
  *
  * Browsers can't open a TCP socket, so the browser game reaches the server over
- * a WebSocket and sends the same byte stream as a desktop client, split across
+ * a WebSocket and sends the same byte stream as a native client, split across
  * binary messages. The server peels the WebSocket off and reads what's inside
  * exactly as it reads a TCP connection.
  *
@@ -18,7 +18,7 @@
 namespace ms {
 
 // Whether `first_bytes`, the start of what a connection sent, opens a
-// WebSocket handshake. A desktop client's first four bytes are a frame length,
+// WebSocket handshake. A native client's first four bytes are a frame length,
 // and "GET " would be one far past kMaxFrameBytes, so the two can't be
 // confused. Needs at least four bytes to say yes.
 bool LooksLikeWebSocket(std::string_view first_bytes);

@@ -2,7 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
 
-# What the browser build asks of its page. The desktop build links the
+# What the browser build asks of its page. A native build links the
 # no-op half, so callers need no build switch of their own.
 cc_library(
     name = "page",

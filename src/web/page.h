@@ -1,6 +1,6 @@
 /* What the browser build asks of the page it runs in (web/main.js).
  *
- * Every call is safe in the desktop build, where there is no page: the saves
+ * Every call is safe in a native build, where there is no page: the saves
  * need no flushing and nothing asks for a save.
  */
 #ifndef MS_SRC_WEB_PAGE_H_

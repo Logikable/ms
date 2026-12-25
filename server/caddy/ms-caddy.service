@@ -3,7 +3,7 @@
 #
 # It holds the public port, 21711: a browser's TLS connection is opened here,
 # with a certificate for play.logikable.com it renews through Cloudflare DNS, and
-# every connection, desktop or browser, goes on to the server on 21713. See
+# every connection, native or browser, goes on to the server on 21713. See
 # caddy.json beside this file.
 
 [Unit]

@@ -1,5 +1,5 @@
 // The game's music, played for src/audio/music_player_web.cc. Two <audio>
-// elements crossfade like the desktop player's two sounds; the browser streams
+// elements crossfade like the native player's two sounds; the browser streams
 // each track the first time it plays and the service worker keeps it.
 "use strict";
 
