@@ -72,6 +72,7 @@ TuiController::TuiController(GameState& state, Screens screens,
                              BattleAnalysis& analysis, KeyMap& keys,
                              int& panel_focus, MultiplayerSession* multiplayer)
     : state_(state),
+      books_(state.skills),
       char_panel_(screens.char_panel),
       equip_panel_(screens.equip_panel),
       inventory_panel_(screens.inventory_panel),
@@ -268,7 +269,7 @@ std::vector<InspectedTab> TuiController::skill_inspect_tabs() const {
   if (skill_inspect_.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
     const JobAdvancement book =
         AdvancementForJobStage(character.proto().job(), kSixthJobStage);
-    for (const Skill* rider : SkillsForAdvancement(state_.skills, book)) {
+    for (const Skill* rider : books_.Page(book)) {
       if (rider->hexa_core() == skill_inspect_.name()) {
         tabs.push_back(
             {{rider, character.skill_level(*rider), bonus}, BoostedBy(*rider)});

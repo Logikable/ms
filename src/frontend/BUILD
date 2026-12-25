@@ -142,6 +142,7 @@ cc_library(
         "//src/frontend/widgets/text:format",
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",
+        "//src/frontend/widgets/text:skill_book",
         "//src/item",
         "//src/item:equip_instance",
         "//src/item:ring_box",

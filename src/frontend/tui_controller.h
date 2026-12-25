@@ -74,6 +74,7 @@
 #include "src/frontend/widgets/prompts/amount_selector.h"
 #include "src/frontend/widgets/prompts/confirm_prompt.h"
 #include "src/frontend/widgets/prompts/continue_prompt.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/multiplayer/party_fight.h"
@@ -1121,6 +1122,7 @@ class TuiController {
   std::vector<InspectedSkill> BoostedBy(const Skill& skill) const;
 
   GameState& state_;
+  SkillBooks books_;
   // Kept so focus arriving here can clear the Advance tab's gold; otherwise the
   // panel runs itself.
   CharacterPanel& char_panel_;

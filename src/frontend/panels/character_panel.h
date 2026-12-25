@@ -31,6 +31,7 @@
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/lists/stat_rows.h"
 #include "src/frontend/widgets/text/marquee.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/frontend/widgets/text/text_field.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/skill.pb.h"
@@ -92,10 +93,9 @@ class CharacterPanel {
   static int SkillNameWidth(int level_width, int row_width,
                             bool has_plus = true, bool has_minus = false);
 
-  // `skills` is the loaded catalog, keyed by file stem. The Skills tab lists
-  // the entries whose stage matches the selected page.
+  // `skills` is the loaded catalog, which must outlive the panel.
   CharacterPanel(CharacterInstance& character, AccountInstance& account,
-                 int& panel_focus, std::map<std::string, Skill> skills = {});
+                 int& panel_focus, const std::map<std::string, Skill>& skills);
   ftxui::Element Render() const;
 
   // The most rows the panel may take, borders included; 0 means no limit. Past
@@ -602,7 +602,8 @@ class CharacterPanel {
   CharacterInstance& character_;
   // Not const, because opening a tab is recorded on the account.
   AccountInstance& account_;
-  std::map<std::string, Skill> skills_;
+  const std::map<std::string, Skill>& skills_;
+  SkillBooks books_;
   int& panel_focus_;
   int active_tab_ = 0;  // index into VisibleTabs(): the selected tab
   // Which focus zone has the cursor. The tab bar, unless NoteFocus puts an

@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <functional>
 #include <map>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,6 +24,7 @@
 #include "src/frontend/widgets/text/game_names.h"
 #include "src/frontend/widgets/text/keys.h"
 #include "src/frontend/widgets/text/marquee.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/frontend/widgets/text/text_columns.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -261,10 +261,11 @@ std::pair<int, int> AllocStatValues(StatField field, const AllocatedStats& a,
 
 CharacterPanel::CharacterPanel(CharacterInstance& character,
                                AccountInstance& account, int& panel_focus,
-                               std::map<std::string, Skill> skills)
+                               const std::map<std::string, Skill>& skills)
     : character_(character),
       account_(account),
-      skills_(std::move(skills)),
+      skills_(skills),
+      books_(skills),
       panel_focus_(panel_focus),
       was_focused_(panel_focus == kCharPanel) {
 }
@@ -848,8 +849,8 @@ ftxui::Element CharacterPanel::RenderStatsTab(bool bar_focused,
   if (ShowsExtrasRule()) {
     rows.push_back(PanelSeparator(highlighted_));
   }
-  std::vector<StatLine> extras =
-      PanelExtraStatLines(character_, account_, skills_, SelectedActivity());
+  std::vector<StatLine> extras = PanelExtraStatLines(
+      character_, account_, skills_, derived, SelectedActivity());
   int shown = ExtraStatsShown(static_cast<int>(extras.size()));
   // A rule with nothing under it looks like a row that failed to draw, so it is
   // cut too rather than left at the end.
@@ -967,8 +968,7 @@ bool CharacterPanel::HasHyperPage() const {
   // The lowest level any of this character's Hyper Skills unlocks at. Read from
   // the catalog rather than written as a number, so the page appears with the
   // first skill on it however the data changes.
-  for (const Skill* skill :
-       SkillsForAdvancement(skills_, HyperAdvancement(), /*hyper=*/true)) {
+  for (const Skill* skill : books_.Page(HyperAdvancement(), /*hyper=*/true)) {
     if (character_.proto().level() >= skill->required_level()) {
       return true;
     }
@@ -990,10 +990,7 @@ JobAdvancement CharacterPanel::VAdvancement() const {
 }
 
 std::vector<const Skill*> CharacterPanel::VNodes() const {
-  const google::protobuf::RepeatedPtrField<std::string>& defeated =
-      character_.proto().bosses_defeated();
-  return VNodesFor(skills_, VAdvancement(),
-                   std::set<std::string>(defeated.begin(), defeated.end()));
+  return books_.VNodes(VAdvancement(), character_.proto().bosses_defeated());
 }
 
 bool CharacterPanel::HasVPage() const {
@@ -1001,8 +998,8 @@ bool CharacterPanel::HasVPage() const {
 }
 
 std::vector<const Skill*> CharacterPanel::HexaNodes() const {
-  return HexaNodesFor(skills_, AdvancementForJobStage(character_.proto().job(),
-                                                      kSixthJobStage));
+  return books_.HexaNodes(
+      AdvancementForJobStage(character_.proto().job(), kSixthJobStage));
 }
 
 bool CharacterPanel::HasVIPage() const {
@@ -1107,8 +1104,6 @@ std::vector<const Skill*> CharacterPanel::SkillsForPage(int page) const {
   // A page shows only the skills of the advancement this character's job is at,
   // so a Swordman never sees an Archer's. The Hyper page follows their current
   // advancement, which is the book its skills upgrade.
-  std::set<std::string> toggles_on(character_.proto().active_skill().begin(),
-                                   character_.proto().active_skill().end());
   if (IsVPage(page)) {
     return VNodes();
   }
@@ -1116,8 +1111,8 @@ std::vector<const Skill*> CharacterPanel::SkillsForPage(int page) const {
     return HexaNodes();
   }
   if (IsHyperPage(page)) {
-    return SkillsForAdvancement(skills_, HyperAdvancement(), /*hyper=*/true,
-                                toggles_on);
+    return books_.PageWithForms(HyperAdvancement(), /*hyper=*/true,
+                                character_.proto().active_skill());
   }
   // Page 0 is the beginner book, which has no job stage. The pages after it are
   // the stages in order.
@@ -1125,8 +1120,8 @@ std::vector<const Skill*> CharacterPanel::SkillsForPage(int page) const {
       IsBeginnerPage(page)
           ? JOB_ADVANCEMENT_BEGINNER
           : AdvancementForJobStage(character_.proto().job(), page);
-  std::vector<const Skill*> listed =
-      SkillsForAdvancement(skills_, book, /*hyper=*/false, toggles_on);
+  std::vector<const Skill*> listed = books_.PageWithForms(
+      book, /*hyper=*/false, character_.proto().active_skill());
   // Locked guild skills are hidden, as every locked feature is, and a ring's
   // skill shows only while the ring is worn, a line-held one only where
   // its line holds it.

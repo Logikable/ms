@@ -19,6 +19,7 @@
 
 #include "ftxui/dom/elements.hpp"
 #include "src/frontend/widgets/text/marquee.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/skill.pb.h"
 
@@ -30,9 +31,8 @@ inline constexpr int kJobInspectBookWidth = 35;
 
 class JobInspectPanel {
  public:
-  // `skills` is the loaded skill catalog, keyed by file stem. Copied because
-  // the catalog doesn't change after loading, as with the Character panel.
-  explicit JobInspectPanel(std::map<std::string, Skill> skills = {});
+  // `skills` is the loaded skill catalog, which must outlive the panel.
+  explicit JobInspectPanel(const std::map<std::string, Skill>& skills);
 
   // Opens the panel on the advancement into `job` at `stage`, with the cursor
   // at the top of its book. The stage is needed as well as the job because the
@@ -60,7 +60,7 @@ class JobInspectPanel {
   // One skill row: the kind tag, the name, and its maximum level.
   ftxui::Element RenderSkillRow(const Skill& skill, int index) const;
 
-  std::map<std::string, Skill> skills_;
+  SkillBooks books_;
   Job job_ = JOB_UNSPECIFIED;
   int stage_ = 0;
   int selected_ = 0;

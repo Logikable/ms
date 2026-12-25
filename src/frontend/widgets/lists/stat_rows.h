@@ -14,6 +14,7 @@
 
 #include "src/account.h"
 #include "src/character/character.h"
+#include "src/character/character_stats.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/protos/skill.pb.h"
 
@@ -49,11 +50,12 @@ std::vector<StatLine> ExtraStatLines(
 // The same list as the Character panel shows it, which is shorter early on:
 // empty until the first advancement and without the percent rows until the
 // second. The All Stats screen always shows everything. The advancement can be
-// any character's on `account`.
+// any character's on `account`. `derived` is the character at `preset`, which
+// the panel has already worked out.
 std::vector<StatLine> PanelExtraStatLines(
     const CharacterInstance& character, const AccountInstance& account,
-    const std::map<std::string, Skill>& skills,
-    Activity preset = Activity::kFarming);
+    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
+    Activity preset);
 
 // The four AP stats, ordered to fill the All Stats screen's left column and
 // then its right, so the rows read STR/INT and DEX/LUK. A stat that gear or a

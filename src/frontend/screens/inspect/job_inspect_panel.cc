@@ -17,6 +17,7 @@
 #include "src/frontend/widgets/text/game_names.h"
 #include "src/frontend/widgets/text/keys.h"
 #include "src/frontend/widgets/text/marquee.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
@@ -49,8 +50,8 @@ constexpr int kJobClockStride = 100;
 
 }  // namespace
 
-JobInspectPanel::JobInspectPanel(std::map<std::string, Skill> skills)
-    : skills_(std::move(skills)) {
+JobInspectPanel::JobInspectPanel(const std::map<std::string, Skill>& skills)
+    : books_(skills) {
 }
 
 void JobInspectPanel::SetJob(Job job, int stage) {
@@ -67,12 +68,12 @@ std::vector<const Skill*> JobInspectPanel::Skills() const {
   // function the V page uses, so the two can't disagree. A node a boss unlocks
   // belongs to no job, so it isn't shown.
   if (stage_ == kFifthJobStage) {
-    return VNodesFor(skills_, advancement, {});
+    return books_.VNodes(advancement);
   }
   // Below the 5th, this job's own book and no other. A player choosing between
   // Fighter and Page already has the Swordman's book, so listing it again would
   // bury what they are actually choosing between.
-  return SkillsForAdvancement(skills_, advancement);
+  return books_.Page(advancement);
 }
 
 const Skill* JobInspectPanel::selected_skill() const {

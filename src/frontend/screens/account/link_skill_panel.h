@@ -26,6 +26,7 @@
 #include "src/character/stat_preset.h"
 #include "src/frontend/widgets/lists/item_menu.h"
 #include "src/frontend/widgets/text/marquee.h"
+#include "src/frontend/widgets/text/skill_book.h"
 #include "src/protos/skill.pb.h"
 
 namespace ms {
@@ -166,6 +167,7 @@ class LinkSkillPanel {
 
   CharacterInstance& character_;
   const std::map<std::string, Skill>& skills_;
+  SkillBooks books_;
 
   LinkZone zone_ = LinkZone::kMine;
   StatPreset preset_ = StatPreset::kFirst;

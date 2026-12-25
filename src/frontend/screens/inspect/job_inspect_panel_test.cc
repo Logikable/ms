@@ -56,28 +56,25 @@ class JobInspectPanelTest : public PanelTest {
  protected:
   // A Fighter's book and a Page's, so a test can show one job's page doesn't
   // list the other's skills, plus the Swordman book both come from.
-  std::map<std::string, Skill> Catalog() {
-    return {
-        {"brandish", MakeSkill("Brandish", JOB_ADVANCEMENT_FIGHTER, 1, 20,
-                               SKILL_KIND_ATTACK)},
-        {"agile_arms", MakeSkill("Agile Arms", JOB_ADVANCEMENT_FIGHTER, 3, 5)},
-        {"weapon_mastery",
-         MakeSkill("Weapon Mastery", JOB_ADVANCEMENT_FIGHTER, 2, 10)},
-        {"divine_swing",
-         MakeSkill("Divine Swing", JOB_ADVANCEMENT_PAGE, 1, 20)},
-        {"slash_blast",
-         MakeSkill("Slash Blast", JOB_ADVANCEMENT_SWORDMAN, 1, 20)},
-        {"puncture", MakeSkill("Puncture", JOB_ADVANCEMENT_HERO, 1, 30)},
-        // The Hero's matrix: a common node, and one of each kind the job has.
-        // Boost nodes go to 60 while the other two stop at 30.
-        {"rope_lift",
-         Node("Rope Lift", JOB_ADVANCEMENT_COMMON, 1, V_NODE_KIND_COMMON, 30)},
-        {"radiant_evil",
-         Node("Radiant Evil", JOB_ADVANCEMENT_HERO_V, 1, V_NODE_KIND_JOB, 30)},
-        {"puncture_boost", Node("Puncture Boost", JOB_ADVANCEMENT_HERO_V, 2,
-                                V_NODE_KIND_BOOST, 60)},
-    };
-  }
+  const std::map<std::string, Skill> catalog_ = {
+      {"brandish", MakeSkill("Brandish", JOB_ADVANCEMENT_FIGHTER, 1, 20,
+                             SKILL_KIND_ATTACK)},
+      {"agile_arms", MakeSkill("Agile Arms", JOB_ADVANCEMENT_FIGHTER, 3, 5)},
+      {"weapon_mastery",
+       MakeSkill("Weapon Mastery", JOB_ADVANCEMENT_FIGHTER, 2, 10)},
+      {"divine_swing", MakeSkill("Divine Swing", JOB_ADVANCEMENT_PAGE, 1, 20)},
+      {"slash_blast",
+       MakeSkill("Slash Blast", JOB_ADVANCEMENT_SWORDMAN, 1, 20)},
+      {"puncture", MakeSkill("Puncture", JOB_ADVANCEMENT_HERO, 1, 30)},
+      // The Hero's matrix: a common node, and one of each kind the job has.
+      // Boost nodes go to 60 while the other two stop at 30.
+      {"rope_lift",
+       Node("Rope Lift", JOB_ADVANCEMENT_COMMON, 1, V_NODE_KIND_COMMON, 30)},
+      {"radiant_evil",
+       Node("Radiant Evil", JOB_ADVANCEMENT_HERO_V, 1, V_NODE_KIND_JOB, 30)},
+      {"puncture_boost", Node("Puncture Boost", JOB_ADVANCEMENT_HERO_V, 2,
+                              V_NODE_KIND_BOOST, 60)},
+  };
 
   // The rendered line containing `needle`, or "" if none does. Rows have colour
   // escapes between their columns, so searching the whole render for two
@@ -100,7 +97,7 @@ class JobInspectPanelTest : public PanelTest {
   }
 
   JobInspectPanel PanelOn(Job job, int stage) {
-    JobInspectPanel panel(Catalog());
+    JobInspectPanel panel(catalog_);
     panel.SetJob(job, stage);
     return panel;
   }
