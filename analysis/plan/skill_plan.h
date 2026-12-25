@@ -75,10 +75,12 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan = true,
 // matrix's own exchange (48,011 Fragments to 1,672 Sol Erda), until nothing
 // left pays. There is no reset, so this only ever tops up. Levels step to the
 // next multiple of 10, where the ladders put a node's perks, or one at a time.
-// HEXA Stat nodes come first, as each opens: the three stats that measure best
-// at level 10, in order, then rolled to 20 levels while Fragments last, and
-// reselected after each batch of rolls onto the stats that measure best on
-// the slots the levels landed in. Never reset: that throws Fragments away.
+// HEXA Stat nodes compete against skill nodes by estimated ROI: skill nodes
+// above the stat ROI go first (unless saving fragments for a node's next
+// level), then HEXA Stat nodes open with the three stats that measure best at
+// level 10, roll to 20 levels while Fragments last, and reselect onto the stats
+// that measure best on the slots the levels landed in, followed by any
+// leftover skill-node purchases. Never reset: that throws Fragments away.
 // The stats are measured on `stat_rate` when given, else on `rate`.
 // `bought`, when given, gets each node purchase in the order it was made.
 struct HexaPurchase {

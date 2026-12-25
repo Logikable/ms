@@ -16,8 +16,10 @@
  *   - the whole Etc tab sold at each level;
  *   - the daily symbol claim;
  *   - the best weapon they can use and afford, its type measured;
- *   - remaining meso spent on scrolls and stars, weapon first;
- *   - and the map that pays the most among those they survive.
+ *   - remaining meso spent through GearShopper (scrolls, stars, symbols, cubes,
+ *     flames, and consumables ranked by damage per meso);
+ *   - and the map that pays the most EXP among those they survive (detouring
+ *     for a missing Arcane Symbol when one drops within a day).
  *
  * The player opens the game a handful of times a day, less often as the climb
  * slows (see LooksPerDay), and the character farms the whole time.
@@ -36,9 +38,10 @@
  * The sweep climbs the branches that take a 4th advancement; --branch picks any
  * one. A run far slower than usual is a bug to chase.
  *
- * --checkpoint_at saves each climb at a level and resumes the next run there,
- * identical to a full climb. Files are stamped with the binary and named for
- * the flags that shaped the climb.
+ * --checkpoint_at saves each climb at a level and resumes the next run there.
+ * Files are stamped with the binary and named for the flags that shaped the
+ * climb. Resumes past ~180 can differ from a full climb because GearShopper's
+ * state is not saved, and --checkpoint_at cannot be combined with --stats_out.
  *
  *   bazelisk run //analysis/sims:progression_sim
  *   bazelisk run //analysis/sims:progression_sim -- --detail

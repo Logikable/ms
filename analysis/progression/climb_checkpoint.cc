@@ -21,7 +21,7 @@ namespace ms {
 namespace {
 
 // Saving and loading a climb. Each of these copies a struct field by field, so
-// a field added above without a line here is lost on resume.
+// a Climb or Session field added without a line here is lost on resume.
 template <typename Field, typename T>
 void SaveArray(const T* from, int count, Field* to) {
   for (int i = 0; i < count; ++i) {
