@@ -508,7 +508,7 @@ TEST_F(CharacterPanelTest, ArrowKeysSwitchTabs) {
   EXPECT_NE(RenderComponent(comp).find("HP:"), std::string::npos);
 }
 
-TEST_F(CharacterPanelTest, DownFromTabBarThenRightAndEnterAllocatesStr) {
+TEST_F(CharacterPanelTest, DownFromTabBarThenRightAndEnterAllocatesStrAndDex) {
   CharacterInstance c = MakeCharacter(/*level=*/1, /*ap=*/5);
   CharacterPanel panel(c, account_, panel_focus_, kNoSkills);
   StatField field = STAT_FIELD_UNSPECIFIED;
@@ -519,6 +519,9 @@ TEST_F(CharacterPanelTest, DownFromTabBarThenRightAndEnterAllocatesStr) {
   comp->OnEvent(ftxui::Event::ArrowRight);  // its name -> its [+]
   comp->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(field, STAT_FIELD_STR);
+  comp->OnEvent(ftxui::Event::ArrowDown);  // STR's [+] -> DEX's
+  comp->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(field, STAT_FIELD_DEX);
 }
 
 // The cursor lands on the name, where Enter opens the stat and spends nothing.
@@ -577,20 +580,6 @@ TEST_F(CharacterPanelTest, AReadOnlyPanelInspectsStatsToo) {
   EXPECT_EQ(inspected, InspectStat::kStr);
 }
 
-TEST_F(CharacterPanelTest, DownMovesTheCursorToTheNextStat) {
-  CharacterInstance c = MakeCharacter(/*level=*/1, /*ap=*/5);
-  CharacterPanel panel(c, account_, panel_focus_, kNoSkills);
-  StatField field = STAT_FIELD_UNSPECIFIED;
-  CharacterPanelActions actions;
-  actions.allocate = [&](StatField f) { field = f; };
-  ftxui::Component comp = panel.MakeComponent(actions);
-  comp->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> STR
-  comp->OnEvent(ftxui::Event::ArrowRight);
-  comp->OnEvent(ftxui::Event::ArrowDown);  // STR's [+] -> DEX's
-  comp->OnEvent(ftxui::Event::Return);
-  EXPECT_EQ(field, STAT_FIELD_DEX);
-}
-
 TEST_F(CharacterPanelTest, UpFromStrReturnsToTheTabBar) {
   CharacterInstance c = MakeCharacter(/*level=*/1, /*ap=*/5);
   CharacterPanel panel(c, account_, panel_focus_, kNoSkills);
@@ -598,10 +587,9 @@ TEST_F(CharacterPanelTest, UpFromStrReturnsToTheTabBar) {
   CharacterPanelActions actions;
   actions.allocate = [&](StatField) { fired = true; };
   ftxui::Component comp = panel.MakeComponent(actions);
-  comp->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> STR
-  comp->OnEvent(ftxui::Event::ArrowUp);    // STR -> tab bar
-  // Enter allocates only from a stat row, so nothing happening shows the cursor
-  // left one.
+  comp->OnEvent(ftxui::Event::ArrowDown);   // tab bar -> STR
+  comp->OnEvent(ftxui::Event::ArrowRight);  // name -> [+], so Return would fire
+  comp->OnEvent(ftxui::Event::ArrowUp);     // STR -> tab bar
   comp->OnEvent(ftxui::Event::Return);
   EXPECT_FALSE(fired);
 }
@@ -674,7 +662,8 @@ TEST_F(CharacterPanelTest, EnterWithoutApDoesNotAllocate) {
   CharacterPanelActions actions;
   actions.allocate = [&](StatField) { fired = true; };
   ftxui::Component comp = panel.MakeComponent(actions);
-  comp->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> STR
+  comp->OnEvent(ftxui::Event::ArrowDown);   // tab bar -> STR
+  comp->OnEvent(ftxui::Event::ArrowRight);  // name -> [+]
   comp->OnEvent(ftxui::Event::Return);
   EXPECT_FALSE(fired);
 }
@@ -2046,22 +2035,8 @@ TEST_F(CharacterPanelTest, OpeningTheAdvanceTabClearsItsGold) {
   EXPECT_TRUE(account_.Seen(AdvanceTabKey(1)))
       << "recorded against the stage being advanced into, so the next "
          "advancement is news again";
-}
 
-// The other way a tab is read: the panel gets focus while the tab is already
-// open. The controller calls this on every Tab, so both panels with gold follow
-// the same rule. In the bag it is the Equip tab this actually catches.
-TEST_F(CharacterPanelTest, MarkingTheActiveTabReadsIt) {
-  CharacterInstance c = MakeCharacter(/*level=*/10);
-  CharacterPanel panel(c, account_, panel_focus_, kNoSkills);
-  ftxui::Component component = panel.MakeComponent();
-  panel_focus_ = kCharPanel;
-  component->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
-  component->OnEvent(ftxui::Event::ArrowRight);  // Skills -> Advance
-  ASSERT_TRUE(account_.Seen(AdvanceTabKey(1)));
-
-  // Stats has nothing to announce, so marking it records nothing instead of
-  // recording the empty key, which Seen would then report as seen.
+  // Stats has nothing to announce, so marking it must not record the empty key.
   component->OnEvent(ftxui::Event::ArrowLeft);
   component->OnEvent(ftxui::Event::ArrowLeft);
   panel.MarkActiveTabSeen();
