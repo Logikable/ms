@@ -44,8 +44,7 @@ std::optional<HexaStatSlot> HexaStatRaised(const HexaStatNode& before,
 }
 
 void HexaStatEnhancePanel::Open() {
-  confirm_.Close();
-  cancel_focused_ = false;
+  prompt_.Reset();
   lit_.reset();
   lit_seconds_ = 0.0;
 }
@@ -56,25 +55,17 @@ HexaStatEnhancePanel::Result HexaStatEnhancePanel::OnEvent(
     return Result::kPending;
   }
   lit_.reset();
-  if (confirm_.open()) {
-    return confirm_.OnEvent(event, can_enhance) == ConfirmChoice::kConfirmed
-               ? Result::kEnhance
-               : Result::kPending;
-  }
-  if (IsBack(event)) {
+  if (!prompt_.open() && IsBack(event)) {
     return Result::kCancel;
   }
-  if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
-    cancel_focused_ = event == ftxui::Event::ArrowRight;
-    return Result::kPending;
+  switch (prompt_.OnEvent(event, can_enhance, can_enhance)) {
+    case ConfirmChoice::kConfirmed:
+      return Result::kEnhance;
+    case ConfirmChoice::kCancelled:
+      return Result::kCancel;
+    case ConfirmChoice::kPending:
+      return Result::kPending;
   }
-  if (!IsForward(event)) {
-    return Result::kPending;
-  }
-  if (cancel_focused_ || !can_enhance) {
-    return Result::kCancel;
-  }
-  confirm_.Open();
   return Result::kPending;
 }
 
@@ -96,7 +87,6 @@ ftxui::Element HexaStatEnhancePanel::Render(int index, const HexaStatNode& node,
   const int64_t price = HexaStatEnhancePrice(node);
   const bool affordable = fragments >= price;
   const bool can_enhance = price > 0 && affordable;
-  const bool on_cancel = cancel_focused_ || !can_enhance;
   // The purse's column holds still as it is spent.
   constexpr int64_t kWidestQuietPurse = 99'999;
   return ThemedWindow(
@@ -107,8 +97,7 @@ ftxui::Element HexaStatEnhancePanel::Render(int index, const HexaStatNode& node,
           PriceBlock(FormatFragments(fragments), CostText(price), affordable,
                      TextColumns(FormatFragments(kWidestQuietPurse))),
           ThemedSeparator(),
-          CenteredRow(ButtonRow("Enhance", "Cancel", !on_cancel, on_cancel,
-                                can_enhance)),
+          prompt_.RenderButtons("Enhance", can_enhance),
       }));
 }
 
@@ -117,7 +106,7 @@ ftxui::Element HexaStatEnhancePanel::RenderPrompt(
   return DialogWindow("",
                       {CenteredRow("Enhance a random stat?"),
                        CenteredRow(CostText(HexaStatEnhancePrice(node)))},
-                      confirm_.Render());
+                      prompt_.confirm().Render());
 }
 
 }  // namespace ms
