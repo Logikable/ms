@@ -33,14 +33,6 @@ namespace {
 // Shown to a player whose game version does not match the server's.
 constexpr char kUpdateMessage[] =
     "This version of the game cannot play with others. Update it to join.";
-// The retired desktop game shows a REASON_MALFORMED message as sent and stops
-// retrying, where it would word any mismatch itself and try every 30s. Pre-
-// stamp browser tabs (protocol 1..8 over WebSocket) behave the same way, so
-// tell them to reload rather than calling them desktop builds.
-constexpr char kDesktopRetiredMessage[] =
-    "The desktop game is retired. Play at msidle.logikable.com.";
-constexpr char kBrowserReloadMessage[] =
-    "A new version is out. Reload the page to play with others.";
 // How long a reloading player's place in their party is kept. A reload takes
 // seconds; a player gone this long isn't coming back on their own.
 constexpr std::chrono::seconds kSeatHold(60);
@@ -663,7 +655,7 @@ std::string Server::WireName(Wire wire) {
     case Wire::kUnknown:
       return "nothing sent";
     case Wire::kTcp:
-      return "desktop";
+      return "TCP";
     case Wire::kWebSocket:
       return "WebSocket";
   }
@@ -997,21 +989,10 @@ void Server::PublishTrades() {
 
 void Server::HandleHello(Session& session, const Hello& hello) {
   if (hello.protocol_version() != protocol_version_) {
-    const bool pre_stamp =
-        hello.protocol_version() > 0 && hello.protocol_version() < kFirstStamp;
-    const bool desktop = pre_stamp && session.wire == Wire::kTcp;
     // Who it was goes in the log line, since it is the only record of them.
     session.player = hello.player();
-    Reject(session,
-           pre_stamp ? Rejected::REASON_MALFORMED
-                     : Rejected::REASON_UPDATE_REQUIRED,
-           desktop     ? kDesktopRetiredMessage
-           : pre_stamp ? kBrowserReloadMessage
-                       : kUpdateMessage,
-           absl::StrCat(desktop     ? "the desktop game, version "
-                        : pre_stamp ? "a pre-stamp browser build, version "
-                                    : "another build, stamp ",
-                        hello.protocol_version()));
+    Reject(session, Rejected::REASON_UPDATE_REQUIRED, kUpdateMessage,
+           absl::StrCat("another build, stamp ", hello.protocol_version()));
     return;
   }
   if (draining_) {

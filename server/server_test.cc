@@ -265,7 +265,6 @@ class LogSpy : public absl::LogSink {
 class ServerTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    ASSERT_TRUE(StartSockets());
     std::optional<Socket> listener = Listen(0);
     ASSERT_TRUE(listener.has_value());
     port_ = LocalPort(*listener);
@@ -332,9 +331,9 @@ TEST_F(ServerTest, WelcomesANewPlayer) {
 
 // The browser game's connection: the same messages inside a WebSocket, on the
 // same port.
-TEST_F(ServerTest, WelcomesABrowserPlayerBesideADesktopOne) {
-  Welcome desktop_welcome;
-  std::unique_ptr<TestClient> desktop = Greeted("Dagger", &desktop_welcome);
+TEST_F(ServerTest, WelcomesABrowserPlayerBesideATcpOne) {
+  Welcome tcp_welcome;
+  std::unique_ptr<TestClient> tcp = Greeted("Dagger", &tcp_welcome);
   TestClient browser;
   ASSERT_TRUE(browser.OpenWebSocket(port_));
   browser.SayHello("Bow");
@@ -343,7 +342,7 @@ TEST_F(ServerTest, WelcomesABrowserPlayerBesideADesktopOne) {
   EXPECT_NE(browser.handshake_reply().find("101 Switching Protocols"),
             std::string::npos);
   EXPECT_FALSE(welcome.account_id().empty());
-  EXPECT_NE(welcome.account_id(), desktop_welcome.account_id());
+  EXPECT_NE(welcome.account_id(), tcp_welcome.account_id());
   EXPECT_EQ(server_->player_count(), 2);
 }
 
@@ -441,36 +440,8 @@ TEST_F(ServerTest, TurnsAwayAnotherBuild) {
   // who it was.
   EXPECT_TRUE(StepUntil([&]() { return server_->session_count() == 0; }));
   EXPECT_TRUE(log.Saw("Dagger"));
-  EXPECT_TRUE(log.Saw("from 127.0.0.1 on desktop turned away: another build"));
+  EXPECT_TRUE(log.Saw("from 127.0.0.1 on TCP turned away: another build"));
   EXPECT_FALSE(log.Saw("closed before hello"));
-}
-
-// The retired desktop game sent small version numbers. It words a mismatch
-// itself and retries; a "malformed" rejection is the one it shows as sent and
-// gives up on.
-TEST_F(ServerTest, SendsTheDesktopGameToTheWeb) {
-  TestClient client;
-  ASSERT_TRUE(client.Open(port_));
-  client.SayHello("Dagger", "", "", 7);
-
-  ServerMessage message = Await(client);
-  ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
-  EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
-  EXPECT_NE(message.rejected().message().find("desktop"), std::string::npos);
-}
-
-// A stale pre-stamp browser tab (protocol 1..8 over WebSocket) must be told to
-// reload rather than told that the desktop game is retired.
-TEST_F(ServerTest, TellsPreStampBrowserToReload) {
-  TestClient client;
-  ASSERT_TRUE(client.OpenWebSocket(port_));
-  client.SayHello("Dagger", "", "", 8);
-
-  ServerMessage message = Await(client);
-  ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
-  EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
-  EXPECT_NE(message.rejected().message().find("Reload"), std::string::npos);
-  EXPECT_EQ(message.rejected().message().find("desktop"), std::string::npos);
 }
 
 TEST_F(ServerTest, WantsHelloFirst) {
@@ -670,7 +641,7 @@ TEST_F(ServerTest, LogsEveryAction) {
   member->Send(kick);
   AwaitKind(*member, ServerMessage::kRefused);
 
-  EXPECT_TRUE(log.Saw("arrived at level 0 from 127.0.0.1 on desktop"));
+  EXPECT_TRUE(log.Saw("arrived at level 0 from 127.0.0.1 on TCP"));
   EXPECT_TRUE(log.Saw("Dagger (" + leader_welcome.account_id() + ")"));
   EXPECT_TRUE(log.Saw("creates a party"));
   EXPECT_TRUE(log.Saw("joins party " + party_id));
