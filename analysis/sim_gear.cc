@@ -113,13 +113,7 @@ std::vector<std::string> SecondaryShelf(const GameState& state) {
 
 // Whether an unworn copy of `name` sits in the bag, as a box leaves one.
 bool HeldInBag(const CharacterInstance& character, const std::string& name) {
-  const InventoryInstance& bag = character.inventory();
-  for (int i = 0; i < bag.size(); ++i) {
-    if (!bag[i].is_trace() && bag[i].prototype().name() == name) {
-      return true;
-    }
-  }
-  return false;
+  return CountEquipsIn(character.inventory(), name) > 0;
 }
 
 // Whether the character can currently afford `proto`. A token price is paid
@@ -533,30 +527,60 @@ bool ReadyToReplaceStarred(const GameState& state, const EquipInstance* worn,
   return true;
 }
 
-// The rest of the shop's equipment: rings, emblem, medal and the free pets.
-// Nothing is measured, for the same reason as off-hands (plain stats, so a
-// higher tier is simply better), and a family takes as many as it has slots.
-void BuyAccessories(GameState& state, bool budget) {
-  std::map<EquipSlot, std::vector<const EquipPrototype*>> by_family;
-  std::vector<std::string> shelf = EquipShelf(state);
+void AppendNeededPets(const GameState& state, std::vector<std::string>& shelf) {
   int pet_slots_needed = 0;
   for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
     if (state.character.WornAt(kFarmGear, pet_slot) == nullptr) {
       ++pet_slots_needed;
     }
   }
-  if (pet_slots_needed > 0) {
-    for (const std::string& pet : ShopPetStock(state.equips)) {
-      const EquipPrototype& proto = state.equips.at(pet);
-      if (state.character.IsWearing(proto.name())) {
-        continue;
-      }
-      shelf.push_back(pet);
-      if (--pet_slots_needed <= 0) {
-        break;
-      }
+  if (pet_slots_needed <= 0) {
+    return;
+  }
+  for (const std::string& pet : ShopPetStock(state.equips)) {
+    if (state.character.IsWearing(state.equips.at(pet).name())) {
+      continue;
+    }
+    shelf.push_back(pet);
+    if (--pet_slots_needed <= 0) {
+      break;
     }
   }
+}
+
+EquipSlot WeakestAccessorySlot(const CharacterInstance& character,
+                               const std::vector<EquipSlot>& slots,
+                               int required_level) {
+  EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
+  int weakest_level = std::numeric_limits<int>::max();
+  for (EquipSlot s : slots) {
+    const EquipInstance* farm = character.WornAt(kFarmGear, s);
+    const EquipInstance* boss = character.WornAt(kBossGear, s);
+    if (farm == nullptr && boss == nullptr) {
+      return s;
+    }
+    if ((farm != nullptr && farm->prototype().has_equipment_skill()) ||
+        (boss != nullptr && boss->prototype().has_equipment_skill())) {
+      continue;
+    }
+    const int slot_level =
+        std::max(farm == nullptr ? 0 : farm->prototype().required_level(),
+                 boss == nullptr ? 0 : boss->prototype().required_level());
+    if (slot_level < required_level && slot_level < weakest_level) {
+      target = s;
+      weakest_level = slot_level;
+    }
+  }
+  return target;
+}
+
+// The rest of the shop's equipment: rings, emblem, medal and the free pets.
+// Nothing is measured, for the same reason as off-hands (plain stats, so a
+// higher tier is simply better), and a family takes as many as it has slots.
+void BuyAccessories(GameState& state, bool budget) {
+  std::map<EquipSlot, std::vector<const EquipPrototype*>> by_family;
+  std::vector<std::string> shelf = EquipShelf(state);
+  AppendNeededPets(state, shelf);
   for (const std::string& key : shelf) {
     const EquipPrototype& proto = state.equips.at(key);
     if (proto.equip_slot() == EQUIP_SLOT_SECONDARY ||
@@ -581,29 +605,8 @@ void BuyAccessories(GameState& state, bool budget) {
       if (state.character.IsWearing(proto->name())) {
         continue;
       }
-      EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
-      int weakest_level = std::numeric_limits<int>::max();
-      for (EquipSlot s : slots) {
-        const EquipInstance* farm = state.character.WornAt(kFarmGear, s);
-        const EquipInstance* boss = state.character.WornAt(kBossGear, s);
-        if (farm == nullptr && boss == nullptr) {
-          target = s;
-          weakest_level = -1;
-          break;
-        }
-        if ((farm != nullptr && farm->prototype().has_equipment_skill()) ||
-            (boss != nullptr && boss->prototype().has_equipment_skill())) {
-          continue;
-        }
-        const int slot_level =
-            std::max(farm == nullptr ? 0 : farm->prototype().required_level(),
-                     boss == nullptr ? 0 : boss->prototype().required_level());
-        if (slot_level < proto->required_level() &&
-            slot_level < weakest_level) {
-          target = s;
-          weakest_level = slot_level;
-        }
-      }
+      const EquipSlot target =
+          WeakestAccessorySlot(state.character, slots, proto->required_level());
       if (target == EQUIP_SLOT_UNSPECIFIED) {
         continue;
       }
@@ -1103,6 +1106,33 @@ constexpr char kContinuous[] = "Continuous Ring";
 
 }  // namespace
 
+namespace {
+
+template <typename OnWorn, typename OnBag>
+void ForEachPolishTarget(const CharacterInstance& character,
+                         const ItemPrototype& stone, OnWorn on_worn,
+                         OnBag on_bag) {
+  for (StatPreset preset : {kBossGear, kFarmGear}) {
+    for (const auto& [slot, worn] : character.equipped(preset)) {
+      if (GrindstonePolishes(stone, worn->prototype())) {
+        if (on_worn(preset, slot)) {
+          return;
+        }
+        break;
+      }
+    }
+  }
+  const InventoryInstance& bag = character.inventory();
+  for (int i = 0; i < bag.size(); ++i) {
+    if (!bag[i].is_trace() && GrindstonePolishes(stone, bag[i].prototype()) &&
+        on_bag(i)) {
+      return;
+    }
+  }
+}
+
+}  // namespace
+
 int OpenBoxes(GameState& state) {
   int opened = 0;
   bool again = true;
@@ -1125,25 +1155,10 @@ int OpenBoxes(GameState& state) {
               continue;
             }
             bool wanted = false;
-            for (StatPreset preset : {kBossGear, kFarmGear}) {
-              for (const std::pair<const EquipSlot, const EquipInstance*>&
-                       worn : state.character.equipped(preset)) {
-                if (GrindstonePolishes(it->second, worn.second->prototype())) {
-                  wanted = true;
-                  break;
-                }
-              }
-              if (wanted) {
-                break;
-              }
-            }
-            const InventoryInstance& bag = state.character.inventory();
-            for (int i = 0; !wanted && i < bag.size(); ++i) {
-              if (!bag[i].is_trace() &&
-                  GrindstonePolishes(it->second, bag[i].prototype())) {
-                wanted = true;
-              }
-            }
+            ForEachPolishTarget(
+                state.character, it->second,
+                [&](StatPreset, EquipSlot) { return wanted = true; },
+                [&](int) { return wanted = true; });
             if (wanted && state.character.OpenBox(box, item_key, it->second)) {
               again = true;
               break;
@@ -1168,7 +1183,8 @@ int OpenBoxes(GameState& state) {
 int PolishRings(GameState& state) {
   int polished = 0;
   CharacterInstance& character = state.character;
-  for (const auto& [key, stone] : state.items) {
+  for (const std::pair<const std::string, ItemPrototype>& entry : state.items) {
+    const ItemPrototype& stone = entry.second;
     if (!stone.has_grindstone()) {
       continue;
     }
@@ -1182,26 +1198,18 @@ int PolishRings(GameState& state) {
         break;
       }
       RollOutcome outcome = RollOutcome::kRefused;
-      for (StatPreset preset : {kBossGear, kFarmGear}) {
-        for (const auto& [slot, worn] : character.equipped(preset)) {
-          if (GrindstonePolishes(stone, worn->prototype())) {
+      ForEachPolishTarget(
+          character, stone,
+          [&](StatPreset preset, EquipSlot slot) {
             outcome =
                 character.PolishRing(slot, stone, stones, state.equips, preset);
-            break;
-          }
-        }
-        if (outcome != RollOutcome::kRefused) {
-          break;
-        }
-      }
-      const InventoryInstance& bag = character.inventory();
-      for (int i = 0; outcome == RollOutcome::kRefused && i < bag.size(); ++i) {
-        if (!bag[i].is_trace() &&
-            GrindstonePolishes(stone, bag[i].prototype())) {
-          outcome =
-              character.PolishInventoryRing(i, stone, stones, state.equips);
-        }
-      }
+            return outcome != RollOutcome::kRefused;
+          },
+          [&](int i) {
+            outcome =
+                character.PolishInventoryRing(i, stone, stones, state.equips);
+            return outcome != RollOutcome::kRefused;
+          });
       polished += outcome == RollOutcome::kSucceeded ? 1 : 0;
       again = outcome != RollOutcome::kRefused;
     }

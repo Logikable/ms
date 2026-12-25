@@ -241,6 +241,44 @@ struct Probe {
   EquipSlot symbol_slot = EQUIP_SLOT_UNSPECIFIED;
 };
 
+// Highest missing Arcane Symbol slot expected to drop at least once per day
+// on `params` at `yield`, or EQUIP_SLOT_UNSPECIFIED.
+EquipSlot MissingSymbolSlotOnMap(const GameState& state,
+                                 const CombatParams& params, const Yield& yield,
+                                 const std::vector<EquipSlot>& missing_symbols,
+                                 double drop_pct) {
+  std::map<EquipSlot, double> drops_per_day;
+  for (std::size_t i = 0; i < params.types.size(); ++i) {
+    if (params.types[i].mob == nullptr || yield.kills_per_second[i] <= 0.0) {
+      continue;
+    }
+    for (const MobDrop& drop : params.types[i].mob->drops()) {
+      if (drop.equip().empty() || drop.per_kill() <= 0.0) {
+        continue;
+      }
+      std::map<std::string, EquipPrototype>::const_iterator eq_it =
+          state.equips.find(drop.equip());
+      if (eq_it == state.equips.end()) {
+        continue;
+      }
+      const EquipSlot slot = eq_it->second.equip_slot();
+      if (std::find(missing_symbols.begin(), missing_symbols.end(), slot) ==
+          missing_symbols.end()) {
+        continue;
+      }
+      drops_per_day[slot] += yield.kills_per_second[i] * drop.per_kill() *
+                             DropRolls(drop) * (1.0 + drop_pct) * kDaySeconds;
+    }
+  }
+  for (EquipSlot slot : missing_symbols) {
+    std::map<EquipSlot, double>::const_iterator it = drops_per_day.find(slot);
+    if (it != drops_per_day.end() && it->second >= 1.0) {
+      return slot;  // missing_symbols is ordered highest slot first
+    }
+  }
+  return EQUIP_SLOT_UNSPECIFIED;
+}
+
 // What `map` pays with the character as they are. The fight runs straight from
 // CombatParams rather than AdvanceCombat, so the probe costs no EXP, meso or
 // HP.
@@ -263,36 +301,8 @@ Probe ProbeMap(const GameState& state, const DropBasis& basis,
   probe.meso_per_second = MesoPerSecondFor(
       state, CrowdFor(state, basis, params, yield.kills_per_second));
   if (!missing_symbols.empty()) {
-    std::map<EquipSlot, double> drops_per_day;
-    for (std::size_t i = 0; i < params.types.size(); ++i) {
-      if (params.types[i].mob == nullptr || yield.kills_per_second[i] <= 0.0) {
-        continue;
-      }
-      for (const MobDrop& drop : params.types[i].mob->drops()) {
-        if (drop.equip().empty() || drop.per_kill() <= 0.0) {
-          continue;
-        }
-        std::map<std::string, EquipPrototype>::const_iterator eq_it =
-            state.equips.find(drop.equip());
-        if (eq_it == state.equips.end()) {
-          continue;
-        }
-        const EquipSlot slot = eq_it->second.equip_slot();
-        if (std::find(missing_symbols.begin(), missing_symbols.end(), slot) ==
-            missing_symbols.end()) {
-          continue;
-        }
-        drops_per_day[slot] += yield.kills_per_second[i] * drop.per_kill() *
-                               DropRolls(drop) * (1.0 + drop_pct) * kDaySeconds;
-      }
-    }
-    for (EquipSlot slot : missing_symbols) {
-      std::map<EquipSlot, double>::const_iterator it = drops_per_day.find(slot);
-      if (it != drops_per_day.end() && it->second >= 1.0) {
-        probe.symbol_slot = slot;
-        break;  // missing_symbols is ordered highest slot first
-      }
-    }
+    probe.symbol_slot =
+        MissingSymbolSlotOnMap(state, params, yield, missing_symbols, drop_pct);
   }
   return probe;
 }
@@ -308,6 +318,71 @@ constexpr double kMapLevelsAbove = 40.0;
 // A new item moves the character's rate on every map about alike, so the
 // order rarely changes beyond the top few; a new level re-probes them all.
 constexpr std::size_t kNearMaps = 4;
+
+// Maps near the character's level, plus the current map and any map dropping a
+// missing Arcane Symbol.
+std::vector<const std::string*> CollectMapsToProbe(
+    const GameState& state, const std::vector<std::string>& candidates,
+    const std::vector<EquipSlot>& missing_symbols) {
+  const int level = state.character.proto().level();
+  std::vector<const std::string*> probed;
+  for (const std::string& map : candidates) {
+    std::map<std::string, MapData>::const_iterator data = state.maps.find(map);
+    const bool drops_missing =
+        !missing_symbols.empty() && data != state.maps.end() &&
+        MapDropsAnySymbolSlot(state, data->second, missing_symbols);
+    if (!drops_missing && data != state.maps.end() &&
+        map != state.current_map) {
+      const double at = MapLevel(state.mobs, data->second);
+      if (at < level - kMapLevelsBelow || at > level + kMapLevelsAbove) {
+        continue;
+      }
+    }
+    probed.push_back(&map);
+  }
+  return probed;
+}
+
+std::string SelectBestMap(const std::vector<const std::string*>& probed,
+                          const std::vector<Probe>& probes, bool for_meso,
+                          std::vector<std::string>* ranked) {
+  std::string best;
+  double best_rate = 0.0;
+  EquipSlot best_symbol_slot = EQUIP_SLOT_UNSPECIFIED;
+  std::string best_symbol;
+  double best_symbol_rate = 0.0;
+  std::vector<std::pair<double, std::string>> order;
+  for (std::size_t i = 0; i < probed.size(); ++i) {
+    const std::string& map = *probed[i];
+    const Probe& probe = probes[i];
+    const double rate = for_meso ? probe.meso_per_second : probe.exp_per_second;
+    if (probe.died || rate <= 0.0) {
+      continue;
+    }
+    order.push_back({-rate, map});
+    if (probe.symbol_slot != EQUIP_SLOT_UNSPECIFIED &&
+        (probe.symbol_slot > best_symbol_slot ||
+         (probe.symbol_slot == best_symbol_slot && rate > best_symbol_rate))) {
+      best_symbol_slot = probe.symbol_slot;
+      best_symbol_rate = rate;
+      best_symbol = map;
+    }
+    if (rate > best_rate) {
+      best_rate = rate;
+      best = map;
+    }
+  }
+  if (ranked != nullptr) {
+    std::stable_sort(
+        order.begin(), order.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+    ranked->clear();
+    for (std::size_t i = 0; i < order.size() && i < kNearMaps; ++i) {
+      ranked->push_back(order[i].second);
+    }
+  }
+  return best_symbol.empty() ? best : best_symbol;
+}
 
 // Moves the character to the map, among those they survive, that pays best for
 // what they're farming. Leaves them where they are if every map kills them,
@@ -340,70 +415,17 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
       missing_symbols.empty()
           ? 0.0
           : DerivedStatsFor(state.character, state.skills).item_drop_pct;
-  const int level = state.character.proto().level();
-  std::vector<const std::string*> probed;
-  for (const std::string& map : candidates) {
-    // Only maps near the character's level are probed: every probe plays a
-    // fight, and a map far below pays little while one far above kills.
-    std::map<std::string, MapData>::const_iterator data = state.maps.find(map);
-    const bool drops_missing =
-        !missing_symbols.empty() && data != state.maps.end() &&
-        MapDropsAnySymbolSlot(state, data->second, missing_symbols);
-    if (!drops_missing && data != state.maps.end() &&
-        map != state.current_map) {
-      const double at = MapLevel(state.mobs, data->second);
-      if (at < level - kMapLevelsBelow || at > level + kMapLevelsAbove) {
-        continue;
-      }
-    }
-    probed.push_back(&map);
-  }
+  const std::vector<const std::string*> probed =
+      CollectMapsToProbe(state, candidates, missing_symbols);
   // Each probe only reads the character, so they're played side by side.
   std::vector<Probe> probes(probed.size());
   ParallelFor(static_cast<int>(probed.size()), [&](int i) {
     probes[i] = ProbeMap(state, basis, *probed[i], missing_symbols, drop_pct);
   });
-  std::string best;
-  double best_rate = 0.0;
-  EquipSlot best_symbol_slot = EQUIP_SLOT_UNSPECIFIED;
-  std::string best_symbol;
-  double best_symbol_rate = 0.0;
-  std::vector<std::pair<double, std::string>> order;
-  for (std::size_t i = 0; i < probed.size(); ++i) {
-    const std::string& map = *probed[i];
-    const Probe& probe = probes[i];
-    double rate = for_meso ? probe.meso_per_second : probe.exp_per_second;
-    if (probe.died || rate <= 0.0) {
-      continue;
-    }
-    order.push_back({-rate, map});
-    if (probe.symbol_slot != EQUIP_SLOT_UNSPECIFIED &&
-        (probe.symbol_slot > best_symbol_slot ||
-         (probe.symbol_slot == best_symbol_slot && rate > best_symbol_rate))) {
-      best_symbol_slot = probe.symbol_slot;
-      best_symbol_rate = rate;
-      best_symbol = map;
-    }
-    if (rate <= best_rate) {
-      continue;
-    }
-    best_rate = rate;
-    best = map;
-  }
-  if (!best_symbol.empty()) {
-    best = best_symbol;
-  }
+  const std::string best =
+      SelectBestMap(probed, probes, for_meso, partial ? nullptr : ranked);
   if (!best.empty()) {
     state.current_map = best;
-  }
-  if (ranked != nullptr && !partial) {
-    std::stable_sort(
-        order.begin(), order.end(),
-        [](const auto& a, const auto& b) { return a.first < b.first; });
-    ranked->clear();
-    for (std::size_t i = 0; i < order.size() && i < kNearMaps; ++i) {
-      ranked->push_back(order[i].second);
-    }
   }
 }
 
