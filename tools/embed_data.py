@@ -1,8 +1,7 @@
 """Compiles the game's textproto data files into a C++ table.
 
 The shipped game has no data directory: every .textproto under data/ is built
-into the binary, so the executable alone is the whole game and a player can't
-break it by moving files.
+into the binary.
 
 Each data directory is one group, which becomes one accessor returning a map
 keyed by filename stem. That's the same key LoadTextProtoDir uses, so callers
@@ -40,6 +39,16 @@ def escape(text):
     return out
 
 
+def without_layout(text):
+    """Returns `text` without its comment lines, indentation and blank lines.
+
+    A fifth of the browser's data was those, downloaded and parsed for nothing.
+    No string in a textproto spans lines, so none can hold one of these.
+    """
+    lines = (line.strip() for line in text.split("\n"))
+    return "\n".join(line for line in lines if line and line[0] != "#")
+
+
 def read_group(paths):
     """Returns {stem: contents} for `paths`, refusing two files of one stem."""
     entries = {}
@@ -48,7 +57,7 @@ def read_group(paths):
         if stem in entries:
             sys.exit("Duplicate textproto name '%s' (%s)" % (stem, path))
         with open(path, encoding="utf-8") as handle:
-            entries[stem] = handle.read()
+            entries[stem] = without_layout(handle.read())
     return entries
 
 
