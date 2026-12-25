@@ -41,9 +41,8 @@ class MusicPlayer {
   // track. Requesting the track already looping costs nothing; requesting one
   // playing through once sets it looping from where it is, without a restart.
   void Play(std::string_view track);
-  // Like Play, but plays `track` once instead of looping. Always restarts it,
-  // so the track that's ending can be requested again, which is what happens
-  // with a library of one.
+  // Plays `track` once instead of looping, always restarting it so a track
+  // that's ending can be requested again in a library of one.
   void PlayOnce(std::string_view track);
   // Turns off looping for what's playing, so it ends instead of repeating. It
   // isn't interrupted.
@@ -60,12 +59,11 @@ class MusicPlayer {
   // Moves the playback position to `seconds`, clamped to the track. Does
   // nothing if the track's length is unknown.
   void Seek(float seconds);
-  // Whether the current track is within a crossfade of its end, nothing is
-  // playing, or the track's length is unknown. Only ever true of a track that
-  // isn't looping. Not const, because miniaudio's position is read from the
-  // live sound.
+  // True if nothing is playing, the sound reached its end, or a non-looping
+  // track is within a crossfade of its end. Returns false while looping or when
+  // the track's length is unknown (it is left to run out). Not const because
+  // miniaudio's position is read from the live sound.
   bool ending();
-  // Fades out whatever is playing.
   void Stop();
 
   // The playback position in the current track, and the track's length. Both
@@ -87,20 +85,15 @@ class MusicPlayer {
   const std::string& playing() const {
     return playing_;
   }
-  // Whether it repeats at its end instead of stopping.
   bool looping() const {
     return looping_;
   }
 
  private:
-  // How long a track takes to fade out while the next fades in.
   static constexpr int kFadeMs = 400;
 
-  // Crossfades to `track`, looping or not. Shared by Play and PlayOnce.
   void Start(std::string_view track, bool looping);
-  // Frees the slot that was fading out, whether or not it has finished.
   void DropFading();
-  // Moves the current slot to fading and starts fading it out.
   void FadeOutLive();
 
   bool ready_ = false;

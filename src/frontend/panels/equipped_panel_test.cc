@@ -188,14 +188,6 @@ TEST_F(EquippedPanelTest, AWornUpgradeShowsItsColumnBeforeTheUnlock) {
   EXPECT_NE(LineWith(rendered, "Sword").find("% ATT"), std::string::npos);
 }
 
-TEST_F(EquippedPanelTest, SelectedSlotReturnsEquippedSlot) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EquippedPanel panel(c_, account_, panel_focus_);
-  RenderComponent(panel.MakeComponent([]() {}));
-  EXPECT_EQ(panel.selected_slot(), EQUIP_SLOT_PRIMARY_WEAPON);
-}
-
 // --- the list is a ring ---
 
 namespace {
@@ -243,10 +235,7 @@ TEST_F(EquippedPanelRingTest, TheBarIsTheStopPastEitherEndOfTheList) {
   comp_->OnEvent(ftxui::Event::ArrowDown);
   comp_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_->selected(), 0) << "the bar, then the top row";
-}
 
-// Steps away from the edges still belong to the menu underneath.
-TEST_F(EquippedPanelRingTest, WalksTheListNormallyInTheMiddle) {
   comp_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_->selected(), 1);
   comp_->OnEvent(ftxui::Event::ArrowUp);
@@ -271,6 +260,8 @@ TEST_F(EquippedPanelTest, SpaceOpensTheMenuOnAWornItem) {
   c_.Equip(0);
   EquippedPanel panel(c_, account_, panel_focus_);
   ftxui::Component comp = panel.MakeComponent([&opened]() { opened = true; });
+  RenderComponent(comp);
+  EXPECT_EQ(panel.selected_slot(), EQUIP_SLOT_PRIMARY_WEAPON);
   comp->OnEvent(ftxui::Event::Character(' '));
   EXPECT_TRUE(opened);
 }
@@ -338,21 +329,6 @@ TEST_F(EquippedPanelTest, TheSelectedRowWearsABandAcrossThePanel) {
       << "another panel holds focus, so nothing here is selected";
 }
 
-// What the item menu is placed against. It is read from the render rather than
-// counted from the header rows above the list.
-TEST_F(EquippedPanelTest, CursorRowIsTheRowTheCursorWasDrawnOn) {
-  CharacterInstance rogue = MakeRogueWithTwoItems(rng_);
-  panel_focus_ = kEquipPanel;
-  EquippedPanel panel(rogue, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80),
-                                               ftxui::Dimension::Fixed(20));
-  ftxui::Render(screen, comp->Render());
-  int drawn = RowWithCursor(screen);
-  ASSERT_GE(drawn, 0) << "no cursor was drawn";
-  EXPECT_EQ(panel.cursor_row(), drawn);
-}
-
 // WrappingList moves around the end by writing selected_ itself, which the
 // ftxui::Menu never sees. A caret drawn from the Menu would point at one row
 // while Enter acts on another.
@@ -361,8 +337,12 @@ TEST_F(EquippedPanelTest, TheCursorFollowsTheSelectionAroundTheRing) {
   panel_focus_ = kEquipPanel;
   EquippedPanel panel(rogue, account_, panel_focus_);
   ftxui::Component comp = panel.MakeComponent([]() {});
-  RenderComponent(comp);
+  ftxui::Screen initial = ftxui::Screen::Create(ftxui::Dimension::Fixed(80),
+                                                ftxui::Dimension::Fixed(20));
+  ftxui::Render(initial, comp->Render());
   int top = panel.cursor_row();
+  ASSERT_GE(top, 0);
+  EXPECT_EQ(RowWithCursor(initial), top);
   comp->OnEvent(ftxui::Event::ArrowDown);  // to the second row
   RenderComponent(comp);
   ASSERT_EQ(panel.cursor_row(), top + 1);
@@ -373,19 +353,6 @@ TEST_F(EquippedPanelTest, TheCursorFollowsTheSelectionAroundTheRing) {
   ftxui::Render(screen, comp->Render());
   ASSERT_EQ(panel.selected(), 0) << "the ring did not wrap";
   EXPECT_EQ(RowWithCursor(screen), top) << "the caret stayed behind the wrap";
-}
-
-// It follows the cursor instead of staying at the top of the list.
-TEST_F(EquippedPanelTest, CursorRowMovesDownWithTheCursor) {
-  CharacterInstance rogue = MakeRogueWithTwoItems(rng_);
-  panel_focus_ = kEquipPanel;
-  EquippedPanel panel(rogue, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  RenderComponent(comp);
-  int first = panel.cursor_row();
-  comp->OnEvent(ftxui::Event::ArrowDown);
-  RenderComponent(comp);
-  EXPECT_EQ(panel.cursor_row(), first + 1);
 }
 
 // --- scrolling a panel with more gear than room ---

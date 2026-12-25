@@ -3,11 +3,10 @@
  * familiars summoned. Each gear row shows the item's columns (see
  * ItemColumns). A symbol shows its level, its progress to the next one, and
  * the force it grants. A familiar shows the Familiar list's columns (see
- * familiar_list.h), and its tab has presets of its own, as Gear does, with
- * the total of familiar levels and the unspent EXP beside them.
+ * familiar_list.h) and has its own presets with total familiar levels and
+ * unspent EXP beside them.
  *
- * Focus moves top to bottom through zones, as in the bag. The top zone is the
- * tab bar, where Left and Right switch tabs. Once cubing unlocks the presets,
+ * Focus moves top to bottom through zones. The top zone is the tab bar, where Left and Right switch tabs. Once cubing unlocks the presets,
  * the Gear tab has a second row under the bar with the three gear presets,
  * which Left and Right move between. Down moves into the tab's list, and Up
  * from the top row returns to the bar. Enter opens the item context menu
@@ -69,8 +68,7 @@ class EquippedPanel {
   // selected action. Returns the next screen state.
   Screen OnMenuEvent(ftxui::Event event, ScrollPanel& scroll_panel);
 
-  // The context menu for the active tab: the gear menu on Gear, the symbol menu
-  // on Symbols.
+  // The context menu for the active tab (gear, symbol, or familiar).
   ItemMenu& menu();
   int selected() const {
     return selected_;
@@ -81,8 +79,7 @@ class EquippedPanel {
   StatPreset gear_preset() const {
     return gear_preset_;
   }
-  // The familiar preset the Familiar tab shows, chosen the way gear_preset()
-  // is.
+  // The familiar preset the Familiar tab shows.
   StatPreset familiar_preset() const {
     return familiar_preset_;
   }
@@ -93,8 +90,8 @@ class EquippedPanel {
   int familiar_row() const {
     return selected_;
   }
-  // Whether the highlighted familiar's name is being typed. The controller
-  // gives the panel every key while it is, as for the character's name.
+  // Whether the highlighted familiar's name is being typed; the controller
+  // forwards every raw key while true.
   bool renaming() const {
     return rename_field_.editing();
   }
@@ -131,9 +128,8 @@ class EquippedPanel {
     width_ = width;
   }
 
-  // Whether the panel is drawn over the whole screen. Set from the render, like
-  // SetHighlighted: the controller knows which screen is showing, and the panel
-  // only needs it to label the button.
+  // Whether the panel is drawn over the whole screen. Set from the render so
+  // the panel can label the button.
   void SetExpanded(bool expanded) {
     expanded_ = expanded;
   }
@@ -180,10 +176,8 @@ class EquippedPanel {
   // is more than Arcane to show.
   ftxui::Element RenderSubBar(bool row_selected) const;
   bool ShowsSubBar() const;
-  // Moves `direction` chips along the preset row, which doesn't wrap: it is a
-  // row of three, not a ring like the bar above it.
+  // Moves `direction` chips along the preset row without wrapping.
   void StepPreset(int direction);
-  // The same along the symbol kinds, which doesn't wrap either.
   void StepSymbolKind(int direction);
   // Arcane always; Sacred once Grandis opens; G.Sacred while the character
   // wears or carries a Grand Sacred Symbol.
@@ -227,7 +221,6 @@ class EquippedPanel {
   AccountInstance& account_;
   const std::map<std::string, ItemPrototype>* items_ = nullptr;
   int& panel_focus_;
-  // See SetWidth.
   int width_ = kRightColumnMin;
   int active_tab_ = kGearTab;
   // Whether the cursor is on the Expand tab. Kept separate from active_tab_
@@ -242,9 +235,7 @@ class EquippedPanel {
   // When the selection last moved, for scrolling a long name.
   SelectionClock name_clock_;
   bool highlighted_ = false;
-  // See SetExpanded.
   bool expanded_ = false;
-  // See SetReadOnly.
   bool read_only_ = false;
   std::vector<std::string> entries_;
   // Parallel to entries_: each row's cells, so the name and potential can be

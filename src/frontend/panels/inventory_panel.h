@@ -2,8 +2,7 @@
  * equipment), Token (a read-only sheet of currencies), Etc (a list of stacks),
  * and the Shop and Bank doors once they unlock.
  *
- * Focus moves top to bottom through two zones, as in the character panel. The
- * top zone is the tab bar, where Left and Right switch tabs and the active tab
+ * Focus moves top to bottom through two zones. The top zone is the tab bar, where Left and Right switch tabs and the active tab
  * is drawn white to show the row is selected. Down moves into the tab's list
  * when it has rows. There, Up from the top row returns to the tab bar, and
  * Enter opens the item's context menu through the on_enter callback passed to
@@ -53,7 +52,7 @@ class InventoryPanel {
   // shop. `on_expand` opens the bag to fill the screen and closes it again.
   ftxui::Component MakeComponent(std::function<void()> on_enter,
                                  std::function<void()> on_expand = nullptr);
-  // As EquippedPanel::UseItems.
+  // Item catalog used to determine which grindstone polishes a ring.
   void UseItems(const std::map<std::string, ItemPrototype>* items) {
     items_ = items;
   }
@@ -73,7 +72,8 @@ class InventoryPanel {
   ItemMenu& tab_menu() {
     return tab_menu_;
   }
-  // Resets it. Only opened on Equip or Etc (see TabMenuEntry).
+  // Resets it. Opened on Equip, Token, or Etc; sorting Token is a no-op since
+  // the purse stays sorted.
   void OpenTabMenu();
   // Handles Up, Down, Escape and Return for it and runs the chosen action.
   Screen OnTabMenuEvent(ftxui::Event event);
@@ -133,26 +133,20 @@ class InventoryPanel {
     highlighted_ = highlighted;
   }
 
-  // Whether the bag is drawn over the whole screen. Set from the render, like
-  // SetHighlighted: the controller knows which screen is showing, and the panel
-  // only needs it to label the button.
+  // Whether the bag is drawn over the whole screen. Set from the render so the
+  // panel can label the button.
   void SetExpanded(bool expanded) {
     expanded_ = expanded;
   }
 
  private:
-  // The two menus OnMenuEvent drives: the equip menu on Equip, and the
-  // {Inspect, Sell, Multi-Sell} menu on Etc.
+  // The two menus OnMenuEvent drives: Equip and Etc stack menus.
   Screen OnEquipMenuEvent(ftxui::Event event, ScrollPanel& scroll_panel,
                           StatPreset gear);
   Screen OnStackMenuEvent(ftxui::Event event);
 
-  // Whether the border is gold. Set from outside and read by the render. It
-  // isn't part of the panel's own state.
   bool highlighted_ = false;
-  // See SetExpanded.
   bool expanded_ = false;
-  // See SetWidth.
   int width_ = kRightColumnMin;
 
   // The columns the Equip tab draws at the panel's width, leaving out mechanics
@@ -162,9 +156,8 @@ class InventoryPanel {
   // The two focus zones: the tab bar on top and the active tab's list below.
   enum Zone { kZoneTabs, kZoneList };
 
-  // The tab menu's entries. It opens only on a tab that lists something (Shop
-  // and Expand are doors, and Enter goes through them), so Sort always has a
-  // list to act on.
+  // The tab menu's entries. Shop, Bank, and Expand are doors that Enter goes
+  // straight through instead of opening this menu.
   enum TabMenuEntry : int { kTabMenuSort = 0, kTabMenuClose = 1 };
 
   // Sorts the active tab.

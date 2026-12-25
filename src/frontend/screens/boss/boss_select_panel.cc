@@ -261,16 +261,13 @@ void BossSelectPanel::ChangeDifficulty(int delta) {
   }
   scroll_ = 0;
   if (on_tabs_) {
-    // No wrapping, as for the difficulties. The card shows the new page's
-    // first fight.
+    // No wrapping; the card resets to the new page's first fight.
     page_ = std::clamp(page_ + delta, 0, kBossPages - 1);
     selected_ = 0;
     return;
   }
-  // From the difficulty shown, within this fight's own: a step off the end
-  // used to raise the grid column into cells this row hasn't got, and Left
-  // then walked back through them with nothing moving. A step that moves
-  // nothing keeps the column held from a longer row.
+  // Clamp from the shown difficulty within this fight's own without changing
+  // column_ when nothing moves, keeping the column held from a longer row.
   const int count = BossAt(Shown()[selected_]).difficulties_size();
   const int shown = DifficultyAt(selected_);
   const int at = std::clamp(shown + delta, 0, std::max(0, count - 1));
@@ -366,15 +363,7 @@ ftxui::Element BossSelectPanel::RenderDifficultyCell(int boss, int at) const {
   }
   const BossDifficulty& difficulty = fight.difficulties(at);
   ftxui::Element name = ftxui::text(difficulty.name());
-  // The cursor is shown by lighting the cell rather than a caret on the row,
-  // since Left and Right move along the row and Up and Down along the column.
-  // It takes priority over dimming, as on the stat and skill rows, since a
-  // dimmed inversion shows neither clearly.
-  //
-  // Dimming marks a fight the character can't enter yet: one they haven't
-  // reached the level for, or one that isn't built. It is still listed and
-  // readable, and Enter on it says what it needs. Each cell is checked
-  // separately, so Normal can be open while Chaos next to it isn't.
+  // Cursor inversion takes priority over dimming so it stays legible.
   if (!on_tabs_ && boss == selected_ && at == DifficultyAt(boss)) {
     name = std::move(name) | ftxui::inverted;
   } else if (!Unlocked(difficulty) || difficulty.coming_soon() ||
@@ -441,32 +430,21 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildDetail(
   std::vector<ftxui::Element>& rows = detail.info;
   rows.push_back(
       DetailRow("Level", std::to_string(BossLevel(state_, difficulty))));
-  // Under the fight's own level and over the status, because together they
-  // show where the player stands: what they face, what it takes to enter, and
-  // whether they can. Everything below is about the fight.
   if (difficulty.unlock_level() > 0) {
-    // Red marks the reason: the one value the player falls short of.
     rows.push_back(RedUnless(
         DetailRow("Unlock Level", std::to_string(difficulty.unlock_level())),
         Unlocked(difficulty)));
   }
   if (!Unlocked(difficulty)) {
-    // Neither "Available" nor "Cleared" applies to a fight the character can't
-    // enter at all, and the level above says what they are short of.
     rows.push_back(DetailRow("Status", "Locked") | ftxui::color(kRed));
   } else if (practice()) {
-    // Practice ignores the reset, so "Cleared" no longer stands between the
-    // player and the fight. Yellow rather than green, since it lets them in but
-    // pays nothing.
     rows.push_back(DetailRow("Status", "Practice") | ftxui::color(kYellow));
   } else if (!selected_available()) {
-    // Red marks the reason: the one value the player falls short of. Here they
-    // are waiting on a reset, so only the status is red.
     rows.push_back(DetailRow("Status", "Cleared") | ftxui::color(kRed));
   } else {
     rows.push_back(DetailRow("Status", "Available") | ftxui::color(kGreen));
   }
-  // Red like the unlock level, though falling short only costs damage.
+  // Red when below required force (costs damage rather than blocking entry).
   std::vector<PhaseValue> forces;
   std::string force_name;
   for (int i = 0; i < std::max(1, difficulty.phases_size()); ++i) {
@@ -503,9 +481,7 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildDetail(
   rewards.push_back(ThemedSeparator());
   rewards.push_back(ftxui::text(" Rewards ") | ftxui::color(kTheme));
   RenderRewards(rewards, difficulty, now);
-  // Dimmed rather than removed: a practice run pays none of it, and the player
-  // still reads the card to decide what a real clear is worth. The rule above
-  // the heading stays lit, since it belongs to the card's frame.
+  // Keep rewards visible but dimmed under Practice; leave the frame rule lit.
   if (practice()) {
     for (std::size_t i = 1; i < rewards.size(); ++i) {
       rewards[i] = std::move(rewards[i]) | ftxui::dim;
@@ -758,7 +734,7 @@ void BossSelectPanel::RenderDropRow(
       " " +
       ScrollingWindow(DropName(state_, drop), width, now.time_since_epoch()) +
       " " + chance + " ");
-  // Dimmed like a practice card: still worth reading, but not dealt.
+  // Still worth reading, though not dealt when voiding drops.
   if (void_drops() && drop.has_equip()) {
     row = std::move(row) | ftxui::dim;
   }

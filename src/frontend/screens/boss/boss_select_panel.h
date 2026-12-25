@@ -9,9 +9,8 @@
  * column scrolls inside it, and the fight details scroll in whatever space the
  * rewards under them leave.
  *
- * The options row holds the switches a fight is started with (currently only
- * Practice), which the player toggles with Enter and the server applies to the
- * whole party.
+ * The options row holds the switches a fight is started with (such as Practice
+ * and Void drops), toggled with Enter; in a party the server applies them.
  *
  * The grid is in pages, a tab each, and the tab row sits over the fights. Up
  * from the first fight (or Down from the last) lands on it, where Left and
@@ -106,7 +105,7 @@ class BossSelectPanel {
   bool on_tabs() const {
     return on_tabs_;
   }
-  // The option under the cursor, as an index into the row.
+  // The option under the cursor.
   int selected_option() const {
     return option_;
   }

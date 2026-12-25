@@ -6,8 +6,8 @@
  * advancement is pending.
  *
  * Focus moves top to bottom through zones, with Down going down and Up going
- * up. The username row is the top zone, and the tab bar is the only place Left
- * and Right switch tabs. The OnXEvent handlers below say what each zone does
+ * up. The username row is the top zone, and the outer tab bar is where Left and
+ * Right switch tabs. The OnXEvent handlers below say what each zone does
  * with a key. Running out of AP or SP blocks only spending: every row stays
  * reachable, since it is still worth reading.
  */
@@ -38,15 +38,8 @@
 
 namespace ms {
 
-// What Enter does on the Character panel, depending on where it lands:
-// `allocate` on a stat's [+], `stat_inspect` on a stat's name, `learn` on a
-// skill's [+], `advance` on a job (which
-// should ask for confirmation first, since the panel advances nothing itself),
-// `menu` on a skill's name, and `all_stats` on the row below the stats. Only
-// the last two are never gated.
-//
-// A struct rather than a long argument list, because tabs keep being added and
-// a caller naming one action shouldn't have to count empty braces.
+// Callbacks for Enter on the Character panel, grouped in a struct because tabs
+// keep being added. `advance` must confirm first (the panel never advances).
 struct CharacterPanelActions {
   // The Stats tab.
   std::function<void(StatField)> allocate;
@@ -144,32 +137,20 @@ class CharacterPanel {
     read_only_ = read_only;
   }
 
-  // The screen row the selected skill was drawn on, for placing its menu.
+  // Screen rows of the selected entries, captured from the previous render so
+  // menus don't duplicate panel layout math (one frame behind is fine).
   int skill_cursor_row() const {
     return skill_cursor_box_.y_min;
   }
-
-  // The screen row the selected job was drawn on, for placing its menu. Read
-  // from the render instead of computed, so the menu doesn't need to know the
-  // panel's layout. It is one frame behind, which is fine.
   int job_cursor_row() const {
     return job_cursor_box_.y_min;
   }
-
-  // The screen row the selected buff was last drawn on, for placing the buff
-  // menu beside it. Read from the render, like the two above.
   int buff_cursor_row() const {
     return buff_cursor_box_.y_min;
   }
-
-  // The screen row the selected HEXA Stat node was drawn on, for placing its
-  // menu. Read from the render, like the two above.
   int hexa_cursor_row() const {
     return hexa_cursor_box_.y_min;
   }
-
-  // The screen row the preset row was drawn on, for placing its menu. There is
-  // no list cursor here, so the menu hangs from the chip's own row.
   int preset_row() const {
     return preset_row_box_.y_min;
   }
@@ -220,14 +201,9 @@ class CharacterPanel {
   // The Ability and Buffs tabs have no count of their own: each has a few fixed
   // rows, none ever dropped.
 
-  // Whether the border is gold. Set from outside and read by Render. It isn't
-  // part of the panel's own state.
   bool highlighted_ = false;
-  // See SetReadOnly.
   bool read_only_ = false;
-  // See SetMaxRows. Zero means no limit.
   int max_rows_ = 0;
-  // See SetWidth, and panel_widths.h for where the number comes from.
   int width_ = kLeftColumnMin;
 
   // The width inside the window's border.
@@ -298,8 +274,8 @@ class CharacterPanel {
   // Whether `skill`'s row draws the buttons. On the beginner page only the
   // Noblesse rows do; the rest leave the columns blank so the levels line up.
   bool RowTakesPoints(const Skill& skill) const;
-  // skill_col_, corrected for a row with no buttons, since the cursor can't be
-  // on a column that isn't drawn. Render reads it, like EffectiveZone.
+  // skill_col_, corrected for a row with no buttons so Render never highlights
+  // an absent column.
   SkillCol EffectiveSkillCol() const;
 
   // A Hyper Stat row's three parts in screen order: the stat to read about, the
@@ -324,8 +300,7 @@ class CharacterPanel {
   bool OnTabsEvent(const ftxui::Event& event);
   bool OnStatsTabEvent(const ftxui::Event& event,
                        const CharacterPanelActions& actions);
-  // Left and Right on the Farm/Boss row. They stop at the ends, like every tab
-  // bar in this panel.
+  // Left and Right on the Farm/Boss row, stopping at the ends.
   bool OnPresetBarEvent(const ftxui::Event& event,
                         const CharacterPanelActions& actions);
   // stat_sel_, moved onto a row that is drawn: a row the budget has since cut
@@ -486,8 +461,8 @@ class CharacterPanel {
   ftxui::Element RenderAdvTabBar(bool bar_focused) const;
   // The page the bar is on (see skill_tab_).
   int SelectedSkillPage() const;
-  // How many pages the Skills tab has: the beginner page, one per advancement
-  // taken, then the Hyper page once the character has reached it.
+  // Number of pages: beginner, one per advancement taken (plus Hyper, V, VI
+  // when unlocked).
   int SkillPages() const;
   // How many of those are numbered: one per advancement taken, minus the 5th
   // while no node has been written for this character's job.
@@ -498,7 +473,7 @@ class CharacterPanel {
   // Whether the Hyper page is shown: once a Hyper Skill from this character's
   // own book is within reach of their level.
   bool HasHyperPage() const;
-  // Whether page `page` (0-based, like SelectedSkillPage) is the Hyper page.
+  // Whether 0-based `page` is the Hyper page.
   bool IsHyperPage(int page) const;
   // Whether it is the beginner page, which is always first: the book every
   // character starts with. Nothing on it is bought.
@@ -574,9 +549,8 @@ class CharacterPanel {
   // How many of the page's `total` skill rows fit in the row budget. All of
   // them when no budget is set, and never fewer than one.
   int SkillRowsShown(int total) const;
-  // The first drawn line of the skill window, from ScrollWindowStart as above.
-  // `selected` is a line rather than a skill, since a divider takes a line of
-  // its own.
+  // First drawn line of the skill window. `selected` is a line rather than a
+  // skill index because dividers occupy their own lines.
   int FirstSkillRow(int total, int selected, int visible) const;
   // The lines the page draws, in order: each skill's index, and -1 where a rule
   // goes. Only the V page has rules; every other book is one list.

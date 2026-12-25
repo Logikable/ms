@@ -525,7 +525,7 @@ ftxui::Element EquippedPanel::RenderTabBar(bool row_selected) const {
   ftxui::Element expand =
       TabChip(expanded_ ? "Close" : "Expand", on_expand_, row_selected);
   // Two layers over one row: the chips from the left, Expand from the right.
-  // The chips get no width limit, since two of them fit easily in a row this
+  // The chips get no width limit, since all three fit easily in a row this
   // wide. The bar has no active chip while the cursor is on Expand, so only one
   // thing is highlighted.
   return ftxui::dbox({
@@ -633,8 +633,7 @@ bool EquippedPanel::OnTabBarEvent(const ftxui::Event& event,
     MoveCursor(step);
     return true;
   }
-  // Enter works only on Expand. Gear and Symbols are pages, and the only thing
-  // to do with a page is move down into it.
+  // Enter works only on Expand; Gear, Symbols, and Familiar are pages.
   if (IsForward(event) && on_expand_ && on_expand != nullptr) {
     if (!expanded_) {
       // Expand isn't a page, so the widened panel opens on the first tab rather

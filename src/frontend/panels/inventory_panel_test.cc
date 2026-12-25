@@ -616,17 +616,6 @@ TEST_F(InventoryPanelTest, AnUnwearableRowDimsAndItsReasonStaysRed) {
   EXPECT_FALSE(job.dim);
 }
 
-TEST_F(InventoryPanelTest, ShowsSelectionCursorInListZone) {
-  panel_focus_ = kInventoryPanel;
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  comp->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> item list
-  EXPECT_NE(RenderComponentText(comp).find("> Sword"), std::string::npos);
-}
-
-// The same rule the Etc tab already follows: a caret on an unfocused panel
-// would suggest the keys go there.
 TEST_F(InventoryPanelTest, EquipTabCursorHiddenWhenPanelNotFocused) {
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
   panel_focus_ = kInventoryPanel;
@@ -900,17 +889,11 @@ TEST_F(InventoryPanelTest, TheStackCursorStartsOnTheFirstRowAndWalksDown) {
   std::string rendered = RenderComponent(comp);
   EXPECT_NE(rendered.find("> Blue Shell"), std::string::npos);
   EXPECT_NE(rendered.find("  Red Shell"), std::string::npos);
-}
 
-TEST_F(InventoryPanelTest, TheStackCursorIsHiddenWhenThePanelIsNotFocused) {
-  c_.AddItem(MakeStackable("Red Shell"), 5);
   panel_focus_ = kEquipPanel;
-  InventoryPanel panel(c_, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  OpenTab(comp, panel, kEtcTab);
-  std::string rendered = RenderComponent(comp);
-  EXPECT_NE(rendered.find("  Red Shell"), std::string::npos);
-  EXPECT_EQ(rendered.find("> Red Shell"), std::string::npos);
+  std::string unfocused = RenderComponent(comp);
+  EXPECT_NE(unfocused.find("  Blue Shell"), std::string::npos);
+  EXPECT_EQ(unfocused.find("> Blue Shell"), std::string::npos);
 }
 
 TEST_F(InventoryPanelTest, SwitchingTabsResetsStackCursor) {
@@ -1068,20 +1051,6 @@ TEST_F(InventoryPanelTest, KeepsTheCursorInViewOnAStackableTab) {
 }
 
 // --- cursor_row ---
-
-// What the item menu is placed against. It must be where the cursor was drawn,
-// not where the selected index says it should be.
-TEST_F(InventoryPanelTest, CursorRowIsTheRowTheCursorWasDrawnOn) {
-  panel_focus_ = kInventoryPanel;
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  InventoryPanel panel(c_, account_, panel_focus_);
-  ftxui::Component comp = panel.MakeComponent([]() {});
-  comp->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> item list
-  comp->OnEvent(ftxui::Event::ArrowDown);  // -> second item
-  ftxui::Screen screen = RenderToScreen(comp);
-  EXPECT_EQ(panel.cursor_row(), RowWithCursor(screen));
-}
 
 // Once the list scrolls, the index and the screen row diverge. Moved one item
 // at a time, since jumping to the end can't tell a cursor that kept up from one

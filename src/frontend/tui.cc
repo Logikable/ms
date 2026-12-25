@@ -535,14 +535,12 @@ ftxui::Element Tui::JobAdvanceDialog() {
 }
 
 ftxui::Element Tui::HyperResetDialog() {
-  // No title, like the quit dialog: the question is the whole dialog.
   return DialogWindow("", {CenteredRow(controller_.hyper_reset_question())},
                       view_.hyper_reset_prompt.Render());
 }
 
 ftxui::Element Tui::VMatrixResetDialog() {
-  // No title, like the Hyper question. The matrix is shared rather than one per
-  // preset, so the question names no preset.
+  // The matrix is shared rather than per preset, so the question names none.
   return DialogWindow("", {CenteredRow("Reset V Matrix?")},
                       view_.v_matrix_reset_prompt.Render());
 }
@@ -618,7 +616,6 @@ ftxui::Element Tui::RenderMenuBox() {
 }
 
 ftxui::Element Tui::PartyConfirmDialog() {
-  // No title, like the quit dialog: the question is the whole dialog.
   return DialogWindow("", {CenteredRow(view_.party_prompt_question)},
                       view_.party_prompt.Render());
 }
@@ -664,8 +661,6 @@ ftxui::Element Tui::RenderPlayerInspect() {
   if (controller_.screen() == kPlayerAllStats) {
     return Centred(panels_.player_inspect.RenderAllStats());
   }
-  // The whole terminal, like the main view: this screen shows the member's own
-  // panels, laid out at the same widths as the player's.
   return panels_.player_inspect.Render(ftxui::Terminal::Size().dimy,
                                        ftxui::Terminal::Size().dimx);
 }
@@ -690,9 +685,7 @@ ftxui::Element Tui::RenderPlayerInspectHexaMenu() {
 }
 
 ftxui::Element Tui::BossConfirmDialog() {
-  // No title, like the quit dialog: the question is the whole dialog.
-  // "Practice" instead of "Fight" is the last chance to notice the practice
-  // switch is on, since this run would pay nothing.
+  // "Practice" instead of "Fight" warns that the run pays nothing.
   std::string verb = view_.boss_prompt_practice ? "Practice " : "Fight ";
   return DialogWindow("", {CenteredRow(verb + view_.boss_prompt_title + "?")},
                       view_.boss_prompt.Render());

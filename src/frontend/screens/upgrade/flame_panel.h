@@ -1,11 +1,9 @@
-/* FlamePanel is the left half of the flaming screen: the two Rebirth Flames,
- * and the question one of them asks. It is laid out like the cubing screen,
- * since the two do the same thing to different lines.
+/* FlamePanel is the left half of the flaming screen: the two Rebirth Flames and
+ * the confirmation dialog.
  *
- * A Burning flame replaces the item's lines on every Confirm, as a Red Cube
- * does. A Black flame rolls into an After box under them and changes nothing
- * until the player keeps one, as a Black Cube does; rerolls continue against
- * After, so the same lines are never offered twice in a row.
+ * A Burning flame replaces the item's lines on every Confirm. A Black flame
+ * rolls into an After box under them and changes nothing until kept; rerolls
+ * continue against After so the same lines are never offered twice in a row.
  */
 #ifndef MS_SRC_FRONTEND_SCREENS_FLAME_PANEL_H_
 #define MS_SRC_FRONTEND_SCREENS_FLAME_PANEL_H_
@@ -25,8 +23,7 @@ namespace ms {
 
 class FlamePanel {
  public:
-  // The item and the purse that pays, read together like the cube shelf's.
-  // Called every frame, so a reroll's new lines and smaller purse arrive here.
+  // Called every frame so a reroll's new lines and smaller purse arrive here.
   void SetItem(const EquipInstance* item, int64_t meso);
   // What keeping After would do to the player's combat power, shown under it.
   // Empty before a roll, or for an item this character can't wear.
@@ -79,7 +76,6 @@ class FlamePanel {
   std::optional<FlameLines> after_;
   std::optional<int64_t> delta_;
   RunningCombatPower running_;
-  // See opened_with.
   std::optional<FlameLines> opened_with_;
   bool rolled_ = false;
   RerollPrompt prompt_;

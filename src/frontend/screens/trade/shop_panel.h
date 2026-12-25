@@ -7,12 +7,11 @@
  * player could never use them, not because they can't use them yet: an item
  * above their level still shows, in red, as something to save for. A Show All
  * switch in the Options window under the shop lifts the filter until the shop
- * closes; Tab moves between the two windows, as on the boss screen.
+ * closes; Tab moves between the two windows.
  *
  * Four tabs: Weapon, Equips for everything else worn, Etc for stackables, and
- * the player's own buyback shelf. They are separate lists rather than more rows
- * of one list, which is what tabs are for. The bar stops at its ends, as in the
- * bag, and Left and Right move along it while the cursor is on it.
+ * the player's own buyback shelf. The bar stops at its ends, and Left/Right
+ * move along it while the cursor is on it.
  *
  * Under the first two tabs is a second row, Meso and Token, because the same
  * shelf is stocked twice: what meso buys, and what tokens dropped by mobs buy.
@@ -137,9 +136,8 @@ class ShopPanel {
   Screen OnMenuEvent(ftxui::Event event);
 
  private:
-  // The vertical focus zones, as in the bag: the two tab rows on top and the
-  // stock list below. They form one ring: Up from the first item reaches the
-  // bars, and Up from the top bar reaches the last item.
+  // The vertical focus zones forming one ring: Up from the first item reaches
+  // the bars, and Up from the top bar reaches the last item.
   enum Zone { kZoneTabs, kZonePay, kZoneList };
 
   // Whether the open tab has a second row of tabs to move onto. The row is
@@ -153,8 +151,8 @@ class ShopPanel {
   int CursorStop() const;
   // Moves the cursor `delta` stops around the ring, including the tab bar.
   void MoveCursor(int delta);
-  // Moves one tab along whichever bar has the cursor and restocks. The ends
-  // stop, as in the bag: stepping past the last tab does nothing.
+  // Moves one tab along whichever bar has the cursor and restocks; stops at the
+  // ends.
   void StepTab(int direction);
   void StepPayTab(int direction);
   // Whether the filter lets `proto` onto this character's shelf.
@@ -223,8 +221,8 @@ class ShopPanel {
   // The Show All switch, and whether the Options window has the keys.
   bool show_all_ = false;
   bool on_options_ = false;
-  // The stock, in display order. Rebuilt by Reset(), the only thing that
-  // changes it; buying doesn't.
+  // The stock, in display order. Rebuilt by Restock() on Reset() or tab, pay,
+  // or Show All changes; buying does not change it.
   std::vector<StockRow> stock_;
   Zone zone_ = kZoneList;
   int selected_ = 0;
