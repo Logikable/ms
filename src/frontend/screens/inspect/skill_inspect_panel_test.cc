@@ -44,12 +44,6 @@ class SkillInspectPanelTest : public PanelTest {
     return RenderElement(panel.Render());
   }
 
-  std::string RenderPreview(const Skill& skill) {
-    SkillInspectPanel panel;
-    panel.SetSkill(&skill, 0, 0, SkillInspectPanel::kPreview);
-    return RenderElement(panel.Render());
-  }
-
   // A rendered panel split into rows, so a test can check what is above what,
   // not only what is on screen.
   static std::vector<std::string> Lines(const std::string& rendered) {

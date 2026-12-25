@@ -333,13 +333,20 @@ void BankPanel::OpenTabMenu() {
   menu_open_ = false;
 }
 
-void BankPanel::MoveMenuCursor(int delta) {
-  ItemMenu& menu = tab_menu_open_ ? tab_menu_ : menu_;
-  delta < 0 ? menu.Up() : menu.Down();
+MenuKey BankPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = (tab_menu_open_ ? tab_menu_ : menu_).OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
+  }
+  return key;
 }
 
 int BankPanel::menu_selected() const {
-  return tab_menu_open_ ? tab_menu_.selected() : menu_.selected();
+  return menu_.selected();
+}
+
+int BankPanel::tab_menu_selected() const {
+  return tab_menu_.selected();
 }
 
 const EquipTabItem* BankPanel::selected_equip() const {

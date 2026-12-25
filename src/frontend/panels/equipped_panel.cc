@@ -394,19 +394,9 @@ void EquippedPanel::OpenMenu() {
 Screen EquippedPanel::OnMenuEvent(ftxui::Event event,
                                   ScrollPanel& scroll_panel) {
   ItemMenu& open = menu();
-  if (IsBack(event)) {
-    return kMain;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    open.Up();
-    return kItemMenu;
-  }
-  if (event == ftxui::Event::ArrowDown) {
-    open.Down();
-    return kItemMenu;
-  }
-  if (!IsForward(event)) {
-    return kItemMenu;
+  const MenuKey key = open.OnEvent(event);
+  if (key != MenuKey::kChosen) {
+    return key == MenuKey::kClosed ? kMain : kItemMenu;
   }
   if (active_tab_ == kFamiliarTab) {
     switch (open.selected()) {
@@ -744,8 +734,8 @@ bool EquippedPanel::OnTabBarEvent(const ftxui::Event& event,
     StepTab(+1);
     return true;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Enter works only on Expand. Gear and Symbols are pages, and the only thing
@@ -766,8 +756,8 @@ bool EquippedPanel::OnTabBarEvent(const ftxui::Event& event,
 }
 
 bool EquippedPanel::OnSubBarEvent(const ftxui::Event& event) {
-  if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
-    int direction = event == ftxui::Event::ArrowLeft ? -1 : 1;
+  if (const int step = LeftRightStep(event); step != 0) {
+    int direction = step;
     if (active_tab_ == kSymbolTab) {
       StepSymbolKind(direction);
     } else {
@@ -775,8 +765,8 @@ bool EquippedPanel::OnSubBarEvent(const ftxui::Event& event) {
     }
     return true;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Enter wears the preset under the cursor, with no menu, just as Enter on

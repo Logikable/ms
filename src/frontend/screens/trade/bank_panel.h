@@ -133,15 +133,17 @@ class BankPanel {
     menu_open_ = false;
     tab_menu_open_ = false;
   }
-  void MoveMenuCursor(int delta);
+  // Closes the menu on either answer; the entry chosen can still be read.
+  MenuKey OnMenuEvent(const ftxui::Event& event);
   bool menu_open() const {
     return menu_open_;
   }
   bool tab_menu_open() const {
     return tab_menu_open_;
   }
-  // The entry under the open menu's cursor.
+  // The entry under each menu's cursor.
   int menu_selected() const;
+  int tab_menu_selected() const;
   // The item under the cursor, for the inspect card. Null on anything else.
   const EquipTabItem* selected_equip() const;
   const StackableItem* selected_stack() const;

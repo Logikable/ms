@@ -377,12 +377,8 @@ ftxui::Component MenuPanel::MakeComponent(
     if (panel_focus_ != kMenuPanel) {
       return false;
     }
-    if (event == ftxui::Event::ArrowLeft) {
-      MoveCursor(-1);
-      return true;
-    }
-    if (event == ftxui::Event::ArrowRight) {
-      MoveCursor(1);
+    if (const int step = LeftRightStep(event); step != 0) {
+      MoveCursor(step);
       return true;
     }
     if (IsForward(event)) {

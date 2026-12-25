@@ -1,4 +1,4 @@
-#include "src/frontend/tui_controller.h"
+#include "src/frontend/controller/tui_controller.h"
 
 #include <gtest/gtest.h>
 
@@ -25,33 +25,7 @@
 #include "src/combat/boss/liberation.h"
 #include "src/combat/offline.h"
 #include "src/frontend/item_ref.h"
-#include "src/frontend/panels/character_panel.h"
-#include "src/frontend/panels/equipped_panel.h"
-#include "src/frontend/panels/inventory_panel.h"
-#include "src/frontend/panels/menu_panel.h"
 #include "src/frontend/screens/boss/boss_fight_panel.h"
-#include "src/frontend/screens/boss/boss_select_panel.h"
-#include "src/frontend/screens/inspect/buff_info_panel.h"
-#include "src/frontend/screens/inspect/inspect_panel.h"
-#include "src/frontend/screens/inspect/mob_inspect_panel.h"
-#include "src/frontend/screens/inspect/player_inspect_panel.h"
-#include "src/frontend/screens/inspect/skill_inspect_screen.h"
-#include "src/frontend/screens/map_select_panel.h"
-#include "src/frontend/screens/multiplayer/party_select_panel.h"
-#include "src/frontend/screens/multiplayer/player_list_panel.h"
-#include "src/frontend/screens/trade/bank_panel.h"
-#include "src/frontend/screens/trade/buy_panel.h"
-#include "src/frontend/screens/trade/multi_sell_panel.h"
-#include "src/frontend/screens/trade/sell_equip_panel.h"
-#include "src/frontend/screens/trade/sell_panel.h"
-#include "src/frontend/screens/trade/shop_panel.h"
-#include "src/frontend/screens/trade/trade_panel.h"
-#include "src/frontend/screens/upgrade/cube_panel.h"
-#include "src/frontend/screens/upgrade/flame_panel.h"
-#include "src/frontend/screens/upgrade/scroll_panel.h"
-#include "src/frontend/screens/upgrade/soul_panel.h"
-#include "src/frontend/screens/upgrade/star_force_panel.h"
-#include "src/frontend/screens/upgrade/trace_recover_panel.h"
 #include "src/frontend/testing/screen_text.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/lists/stat_rows.h"
@@ -84,10 +58,6 @@ std::string NoticeText(const std::vector<std::string>& lines) {
 
 class TuiControllerTest : public testing::Test {
  protected:
-  // A ScrollPanel holds its catalog by reference, so the catalog must outlive
-  // it.
-  const std::map<std::string, Scroll> no_scrolls_;
-
   void SetUp() override {
     MakeState();
     SeedCharacter();
@@ -101,7 +71,7 @@ class TuiControllerTest : public testing::Test {
   // lands on the box's bottom entry.
   void OpenCharactersEntry(CharactersEntry entry) {
     controller_->OpenMenuEntry(MenuEntry::kCharacters);
-    std::vector<CharactersEntry> entries = menu_panel_->CharactersEntries();
+    std::vector<CharactersEntry> entries = panels_->menu.CharactersEntries();
     int at = static_cast<int>(std::find(entries.begin(), entries.end(), entry) -
                               entries.begin());
     for (int i = static_cast<int>(entries.size()); i > at; --i) {
@@ -232,10 +202,10 @@ class TuiControllerTest : public testing::Test {
   // panel is first told what the screen shows, since it cycles through the
   // cards that are drawn.
   void FocusTheEquippedCard() {
-    inspect_panel_.SetItem(controller_->inspect_item());
-    inspect_panel_.SetComparison(controller_->comparison_slots());
+    panels_->inspect.SetItem(controller_->inspect_item());
+    panels_->inspect.SetComparison(controller_->comparison_slots());
     controller_->OnEvent(ftxui::Event::Tab);
-    ASSERT_EQ(inspect_panel_.focused_card(), InspectPanel::kEquippedCard);
+    ASSERT_EQ(panels_->inspect.focused_card(), InspectPanel::kEquippedCard);
   }
 
   // A sword in the bag instead, with the cursor on its row.
@@ -264,12 +234,12 @@ class TuiControllerTest : public testing::Test {
   // would.
   void OpenBankScreen() {
     panel_focus_ = kInventoryPanel;
-    for (int step = 0;
-         step < kNumInventoryTabs && inventory_panel_->active_tab() != kBankTab;
+    for (int step = 0; step < kNumInventoryTabs &&
+                       panels_->inventory.active_tab() != kBankTab;
          ++step) {
       inventory_component_->OnEvent(ftxui::Event::ArrowRight);
     }
-    ASSERT_EQ(inventory_panel_->active_tab(), kBankTab);
+    ASSERT_EQ(panels_->inventory.active_tab(), kBankTab);
     inventory_component_->OnEvent(ftxui::Event::Return);
     ASSERT_EQ(controller_->screen(), kBank);
   }
@@ -305,67 +275,29 @@ class TuiControllerTest : public testing::Test {
     LevelTo(UnlockLevel(Feature::kScrolling));
   }
 
-  // Every panel the controller drives, and the controller itself.
+  // A new level 1 character, on an account with nothing unlocked.
+  void StartFresh(int focus) {
+    state_ = std::make_unique<GameState>(
+        std::map<std::string, EquipPrototype>{},
+        std::map<std::string, Scroll>{}, std::map<std::string, ItemPrototype>{},
+        std::map<std::string, Mob>{}, std::map<std::string, MapData>{});
+    panel_focus_ = focus;
+    MakePanels();
+  }
+
+  // The panels and the controller over state_. Several panels fix their lists
+  // at construction, so a test that changes a catalog calls this again.
   void MakePanels() {
-    char_panel_ = std::make_unique<CharacterPanel>(
-        state_->character, state_->account, panel_focus_, state_->skills);
-    equip_panel_ = std::make_unique<EquippedPanel>(
-        state_->character, state_->account, panel_focus_);
-    inventory_panel_ = std::make_unique<InventoryPanel>(
-        state_->character, state_->account, panel_focus_);
-    scroll_panel_ =
-        std::make_unique<ScrollPanel>(state_->character, state_->scrolls);
-    star_force_panel_ = std::make_unique<StarForcePanel>();
-    trace_recover_panel_ =
-        std::make_unique<TraceRecoverPanel>(state_->character);
-    sell_panel_ = std::make_unique<SellPanel>();
-    sell_equip_panel_ = std::make_unique<SellEquipPanel>();
-    multi_sell_panel_ =
-        std::make_unique<MultiSellPanel>(state_->character, state_->account);
-    map_select_panel_ = std::make_unique<MapSelectPanel>(*state_);
-    mob_inspect_panel_ = std::make_unique<MobInspectPanel>(*state_);
-    boss_select_panel_ = std::make_unique<BossSelectPanel>(*state_);
-    player_inspect_panel_ = std::make_unique<PlayerInspectPanel>(*state_);
-    trade_panel_ =
-        std::make_unique<TradePanel>(state_->character, state_->account);
-    shop_panel_ = std::make_unique<ShopPanel>(state_->character, state_->equips,
-                                              state_->items);
-    buy_panel_ = std::make_unique<BuyPanel>();
-    bank_panel_ = std::make_unique<BankPanel>(state_->character,
-                                              state_->account, state_->items);
-    link_skill_panel_ =
-        std::make_unique<LinkSkillPanel>(state_->character, state_->skills);
-    job_inspect_panel_ = std::make_unique<JobInspectPanel>(state_->skills);
-    menu_panel_ = std::make_unique<MenuPanel>(*state_, analysis_, panel_focus_);
     keys_ = std::make_unique<KeyMap>(state_->account.mutable_keybinds());
-    keybinds_panel_ = std::make_unique<KeybindsPanel>(*keys_);
-    options_panel_ = std::make_unique<OptionsPanel>(state_->account);
-    jukebox_panel_ = std::make_unique<JukeboxPanel>(*state_, music_director_,
-                                                    state_->account);
-    controller_ = std::make_unique<TuiController>(
-        *state_, Screens{*char_panel_,           *equip_panel_,
-                         *inventory_panel_,      *scroll_panel_,
-                         inspect_panel_,         preview_inspect_panel_,
-                         *star_force_panel_,     cube_panel_,
-                         flame_panel_,           soul_panel_,
-                         *trace_recover_panel_,  *sell_panel_,
-                         *sell_equip_panel_,     *multi_sell_panel_,
-                         *map_select_panel_,     *mob_inspect_panel_,
-                         *boss_select_panel_,    party_select_panel_,
-                         player_list_panel_,     *trade_panel_,
-                         *player_inspect_panel_, player_item_panel_,
-                         *shop_panel_,           *buy_panel_,
-                         *bank_panel_,           *link_skill_panel_,
-                         *job_inspect_panel_,    skill_inspect_screen_,
-                         buff_info_panel_,       *menu_panel_,
-                         *keybinds_panel_,       *options_panel_,
-                         *jukebox_panel_},
-        analysis_, *keys_, panel_focus_);
+    panels_ = std::make_unique<Panels>(*state_, analysis_, *keys_,
+                                       music_director_, panel_focus_);
+    controller_ = std::make_unique<TuiController>(*state_, *panels_, analysis_,
+                                                  *keys_, panel_focus_);
 
     // Build the equip component so RenderEquipPanel() can fill slots_.
-    equip_component_ = equip_panel_->MakeComponent([]() {});
+    equip_component_ = panels_->equipped.MakeComponent([]() {});
     // The inventory component handles tab switching and opens the context menu.
-    inventory_component_ = inventory_panel_->MakeComponent(
+    inventory_component_ = panels_->inventory.MakeComponent(
         [this]() { controller_->OpenInventoryMenu(); },
         [this]() { controller_->ToggleExpanded(kInventoryPanel); });
   }
@@ -426,7 +358,7 @@ class TuiControllerTest : public testing::Test {
   // tests that only pass through it.
   void OpenBagTab(int tab) {
     for (int step = 0;
-         step < kNumInventoryTabs && inventory_panel_->active_tab() != tab;
+         step < kNumInventoryTabs && panels_->inventory.active_tab() != tab;
          ++step) {
       inventory_component_->OnEvent(ftxui::Event::ArrowRight);
     }
@@ -495,7 +427,7 @@ class TuiControllerTest : public testing::Test {
 
   // The buff menu's entries, read the same way.
   std::string RenderBuffMenu() {
-    ftxui::Element menu = controller_->buff_menu().Render(0, 0);
+    ftxui::Element menu = controller_->view().buff_menu.Render(0, 0);
     ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(menu));
     ftxui::Render(screen, menu);
     return ScreenText(screen);
@@ -504,40 +436,10 @@ class TuiControllerTest : public testing::Test {
   // The buy dialog's text, read from the screen cell by cell rather than from
   // Screen::ToString, which puts colour escapes in the rows.
   std::string RenderBuyDialog() {
-    ftxui::Element dialog = buy_panel_->Render();
+    ftxui::Element dialog = panels_->buy.Render();
     ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(dialog));
     ftxui::Render(screen, dialog);
     return ScreenText(screen);
-  }
-
-  // MapSelectPanel fixes its display order at construction, so the maps must
-  // exist first. Rebuild both after changing state_->maps.
-  void RebuildMapSelect() {
-    map_select_panel_ = std::make_unique<MapSelectPanel>(*state_);
-    mob_inspect_panel_ = std::make_unique<MobInspectPanel>(*state_);
-    boss_select_panel_ = std::make_unique<BossSelectPanel>(*state_);
-    player_inspect_panel_ = std::make_unique<PlayerInspectPanel>(*state_);
-    trade_panel_ =
-        std::make_unique<TradePanel>(state_->character, state_->account);
-    controller_ = std::make_unique<TuiController>(
-        *state_, Screens{*char_panel_,           *equip_panel_,
-                         *inventory_panel_,      *scroll_panel_,
-                         inspect_panel_,         preview_inspect_panel_,
-                         *star_force_panel_,     cube_panel_,
-                         flame_panel_,           soul_panel_,
-                         *trace_recover_panel_,  *sell_panel_,
-                         *sell_equip_panel_,     *multi_sell_panel_,
-                         *map_select_panel_,     *mob_inspect_panel_,
-                         *boss_select_panel_,    party_select_panel_,
-                         player_list_panel_,     *trade_panel_,
-                         *player_inspect_panel_, player_item_panel_,
-                         *shop_panel_,           *buy_panel_,
-                         *bank_panel_,           *link_skill_panel_,
-                         *job_inspect_panel_,    skill_inspect_screen_,
-                         buff_info_panel_,       *menu_panel_,
-                         *keybinds_panel_,       *options_panel_,
-                         *jukebox_panel_},
-        analysis_, *keys_, panel_focus_);
   }
 
   // Adds a map in the second level band, so paging has somewhere to go. Both
@@ -555,7 +457,7 @@ class TuiControllerTest : public testing::Test {
     golems->set_count(3);
     state_->maps["temple"] = temple;
 
-    RebuildMapSelect();
+    MakePanels();
   }
 
   // Loads two maps, both in the first level band. Field (level 1 snail) sorts
@@ -583,11 +485,11 @@ class TuiControllerTest : public testing::Test {
     state_->maps["field"] = field;
     state_->maps["cave"] = cave;
 
-    RebuildMapSelect();
+    MakePanels();
   }
 
-  // Renders equip_panel_ to sync its slots_ with character.equipped(). Must be
-  // called after any change to the equipped items and before using
+  // Renders panels_->equipped to sync its slots_ with character.equipped().
+  // Must be called after any change to the equipped items and before using
   // selected_slot() (directly or through controller_ OnEvent).
   void RenderEquipPanel() {
     ftxui::Screen scr = ftxui::Screen::Create(ftxui::Dimension::Fixed(80),
@@ -608,7 +510,7 @@ class TuiControllerTest : public testing::Test {
   std::string RenderSkillCard() {
     ftxui::Screen scr = ftxui::Screen::Create(ftxui::Dimension::Fixed(60),
                                               ftxui::Dimension::Fixed(20));
-    ftxui::Render(scr, skill_inspect_screen_.Render());
+    ftxui::Render(scr, panels_->skill_inspect_screen.Render());
     return scr.ToString();
   }
 
@@ -617,7 +519,7 @@ class TuiControllerTest : public testing::Test {
   ftxui::Color CubeQuestionColor() {
     ftxui::Screen scr = ftxui::Screen::Create(ftxui::Dimension::Fixed(60),
                                               ftxui::Dimension::Fixed(20));
-    ftxui::Render(scr, cube_panel_.RenderConfirm());
+    ftxui::Render(scr, panels_->cube.RenderConfirm());
     return scr.PixelAt(0, 0).foreground_color;
   }
 
@@ -625,17 +527,18 @@ class TuiControllerTest : public testing::Test {
   std::string RenderSellDialog() {
     ftxui::Screen scr = ftxui::Screen::Create(ftxui::Dimension::Fixed(44),
                                               ftxui::Dimension::Fixed(12));
-    ftxui::Render(scr, sell_equip_panel_->Render());
+    ftxui::Render(scr, panels_->sell_equip.Render());
     return scr.ToString();
   }
 
   // Moves down the open gear menu to `entry`. Counting key presses would only
   // count the entries this item happens to have.
   void WalkGearMenuTo(int entry) {
-    for (int i = 0; i < 10 && equip_panel_->menu().selected() != entry; ++i) {
+    for (int i = 0; i < 10 && panels_->equipped.menu().selected() != entry;
+         ++i) {
       controller_->OnEvent(ftxui::Event::ArrowDown);
     }
-    ASSERT_EQ(equip_panel_->menu().selected(), entry);
+    ASSERT_EQ(panels_->equipped.menu().selected(), entry);
   }
 
   // Picks up sword_ with every upgrade slot used, which star force needs.
@@ -644,8 +547,7 @@ class TuiControllerTest : public testing::Test {
     state_->character.PickUp(std::make_unique<EquipInstance>(sword_));
   }
 
-  // Replaces the scroll map with a single 0% scroll and rebuilds scroll_panel_
-  // and controller_ to use it.
+  // Replaces the scroll catalog with a single 0% scroll.
   void UseFailScroll() {
     Scroll fail;
     fail.set_name("Fail Scroll");
@@ -660,27 +562,7 @@ class TuiControllerTest : public testing::Test {
     fail.mutable_stats()->set_attack(5);
     state_->scrolls.clear();
     state_->scrolls["Fail Scroll"] = fail;
-    scroll_panel_ =
-        std::make_unique<ScrollPanel>(state_->character, state_->scrolls);
-    controller_ = std::make_unique<TuiController>(
-        *state_, Screens{*char_panel_,           *equip_panel_,
-                         *inventory_panel_,      *scroll_panel_,
-                         inspect_panel_,         preview_inspect_panel_,
-                         *star_force_panel_,     cube_panel_,
-                         flame_panel_,           soul_panel_,
-                         *trace_recover_panel_,  *sell_panel_,
-                         *sell_equip_panel_,     *multi_sell_panel_,
-                         *map_select_panel_,     *mob_inspect_panel_,
-                         *boss_select_panel_,    party_select_panel_,
-                         player_list_panel_,     *trade_panel_,
-                         *player_inspect_panel_, player_item_panel_,
-                         *shop_panel_,           *buy_panel_,
-                         *bank_panel_,           *link_skill_panel_,
-                         *job_inspect_panel_,    skill_inspect_screen_,
-                         buff_info_panel_,       *menu_panel_,
-                         *keybinds_panel_,       *options_panel_,
-                         *jukebox_panel_},
-        analysis_, *keys_, panel_focus_);
+    MakePanels();
   }
 
   int panel_focus_ = kEquipPanel;
@@ -699,46 +581,12 @@ class TuiControllerTest : public testing::Test {
   ItemPrototype token_;
   ItemPrototype shard_;
   std::unique_ptr<GameState> state_;
-  std::unique_ptr<CharacterPanel> char_panel_;
-  std::unique_ptr<EquippedPanel> equip_panel_;
-  std::unique_ptr<InventoryPanel> inventory_panel_;
-  std::unique_ptr<ScrollPanel> scroll_panel_;
-  std::unique_ptr<StarForcePanel> star_force_panel_;
-  CubePanel cube_panel_;
-  FlamePanel flame_panel_;
-  SoulPanel soul_panel_;
-  std::unique_ptr<TraceRecoverPanel> trace_recover_panel_;
-  std::unique_ptr<SellPanel> sell_panel_;
-  std::unique_ptr<SellEquipPanel> sell_equip_panel_;
-  std::unique_ptr<MultiSellPanel> multi_sell_panel_;
-  std::unique_ptr<MapSelectPanel> map_select_panel_;
-  std::unique_ptr<MobInspectPanel> mob_inspect_panel_;
-  std::unique_ptr<BossSelectPanel> boss_select_panel_;
-  // Not a pointer: it is cheap to build, and there is no connection in these
-  // tests for it to show.
-  PartySelectPanel party_select_panel_;
-  PlayerListPanel player_list_panel_;
-  std::unique_ptr<PlayerInspectPanel> player_inspect_panel_;
-  std::unique_ptr<TradePanel> trade_panel_;
-  std::unique_ptr<ShopPanel> shop_panel_;
-  std::unique_ptr<BuyPanel> buy_panel_;
-  std::unique_ptr<BankPanel> bank_panel_;
-  std::unique_ptr<LinkSkillPanel> link_skill_panel_;
-  std::unique_ptr<JobInspectPanel> job_inspect_panel_;
-  SkillInspectScreen skill_inspect_screen_;
-  BuffInfoPanel buff_info_panel_;
-  InspectPanel inspect_panel_;
-  InspectPanel preview_inspect_panel_;
-  InspectPanel player_item_panel_;
   BattleAnalysis analysis_;
-  std::unique_ptr<MenuPanel> menu_panel_;
   std::unique_ptr<KeyMap> keys_;
-  std::unique_ptr<KeybindsPanel> keybinds_panel_;
-  std::unique_ptr<OptionsPanel> options_panel_;
   MusicPlayer music_player_{MusicPlayer::Backend::kNull};
   std::mt19937 music_rng_{1};
   MusicDirector music_director_{music_player_, music_rng_};
-  std::unique_ptr<JukeboxPanel> jukebox_panel_;
+  std::unique_ptr<Panels> panels_;
   std::unique_ptr<TuiController> controller_;
   ftxui::Component equip_component_;
   ftxui::Component inventory_component_;
@@ -855,10 +703,10 @@ Skill RighteouslyIndignant() {
 TEST_F(TuiControllerTest, EnterOnASkillOpensItsMenuOnInspect) {
   controller_->OpenSkillMenu(SlashBlast());
   EXPECT_EQ(controller_->screen(), kSkillMenu);
-  EXPECT_EQ(controller_->skill_menu_skill().name(), "Slash Blast");
+  EXPECT_EQ(controller_->view().skill_menu_skill.name(), "Slash Blast");
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kSkillInspect);
-  EXPECT_EQ(controller_->skill_inspect_skill().name(), "Slash Blast");
+  EXPECT_EQ(controller_->view().skill_inspect.name(), "Slash Blast");
 }
 
 // An ordinary skill has nothing to toggle, so Down from Inspect goes to Close
@@ -866,7 +714,7 @@ TEST_F(TuiControllerTest, EnterOnASkillOpensItsMenuOnInspect) {
 TEST_F(TuiControllerTest, AnOrdinarySkillIsOfferedNoSwitch) {
   controller_->OpenSkillMenu(SlashBlast());
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(controller_->skill_menu().selected(), kSkillMenuClose);
+  EXPECT_EQ(controller_->view().skill_menu.selected(), kSkillMenuClose);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
 }
@@ -876,7 +724,7 @@ TEST_F(TuiControllerTest, TheSwitchThrowsAndTheMenuCloses) {
   ASSERT_TRUE(state_->character.LearnSkill(toggle, 1));
   controller_->OpenSkillMenu(toggle);
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(controller_->skill_menu().selected(), kSkillMenuToggle);
+  ASSERT_EQ(controller_->view().skill_menu.selected(), kSkillMenuToggle);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_TRUE(state_->character.SkillToggledOn("Righteously Indignant"));
@@ -893,7 +741,7 @@ TEST_F(TuiControllerTest, TheSwitchThrowsAndTheMenuCloses) {
 TEST_F(TuiControllerTest, AnUnboughtToggleCannotBeSwitchedOn) {
   controller_->OpenSkillMenu(RighteouslyIndignant());
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(controller_->skill_menu().selected(), kSkillMenuClose);
+  EXPECT_EQ(controller_->view().skill_menu.selected(), kSkillMenuClose);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_FALSE(state_->character.SkillToggledOn("Righteously Indignant"));
@@ -936,9 +784,9 @@ TEST_F(TuiControllerTest, AFreshSkillCardStartsAtTheTop) {
   Skill skill = SlashBlast();
   ASSERT_TRUE(state_->character.LearnSkill(skill, 3));
   controller_->OpenSkillInspect(skill);
-  skill_inspect_screen_.SetSkills({{{&skill, 3, 0}, {}}});
+  panels_->skill_inspect_screen.SetSkills({{{&skill, 3, 0}, {}}});
   // Small enough that there is room to scroll.
-  skill_inspect_screen_.SetSize(60, 6);
+  panels_->skill_inspect_screen.SetSize(60, 6);
 
   std::string head = RenderSkillCard();
   controller_->OnEvent(ftxui::Event::ArrowDown);
@@ -1026,7 +874,7 @@ class HexaStatMenuTest : public TuiControllerTest {
   }
 
   std::string RenderHexaMenu() {
-    ftxui::Element menu = controller_->hexa_menu().Render(0, 0);
+    ftxui::Element menu = controller_->view().hexa_menu.Render(0, 0);
     ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(menu));
     ftxui::Render(screen, menu);
     return ScreenText(screen);
@@ -1073,7 +921,7 @@ TEST_F(HexaStatMenuTest, ActivateIsGreyWithoutThePrice) {
   state_->character.AddSolErdaEnergy(6'000);
   state_->character.AddSolErdaFragments(9);
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
   Press(ftxui::Event::ArrowUp);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -1105,7 +953,7 @@ TEST_F(HexaStatMenuTest, AnOpenNodeOffersInspectThenEnhance) {
   EXPECT_LT(menu.find("Inspect"), menu.find("Enhance"));
   EXPECT_LT(menu.find("Enhance"), menu.find("Change Stats"));
   EXPECT_LT(menu.find("Change Stats"), menu.find("Reset"));
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuInspect);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuInspect);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kHexaStatInspect);
   Press(ftxui::Event::Return);
@@ -1128,15 +976,15 @@ TEST_F(HexaStatMenuTest, EnhanceAsksPaysAndLightsTheRaisedStat) {
   Press(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kHexaStatEnhance);
   Press(ftxui::Event::Return);
-  ASSERT_TRUE(controller_->hexa_enhance_panel().confirm_open());
+  ASSERT_TRUE(panels_->hexa_enhance.confirm_open());
   EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 0);
   Press(ftxui::Event::Return);  // [Confirm]
   EXPECT_EQ(controller_->screen(), kHexaStatEnhance);
   EXPECT_EQ(HexaStatNodeLevels(state_->character.hexa_stats().nodes(0)), 1);
   EXPECT_EQ(state_->character.sol_erda_fragments(), 10);
-  EXPECT_TRUE(controller_->hexa_enhance_panel().lit().has_value());
+  EXPECT_TRUE(panels_->hexa_enhance.lit().has_value());
   controller_->AdvanceHexaEnhance(4.1);
-  EXPECT_FALSE(controller_->hexa_enhance_panel().lit().has_value());
+  EXPECT_FALSE(panels_->hexa_enhance.lit().has_value());
   // 10 left covers one more; then the purse is spent and Enter leaves.
   Press(ftxui::Event::Return);
   Press(ftxui::Event::Return);
@@ -1153,7 +1001,7 @@ TEST_F(HexaStatMenuTest, EnhanceIsGreyWithoutThePrice) {
       HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown);
-  EXPECT_NE(controller_->hexa_menu().selected(), kHexaStatMenuAction);
+  EXPECT_NE(controller_->view().hexa_menu.selected(), kHexaStatMenuAction);
 }
 
 // Reset is grey below ten levels; past them it asks, on Cancel, and clears
@@ -1165,7 +1013,7 @@ TEST_F(HexaStatMenuTest, ResetWaitsForTenLevelsAndAsks) {
       HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown, 2);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
 
   HexaStats stats = state_->character.hexa_stats();
   stats.mutable_nodes(0)->set_primary_level(4);
@@ -1174,7 +1022,7 @@ TEST_F(HexaStatMenuTest, ResetWaitsForTenLevelsAndAsks) {
   ASSERT_TRUE(state_->character.SetHexaStats(stats));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown, 2);
-  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuReset);
+  ASSERT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuReset);
   Press(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kHexaStatResetConfirm);
   Press(ftxui::Event::Return);  // [Cancel], where it starts
@@ -1198,10 +1046,10 @@ TEST_F(HexaStatMenuTest, ChangeStatsKeepsTheLevels) {
   ASSERT_TRUE(state_->character.SetHexaStats(stats));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown);  // past Enhance, grey with no Fragments
-  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuChange);
+  ASSERT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuChange);
   Press(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kHexaStatActivate);
-  ASSERT_TRUE(controller_->hexa_activate_panel().changing());
+  ASSERT_TRUE(panels_->hexa_activate.changing());
   Press(ftxui::Event::Return);  // the main stat's dropdown, on Boss Damage
   Press(ftxui::Event::ArrowUp);
   Press(ftxui::Event::Return);  // Crit Damage
@@ -1225,7 +1073,7 @@ TEST_F(HexaStatMenuTest, AMembersNodeOffersInspect) {
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/true);
   EXPECT_NE(RenderHexaMenu().find("Inspect"), std::string::npos);
   EXPECT_EQ(RenderHexaMenu().find("Activate"), std::string::npos);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kPlayerInspect);
 }
@@ -1255,7 +1103,7 @@ TEST_F(TuiControllerTest, TheBuffMenuOpensOnInspectAndReadsTheCard) {
   LevelTo(kConsumableUnlockLevel);
   controller_->OpenBuffMenu(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
   EXPECT_EQ(controller_->screen(), kBuffMenu);
-  EXPECT_EQ(controller_->buff_type(),
+  EXPECT_EQ(controller_->view().buff_type,
             CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Enable -> Inspect
   controller_->OnEvent(ftxui::Event::Return);
@@ -1334,7 +1182,7 @@ TEST_F(TuiControllerTest, CloseAndEscapeBothLeaveTheBuffMenu) {
 TEST_F(TuiControllerTest, OpenJobMenuFloatsTheMenuAndNotTheConfirmation) {
   controller_->OpenJobMenu(JOB_ROGUE);
   EXPECT_EQ(controller_->screen(), kJobMenu);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
 }
 
 // --- the preset menu ---
@@ -1358,12 +1206,12 @@ TEST_F(TuiControllerTest, TheMenuPutsAPresetInUse) {
 TEST_F(TuiControllerTest, UseIsDimmedWhereItWouldDoNothing) {
   LevelTo(kHyperStatUnlockLevel);
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kFirst);
-  EXPECT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  EXPECT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
 
   state_->account.SetAutoswapPresets(true);
   state_->MirrorAccount();
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kThird);
-  EXPECT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  EXPECT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
 }
 
 TEST_F(TuiControllerTest, MoveSwapsThePresetsAndWhatIsInUseWithThem) {
@@ -1374,11 +1222,11 @@ TEST_F(TuiControllerTest, MoveSwapsThePresetsAndWhatIsInUseWithThem) {
 
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kFirst);
   // Use is dimmed on the preset already in use, so the menu opens on Move.
-  ASSERT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  ASSERT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kPresetMove);
   // It starts on the preset the menu named, so a swap needs a step first.
-  EXPECT_EQ(controller_->preset_move_row(), 0);
+  EXPECT_EQ(controller_->view().preset_move_row, 0);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
@@ -1407,7 +1255,7 @@ TEST_F(TuiControllerTest, CancelAndEscapeBothLeaveTheMoveAlone) {
   for (int i = 0; i < kNumStatPresets; ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
-  EXPECT_EQ(controller_->preset_move_row(), kNumStatPresets);
+  EXPECT_EQ(controller_->view().preset_move_row, kNumStatPresets);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_EQ(state_->character.hyper_stat_level(HYPER_STAT_FIELD_STR,
@@ -1434,7 +1282,7 @@ TEST_F(TuiControllerTest, TheJobMenusSecondEntryTakesTheAdvancement) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Advance
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kJobAdvance);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
   // It is still the same confirmation, still starting on Cancel.
   EXPECT_EQ(state_->character.proto().job(), JOB_SWORDMAN);
 }
@@ -1469,7 +1317,7 @@ TEST_F(TuiControllerTest, TheJobInspectScreenReadsAndGoesBackToTheMenu) {
 TEST_F(TuiControllerTest, OpenJobAdvanceFloatsTheConfirmation) {
   controller_->OpenJobAdvance(JOB_ROGUE);
   EXPECT_EQ(controller_->screen(), kJobAdvance);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
 }
 
 // The prompt starts on Cancel, so a stray Enter backs out rather than picking a
@@ -1811,17 +1659,17 @@ TEST_F(TuiControllerTest, AnInspectScreenOpensOnItsLeftHalf) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
-  inspect_panel_.SetItem(controller_->scroll_item());
-  inspect_panel_.SetMaxRows(4);
-  inspect_panel_.RenderItemOnly();
+  panels_->inspect.SetItem(controller_->upgrade_item());
+  panels_->inspect.SetMaxRows(4);
+  panels_->inspect.RenderItemOnly();
   controller_->OnEvent(ftxui::Event::Tab);
-  ASSERT_TRUE(controller_->right_card_focused());
+  ASSERT_TRUE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Escape);     // back to the item menu
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kInspect);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // The scroll list keeps the arrows until Tab moves them to the card, and Tab
@@ -1835,20 +1683,20 @@ TEST_F(TuiControllerTest, TabOnTheScrollScreenMovesToTheCard) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kScrollSelect);
-  ASSERT_FALSE(controller_->right_card_focused());
+  ASSERT_FALSE(controller_->view().right_card_focused);
 
   // Short enough that the card has something to scroll, and drawn once so it
   // knows its size. Tui does this every frame; nothing renders in a controller
   // test.
-  inspect_panel_.SetItem(controller_->scroll_item());
-  inspect_panel_.SetMaxRows(4);
-  inspect_panel_.RenderItemOnly();
+  panels_->inspect.SetItem(controller_->upgrade_item());
+  panels_->inspect.SetMaxRows(4);
+  panels_->inspect.RenderItemOnly();
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   EXPECT_EQ(controller_->screen(), kScrollSelect);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // A card that fits is still a Tab stop, and Shift+Tab cycles the same two in
@@ -1861,14 +1709,14 @@ TEST_F(TuiControllerTest, ShiftTabOnTheScrollScreenCyclesThroughACardThatFits) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
-  inspect_panel_.SetItem(controller_->scroll_item());
-  inspect_panel_.SetMaxRows(40);
-  inspect_panel_.RenderItemOnly();
+  panels_->inspect.SetItem(controller_->upgrade_item());
+  panels_->inspect.SetMaxRows(40);
+  panels_->inspect.RenderItemOnly();
 
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // --- Unequip ---
@@ -1926,11 +1774,11 @@ TEST_F(TuiControllerTest, ScrollingTheWornSwordShowsTheResult) {
                 .scroll_stats()
                 .attack(),
             5);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Test Scroll");
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Test Scroll");
   // sword_ has 3 upgrade slots and the two built in; one was used.
-  EXPECT_EQ(controller_->scroll_result().slots_remaining, 4);
+  EXPECT_EQ(controller_->view().scroll_result.slots_remaining, 4);
 }
 
 TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
@@ -1943,7 +1791,7 @@ TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
   controller_->OnEvent(ftxui::Event::Return);  // pick Scroll, which has no slot
 
   EXPECT_EQ(controller_->screen(), kScrollResult);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollNoSlots);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollNoSlots);
 }
 
 // Not refused as slotless: it is the one scroll for an item with none left.
@@ -1966,8 +1814,8 @@ TEST_F(TuiControllerTest, AnInnocenceScrollUndoesEveryScrollAndKeepsTheStars) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  ASSERT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Innocence");
+  ASSERT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Innocence");
   const Equip& after =
       state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->equip_state();
   EXPECT_EQ(after.remaining_upgrade_slots(), 3);
@@ -1997,7 +1845,7 @@ TEST_F(TuiControllerTest, StarForceOpensOnceTheSlotsAreSpent) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Star Force
-  EXPECT_EQ(equip_panel_->menu().selected(), kGearMenuStarForce);
+  EXPECT_EQ(panels_->equipped.menu().selected(), kGearMenuStarForce);
 }
 
 TEST_F(TuiControllerTest, EnterOnAResultReturnsToSelect) {
@@ -2052,7 +1900,7 @@ TEST_F(TuiControllerTest, ScrollingAPetSpendsOneOfItsScrolls) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
   EXPECT_EQ(state_->character.CountItem("Pet Scroll"), 1);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 100);
   const EquipStats& gained = state_->character.equipped()
@@ -2083,11 +1931,11 @@ TEST_F(TuiControllerTest, TheLastHeldScrollLeavesTheList) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  ASSERT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
+  ASSERT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
   EXPECT_EQ(state_->character.CountItem("Magical"), 0);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kScrollSelect);
-  EXPECT_EQ(scroll_panel_->selected_scroll().name(), "Test Scroll");
+  EXPECT_EQ(panels_->scroll.selected_scroll().name(), "Test Scroll");
 }
 
 // Pin is the second entry of the row's menu, and the pin is stored on the
@@ -2100,16 +1948,16 @@ TEST_F(TuiControllerTest, PinningFromTheMenuMarksTheCharacter) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // onto Pin
   controller_->OnEvent(ftxui::Event::Return);
 
-  EXPECT_TRUE(scroll_panel_->SelectedIsPinned());
+  EXPECT_TRUE(panels_->scroll.SelectedIsPinned());
   EXPECT_TRUE(
-      state_->character.ScrollPinned(scroll_panel_->PinKeyOfSelected()));
+      state_->character.ScrollPinned(panels_->scroll.PinKeyOfSelected()));
   EXPECT_EQ(controller_->screen(), kScrollSelect) << "still on the list";
 
   // The same entry removes it.
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(scroll_panel_->SelectedIsPinned());
+  EXPECT_FALSE(panels_->scroll.SelectedIsPinned());
 }
 
 // Close leaves the menu without changing anything.
@@ -2123,9 +1971,9 @@ TEST_F(TuiControllerTest, CloseLeavesTheMenuWithoutScrolling) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Close
   controller_->OnEvent(ftxui::Event::Return);
 
-  EXPECT_FALSE(scroll_panel_->IsMenuOpen());
-  EXPECT_FALSE(scroll_panel_->IsConfirming());
-  EXPECT_FALSE(scroll_panel_->SelectedIsPinned());
+  EXPECT_FALSE(panels_->scroll.IsMenuOpen());
+  EXPECT_FALSE(panels_->scroll.IsConfirming());
+  EXPECT_FALSE(panels_->scroll.SelectedIsPinned());
   EXPECT_EQ(controller_->screen(), kScrollSelect);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 100);
 }
@@ -2137,10 +1985,10 @@ TEST_F(TuiControllerTest, EscapeClosesTheRowMenuAndStaysOnTheList) {
 
   controller_->OpenEquipMenu();
   OpenScrollRowMenu();
-  ASSERT_TRUE(scroll_panel_->IsMenuOpen());
+  ASSERT_TRUE(panels_->scroll.IsMenuOpen());
 
   controller_->OnEvent(ftxui::Event::Escape);
-  EXPECT_FALSE(scroll_panel_->IsMenuOpen());
+  EXPECT_FALSE(panels_->scroll.IsMenuOpen());
   EXPECT_EQ(controller_->screen(), kScrollSelect);
 
   // A second Escape does leave, now that nothing is over the list.
@@ -2158,7 +2006,7 @@ TEST_F(TuiControllerTest, AFailedScrollStillCosts) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollFail);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollFail);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 95);
 }
 
@@ -2172,7 +2020,7 @@ TEST_F(TuiControllerTest, ScrollingWithoutTheTracesIsRefused) {
 
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
-  ASSERT_TRUE(scroll_panel_->IsConfirming());
+  ASSERT_TRUE(panels_->scroll.IsConfirming());
 
   EXPECT_EQ(controller_->screen(), kScrollSelect);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 4);
@@ -2220,9 +2068,9 @@ TEST_F(TuiControllerTest, BagScrollAppliesScrollToInventory) {
   const EquipInstance* item = state_->character.inventory().equip_instance(0);
   ASSERT_NE(item, nullptr);
   EXPECT_EQ(item->equip_state().scroll_stats().attack(), 5);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Test Scroll");
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Test Scroll");
 }
 
 TEST_F(TuiControllerTest, BagScrollWithNoSlotsShowsThatOutcome) {
@@ -2234,7 +2082,7 @@ TEST_F(TuiControllerTest, BagScrollWithNoSlotsShowsThatOutcome) {
   controller_->OnEvent(ftxui::Event::Return);  // pick Scroll, which has no slot
 
   EXPECT_EQ(controller_->screen(), kScrollResult);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollNoSlots);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollNoSlots);
 }
 
 // --- Hammer via equip panel ---
@@ -2270,7 +2118,7 @@ TEST_F(TuiControllerTest, AHammerFromTheMenuWinsTheFirstStage) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   ASSERT_EQ(controller_->screen(), kHammerResult);
-  EXPECT_EQ(controller_->hammer_result().outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(controller_->view().hammer_result.outcome, RollOutcome::kSucceeded);
   EXPECT_EQ(state_->character.CountItem(hammer), 0);
   EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_BELT)
                 ->equip_state()
@@ -2299,7 +2147,7 @@ TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
   life.mutable_grindstone()->set_chance_per_stone(1.0);
   life.mutable_grindstone()->set_max_stones(10);
   state_->items["grindstone_of_life"] = life;
-  equip_panel_->UseItems(&state_->items);
+  panels_->equipped.UseItems(&state_->items);
   state_->character.AddItem(life, 1);
   state_->character.PickUp(
       std::make_unique<EquipInstance>(state_->equips.at("cont4")));
@@ -2315,8 +2163,8 @@ TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   ASSERT_EQ(controller_->screen(), kPolishResult);
-  EXPECT_EQ(controller_->polish_result().outcome, RollOutcome::kSucceeded);
-  EXPECT_EQ(controller_->polish_result().level_before, 4);
+  EXPECT_EQ(controller_->view().polish_result.outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(controller_->view().polish_result.level_before, 4);
   EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_CONT_RING)
                 ->name(),
             "Continuous Ring Lv. 5");
@@ -2372,8 +2220,8 @@ TEST_F(TuiControllerTest, ConfirmingAStarForceOpensTheResultNamingTheEquip) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   EXPECT_EQ(controller_->screen(), kStarForceResult);
-  EXPECT_EQ(controller_->star_force_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->star_force_result().stars_before, 0);
+  EXPECT_EQ(controller_->view().star_force_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().star_force_result.stars_before, 0);
 }
 
 TEST_F(TuiControllerTest, EnterOnASuccessReturnsToStarForce) {
@@ -2393,7 +2241,7 @@ TEST_F(TuiControllerTest, EnterOnASuccessReturnsToStarForce) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   // If the item wasn't destroyed, dismissing the result returns to kStarForce.
-  if (controller_->star_force_result().outcome != kStarForceDestroy) {
+  if (controller_->view().star_force_result.outcome != kStarForceDestroy) {
     controller_->OnEvent(ftxui::Event::Return);
     EXPECT_EQ(controller_->screen(), kStarForce);
   }
@@ -2412,12 +2260,12 @@ TEST_F(TuiControllerTest, TabOnStarForceMovesBetweenTheCards) {
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);  // enter kStarForce
   ASSERT_EQ(controller_->screen(), kStarForce);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused()) << "and back round";
+  EXPECT_FALSE(controller_->view().right_card_focused) << "and back round";
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowUp);
   EXPECT_EQ(controller_->screen(), kStarForce)
@@ -2437,7 +2285,7 @@ TEST_F(TuiControllerTest, CubingActionGoesToTheCubingScreen) {
   controller_->OnEvent(ftxui::Event::Return);
 
   EXPECT_EQ(controller_->screen(), kCubing);
-  EXPECT_EQ(controller_->cube_item(),
+  EXPECT_EQ(controller_->upgrade_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -2578,11 +2426,11 @@ TEST_F(TuiControllerTest, ASoulCostsTenShardsAndStaysOpen) {
       << "the worn totals follow the weapon";
   controller_->OnEvent(ftxui::Event::Return);  // another
   EXPECT_EQ(state_->character.currencies().Count(shard.name()), 5);
-  EXPECT_TRUE(soul_panel_.IsConfirming());
+  EXPECT_TRUE(panels_->soul.IsConfirming());
   controller_->OnEvent(
       ftxui::Event::Return);  // Cancel, now the shards are short
   EXPECT_EQ(state_->character.currencies().Count(shard.name()), 5);
-  EXPECT_FALSE(soul_panel_.IsConfirming());
+  EXPECT_FALSE(panels_->soul.IsConfirming());
   EXPECT_EQ(controller_->screen(), kSouling);
 }
 
@@ -2603,11 +2451,11 @@ TEST_F(TuiControllerTest, FlameDeltaPricesAfterAgainstTheItemsLines) {
   FlameLine* line = attack.Add();
   line->set_stat(FLAME_STAT_ATTACK);
   line->set_tier(7);
-  flame_panel_.SetAfter(attack);
+  panels_->flame.SetAfter(attack);
   ASSERT_TRUE(controller_->flame_delta().has_value());
   EXPECT_GT(*controller_->flame_delta(), 0);
 
-  flame_panel_.SetAfter(FlameLines());
+  panels_->flame.SetAfter(FlameLines());
   EXPECT_EQ(controller_->flame_delta(), 0) << "an empty roll changes nothing";
 }
 
@@ -2636,21 +2484,21 @@ TEST_F(TuiControllerTest, CubeDeltaPricesAfterOnTheCubesTrack) {
   WalkGearMenuTo(kGearMenuCube);
   controller_->OnEvent(ftxui::Event::Return);  // the screen
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(cube_panel_.selected_cube(), CubeType::kBlack);
+  ASSERT_EQ(panels_->cube.selected_cube(), CubeType::kBlack);
   EXPECT_FALSE(controller_->cube_delta().has_value()) << "no roll yet";
-  cube_panel_.SetAfter(attack);
+  panels_->cube.SetAfter(attack);
   EXPECT_EQ(controller_->cube_delta(), 0) << "the same main lines";
-  cube_panel_.SetAfter(Potential());
+  panels_->cube.SetAfter(Potential());
   ASSERT_TRUE(controller_->cube_delta().has_value());
   EXPECT_LT(*controller_->cube_delta(), 0) << "losing the main lines";
 
-  cube_panel_.TakeAfter();
-  for (int i = 0; i < 4 && cube_panel_.selected_cube() != CubeType::kWhite;
+  panels_->cube.TakeAfter();
+  for (int i = 0; i < 4 && panels_->cube.selected_cube() != CubeType::kWhite;
        ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
-  ASSERT_EQ(cube_panel_.selected_cube(), CubeType::kWhite);
-  cube_panel_.SetAfter(attack);
+  ASSERT_EQ(panels_->cube.selected_cube(), CubeType::kWhite);
+  panels_->cube.SetAfter(attack);
   ASSERT_TRUE(controller_->cube_delta().has_value());
   EXPECT_GT(*controller_->cube_delta(), 0) << "added as bonus lines";
 }
@@ -2670,7 +2518,7 @@ TEST_F(TuiControllerTest, RedCubeDeltaIsEverythingRolledSinceOpening) {
   controller_->OpenEquipMenu();
   WalkGearMenuTo(kGearMenuCube);
   controller_->OnEvent(ftxui::Event::Return);  // the screen
-  ASSERT_EQ(cube_panel_.selected_cube(), CubeType::kRed);
+  ASSERT_EQ(panels_->cube.selected_cube(), CubeType::kRed);
   controller_->OnEvent(ftxui::Event::Return);  // the question
   ASSERT_TRUE(controller_->cube_running().start.has_value());
   const int64_t start = *controller_->cube_running().start;
@@ -2750,22 +2598,22 @@ TEST_F(TuiControllerTest, BlackFlamesChangeNothingUntilKept) {
   WalkGearMenuTo(kGearMenuFlame);
   controller_->OnEvent(ftxui::Event::Return);     // the screen
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Black, under Burning
-  ASSERT_EQ(flame_panel_.selected_flame(), FlameType::kBlack);
+  ASSERT_EQ(panels_->flame.selected_flame(), FlameType::kBlack);
   controller_->OnEvent(ftxui::Event::Return);  // the question
   controller_->OnEvent(ftxui::Event::Return);  // a roll
   EXPECT_EQ(state_->character.meso(), 4 * cost);
-  ASSERT_TRUE(flame_panel_.after().has_value());
+  ASSERT_TRUE(panels_->flame.after().has_value());
   EXPECT_EQ(worn.equip_state().flame_size(), 0);
-  for (const FlameLine& line : *flame_panel_.after()) {
+  for (const FlameLine& line : *panels_->flame.after()) {
     EXPECT_GE(line.tier(), 4);
   }
 
-  const FlameLines kept = *flame_panel_.after();
+  const FlameLines kept = *panels_->flame.after();
   controller_->OnEvent(ftxui::Event::ArrowUp);     // Keep ↑
   controller_->OnEvent(ftxui::Event::ArrowRight);  // Keep ↓
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(LinesText(worn.equip_state().flame()), LinesText(kept));
-  EXPECT_FALSE(flame_panel_.after().has_value());
+  EXPECT_FALSE(panels_->flame.after().has_value());
 }
 
 // The Black Cube rolls into After and charges, but the item changes only on
@@ -2783,32 +2631,32 @@ TEST_F(TuiControllerTest, TheBlackCubeChangesNothingUntilKept) {
   WalkGearMenuTo(kGearMenuCube);
   controller_->OnEvent(ftxui::Event::Return);     // the screen
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Black, under Red
-  ASSERT_EQ(cube_panel_.selected_cube(), CubeType::kBlack);
+  ASSERT_EQ(panels_->cube.selected_cube(), CubeType::kBlack);
   controller_->OnEvent(ftxui::Event::Return);  // the question
   const int64_t meso = state_->character.meso();
   controller_->OnEvent(ftxui::Event::Return);  // a roll
   EXPECT_EQ(state_->character.meso(), meso - kBlackCubeCost);
-  ASSERT_TRUE(cube_panel_.after().has_value());
+  ASSERT_TRUE(panels_->cube.after().has_value());
   EXPECT_EQ(worn.potential().rank(), POTENTIAL_RANK_UNSPECIFIED);
 
   controller_->OnEvent(ftxui::Event::ArrowUp);  // Keep ↑
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(cube_panel_.after().has_value());
+  EXPECT_FALSE(panels_->cube.after().has_value());
   EXPECT_EQ(worn.potential().rank(), POTENTIAL_RANK_UNSPECIFIED);
 
   controller_->OnEvent(ftxui::Event::Return);  // a roll: Rare, from nothing
-  for (int i = 0; i < 200 && cube_panel_.after()->rank() == POTENTIAL_RANK_RARE;
-       ++i) {
+  for (int i = 0;
+       i < 200 && panels_->cube.after()->rank() == POTENTIAL_RANK_RARE; ++i) {
     controller_->OnEvent(ftxui::Event::Return);
   }
-  ASSERT_EQ(cube_panel_.after()->rank(), POTENTIAL_RANK_EPIC);
+  ASSERT_EQ(panels_->cube.after()->rank(), POTENTIAL_RANK_EPIC);
   EXPECT_EQ(CubeQuestionColor(), kYellow);
   for (int i = 0; i < 20; ++i) {
     controller_->OnEvent(ftxui::Event::Return);
-    EXPECT_GE(cube_panel_.after()->rank(), POTENTIAL_RANK_EPIC)
+    EXPECT_GE(panels_->cube.after()->rank(), POTENTIAL_RANK_EPIC)
         << "rolls go on from After";
   }
-  const Potential kept = *cube_panel_.after();
+  const Potential kept = *panels_->cube.after();
   controller_->OnEvent(ftxui::Event::ArrowRight);  // Cancel
   controller_->OnEvent(ftxui::Event::ArrowUp);     // Keep ↓
   controller_->OnEvent(ftxui::Event::Return);
@@ -2846,7 +2694,7 @@ TEST_F(TuiControllerTest, BagStarForceAttemptGoesToStarForceResult) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   EXPECT_EQ(controller_->screen(), kStarForceResult);
-  EXPECT_EQ(controller_->star_force_result().equip_name, "Sword");
+  EXPECT_EQ(controller_->view().star_force_result.equip_name, "Sword");
 }
 
 // --- inspect_item accessor ---
@@ -2887,7 +2735,7 @@ TEST_F(TuiControllerTest, EquipScrollResolvesTheWornItem) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
 
-  EXPECT_EQ(controller_->scroll_item(),
+  EXPECT_EQ(controller_->upgrade_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
 }
 
@@ -2937,22 +2785,22 @@ TEST_F(TuiControllerTest, RecoveringATraceEndsOnAResultThatCloses) {
   // A trace has only Inspect and Recover, so the test moves to the entry rather
   // than counting.
   controller_->OpenInventoryMenu();
-  for (int i = 0; i < 8 && inventory_panel_->menu().selected() != kMenuRecover;
+  for (int i = 0; i < 8 && panels_->inventory.menu().selected() != kMenuRecover;
        ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
-  ASSERT_EQ(inventory_panel_->menu().selected(), kMenuRecover);
+  ASSERT_EQ(panels_->inventory.menu().selected(), kMenuRecover);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kTraceRecover);
 
   controller_->OnEvent(ftxui::Event::Return);  // open the confirm bar
   controller_->OnEvent(ftxui::Event::Return);  // confirm
   ASSERT_EQ(controller_->screen(), kTraceRecoverResult);
-  EXPECT_TRUE(controller_->notice_prompt().open());
+  EXPECT_TRUE(controller_->view().notice_prompt.open());
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(controller_->notice_prompt().open());
+  EXPECT_FALSE(controller_->view().notice_prompt.open());
 }
 
 // Two cards and a tab row: Tab picks which card the arrows scroll, and the tabs
@@ -2965,18 +2813,18 @@ TEST_F(TuiControllerTest, TabOnTheRecoverScreenMovesBetweenTheCards) {
   BagASword();
 
   controller_->OpenInventoryMenu();
-  for (int i = 0; i < 8 && inventory_panel_->menu().selected() != kMenuRecover;
+  for (int i = 0; i < 8 && panels_->inventory.menu().selected() != kMenuRecover;
        ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kTraceRecover);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused()) << "and back round";
+  EXPECT_FALSE(controller_->view().right_card_focused) << "and back round";
   EXPECT_EQ(controller_->screen(), kTraceRecover) << "Tab does not leave";
 }
 
@@ -3314,11 +3162,11 @@ TEST_F(TuiControllerTest, OpeningABoxTradesOneBoxForThePick) {
   OpenBagTab(kEtcTab);
   inventory_component_->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> stack
   inventory_component_->OnEvent(ftxui::Event::Return);     // the stack menu
-  ASSERT_EQ(inventory_panel_->menu().selected(), kStackOpen)
+  ASSERT_EQ(panels_->inventory.menu().selected(), kStackOpen)
       << "Open sits first, above Inspect";
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBoxOpen);
-  EXPECT_EQ(controller_->box_panel().selected()->name, "Frozen Sword");
+  EXPECT_EQ(panels_->box.selected()->name, "Frozen Sword");
 
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBoxMenu);
@@ -3359,7 +3207,7 @@ TEST_F(TuiControllerTest, ARingBoxNamesTheRingItGave) {
   OpenBagTab(kEtcTab);
   inventory_component_->OnEvent(ftxui::Event::ArrowDown);  // tab bar -> stack
   inventory_component_->OnEvent(ftxui::Event::Return);     // the stack menu
-  ASSERT_EQ(inventory_panel_->menu().selected(), kStackOpen);
+  ASSERT_EQ(panels_->inventory.menu().selected(), kStackOpen);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBoxOpen);
   controller_->OnEvent(ftxui::Event::Return);
@@ -3368,7 +3216,7 @@ TEST_F(TuiControllerTest, ARingBoxNamesTheRingItGave) {
   controller_->OnEvent(ftxui::Event::Return);  // [Confirm]
   ASSERT_EQ(controller_->screen(), kBoxResult);
   EXPECT_EQ(
-      controller_->notice_lines(),
+      controller_->view().notice_lines,
       (std::vector<std::string>{"You received a", "Ring of Restraint Lv. 4."}));
   EXPECT_EQ(state_->character.CountItem(box), 0);
   controller_->OnEvent(ftxui::Event::Return);
@@ -3407,9 +3255,8 @@ TEST_F(TuiControllerTest, InspectingABoxRowSpendsNothing) {
   ASSERT_EQ(controller_->screen(), kBoxMenu);
   controller_->OnEvent(ftxui::Event::Return);  // Inspect, the first entry
   ASSERT_EQ(controller_->screen(), kBoxInspect);
-  ASSERT_NE(controller_->box_panel().selected_equip(), nullptr);
-  EXPECT_EQ(controller_->box_panel().selected_equip()->name(),
-            "Ring of Restraint Lv. 3");
+  ASSERT_NE(panels_->box.selected_equip(), nullptr);
+  EXPECT_EQ(panels_->box.selected_equip()->name(), "Ring of Restraint Lv. 3");
   EXPECT_FALSE(controller_->comparison_slots().worn.empty())
       << "compared against the ring slots";
   controller_->OnEvent(ftxui::Event::Escape);
@@ -3420,7 +3267,7 @@ TEST_F(TuiControllerTest, InspectingABoxRowSpendsNothing) {
   controller_->OnEvent(ftxui::Event::ArrowUp);  // wraps to Close
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBoxOpen);
-  EXPECT_FALSE(controller_->box_panel().menu_open());
+  EXPECT_FALSE(panels_->box.menu_open());
   EXPECT_EQ(state_->character.CountItem(box), 1);
 }
 
@@ -3560,7 +3407,7 @@ TEST_F(TuiControllerTest, OpenMapSelectStartsOnTheMapBeingFarmed) {
   controller_->OpenMapSelect();
 
   EXPECT_EQ(controller_->screen(), kMapSelect);
-  EXPECT_EQ(map_select_panel_->selected_map(), "cave");
+  EXPECT_EQ(panels_->map_select.selected_map(), "cave");
 }
 
 // Enter opens the map's menu, which starts on Move, so travelling is Enter
@@ -3593,12 +3440,12 @@ TEST_F(TuiControllerTest, InspectInTheMapMenuOpensTheMobsOfThatMap) {
   EXPECT_EQ(controller_->screen(), kMobInspect);
   // Viewed, not travelled to.
   EXPECT_EQ(state_->current_map, "cave");
-  EXPECT_FALSE(mob_inspect_panel_->selected_mob().empty());
+  EXPECT_FALSE(panels_->mob_inspect.selected_mob().empty());
 
   // Escape returns to the list it was opened from, not to the game.
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMapSelect);
-  EXPECT_EQ(map_select_panel_->selected_map(), "field");
+  EXPECT_EQ(panels_->map_select.selected_map(), "field");
 }
 
 TEST_F(TuiControllerTest, CloseAndEscapeLeaveTheMapMenuAlone) {
@@ -3625,10 +3472,10 @@ TEST_F(TuiControllerTest, LeftAndRightInMapSelectChangeTheLevelBand) {
   controller_->OpenMapSelect();
   controller_->OnEvent(ftxui::Event::ArrowUp);     // field is row 0 -> the bar
   controller_->OnEvent(ftxui::Event::ArrowRight);  // 1-10 -> 11-30
-  EXPECT_EQ(map_select_panel_->selected_map(), "temple");
+  EXPECT_EQ(panels_->map_select.selected_map(), "temple");
 
   controller_->OnEvent(ftxui::Event::ArrowLeft);  // back down
-  EXPECT_EQ(map_select_panel_->selected_map(), "field");
+  EXPECT_EQ(panels_->map_select.selected_map(), "field");
 }
 
 // Enter works in the list. On the tab bar it does nothing, since the bar isn't
@@ -3681,203 +3528,51 @@ TEST_F(TuiControllerTest, MapSelectSwallowsMainScreenKeys) {
 TEST_F(TuiControllerTest, TheRightHandPanelsArriveWithTheirLevels) {
   // The fixture levels past both while earning SP, so this builds a new
   // character at each level rather than levelling up to it.
-  GameState fresh({}, {}, {}, {}, {});
-  ASSERT_EQ(fresh.character.proto().level(), 1);
+  StartFresh(kCharPanel);
 
-  CharacterPanel chars(fresh.character, fresh.account, panel_focus_,
-                       fresh.skills);
-  EquippedPanel equip(fresh.character, fresh.account, panel_focus_);
-  InventoryPanel bag(fresh.character, fresh.account, panel_focus_);
-  ScrollPanel scroll(fresh.character, no_scrolls_);
-  StarForcePanel star;
-  TraceRecoverPanel trace(fresh.character);
-  SellPanel sell;
-  SellEquipPanel sell_equip;
-  MultiSellPanel multi_sell(fresh.character, fresh.account);
-  MapSelectPanel maps(fresh);
-  MobInspectPanel mobs(fresh);
-  BossSelectPanel bosses(fresh);
-  PartySelectPanel party;
-  PlayerListPanel players;
-  PlayerInspectPanel player_inspect(fresh);
-  TradePanel trade(fresh.character, fresh.account);
-  ShopPanel shop(fresh.character, fresh.equips, fresh.items);
-  BuyPanel buy;
-  BankPanel bank(fresh.character, fresh.account, fresh.items);
-  LinkSkillPanel links(fresh.character, fresh.skills);
-  JobInspectPanel jobs(fresh.skills);
-  SkillInspectScreen skill_card;
-  BuffInfoPanel buffs;
-  InspectPanel item_card;
-  InspectPanel trace_card;
-  InspectPanel worn_card;
-  CubePanel cube;
-  FlamePanel flame;
-  SoulPanel soul;
-  int focus = kCharPanel;
-  BattleAnalysis analysis;
-  MenuPanel menu(fresh, analysis, focus);
-  KeyMap keys(fresh.account.mutable_keybinds());
-  KeybindsPanel keybinds(keys);
-  OptionsPanel options(fresh.account);
-  MusicPlayer player(MusicPlayer::Backend::kNull);
-  std::mt19937 music_rng(1);
-  MusicDirector director(player, music_rng);
-  JukeboxPanel jukebox(fresh, director, fresh.account);
-  TuiController controller(
-      fresh,
-      Screens{chars,          equip,     bag,        scroll,     item_card,
-              trace_card,     star,      cube,       flame,      soul,
-              trace,          sell,      sell_equip, multi_sell, maps,
-              mobs,           bosses,    party,      players,    trade,
-              player_inspect, worn_card, shop,       buy,        bank,
-              links,          jobs,      skill_card, buffs,      menu,
-              keybinds,       options,   jukebox},
-      analysis, keys, focus);
+  EXPECT_TRUE(controller_->PanelVisible(kCharPanel));
+  EXPECT_TRUE(controller_->PanelVisible(kCombatPanel));
+  EXPECT_FALSE(controller_->PanelVisible(kEquipPanel));
+  EXPECT_FALSE(controller_->PanelVisible(kInventoryPanel));
+  EXPECT_FALSE(controller_->PanelVisible(kMenuPanel));
 
-  EXPECT_TRUE(controller.PanelVisible(kCharPanel));
-  EXPECT_TRUE(controller.PanelVisible(kCombatPanel));
-  EXPECT_FALSE(controller.PanelVisible(kEquipPanel));
-  EXPECT_FALSE(controller.PanelVisible(kInventoryPanel));
-  EXPECT_FALSE(controller.PanelVisible(kMenuPanel));
-
-  while (fresh.character.proto().level() < UnlockLevel(Feature::kEquipped)) {
-    fresh.character.LevelUp();
+  while (state_->character.proto().level() < UnlockLevel(Feature::kEquipped)) {
+    state_->character.LevelUp();
   }
-  EXPECT_TRUE(controller.PanelVisible(kEquipPanel));
-  EXPECT_FALSE(controller.PanelVisible(kInventoryPanel))
+  EXPECT_TRUE(controller_->PanelVisible(kEquipPanel));
+  EXPECT_FALSE(controller_->PanelVisible(kInventoryPanel))
       << "the bag comes a level later";
 
-  fresh.character.LevelUp();
-  EXPECT_TRUE(controller.PanelVisible(kInventoryPanel));
-  EXPECT_FALSE(controller.PanelVisible(kMenuPanel))
+  state_->character.LevelUp();
+  EXPECT_TRUE(controller_->PanelVisible(kInventoryPanel));
+  EXPECT_FALSE(controller_->PanelVisible(kMenuPanel))
       << "the corner menu waits for the hotkeys tip to retire";
 
-  fresh.character.LevelUp();
-  EXPECT_TRUE(controller.PanelVisible(kMenuPanel));
-  EXPECT_FALSE(HotkeysTipVisible(fresh.character, fresh.account))
+  state_->character.LevelUp();
+  EXPECT_TRUE(controller_->PanelVisible(kMenuPanel));
+  EXPECT_FALSE(HotkeysTipVisible(state_->character, state_->account))
       << "the corner holds one or the other, never both";
 }
 
 // Tab cycles through the panels that exist. At level 1 there are two, so the
 // player can never Tab to a panel that isn't on screen.
 TEST_F(TuiControllerTest, TabSkipsThePanelsThatAreNotThereYet) {
-  GameState fresh({}, {}, {}, {}, {});
-  CharacterPanel chars(fresh.character, fresh.account, panel_focus_,
-                       fresh.skills);
-  EquippedPanel equip(fresh.character, fresh.account, panel_focus_);
-  InventoryPanel bag(fresh.character, fresh.account, panel_focus_);
-  ScrollPanel scroll(fresh.character, no_scrolls_);
-  StarForcePanel star;
-  TraceRecoverPanel trace(fresh.character);
-  SellPanel sell;
-  SellEquipPanel sell_equip;
-  MultiSellPanel multi_sell(fresh.character, fresh.account);
-  MapSelectPanel maps(fresh);
-  MobInspectPanel mobs(fresh);
-  BossSelectPanel bosses(fresh);
-  PartySelectPanel party;
-  PlayerListPanel players;
-  PlayerInspectPanel player_inspect(fresh);
-  TradePanel trade(fresh.character, fresh.account);
-  ShopPanel shop(fresh.character, fresh.equips, fresh.items);
-  BuyPanel buy;
-  BankPanel bank(fresh.character, fresh.account, fresh.items);
-  LinkSkillPanel links(fresh.character, fresh.skills);
-  JobInspectPanel jobs(fresh.skills);
-  SkillInspectScreen skill_card;
-  BuffInfoPanel buffs;
-  InspectPanel item_card;
-  InspectPanel trace_card;
-  InspectPanel worn_card;
-  CubePanel cube;
-  FlamePanel flame;
-  SoulPanel soul;
-  int focus = kCharPanel;
-  BattleAnalysis analysis;
-  MenuPanel menu(fresh, analysis, focus);
-  KeyMap keys(fresh.account.mutable_keybinds());
-  KeybindsPanel keybinds(keys);
-  OptionsPanel options(fresh.account);
-  MusicPlayer player(MusicPlayer::Backend::kNull);
-  std::mt19937 music_rng(1);
-  MusicDirector director(player, music_rng);
-  JukeboxPanel jukebox(fresh, director, fresh.account);
-  TuiController controller(
-      fresh,
-      Screens{chars,          equip,     bag,        scroll,     item_card,
-              trace_card,     star,      cube,       flame,      soul,
-              trace,          sell,      sell_equip, multi_sell, maps,
-              mobs,           bosses,    party,      players,    trade,
-              player_inspect, worn_card, shop,       buy,        bank,
-              links,          jobs,      skill_card, buffs,      menu,
-              keybinds,       options,   jukebox},
-      analysis, keys, focus);
+  StartFresh(kCharPanel);
 
-  controller.OnEvent(ftxui::Event::Tab);
-  EXPECT_EQ(focus, kCombatPanel) << "past both locked panels";
-  controller.OnEvent(ftxui::Event::Tab);
-  EXPECT_EQ(focus, kCharPanel) << "and back round";
+  controller_->OnEvent(ftxui::Event::Tab);
+  EXPECT_EQ(panel_focus_, kCombatPanel) << "past both locked panels";
+  controller_->OnEvent(ftxui::Event::Tab);
+  EXPECT_EQ(panel_focus_, kCharPanel) << "and back round";
 }
 
 // The game starts focused on the equipped panel, which a level 1 character
 // doesn't have. Focus must move before a key is handled, or it goes to a panel
 // the player can't see.
 TEST_F(TuiControllerTest, FocusLeavesAPanelThatIsNotOnScreen) {
-  GameState fresh({}, {}, {}, {}, {});
-  CharacterPanel chars(fresh.character, fresh.account, panel_focus_,
-                       fresh.skills);
-  EquippedPanel equip(fresh.character, fresh.account, panel_focus_);
-  InventoryPanel bag(fresh.character, fresh.account, panel_focus_);
-  ScrollPanel scroll(fresh.character, no_scrolls_);
-  StarForcePanel star;
-  TraceRecoverPanel trace(fresh.character);
-  SellPanel sell;
-  SellEquipPanel sell_equip;
-  MultiSellPanel multi_sell(fresh.character, fresh.account);
-  MapSelectPanel maps(fresh);
-  MobInspectPanel mobs(fresh);
-  BossSelectPanel bosses(fresh);
-  PartySelectPanel party;
-  PlayerListPanel players;
-  PlayerInspectPanel player_inspect(fresh);
-  TradePanel trade(fresh.character, fresh.account);
-  ShopPanel shop(fresh.character, fresh.equips, fresh.items);
-  BuyPanel buy;
-  BankPanel bank(fresh.character, fresh.account, fresh.items);
-  LinkSkillPanel links(fresh.character, fresh.skills);
-  JobInspectPanel jobs(fresh.skills);
-  SkillInspectScreen skill_card;
-  BuffInfoPanel buffs;
-  InspectPanel item_card;
-  InspectPanel trace_card;
-  InspectPanel worn_card;
-  CubePanel cube;
-  FlamePanel flame;
-  SoulPanel soul;
-  int focus = kEquipPanel;  // where the game starts
-  BattleAnalysis analysis;
-  MenuPanel menu(fresh, analysis, focus);
-  KeyMap keys(fresh.account.mutable_keybinds());
-  KeybindsPanel keybinds(keys);
-  OptionsPanel options(fresh.account);
-  MusicPlayer player(MusicPlayer::Backend::kNull);
-  std::mt19937 music_rng(1);
-  MusicDirector director(player, music_rng);
-  JukeboxPanel jukebox(fresh, director, fresh.account);
-  TuiController controller(
-      fresh,
-      Screens{chars,          equip,     bag,        scroll,     item_card,
-              trace_card,     star,      cube,       flame,      soul,
-              trace,          sell,      sell_equip, multi_sell, maps,
-              mobs,           bosses,    party,      players,    trade,
-              player_inspect, worn_card, shop,       buy,        bank,
-              links,          jobs,      skill_card, buffs,      menu,
-              keybinds,       options,   jukebox},
-      analysis, keys, focus);
+  StartFresh(kEquipPanel);
 
-  controller.OnEvent(ftxui::Event::Custom);  // any key at all
-  EXPECT_TRUE(controller.PanelVisible(focus));
+  controller_->OnEvent(ftxui::Event::Custom);  // any key at all
+  EXPECT_TRUE(controller_->PanelVisible(panel_focus_));
 }
 
 // Inspect is first on the stack menu and opens the same screen as the equip
@@ -3922,7 +3617,7 @@ OfflineReport PaidReport() {
 TEST_F(TuiControllerTest, TheOfflineCardStandsOverTheMainViewUntilDismissed) {
   controller_->OpenOfflineReport(PaidReport());
   ASSERT_EQ(controller_->screen(), kOffline);
-  EXPECT_EQ(controller_->offline_report().kills, 100);
+  EXPECT_EQ(controller_->view().offline_report.kills, 100);
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -3934,10 +3629,10 @@ TEST_F(TuiControllerTest, TheOfflineCardStandsOverTheMainViewUntilDismissed) {
 // opening the quit prompt, and only asks about quitting once it is closed.
 TEST_F(TuiControllerTest, EscapeClosesTheExpandedPanelBeforeTheGame) {
   controller_->ToggleExpanded(kInventoryPanel);
-  ASSERT_EQ(controller_->expanded_panel(), kInventoryPanel);
+  ASSERT_EQ(controller_->view().expanded_panel, kInventoryPanel);
 
   controller_->OnEvent(ftxui::Event::Escape);
-  EXPECT_EQ(controller_->expanded_panel(), kNoPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kNoPanel);
   EXPECT_EQ(controller_->screen(), kMain);
 
   controller_->OnEvent(ftxui::Event::Escape);
@@ -3949,10 +3644,10 @@ TEST_F(TuiControllerTest, EscapeClosesTheExpandedPanelBeforeTheGame) {
 TEST_F(TuiControllerTest, OnlyOnePanelIsExpandedAtATime) {
   controller_->ToggleExpanded(kInventoryPanel);
   controller_->ToggleExpanded(kEquipPanel);
-  EXPECT_EQ(controller_->expanded_panel(), kEquipPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kEquipPanel);
 
   controller_->ToggleExpanded(kEquipPanel);
-  EXPECT_EQ(controller_->expanded_panel(), kNoPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kNoPanel);
 }
 
 // Nowhere to move to: the other panels aren't drawn behind it.
@@ -4132,7 +3827,7 @@ TEST_F(TuiControllerTest, SetOfflineAsksThenMovesTheCheck) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Play -> Set Offline
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kCharacterOffline);
-  EXPECT_EQ(controller_->character_offline_question(),
+  EXPECT_EQ(controller_->view().character_offline_question,
             (std::vector<std::string>{"Earn offline progress on Second?",
                                       "First will stop earning it."}));
 
@@ -4243,9 +3938,9 @@ TEST_F(TuiControllerTest, DailiesBoxOpensBossScreen) {
   controller_->OpenMenuEntry(MenuEntry::kDailies);
   ASSERT_EQ(controller_->screen(), kMenuBox);
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(menu_panel_->selected_dailies_entry(), DailiesEntry::kSymbols);
+  EXPECT_EQ(panels_->menu.selected_dailies_entry(), DailiesEntry::kSymbols);
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  ASSERT_EQ(menu_panel_->selected_dailies_entry(), DailiesEntry::kBoss);
+  ASSERT_EQ(panels_->menu.selected_dailies_entry(), DailiesEntry::kBoss);
 
   ASSERT_FALSE(state_->account.Seen(MenuPanel::seen_key(DailiesEntry::kBoss)));
   controller_->OnEvent(ftxui::Event::Return);
@@ -4267,21 +3962,21 @@ TEST_F(TuiControllerTest, LeavingADailiesScreenGoesBackToTheBox) {
   ASSERT_EQ(controller_->screen(), kBossSelect);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_EQ(menu_panel_->selected_dailies_entry(), DailiesEntry::kBoss);
+  EXPECT_EQ(panels_->menu.selected_dailies_entry(), DailiesEntry::kBoss);
 
   // Symbols, with nothing to claim, raises a notice; closing it comes back too.
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(menu_panel_->selected_dailies_entry(), DailiesEntry::kSymbols);
+  ASSERT_EQ(panels_->menu.selected_dailies_entry(), DailiesEntry::kSymbols);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kDailiesNotice);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_EQ(menu_panel_->selected_dailies_entry(), DailiesEntry::kSymbols);
+  EXPECT_EQ(panels_->menu.selected_dailies_entry(), DailiesEntry::kSymbols);
 
   // Escape from the box itself still reaches the main view.
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(menu_panel_->box_open());
+  EXPECT_FALSE(panels_->menu.box_open());
 }
 
 // --- achievements ---
@@ -4291,7 +3986,7 @@ TEST_F(TuiControllerTest, AchievementsOpensFromCharactersAndClosesToTheBox) {
   ASSERT_EQ(controller_->screen(), kMenuBox);
   // Up from the row reaches the entry nearest it, the last in the box.
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  ASSERT_EQ(menu_panel_->selected_characters_entry(),
+  ASSERT_EQ(panels_->menu.selected_characters_entry(),
             CharactersEntry::kAchievements);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kAchievements);
@@ -4302,14 +3997,14 @@ TEST_F(TuiControllerTest, AchievementsOpensFromCharactersAndClosesToTheBox) {
 
 TEST_F(TuiControllerTest, AnEarnedAchievementRaisesTheNotice) {
   controller_->NoticeAchievements({});
-  EXPECT_FALSE(controller_->notification().visible());
+  EXPECT_FALSE(controller_->view().notification.visible());
   controller_->NoticeAchievements({ACHIEVEMENT_STARS_22});
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 TEST_F(TuiControllerTest, AnUpdateRaisesTheNotice) {
   controller_->NoticeUpdate();
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 // --- Tab out of a dropdown ---
@@ -4360,8 +4055,8 @@ TEST_F(TuiControllerTest, TabClosesTheMenuBoxBeforeLeaving) {
   ASSERT_EQ(controller_->screen(), kMenuBox);
   controller_->OnEvent(ftxui::Event::Tab);
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(menu_panel_->box_open());
-  EXPECT_EQ(menu_panel_->box_cursor(), -1);
+  EXPECT_FALSE(panels_->menu.box_open());
+  EXPECT_EQ(panels_->menu.box_cursor(), -1);
   EXPECT_EQ(panel_focus_, kInventoryPanel);
   // The next key doesn't find the box waiting underneath.
   controller_->OnEvent(ftxui::Event::ArrowDown);
@@ -4381,19 +4076,19 @@ TEST_F(TuiControllerTest, AnExpandedPanelsDropdownKeepsTab) {
 TEST_F(TuiControllerTest, SettingsOpensItsBoxOverTheCorner) {
   controller_->OpenMenuEntry(MenuEntry::kSettings);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_TRUE(menu_panel_->box_open());
+  EXPECT_TRUE(panels_->menu.box_open());
   // The cursor is still on the menu row until the player moves up into the box.
-  EXPECT_EQ(menu_panel_->box_cursor(), -1);
+  EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Up moves through the box from the bottom, so the entry nearest the row
   // comes first: Jukebox, Keybinds, Options.
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(menu_panel_->box_cursor(), 2);
+  EXPECT_EQ(panels_->menu.box_cursor(), 2);
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(menu_panel_->box_cursor(), -1);
+  EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Escape closes the box.
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(menu_panel_->box_open());
+  EXPECT_FALSE(panels_->menu.box_open());
 }
 
 // The box belongs to the Settings entry, so moving the menu row off it closes
@@ -4402,26 +4097,26 @@ TEST_F(TuiControllerTest, WalkingOffSettingsClosesItsBox) {
   LevelTo(UnlockLevel(Feature::kBoss));
   // Analysis, Dailies, Multiplayer, Characters, Settings: the cursor starts on
   // the first.
-  menu_panel_->MoveCursor(4);
-  ASSERT_EQ(menu_panel_->selected(), MenuEntry::kSettings);
+  panels_->menu.MoveCursor(4);
+  ASSERT_EQ(panels_->menu.selected(), MenuEntry::kSettings);
   controller_->OpenMenuEntry(MenuEntry::kSettings);
   controller_->OnEvent(ftxui::Event::ArrowLeft);
-  EXPECT_FALSE(menu_panel_->box_open());
+  EXPECT_FALSE(panels_->menu.box_open());
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_EQ(menu_panel_->selected(), MenuEntry::kCharacters);
+  EXPECT_EQ(panels_->menu.selected(), MenuEntry::kCharacters);
 }
 
 TEST_F(TuiControllerTest, TheJukeboxOpensFromTheBoxAndComesBackToIt) {
   OpenJukebox();
   EXPECT_EQ(controller_->screen(), kJukebox);
   // The screen opens on the song list, and Tab moves the keys to the buttons.
-  EXPECT_FALSE(jukebox_panel_->on_buttons());
+  EXPECT_FALSE(panels_->jukebox.on_buttons());
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(jukebox_panel_->on_buttons());
+  EXPECT_TRUE(panels_->jukebox.on_buttons());
 
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_TRUE(menu_panel_->box_open());
+  EXPECT_TRUE(panels_->menu.box_open());
 }
 
 // Escape closes the mode box first, instead of leaving the screen.
@@ -4429,12 +4124,12 @@ TEST_F(TuiControllerTest, EscapeShutsTheJukeboxModeBoxBeforeTheScreen) {
   OpenJukebox();
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::ArrowLeft);
-  ASSERT_EQ(jukebox_panel_->selected_button(), JukeboxButton::kMode);
+  ASSERT_EQ(panels_->jukebox.selected_button(), JukeboxButton::kMode);
   controller_->OnEvent(ftxui::Event::Return);
-  ASSERT_TRUE(jukebox_panel_->mode_box_open());
+  ASSERT_TRUE(panels_->jukebox.mode_box_open());
 
   controller_->OnEvent(ftxui::Event::Escape);
-  EXPECT_FALSE(jukebox_panel_->mode_box_open());
+  EXPECT_FALSE(panels_->jukebox.mode_box_open());
   EXPECT_EQ(controller_->screen(), kJukebox);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
@@ -4447,7 +4142,7 @@ TEST_F(TuiControllerTest, KeybindsOpensFromTheBoxAndComesBackToIt) {
   // was.
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_TRUE(menu_panel_->box_open());
+  EXPECT_TRUE(panels_->menu.box_open());
 }
 
 TEST_F(TuiControllerTest, EnterOnASlotTakesTheNextKeyPressed) {
@@ -4466,7 +4161,7 @@ TEST_F(TuiControllerTest, EnterOnASlotTakesTheNextKeyPressed) {
 // The name field takes letters, so while it is open keys must arrive as pressed
 // rather than as their bound actions.
 TEST_F(TuiControllerTest, AnOpenNameFieldWantsTheRawKeys) {
-  ftxui::Component chars = char_panel_->MakeComponent();
+  ftxui::Component chars = panels_->character.MakeComponent();
   panel_focus_ = kCharPanel;
   EXPECT_FALSE(controller_->capturing_key());
   chars->OnEvent(ftxui::Event::ArrowUp);  // onto the username row
@@ -4479,7 +4174,7 @@ TEST_F(TuiControllerTest, AnOpenNameFieldWantsTheRawKeys) {
 // Escape on the main view asks whether to quit, so an open field must take it
 // first: backing out of a field isn't backing out of the game.
 TEST_F(TuiControllerTest, EscapeLeavesTheNameFieldRatherThanTheGame) {
-  ftxui::Component chars = char_panel_->MakeComponent();
+  ftxui::Component chars = panels_->character.MakeComponent();
   panel_focus_ = kCharPanel;
   chars->OnEvent(ftxui::Event::ArrowUp);
   chars->OnEvent(ftxui::Event::Return);
@@ -4494,7 +4189,7 @@ TEST_F(TuiControllerTest, EscapeLeavesTheNameFieldRatherThanTheGame) {
 // Tab would move focus off the panel mid-edit, leaving an open field no key can
 // reach, and every rebound key stuck behind it.
 TEST_F(TuiControllerTest, TabDoesNotLeaveAnOpenNameFieldBehind) {
-  ftxui::Component chars = char_panel_->MakeComponent();
+  ftxui::Component chars = panels_->character.MakeComponent();
   panel_focus_ = kCharPanel;
   chars->OnEvent(ftxui::Event::ArrowUp);
   chars->OnEvent(ftxui::Event::Return);
@@ -4529,7 +4224,7 @@ TEST_F(TuiControllerTest, AReservedKeyIsRefused) {
 TEST_F(TuiControllerTest, TheCloseButtonLeavesTheScreen) {
   OpenKeybinds();
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_TRUE(keybinds_panel_->on_close());
+  EXPECT_TRUE(panels_->keybinds.on_close());
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMenuBox);
 }
@@ -4539,7 +4234,7 @@ TEST_F(TuiControllerTest, OptionsOpensFromTheBoxAndComesBackToIt) {
   EXPECT_EQ(controller_->screen(), kOptions);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_TRUE(menu_panel_->box_open());
+  EXPECT_TRUE(panels_->menu.box_open());
 }
 
 // The switch takes effect immediately: no confirmation, and nothing to close
@@ -4559,9 +4254,9 @@ TEST_F(TuiControllerTest, EnterOnAnOptionThrowsItsSwitch) {
 TEST_F(TuiControllerTest, ThePowerDisplayDropdownTakesTheKeys) {
   OpenOptions();
   controller_->OnEvent(ftxui::Event::Return);
-  ASSERT_TRUE(options_panel_->dropdown_open());
+  ASSERT_TRUE(panels_->options.dropdown_open());
   controller_->OnEvent(ftxui::Event::Escape);
-  EXPECT_FALSE(options_panel_->dropdown_open());
+  EXPECT_FALSE(panels_->options.dropdown_open());
   EXPECT_EQ(controller_->screen(), kOptions);
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
@@ -4585,7 +4280,7 @@ TEST_F(TuiControllerTest, ArrowsMoveTheVolumeUnderTheCursor) {
   for (int i = 0; i < static_cast<int>(Option::kMapBgmVolume); ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
-  ASSERT_EQ(options_panel_->selected_option(), Option::kMapBgmVolume);
+  ASSERT_EQ(panels_->options.selected_option(), Option::kMapBgmVolume);
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::ArrowRight);
   EXPECT_EQ(state_->account.map_bgm_volume(), kDefaultBgmVolume + 2);
@@ -4600,13 +4295,13 @@ TEST_F(TuiControllerTest, ArrowsMoveTheVolumeUnderTheCursor) {
 TEST_F(TuiControllerTest, TheAnalysisBoxStartsAndStopsTheTool) {
   controller_->OpenMenuEntry(MenuEntry::kAnalysis);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_EQ(menu_panel_->box_entry(), MenuEntry::kAnalysis);
+  EXPECT_EQ(panels_->menu.box_entry(), MenuEntry::kAnalysis);
 
   // The box is above the menu row, so Up reaches its bottom entry first, and
   // Start, listed at the top, is the second stop.
   controller_->OnEvent(ftxui::Event::ArrowUp);
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  ASSERT_EQ(menu_panel_->selected_analysis_entry(), AnalysisEntry::kStartStop);
+  ASSERT_EQ(panels_->menu.selected_analysis_entry(), AnalysisEntry::kStartStop);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(analysis_.state(), AnalysisState::kWaitingToStart);
   EXPECT_EQ(controller_->screen(), kMenuBox);
@@ -4676,9 +4371,11 @@ TEST_F(TuiControllerTest, AClaimedDaySaysSo) {
       static_cast<int64_t>(std::time(nullptr)));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
   EXPECT_EQ(controller_->screen(), kDailiesNotice);
-  EXPECT_FALSE(controller_->notice_is_refusal()) << "the clock, not the player";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()), "Already claimed today.");
-  EXPECT_EQ(controller_->notice_button(), "Close");
+  EXPECT_FALSE(controller_->view().notice_is_refusal)
+      << "the clock, not the player";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
+            "Already claimed today.");
+  EXPECT_EQ(controller_->view().notice_button, "Close");
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -4697,21 +4394,21 @@ TEST_F(TuiControllerTest, AFullBagRefusesTheWholeClaim) {
   ASSERT_EQ(controller_->screen(), kDailies);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kDailiesNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal());
+  EXPECT_TRUE(controller_->view().notice_is_refusal);
   EXPECT_EQ(state_->character.DailiesClaimedAt(), 0);
 }
 
 TEST_F(TuiControllerTest, ViewOpensTheAnalysisOverlayAndBackClosesIt) {
   controller_->OpenMenuEntry(MenuEntry::kAnalysis);
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  ASSERT_EQ(menu_panel_->selected_analysis_entry(), AnalysisEntry::kView);
+  ASSERT_EQ(panels_->menu.selected_analysis_entry(), AnalysisEntry::kView);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kAnalysis);
 
   // Escape returns to the box, which is still open where it was.
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMenuBox);
-  EXPECT_TRUE(menu_panel_->box_open());
+  EXPECT_TRUE(panels_->menu.box_open());
 }
 
 // Tab moves through the boss screen's three windows. Enter asks to start the
@@ -4720,25 +4417,25 @@ TEST_F(TuiControllerTest, ViewOpensTheAnalysisOverlayAndBackClosesIt) {
 TEST_F(TuiControllerTest, TabWalksTheBossScreensWindows) {
   HoldASword();
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
-  EXPECT_EQ(boss_select_panel_->focus(), BossPanel::kList);
+  EXPECT_EQ(panels_->boss_select.focus(), BossPanel::kList);
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_EQ(boss_select_panel_->focus(), BossPanel::kFight);
+  EXPECT_EQ(panels_->boss_select.focus(), BossPanel::kFight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossConfirm);
   controller_->OnEvent(ftxui::Event::Escape);
 
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_EQ(boss_select_panel_->focus(), BossPanel::kList);
+  EXPECT_EQ(panels_->boss_select.focus(), BossPanel::kList);
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_EQ(boss_select_panel_->focus(), BossPanel::kOptions);
+  EXPECT_EQ(panels_->boss_select.focus(), BossPanel::kOptions);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossSelect)
       << "the row takes its own Enter";
-  EXPECT_TRUE(boss_select_panel_->practice());
+  EXPECT_TRUE(panels_->boss_select.practice());
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_TRUE(state_->account.void_boss_drops());
-  EXPECT_TRUE(boss_select_panel_->practice());
+  EXPECT_TRUE(panels_->boss_select.practice());
 }
 
 TEST_F(TuiControllerTest, EnterOnAFightAsksBeforeTakingIt) {
@@ -4746,7 +4443,7 @@ TEST_F(TuiControllerTest, EnterOnAFightAsksBeforeTakingIt) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossConfirm);
-  EXPECT_EQ(controller_->boss_prompt_title(), "Normal Zakum");
+  EXPECT_EQ(controller_->view().boss_prompt_title, "Normal Zakum");
 
   // The prompt starts on Confirm, and Escape backs out to the list.
   controller_->OnEvent(ftxui::Event::Escape);
@@ -4763,20 +4460,21 @@ TEST_F(TuiControllerTest, AClearedFightSaysWhenItComesBack) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_FALSE(controller_->notice_is_refusal()) << "the reset, not the player";
+  EXPECT_FALSE(controller_->view().notice_is_refusal)
+      << "the reset, not the player";
   // Split into even lines rather than at the name: a short name over a long
   // remainder looks like two unrelated rows.
   EXPECT_EQ(
-      controller_->notice_lines(),
+      controller_->view().notice_lines,
       (std::vector<std::string>{"Zakum has already", "been killed today."}));
-  EXPECT_TRUE(controller_->notice_prompt().open());
+  EXPECT_TRUE(controller_->view().notice_prompt.open());
 
   // The notice stays until it is dismissed.
   controller_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(controller_->screen(), kBossNotice);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossSelect);
-  EXPECT_FALSE(controller_->notice_prompt().open());
+  EXPECT_FALSE(controller_->view().notice_prompt.open());
 }
 
 // The difficulties next to the cleared one are locked too, and the notice names
@@ -4793,7 +4491,7 @@ TEST_F(TuiControllerTest, AClearOfOneDifficultyClosesTheOthers) {
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Zakum has already been killed today.");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4806,8 +4504,8 @@ TEST_F(TuiControllerTest, ALockedFightNamesTheLevelItOpensAt) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Normal Zakum unlocks at level 130.");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4825,8 +4523,8 @@ TEST_F(TuiControllerTest, AComingSoonFightSaysSoAndStartsNothing) {
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Chaos Zakum is coming soon!");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4836,9 +4534,10 @@ TEST_F(TuiControllerTest, AFightRefusesACharacterWithNoWeapon) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  ASSERT_EQ(controller_->notice_lines().size(), 1u);
-  EXPECT_EQ(controller_->notice_lines()[0], "You have no weapon equipped!");
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  ASSERT_EQ(controller_->view().notice_lines.size(), 1u);
+  EXPECT_EQ(controller_->view().notice_lines[0],
+            "You have no weapon equipped!");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 
   controller_->OnEvent(ftxui::Event::Return);
@@ -4863,16 +4562,16 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
 
   // Onto the options row, and toggle the switch.
   controller_->OnEvent(ftxui::Event::TabReverse);
-  ASSERT_EQ(boss_select_panel_->focus(), BossPanel::kOptions);
+  ASSERT_EQ(panels_->boss_select.focus(), BossPanel::kOptions);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(state_->boss_options.practice());
 
   // Back onto the grid, after the row took the Enter.
   controller_->OnEvent(ftxui::Event::Tab);
-  ASSERT_EQ(boss_select_panel_->focus(), BossPanel::kList);
+  ASSERT_EQ(panels_->boss_select.focus(), BossPanel::kList);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossConfirm) << "the reset is walked past";
-  EXPECT_TRUE(controller_->boss_prompt_practice());
+  EXPECT_TRUE(controller_->view().boss_prompt_practice);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossFight);
   ASSERT_NE(controller_->boss_run(), nullptr);
@@ -4884,7 +4583,7 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
   EXPECT_FALSE(controller_->ReloadInterrupts()) << "only the card is left";
   EXPECT_EQ(state_->character.BossClearedAt("zakum", "Normal"), cleared)
       << "the clock never heard about it";
-  EXPECT_EQ(controller_->boss_clear_reward().meso, 0);
+  EXPECT_EQ(controller_->view().boss_clear_reward.meso, 0);
 }
 
 int BagCount(const CharacterInstance& character, const std::string& name) {
@@ -4940,7 +4639,7 @@ void SetUpLiberation(GameState& state, CharacterInstance& character,
 TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
   HoldASword();
   SetUpLiberation(*state_, state_->character, *controller_);
-  ASSERT_TRUE(boss_select_panel_->selected_liberation());
+  ASSERT_TRUE(panels_->boss_select.selected_liberation());
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossConfirm);
   controller_->OnEvent(ftxui::Event::Return);
@@ -4951,9 +4650,10 @@ TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
 
   RunFightToEnd();
   ASSERT_EQ(controller_->screen(), kBossClear);
-  EXPECT_EQ(controller_->boss_clear_title(), "Genesis Liberation");
-  ASSERT_EQ(controller_->boss_clear_reward().items.size(), 1u);
-  EXPECT_EQ(controller_->boss_clear_reward().items[0].name, "Genesis Sword");
+  EXPECT_EQ(controller_->view().boss_clear_title, "Genesis Liberation");
+  ASSERT_EQ(controller_->view().boss_clear_reward.items.size(), 1u);
+  EXPECT_EQ(controller_->view().boss_clear_reward.items[0].name,
+            "Genesis Sword");
   EXPECT_TRUE(Liberated(state_->character));
   EXPECT_EQ(BagCount(state_->character, "Genesis Sword"), 1);
   EXPECT_EQ(state_->character.BossClearedAt("damien", "Hard"), 0)
@@ -5126,14 +4826,14 @@ TEST_F(TuiControllerTest, RunningOutOfTimeSaysSo) {
   EXPECT_NE(controller_->boss_run(), nullptr);
   controller_->AdvanceBossRun(10.0);
   EXPECT_EQ(controller_->screen(), kBossTimeout);
-  ASSERT_EQ(controller_->boss_timeout_lines().size(), 2u);
-  EXPECT_EQ(controller_->boss_timeout_lines()[0], "Out of time!");
-  EXPECT_EQ(controller_->boss_timeout_lines()[1],
+  ASSERT_EQ(controller_->view().boss_timeout_lines.size(), 2u);
+  EXPECT_EQ(controller_->view().boss_timeout_lines[0], "Out of time!");
+  EXPECT_EQ(controller_->view().boss_timeout_lines[1],
             TimeoutHpLine(*controller_->boss_run()));
-  for (const std::string& line : controller_->boss_timeout_lines()) {
+  for (const std::string& line : controller_->view().boss_timeout_lines) {
     EXPECT_LE(line.size(), 34u) << line;
   }
-  EXPECT_FALSE(controller_->boss_result_on_analysis());
+  EXPECT_FALSE(controller_->view().boss_result_on_analysis);
   // Nothing was cleared, so the daily is still available.
   EXPECT_EQ(state_->character.BossClearedAt("zakum", "Normal"), 0);
 
@@ -5155,14 +4855,14 @@ TEST_F(TuiControllerTest, TheTimeoutCardOpensTheAnalysisAndComesBack) {
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossAnalysis);
-  const BossAnalysisPanel& panel = controller_->boss_analysis_panel();
+  const BossAnalysisPanel& panel = panels_->boss_analysis;
   ASSERT_EQ(panel.players().size(), 1u);
   EXPECT_EQ(panel.players()[0].name, state_->character.username());
   EXPECT_FALSE(panel.table().empty());
 
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossTimeout);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossSelect);
   EXPECT_EQ(controller_->boss_run(), nullptr);
@@ -5194,11 +4894,11 @@ TEST_F(TuiControllerTest, TheClearCardNamesTheFightAndWhatItPaid) {
   // The run is kept while the card is up, since the card is drawn over the
   // arena the player just cleared.
   EXPECT_NE(controller_->boss_run(), nullptr);
-  EXPECT_EQ(controller_->boss_clear_title(), "Normal Zakum");
-  EXPECT_GT(controller_->boss_clear_seconds(), 0.0);
-  EXPECT_EQ(controller_->boss_clear_reward().meso, 3062500);
-  ASSERT_EQ(controller_->boss_clear_reward().items.size(), 1u);
-  EXPECT_EQ(controller_->boss_clear_reward().items[0].name, shard_.name());
+  EXPECT_EQ(controller_->view().boss_clear_title, "Normal Zakum");
+  EXPECT_GT(controller_->view().boss_clear_seconds, 0.0);
+  EXPECT_EQ(controller_->view().boss_clear_reward.meso, 3062500);
+  ASSERT_EQ(controller_->view().boss_clear_reward.items.size(), 1u);
+  EXPECT_EQ(controller_->view().boss_clear_reward.items[0].name, shard_.name());
   EXPECT_TRUE(controller_->boss_result_prompt().open());
 
   controller_->OnEvent(ftxui::Event::Return);
@@ -5213,13 +4913,13 @@ TEST_F(TuiControllerTest, TheClearCardOpensTheAnalysisAndComesBack) {
   EnterFight();
   RunFightToEnd();
   ASSERT_EQ(controller_->screen(), kBossClear);
-  EXPECT_FALSE(controller_->boss_result_on_analysis());
+  EXPECT_FALSE(controller_->view().boss_result_on_analysis);
 
   controller_->OnEvent(ftxui::Event::ArrowRight);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossAnalysis);
-  const BossAnalysisPanel& panel = controller_->boss_analysis_panel();
+  const BossAnalysisPanel& panel = panels_->boss_analysis;
   EXPECT_FALSE(panel.party());
   ASSERT_EQ(panel.players().size(), 1u);
   EXPECT_EQ(panel.players()[0].name, state_->character.username());
@@ -5229,7 +4929,7 @@ TEST_F(TuiControllerTest, TheClearCardOpensTheAnalysisAndComesBack) {
   EXPECT_EQ(panel.skill_cursor(), panel.table().size() > 1 ? 1 : 0);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossClear);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   EXPECT_NE(controller_->boss_run(), nullptr);
 
   controller_->OnEvent(ftxui::Event::Escape);
@@ -5336,7 +5036,7 @@ TEST_F(TuiControllerTest, TheHyperStatCardReadsTheAllocationItWasOpenedOn) {
 
   controller_->OpenHyperStatInspect(HYPER_STAT_FIELD_STR, StatPreset::kSecond);
   EXPECT_EQ(controller_->screen(), kHyperStatInspect);
-  EXPECT_EQ(controller_->hyper_inspect_field(), HYPER_STAT_FIELD_STR);
+  EXPECT_EQ(controller_->view().hyper_field, HYPER_STAT_FIELD_STR);
   EXPECT_EQ(controller_->hyper_inspect_level(), 1);
   EXPECT_EQ(controller_->hyper_inspect_max_level(),
             state_->character.max_hyper_stat_level());
@@ -5418,18 +5118,19 @@ TEST_F(TuiControllerTest, AnAbilityRankUpLightsTheCharacterPanel) {
   LevelTo(kInnerAbilityUnlockLevel);
   state_->character.AddHonor(1'000'000'000);
 
-  for (int i = 0; i < 500 && !controller_->ability_rank_up(); ++i) {
+  for (int i = 0; i < 500 && !controller_->view().ability_rank_up; ++i) {
     controller_->OpenAbilityReroll(StatPreset::kFirst);
     controller_->OnEvent(ftxui::Event::Return);
   }
-  ASSERT_TRUE(controller_->ability_rank_up());
+  ASSERT_TRUE(controller_->view().ability_rank_up);
   EXPECT_GT(state_->character.ability(StatPreset::kFirst).rank(),
             ABILITY_RANK_RARE);
 
   controller_->OnEvent(ftxui::Event::Custom);
-  EXPECT_TRUE(controller_->ability_rank_up()) << "a redraw is not an action";
+  EXPECT_TRUE(controller_->view().ability_rank_up)
+      << "a redraw is not an action";
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_FALSE(controller_->ability_rank_up());
+  EXPECT_FALSE(controller_->view().ability_rank_up);
 }
 
 // The two allocations are rerolled separately: the confirmation names one.
@@ -5510,7 +5211,7 @@ TEST_F(TuiControllerTest, AFullLinkPresetSaysSo) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 // Inspect opens the skill card, which shows the level the account has reached
@@ -5600,7 +5301,7 @@ TEST_F(TuiControllerTest, TheBankMenusCloseAndSort) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBank);
-  EXPECT_FALSE(bank_panel_->menu_open());
+  EXPECT_FALSE(panels_->bank.menu_open());
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // -> Close
@@ -5611,7 +5312,7 @@ TEST_F(TuiControllerTest, TheBankMenusCloseAndSort) {
 
   controller_->OnEvent(ftxui::Event::ArrowUp);  // back to the Equip chip
   controller_->OnEvent(ftxui::Event::Return);
-  ASSERT_TRUE(bank_panel_->tab_menu_open());
+  ASSERT_TRUE(panels_->bank.tab_menu_open());
   controller_->OnEvent(ftxui::Event::Return);  // Sort
   EXPECT_EQ(controller_->screen(), kBank);
   EXPECT_EQ(state_->character.inventory()[0].name(), "Sword");
@@ -5627,7 +5328,7 @@ TEST_F(TuiControllerTest, TheBankRefusesASymbolAndSaysSo) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Move
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
   EXPECT_EQ(state_->character.inventory().size(), 1);
   EXPECT_EQ(state_->account.bank().page(0).size(), 0);
 }
@@ -5684,17 +5385,17 @@ class FamiliarControllerTest : public TuiControllerTest {
     equip_component_->OnEvent(ftxui::Event::ArrowUp);
     equip_component_->OnEvent(ftxui::Event::ArrowRight);
     equip_component_->OnEvent(ftxui::Event::ArrowRight);
-    ASSERT_EQ(equip_panel_->active_tab(), EquippedPanel::kFamiliarTab);
+    ASSERT_EQ(panels_->equipped.active_tab(), EquippedPanel::kFamiliarTab);
     equip_component_->OnEvent(ftxui::Event::ArrowDown);
     equip_component_->OnEvent(ftxui::Event::ArrowDown);
     RenderEquipPanel();
-    ASSERT_EQ(equip_panel_->selected_familiar(), "Snail");
+    ASSERT_EQ(panels_->equipped.selected_familiar(), "Snail");
   }
   // Whether the open menu's cursor can land on `entry`: a hidden or grey
   // entry is skipped.
   bool MenuReaches(int entry) {
     for (int i = 0; i < 10; ++i) {
-      if (equip_panel_->menu().selected() == entry) {
+      if (panels_->equipped.menu().selected() == entry) {
         return true;
       }
       controller_->OnEvent(ftxui::Event::ArrowDown);
@@ -5714,7 +5415,7 @@ TEST_F(FamiliarControllerTest, InspectOpensTheCard) {
   OpenFamiliarTab();
   OpenFamiliarEntry(kFamiliarMenuInspect);
   ASSERT_EQ(controller_->screen(), kFamiliarInspect);
-  EXPECT_EQ(controller_->familiar_species(), "Snail");
+  EXPECT_EQ(controller_->view().familiar_species, "Snail");
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
 }
@@ -5759,7 +5460,7 @@ TEST_F(FamiliarControllerTest, RenameTypesIntoTheRow) {
   OpenFamiliarTab();
   OpenFamiliarEntry(kFamiliarMenuRename);
   EXPECT_EQ(controller_->screen(), kMain);
-  ASSERT_TRUE(equip_panel_->renaming());
+  ASSERT_TRUE(panels_->equipped.renaming());
   EXPECT_TRUE(controller_->capturing_key());
   for (char c : std::string("Gary")) {
     controller_->OnEvent(ftxui::Event::Character(c));
@@ -5767,7 +5468,7 @@ TEST_F(FamiliarControllerTest, RenameTypesIntoTheRow) {
   }
   controller_->OnEvent(ftxui::Event::Tab);
   equip_component_->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(equip_panel_->renaming());
+  EXPECT_FALSE(panels_->equipped.renaming());
   EXPECT_EQ(FamiliarDisplayName(state_->character.familiars(), "Snail"),
             "Gary");
 }
@@ -5836,10 +5537,11 @@ TEST_F(TuiControllerTest, LevelUpPaysForTheWornSymbol) {
   equip_component_->OnEvent(ftxui::Event::ArrowUp);
   equip_component_->OnEvent(ftxui::Event::ArrowUp);
   equip_component_->OnEvent(ftxui::Event::ArrowRight);
-  ASSERT_EQ(equip_panel_->active_tab(), EquippedPanel::kSymbolTab);
+  ASSERT_EQ(panels_->equipped.active_tab(), EquippedPanel::kSymbolTab);
   equip_component_->OnEvent(ftxui::Event::ArrowDown);
   RenderEquipPanel();
-  ASSERT_EQ(equip_panel_->selected_slot(), EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY);
+  ASSERT_EQ(panels_->equipped.selected_slot(),
+            EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY);
 
   controller_->OpenEquipMenu();
   WalkGearMenuTo(kSymbolMenuLevelUp);
@@ -5877,8 +5579,8 @@ TEST_F(TuiControllerTest, CombineFeedsTheSparesIn) {
 
   DescendIntoBag();
   controller_->OpenInventoryMenu();
-  for (int i = 0; i < 10 && inventory_panel_->menu().selected() != kMenuCombine;
-       ++i) {
+  for (int i = 0;
+       i < 10 && panels_->inventory.menu().selected() != kMenuCombine; ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
   controller_->OnEvent(ftxui::Event::Return);
@@ -5888,8 +5590,8 @@ TEST_F(TuiControllerTest, CombineFeedsTheSparesIn) {
   EXPECT_EQ(state_->character.inventory().size(), 2);
 
   controller_->OpenInventoryMenu();
-  for (int i = 0; i < 10 && inventory_panel_->menu().selected() != kMenuCombine;
-       ++i) {
+  for (int i = 0;
+       i < 10 && panels_->inventory.menu().selected() != kMenuCombine; ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
   controller_->OnEvent(ftxui::Event::Return);

@@ -168,55 +168,6 @@ std::string JoinEffects(const std::vector<std::string>& effects, int width);
 // there are fewer.
 int JoinedEffectsWidth(const std::vector<std::string>& effects, int count);
 
-// The tag at the start of a skill row, saying how the skill is used. Every tag
-// is four columns wide, so every name starts in the same place.
-struct KindTag {
-  const char* text;
-  ftxui::Color color;
-};
-constexpr int kSkillTagWidth = 4;
-KindTag TagFor(const Skill& skill);
-
-// One page of an advancement's skills in GMS's skill_order, then reordered so
-// no skill comes before one it requires. What a skill does has no effect on the
-// order.
-//
-// `hyper` picks between the book and the Hyper Skills for the same advancement.
-// skill_order is unique across the two. `toggles_on` holds the toggles the
-// player has switched on. A Vengeance form among them takes its Benevolence
-// skill's row, and other forms are left out.
-//
-// The pointers are into `catalog`, which must outlive them.
-std::vector<const Skill*> SkillsForAdvancement(
-    const std::map<std::string, Skill>& catalog, JobAdvancement advancement,
-    bool hyper = false, const std::set<std::string>& toggles_on = {});
-
-// Every V Matrix node a character at `advancement` holds, as one list in four
-// blocks: the job's own actives, the boosts for its book, its line's archetype
-// nodes, then the common nodes. See VNodeSectionBreaks for where the blocks
-// start. A node a boss unlocks is left out unless `defeated` names that boss.
-std::vector<const Skill*> VNodesFor(const std::map<std::string, Skill>& catalog,
-                                    JobAdvancement advancement,
-                                    const std::set<std::string>& defeated);
-
-// The index in VNodesFor's list of the first node of each block after the
-// first, so the caller can draw a rule above each. A missing block adds no
-// break.
-std::vector<int> VNodeSectionBreaks(const std::vector<const Skill*>& nodes);
-
-// The HEXA nodes `advancement` lists, in book order: Origin and Ascent, the
-// Masteries, the Enhancements, then the common nodes. A skill that only rides
-// on a node's level (hexa_core) is left to that node's Inspect card.
-std::vector<const Skill*> HexaNodesFor(
-    const std::map<std::string, Skill>& catalog, JobAdvancement advancement);
-
-// VNodeSectionBreaks for HexaNodesFor's list.
-std::vector<int> HexaNodeSectionBreaks(const std::vector<const Skill*>& nodes);
-
-// The same for the beginner's page, whose blocks are Blessing of the Fairy, the
-// worn rings' skills, then the guild's.
-std::vector<int> BeginnerSectionBreaks(const std::vector<const Skill*>& skills);
-
 // The name of an attack-speed stage, "Slower" through "Fastest 3", or "" for an
 // unspecified one. The stage number is the enum value, so a caller can print
 // both.

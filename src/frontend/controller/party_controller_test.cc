@@ -20,17 +20,8 @@
 #include "src/character/skill_placement.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/boss_timing.h"
+#include "src/frontend/controller/tui_controller.h"
 #include "src/frontend/keybinds.h"
-#include "src/frontend/panels/character_panel.h"
-#include "src/frontend/panels/equipped_panel.h"
-#include "src/frontend/panels/inventory_panel.h"
-#include "src/frontend/panels/menu_panel.h"
-#include "src/frontend/screens/inspect/buff_info_panel.h"
-#include "src/frontend/screens/inspect/player_inspect_panel.h"
-#include "src/frontend/screens/multiplayer/party_select_panel.h"
-#include "src/frontend/screens/multiplayer/player_list_panel.h"
-#include "src/frontend/screens/trade/trade_panel.h"
-#include "src/frontend/tui_controller.h"
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/lists/stat_rows.h"
 #include "src/game_state.h"
@@ -94,51 +85,11 @@ struct Client {
   }
 
   void Build() {
-    char_panel = std::make_unique<CharacterPanel>(
-        state->character, state->account, focus, state->skills);
-    equip_panel = std::make_unique<EquippedPanel>(state->character,
-                                                  state->account, focus);
-    inventory_panel = std::make_unique<InventoryPanel>(state->character,
-                                                       state->account, focus);
-    scroll_panel =
-        std::make_unique<ScrollPanel>(state->character, state->scrolls);
-    trace_recover_panel = std::make_unique<TraceRecoverPanel>(state->character);
-    multi_sell_panel =
-        std::make_unique<MultiSellPanel>(state->character, state->account);
-    map_select_panel = std::make_unique<MapSelectPanel>(*state);
-    mob_inspect_panel = std::make_unique<MobInspectPanel>(*state);
-    boss_select_panel = std::make_unique<BossSelectPanel>(*state);
-    player_inspect_panel = std::make_unique<PlayerInspectPanel>(*state);
-    trade_panel =
-        std::make_unique<TradePanel>(state->character, state->account);
-    shop_panel = std::make_unique<ShopPanel>(state->character, state->equips,
-                                             state->items);
-    bank_panel = std::make_unique<BankPanel>(state->character, state->account,
-                                             state->items);
-    link_skill_panel =
-        std::make_unique<LinkSkillPanel>(state->character, state->skills);
-    job_inspect_panel = std::make_unique<JobInspectPanel>(state->skills);
-    menu_panel = std::make_unique<MenuPanel>(*state, analysis, focus);
     keys = std::make_unique<KeyMap>(state->account.mutable_keybinds());
-    keybinds_panel = std::make_unique<KeybindsPanel>(*keys);
-    options_panel = std::make_unique<OptionsPanel>(state->account);
-    jukebox_panel =
-        std::make_unique<JukeboxPanel>(*state, music_director, state->account);
-    controller = std::make_unique<TuiController>(
-        *state,
-        Screens{
-            *char_panel,          *equip_panel,         *inventory_panel,
-            *scroll_panel,        inspect_panel,        preview_inspect_panel,
-            star_force_panel,     cube_panel,           flame_panel,
-            soul_panel,           *trace_recover_panel, sell_panel,
-            sell_equip_panel,     *multi_sell_panel,    *map_select_panel,
-            *mob_inspect_panel,   *boss_select_panel,   party_panel,
-            player_list_panel,    *trade_panel,         *player_inspect_panel,
-            player_item_panel,    *shop_panel,          buy_panel,
-            *bank_panel,          *link_skill_panel,    *job_inspect_panel,
-            skill_inspect_screen, buff_info_panel,      *menu_panel,
-            *keybinds_panel,      *options_panel,       *jukebox_panel},
-        analysis, *keys, focus, &session);
+    panels = std::make_unique<Panels>(*state, analysis, *keys, music_director,
+                                      focus);
+    controller = std::make_unique<TuiController>(*state, *panels, analysis,
+                                                 *keys, focus, &session);
   }
 
   // One turn of the game loop: the connection, then the screen, then any fight
@@ -160,43 +111,11 @@ struct Client {
   MultiplayerSession session;
   int focus = kCharPanel;
   BattleAnalysis analysis;
-  PartySelectPanel party_panel;
-  PlayerListPanel player_list_panel;
-  StarForcePanel star_force_panel;
-  CubePanel cube_panel;
-  FlamePanel flame_panel;
-  SoulPanel soul_panel;
-  SellPanel sell_panel;
-  SellEquipPanel sell_equip_panel;
-  BuyPanel buy_panel;
-  SkillInspectScreen skill_inspect_screen;
-  BuffInfoPanel buff_info_panel;
-  InspectPanel inspect_panel;
-  InspectPanel preview_inspect_panel;
-  InspectPanel player_item_panel;
-  std::unique_ptr<CharacterPanel> char_panel;
-  std::unique_ptr<EquippedPanel> equip_panel;
-  std::unique_ptr<InventoryPanel> inventory_panel;
-  std::unique_ptr<ScrollPanel> scroll_panel;
-  std::unique_ptr<TraceRecoverPanel> trace_recover_panel;
-  std::unique_ptr<MultiSellPanel> multi_sell_panel;
-  std::unique_ptr<MapSelectPanel> map_select_panel;
-  std::unique_ptr<MobInspectPanel> mob_inspect_panel;
-  std::unique_ptr<BossSelectPanel> boss_select_panel;
-  std::unique_ptr<PlayerInspectPanel> player_inspect_panel;
-  std::unique_ptr<BankPanel> bank_panel;
-  std::unique_ptr<LinkSkillPanel> link_skill_panel;
-  std::unique_ptr<TradePanel> trade_panel;
-  std::unique_ptr<ShopPanel> shop_panel;
-  std::unique_ptr<JobInspectPanel> job_inspect_panel;
-  std::unique_ptr<MenuPanel> menu_panel;
   std::unique_ptr<KeyMap> keys;
-  std::unique_ptr<KeybindsPanel> keybinds_panel;
-  std::unique_ptr<OptionsPanel> options_panel;
   MusicPlayer music_player{MusicPlayer::Backend::kNull};
   std::mt19937 music_rng{1};
   MusicDirector music_director{music_player, music_rng};
-  std::unique_ptr<JukeboxPanel> jukebox_panel;
+  std::unique_ptr<Panels> panels;
   std::unique_ptr<TuiController> controller;
 };
 
@@ -268,10 +187,10 @@ class PartyControllerTest : public ::testing::Test {
   // Back to your own window, up to the Accept button at its foot, and press it.
   void PressAccept(Client& client) {
     ASSERT_EQ(client.controller->screen(), kTrade);
-    while (client.trade_panel->zone() != TradeZone::kMine) {
+    while (client.panels->trade.zone() != TradeZone::kMine) {
       client.controller->OnEvent(ftxui::Event::Tab);
     }
-    while (client.trade_panel->cursor().kind != TradeCursor::Kind::kAccept) {
+    while (client.panels->trade.cursor().kind != TradeCursor::Kind::kAccept) {
       client.controller->OnEvent(ftxui::Event::ArrowUp);
     }
     client.controller->OnEvent(ftxui::Event::Return);
@@ -279,30 +198,30 @@ class PartyControllerTest : public ::testing::Test {
 
   // Tab to the bag and offer its first equip.
   void OfferFirstBagItem(Client& client) {
-    while (client.trade_panel->zone() != TradeZone::kBag) {
+    while (client.panels->trade.zone() != TradeZone::kBag) {
       client.controller->OnEvent(ftxui::Event::Tab);
     }
     client.controller->OnEvent(ftxui::Event::Return);
     ASSERT_EQ(client.controller->screen(), kTradeMenu);
     client.controller->OnEvent(ftxui::Event::ArrowDown);
-    ASSERT_EQ(client.trade_panel->menu_selected(), kTradeMenuOffer);
+    ASSERT_EQ(client.panels->trade.menu_selected(), kTradeMenuOffer);
     client.controller->OnEvent(ftxui::Event::Return);
   }
 
   void AskToTrade(Client& client, const std::string& name) {
     OpenMultiplayer(client, MultiplayerEntry::kPlayers);
     for (int step = 0; step < 4; ++step) {
-      if (client.player_list_panel.selected_name() == name) {
+      if (client.panels->player_list.selected_name() == name) {
         break;
       }
       client.controller->OnEvent(ftxui::Event::ArrowDown);
     }
-    ASSERT_EQ(client.player_list_panel.selected_name(), name);
+    ASSERT_EQ(client.panels->player_list.selected_name(), name);
     client.controller->OnEvent(ftxui::Event::Return);
     ASSERT_EQ(client.controller->screen(), kPlayerMenu);
     client.controller->OnEvent(ftxui::Event::ArrowDown);  // Achievs
     client.controller->OnEvent(ftxui::Event::ArrowDown);
-    ASSERT_EQ(client.player_list_panel.menu_selected(), kPlayerMenuTrade);
+    ASSERT_EQ(client.panels->player_list.menu_selected(), kPlayerMenuTrade);
     client.controller->OnEvent(ftxui::Event::Return);
   }
 
@@ -317,21 +236,22 @@ class PartyControllerTest : public ::testing::Test {
   void MakeParty(Client& leader, Client& guest) {
     OpenParty(leader);
     leader.controller->OnEvent(ftxui::Event::ArrowDown);
-    ASSERT_EQ(leader.party_panel.Chosen(), PartyAction::kCreate);
+    ASSERT_EQ(leader.panels->party_select.Chosen(), PartyAction::kCreate);
     leader.controller->OnEvent(ftxui::Event::Return);
-    ASSERT_TRUE(WaitFor({&leader, &guest},
-                        [&]() { return leader.party_panel.in_party(); }));
+    ASSERT_TRUE(WaitFor({&leader, &guest}, [&]() {
+      return leader.panels->party_select.in_party();
+    }));
 
     OpenParty(guest);
     // The new party must reach this client's list before Enter means "join":
     // with an empty list the cursor is on Create, and the guest would create
     // their own party. Wait on the condition, not the screen; see WaitFor.
     ASSERT_TRUE(WaitFor({&leader, &guest}, [&]() {
-      return guest.party_panel.Chosen() == PartyAction::kJoin;
+      return guest.panels->party_select.Chosen() == PartyAction::kJoin;
     }));
     guest.controller->OnEvent(ftxui::Event::Return);
     ASSERT_TRUE(WaitFor({&leader, &guest}, [&]() {
-      return guest.party_panel.in_party() &&
+      return guest.panels->party_select.in_party() &&
              leader.session.Snapshot().party.members_size() == 2;
     }));
   }
@@ -378,8 +298,8 @@ TEST_F(PartyControllerTest, MakesAPartyAndJoinsIt) {
   std::unique_ptr<Client> guest = Connect("Wand");
   MakeParty(*leader, *guest);
 
-  EXPECT_TRUE(leader->party_panel.is_leader());
-  EXPECT_FALSE(guest->party_panel.is_leader());
+  EXPECT_TRUE(leader->panels->party_select.is_leader());
+  EXPECT_FALSE(guest->panels->party_select.is_leader());
   EXPECT_EQ(guest->session.Snapshot().party.members(0).player().name(),
             "Dagger");
 }
@@ -416,14 +336,14 @@ TEST_F(PartyControllerTest, AMemberSaysTheyAreReady) {
   // Down past the two members to the buttons, where Ready is first.
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(guest->party_panel.Chosen(), PartyAction::kReady);
+  ASSERT_EQ(guest->panels->party_select.Chosen(), PartyAction::kReady);
   guest->controller->OnEvent(ftxui::Event::Return);
   EXPECT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&]() { return guest->party_panel.ready(); }));
+                      [&]() { return guest->panels->party_select.ready(); }));
 
   guest->controller->OnEvent(ftxui::Event::Return);
   EXPECT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&]() { return !guest->party_panel.ready(); }));
+                      [&]() { return !guest->panels->party_select.ready(); }));
 }
 
 TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
@@ -440,23 +360,24 @@ TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->party_prompt_question().find("Wand"),
+  EXPECT_NE(leader->controller->view().party_prompt_question.find("Wand"),
             std::string::npos);
 
   // The confirmation starts on Cancel, so reaching Confirm takes a step.
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(leader->controller->screen(), kPartySelect);
-  ASSERT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&]() { return !guest->party_panel.in_party(); }));
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
+    return !guest->panels->party_select.in_party();
+  }));
 
   // The removed player is told, wherever they are. The notice is a separate
   // message, so it may arrive a tick after the party update.
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return guest->controller->view().party_notice_prompt.open();
   }));
-  EXPECT_FALSE(guest->controller->party_notice().empty());
-  EXPECT_FALSE(guest->controller->party_notice_is_refusal());
+  EXPECT_FALSE(guest->controller->view().party_notice.empty());
+  EXPECT_FALSE(guest->controller->view().party_notice_is_refusal);
 }
 
 TEST_F(PartyControllerTest, CancellingAKickLeavesThePartyAlone) {
@@ -476,7 +397,7 @@ TEST_F(PartyControllerTest, CancellingAKickLeavesThePartyAlone) {
   EXPECT_EQ(leader->controller->screen(), kPartySelect);
   leader->Tick();
   guest->Tick();
-  EXPECT_TRUE(guest->party_panel.in_party());
+  EXPECT_TRUE(guest->panels->party_select.in_party());
 }
 
 TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
@@ -493,19 +414,21 @@ TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->party_prompt_question().find("leader"),
+  EXPECT_NE(leader->controller->view().party_prompt_question.find("leader"),
             std::string::npos);
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
 
-  ASSERT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&]() { return guest->party_panel.is_leader(); }));
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
+    return guest->panels->party_select.is_leader();
+  }));
   // A separate wait: the two are told separately, so the guest having heard
   // says nothing about the leader.
-  EXPECT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&]() { return !leader->party_panel.is_leader(); }));
   EXPECT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return !leader->panels->party_select.is_leader();
+  }));
+  EXPECT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
+    return guest->controller->view().party_notice_prompt.open();
   }));
 }
 
@@ -517,7 +440,7 @@ TEST_F(PartyControllerTest, TheLeaderLeavesAndThePartyGoesOn) {
   // Down past both members to Leave Party, where the leader's buttons start.
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(leader->party_panel.Chosen(), PartyAction::kLeave);
+  ASSERT_EQ(leader->panels->party_select.Chosen(), PartyAction::kLeave);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
@@ -525,7 +448,8 @@ TEST_F(PartyControllerTest, TheLeaderLeavesAndThePartyGoesOn) {
 
   // Each end hears about it in its own message.
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->party_panel.is_leader() && !leader->party_panel.in_party();
+    return guest->panels->party_select.is_leader() &&
+           !leader->panels->party_select.in_party();
   }));
 }
 
@@ -549,7 +473,7 @@ TEST_F(PartyControllerTest, SwitchingCharacterLeavesTheParty) {
   ASSERT_EQ(guest->controller->screen(), kMain);
   leader->Tick();
   guest->Tick();
-  EXPECT_TRUE(guest->party_panel.in_party());
+  EXPECT_TRUE(guest->panels->party_select.in_party());
 
   guest->controller->OpenMenuEntry(MenuEntry::kCharacters);
   guest->controller->OnEvent(ftxui::Event::ArrowUp);  // Achievements
@@ -560,7 +484,7 @@ TEST_F(PartyControllerTest, SwitchingCharacterLeavesTheParty) {
   guest->controller->OnEvent(ftxui::Event::Return);  // Play
   ASSERT_EQ(guest->state->character.username(), "Other");
   EXPECT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return !guest->party_panel.in_party() &&
+    return !guest->panels->party_select.in_party() &&
            leader->session.Snapshot().party.members_size() == 1;
   }));
 }
@@ -584,14 +508,14 @@ TEST_F(PartyControllerTest, ANoticeTakesKeysWhereverThePlayerIs) {
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return guest->controller->view().party_notice_prompt.open();
   }));
 
   // Any key goes to the notice and nowhere else.
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_TRUE(guest->controller->party_notice_prompt().open());
+  EXPECT_TRUE(guest->controller->view().party_notice_prompt.open());
   guest->controller->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(guest->controller->party_notice_prompt().open());
+  EXPECT_FALSE(guest->controller->view().party_notice_prompt.open());
   EXPECT_EQ(guest->controller->screen(), kMain);
 }
 
@@ -605,18 +529,18 @@ TEST_F(PartyControllerTest, ClosingEitherScreenGoesBackToTheBox) {
 
   player->controller->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(player->controller->screen(), kMenuBox);
-  EXPECT_TRUE(player->menu_panel->box_open());
+  EXPECT_TRUE(player->panels->menu.box_open());
   // Out of the box, which gives the cursor back to the menu row.
   player->controller->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(player->controller->screen(), kMain);
-  EXPECT_FALSE(player->menu_panel->box_open());
-  EXPECT_LT(player->menu_panel->box_cursor(), 0);
+  EXPECT_FALSE(player->panels->menu.box_open());
+  EXPECT_LT(player->panels->menu.box_cursor(), 0);
 
   // The party screen closes the same way, with its Close button.
   OpenMultiplayer(*player, MultiplayerEntry::kParty);
   ASSERT_EQ(player->controller->screen(), kPartySelect);
   player->controller->OnEvent(ftxui::Event::ArrowRight);
-  ASSERT_EQ(player->party_panel.Chosen(), PartyAction::kClose);
+  ASSERT_EQ(player->panels->party_select.Chosen(), PartyAction::kClose);
   player->controller->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(player->controller->screen(), kMenuBox);
 }
@@ -639,9 +563,9 @@ TEST_F(PartyControllerTest, APlayerInspectsSomebodyOutsideTheirParty) {
   OpenMultiplayer(*reader, MultiplayerEntry::kPlayers);
   ASSERT_EQ(reader->controller->screen(), kPlayerList);
   // In the order they connected, the reader included.
-  EXPECT_EQ(reader->player_list_panel.selected_name(), "Dagger");
+  EXPECT_EQ(reader->panels->player_list.selected_name(), "Dagger");
   reader->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(reader->player_list_panel.selected_name(), "Wand");
+  ASSERT_EQ(reader->panels->player_list.selected_name(), "Wand");
 
   // Enter opens the menu on them, starting on Inspect.
   reader->controller->OnEvent(ftxui::Event::Return);
@@ -650,15 +574,15 @@ TEST_F(PartyControllerTest, APlayerInspectsSomebodyOutsideTheirParty) {
   ASSERT_TRUE(WaitFor({reader.get(), read.get()}, [&]() {
     return reader->controller->screen() == kPlayerInspect;
   }));
-  EXPECT_EQ(reader->player_inspect_panel->character().username(), "Wand");
-  EXPECT_EQ(reader->player_inspect_panel->character().proto().level(),
+  EXPECT_EQ(reader->panels->player_inspect.character().username(), "Wand");
+  EXPECT_EQ(reader->panels->player_inspect.character().proto().level(),
             read->state->character.proto().level());
 
   // The request stays active while the screen is open, so a level gained by the
   // inspected player shows up.
   read->state->character.LevelUp();
   EXPECT_TRUE(WaitFor({reader.get(), read.get()}, [&]() {
-    return reader->player_inspect_panel->character().proto().level() ==
+    return reader->panels->player_inspect.character().proto().level() ==
            read->state->character.proto().level();
   }));
 
@@ -679,16 +603,17 @@ TEST_F(PartyControllerTest, APlayerReadsSomebodysAchievements) {
   OpenMultiplayer(*reader, MultiplayerEntry::kPlayers);
   ASSERT_EQ(reader->controller->screen(), kPlayerList);
   reader->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(reader->player_list_panel.selected_name(), "Wand");
+  ASSERT_EQ(reader->panels->player_list.selected_name(), "Wand");
 
   reader->controller->OnEvent(ftxui::Event::Return);
   reader->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(reader->player_list_panel.menu_selected(), kPlayerMenuAchievements);
+  ASSERT_EQ(reader->panels->player_list.menu_selected(),
+            kPlayerMenuAchievements);
   reader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(WaitFor({reader.get(), read.get()}, [&]() {
     return reader->controller->screen() == kPlayerAchievements;
   }));
-  const PlayerInfo& player = reader->controller->achievements_player();
+  const PlayerInfo& player = reader->controller->view().achievements_player;
   EXPECT_EQ(player.name(), "Wand");
   ASSERT_EQ(player.achievements_size(), 1);
   EXPECT_EQ(player.achievements(0).achievement(), ACHIEVEMENT_STARS_17);
@@ -715,7 +640,7 @@ TEST_F(PartyControllerTest, TradeAsksTheOtherPlayer) {
     return !asker->session.Snapshot().trade.id().empty();
   }));
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
-    return asked->controller->notification().visible();
+    return asked->controller->view().notification.visible();
   }));
 }
 
@@ -771,7 +696,7 @@ TEST_F(PartyControllerTest, BothPlayersLandOnTheTradeScreen) {
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
     return asked->controller->screen() == kPlayerList;
   }));
-  EXPECT_TRUE(asked->controller->party_notice_prompt().open());
+  EXPECT_TRUE(asked->controller->view().party_notice_prompt.open());
   // The screen stays closed: a state update still in flight doesn't reopen it.
   EXPECT_EQ(asker->controller->screen(), kPlayerList);
 }
@@ -794,11 +719,11 @@ TEST_F(PartyControllerTest, AnItemGoesUpFromTheBag) {
   // Tab to the bag, Enter for the menu, Down to Offer.
   asker->controller->OnEvent(ftxui::Event::Tab);
   asker->controller->OnEvent(ftxui::Event::Tab);
-  ASSERT_EQ(asker->trade_panel->zone(), TradeZone::kBag);
+  ASSERT_EQ(asker->panels->trade.zone(), TradeZone::kBag);
   asker->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(asker->controller->screen(), kTradeMenu);
   asker->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(asker->trade_panel->menu_selected(), kTradeMenuOffer);
+  ASSERT_EQ(asker->panels->trade.menu_selected(), kTradeMenuOffer);
   asker->controller->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(asker->controller->screen(), kTrade);
 
@@ -811,16 +736,16 @@ TEST_F(PartyControllerTest, AnItemGoesUpFromTheBag) {
   EXPECT_EQ(crossed.stars(), 3) << "the drop crosses, not the prototype";
 
   // It is hidden from the bag while offered, and back when withdrawn.
-  EXPECT_EQ(asker->trade_panel->cursor().kind, TradeCursor::Kind::kNothing);
+  EXPECT_EQ(asker->panels->trade.cursor().kind, TradeCursor::Kind::kNothing);
   asker->controller->OnEvent(ftxui::Event::Tab);
-  ASSERT_EQ(asker->trade_panel->zone(), TradeZone::kMine);
+  ASSERT_EQ(asker->panels->trade.zone(), TradeZone::kMine);
   asker->controller->OnEvent(ftxui::Event::ArrowDown);
   asker->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(asker->controller->screen(), kTradeMenu);
   asker->controller->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(asker->trade_panel->menu_selected(), kTradeMenuRemove);
+  ASSERT_EQ(asker->panels->trade.menu_selected(), kTradeMenuRemove);
   asker->controller->OnEvent(ftxui::Event::Return);
-  EXPECT_EQ(asker->trade_panel->own().items(), 0);
+  EXPECT_EQ(asker->panels->trade.own().items(), 0);
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
     return asked->session.Snapshot().trade.theirs().equips_size() == 0;
   }));
@@ -845,14 +770,14 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   }));
 
   // The bag's sword, compared against the one in hand.
-  while (asker->trade_panel->zone() != TradeZone::kBag) {
+  while (asker->panels->trade.zone() != TradeZone::kBag) {
     asker->controller->OnEvent(ftxui::Event::Tab);
   }
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_equip(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_equip()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_equip, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip->name(),
             IronSword().name());
   InspectPanel::ComparisonSlots slots = asker->controller->comparison_slots();
   ASSERT_EQ(slots.worn.size(), 1u);
@@ -863,14 +788,14 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   // Over to the Etc tab: Escape on the amount offers nothing, and Confirm
   // offers what was typed.
   asker->controller->OnEvent(ftxui::Event::ArrowRight);
-  ASSERT_TRUE(asker->trade_panel->on_etc_tab());
+  ASSERT_TRUE(asker->panels->trade.on_etc_tab());
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Offer
   asker->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(asker->controller->screen(), kTradeItemAmount);
   asker->controller->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(asker->controller->screen(), kTrade);
-  EXPECT_EQ(asker->trade_panel->own().items(), 0);
+  EXPECT_EQ(asker->panels->trade.own().items(), 0);
 
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::ArrowDown);
@@ -879,35 +804,35 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   asker->controller->OnEvent(ftxui::Event::ArrowDown);  // -> Confirm
   asker->controller->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(asker->controller->screen(), kTrade);
-  ASSERT_EQ(asker->trade_panel->own().stacks.size(), 1u);
-  EXPECT_EQ(asker->trade_panel->own().stacks[0].count(), 5);
+  ASSERT_EQ(asker->panels->trade.own().stacks.size(), 1u);
+  EXPECT_EQ(asker->panels->trade.own().stacks[0].count(), 5);
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
     TradeOffer theirs = asked->session.Snapshot().trade.theirs();
     return theirs.stacks_size() == 1 && theirs.stacks(0).count() == 5;
   }));
 
   // The stack on your own side of the trade.
-  while (asker->trade_panel->zone() != TradeZone::kMine) {
+  while (asker->panels->trade.zone() != TradeZone::kMine) {
     asker->controller->OnEvent(ftxui::Event::Tab);
   }
   asker->controller->OnEvent(ftxui::Event::ArrowDown);
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_stack(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_stack()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_stack, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_stack->name(),
             TestStack().name());
-  EXPECT_EQ(asker->controller->trade_inspect_equip(), nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip, nullptr);
   asker->controller->OnEvent(ftxui::Event::Escape);
 
   // And their sword, rebuilt from the snapshot.
   asker->controller->OnEvent(ftxui::Event::Tab);
-  ASSERT_EQ(asker->trade_panel->zone(), TradeZone::kTheirs);
+  ASSERT_EQ(asker->panels->trade.zone(), TradeZone::kTheirs);
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_equip(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_equip()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_equip, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip->name(),
             IronSword().name());
   asker->controller->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(asker->controller->screen(), kTrade);
@@ -977,10 +902,10 @@ TEST_F(PartyControllerTest, AFullBagCannotAccept) {
   }));
 
   PressAccept(*asker);
-  ASSERT_TRUE(asker->controller->party_notice_prompt().open());
+  ASSERT_TRUE(asker->controller->view().party_notice_prompt.open());
   // Checks for one word, because the notice wraps and a phrase could be split
   // across lines.
-  EXPECT_NE(asker->controller->party_notice().find("inventory"),
+  EXPECT_NE(asker->controller->view().party_notice.find("inventory"),
             std::string::npos);
   EXPECT_FALSE(asker->session.Snapshot().trade.mine_accepted());
 
@@ -1076,9 +1001,9 @@ TEST_F(PartyControllerTest, BothConfirmAndTheItemsCross) {
     return asker->controller->screen() == kPlayerList &&
            asked->controller->screen() == kPlayerList;
   }));
-  EXPECT_FALSE(asker->controller->party_notice_prompt().open());
-  EXPECT_FALSE(asked->controller->party_notice_prompt().open());
-  EXPECT_TRUE(asker->controller->notification().visible());
+  EXPECT_FALSE(asker->controller->view().party_notice_prompt.open());
+  EXPECT_FALSE(asked->controller->view().party_notice_prompt.open());
+  EXPECT_TRUE(asker->controller->view().notification.visible());
 
   EXPECT_EQ(asker->state->character.meso(), my_meso - 5000);
   EXPECT_EQ(asked->state->character.meso(), their_meso + 5000);
@@ -1102,11 +1027,11 @@ TEST_F(PartyControllerTest, TradingABusyPlayerIsRefused) {
   AskToTrade(*latecomer, "Wand");
 
   ASSERT_TRUE(WaitFor({asker.get(), asked.get(), latecomer.get()}, [&]() {
-    return latecomer->controller->party_notice_prompt().open();
+    return latecomer->controller->view().party_notice_prompt.open();
   }));
-  EXPECT_NE(latecomer->controller->party_notice().find("busy"),
+  EXPECT_NE(latecomer->controller->view().party_notice.find("busy"),
             std::string::npos);
-  EXPECT_TRUE(latecomer->controller->party_notice_is_refusal());
+  EXPECT_TRUE(latecomer->controller->view().party_notice_is_refusal);
 }
 
 // Nothing is left to show once they leave, so the screen closes rather than
@@ -1154,39 +1079,40 @@ TEST_F(PartyControllerTest, AMemberInspectsAnother) {
   leader->state->character.PickUp(std::make_unique<EquipInstance>(IronSword()));
   leader->state->character.Equip(0);
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->party_panel.in_party() && PresetOf(guest->session.Snapshot()
-                                                         .party.members(0)
-                                                         .player()
-                                                         .sheet()
-                                                         .equip_presets(),
-                                                     StatPreset::kFirst)
-                                                    .equipped()
-                                                    .size() == 1;
+    return guest->panels->party_select.in_party() &&
+           PresetOf(guest->session.Snapshot()
+                        .party.members(0)
+                        .player()
+                        .sheet()
+                        .equip_presets(),
+                    StatPreset::kFirst)
+                   .equipped()
+                   .size() == 1;
   }));
 
   // The guest, who isn't the leader, on the leader's row: the menu opens on
   // Inspect.
-  ASSERT_FALSE(guest->party_panel.is_leader());
+  ASSERT_FALSE(guest->panels->party_select.is_leader());
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kPartyMenu);
-  ASSERT_EQ(guest->party_panel.menu_selected(), kPartyMenuInspect);
+  ASSERT_EQ(guest->panels->party_select.menu_selected(), kPartyMenuInspect);
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kPlayerInspect);
 
   // The leader as they see themselves, rebuilt from the sheet they sent.
-  EXPECT_EQ(guest->player_inspect_panel->character().username(), "Dagger");
-  EXPECT_EQ(guest->player_inspect_panel->character().proto().level(),
+  EXPECT_EQ(guest->panels->player_inspect.character().username(), "Dagger");
+  EXPECT_EQ(guest->panels->player_inspect.character().proto().level(),
             leader->state->character.proto().level());
 
   // Tab moves to their Character panel, where the Farm/Boss row switches
   // between their two Hyper Stat allocations.
-  EXPECT_EQ(guest->player_inspect_panel->preset(), Activity::kFarming);
+  EXPECT_EQ(guest->panels->player_inspect.preset(), Activity::kFarming);
   guest->controller->OnEvent(ftxui::Event::Tab);
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
   guest->controller->OnEvent(ftxui::Event::ArrowRight);
-  EXPECT_EQ(guest->player_inspect_panel->preset(), Activity::kBossing);
+  EXPECT_EQ(guest->panels->player_inspect.preset(), Activity::kBossing);
   guest->controller->OnEvent(ftxui::Event::ArrowLeft);
-  EXPECT_EQ(guest->player_inspect_panel->preset(), Activity::kFarming);
+  EXPECT_EQ(guest->panels->player_inspect.preset(), Activity::kFarming);
 
   // Their Hyper tab under the Boss allocation: Enter on a stat opens its card
   // for that allocation, read from their sheet.
@@ -1195,11 +1121,11 @@ TEST_F(PartyControllerTest, AMemberInspectsAnother) {
   guest->controller->OnEvent(ftxui::Event::ArrowRight);  // -> Hyper
   guest->controller->OnEvent(ftxui::Event::ArrowDown);   // -> Farm/Boss
   guest->controller->OnEvent(ftxui::Event::ArrowRight);
-  ASSERT_EQ(guest->player_inspect_panel->preset(), Activity::kBossing);
+  ASSERT_EQ(guest->panels->player_inspect.preset(), Activity::kBossing);
   guest->controller->OnEvent(ftxui::Event::ArrowDown);  // -> the first stat
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kHyperStatInspect);
-  EXPECT_EQ(guest->controller->hyper_inspect_field(), HYPER_STAT_FIELD_STR);
+  EXPECT_EQ(guest->controller->view().hyper_field, HYPER_STAT_FIELD_STR);
   EXPECT_EQ(guest->controller->hyper_inspect_level(), 2)
       << "the leader's Boss allocation, not the Farm one or the reader's";
   guest->controller->OnEvent(ftxui::Event::Escape);
@@ -1208,8 +1134,8 @@ TEST_F(PartyControllerTest, AMemberInspectsAnother) {
 
   // Enter on a worn item opens its card, using the panel's cursor rather than a
   // pointer held across a tick that may rebuild the member.
-  ASSERT_NE(guest->player_inspect_panel->selected_item(), nullptr);
-  EXPECT_EQ(guest->player_inspect_panel->selected_item()->prototype().name(),
+  ASSERT_NE(guest->panels->player_inspect.selected_item(), nullptr);
+  EXPECT_EQ(guest->panels->player_inspect.selected_item()->prototype().name(),
             "Iron Sword");
   // The card compares their item with the reader's own weapon, taken from the
   // reader's sheet rather than the member's.
@@ -1238,15 +1164,16 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   leader->state->character.AdvanceJob(JOB_SWORDMAN);
   const Skill& strike = leader->state->skills.at("power_strike");
   ASSERT_TRUE(leader->state->character.LearnSkill(strike, 3));
-  ASSERT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&guest]() { return guest->party_panel.in_party(); }));
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&guest]() {
+    return guest->panels->party_select.in_party();
+  }));
 
   // The guest opens the leader, then moves to their Character panel.
   guest->controller->OnEvent(ftxui::Event::Return);
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kPlayerInspect);
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&guest]() {
-    return guest->player_inspect_panel->character().skill_level(
+    return guest->panels->player_inspect.character().skill_level(
                guest->state->skills.at("power_strike")) == 3;
   })) << "the leader's learned skill never reached the reader";
   guest->controller->OnEvent(ftxui::Event::Tab);
@@ -1257,9 +1184,9 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   }
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kStatInspect);
-  EXPECT_EQ(guest->controller->stat_inspect_stat(), InspectStat::kLuk);
+  EXPECT_EQ(guest->controller->view().stat_inspect, InspectStat::kLuk);
   EXPECT_EQ(guest->controller->stat_inspect_breakdown().total,
-            StatBreakdownFor(guest->player_inspect_panel->character(),
+            StatBreakdownFor(guest->panels->player_inspect.character(),
                              guest->state->skills, InspectStat::kLuk)
                 .total);
   guest->controller->OnEvent(ftxui::Event::Escape);
@@ -1297,7 +1224,7 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   guest->controller->OnEvent(ftxui::Event::ArrowDown);  // -> the first skill
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kSkillInspect);
-  EXPECT_EQ(guest->controller->skill_inspect_skill().name(), "Power Strike");
+  EXPECT_EQ(guest->controller->view().skill_inspect.name(), "Power Strike");
   EXPECT_EQ(guest->controller->skill_inspect_level(), 3);
   EXPECT_EQ(guest->state->character.skill_level(strike), 0)
       << "the reader has never learned it, so 3 is the member's";
@@ -1313,8 +1240,9 @@ TEST_F(PartyControllerTest, TheInspectScreensEquippedPanelExpands) {
   MakeParty(*leader, *guest);
   leader->state->character.PickUp(std::make_unique<EquipInstance>(IronSword()));
   leader->state->character.Equip(0);
-  ASSERT_TRUE(WaitFor({leader.get(), guest.get()},
-                      [&guest]() { return guest->party_panel.in_party(); }));
+  ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&guest]() {
+    return guest->panels->party_select.in_party();
+  }));
 
   guest->controller->OnEvent(ftxui::Event::Return);
   guest->controller->OnEvent(ftxui::Event::Return);
@@ -1324,10 +1252,10 @@ TEST_F(PartyControllerTest, TheInspectScreensEquippedPanelExpands) {
   guest->controller->OnEvent(ftxui::Event::ArrowUp);
   guest->controller->OnEvent(ftxui::Event::ArrowLeft);
   guest->controller->OnEvent(ftxui::Event::Return);
-  ASSERT_TRUE(guest->player_inspect_panel->expanded());
+  ASSERT_TRUE(guest->panels->player_inspect.expanded());
 
   guest->controller->OnEvent(ftxui::Event::Escape);
-  EXPECT_FALSE(guest->player_inspect_panel->expanded());
+  EXPECT_FALSE(guest->panels->player_inspect.expanded());
   EXPECT_EQ(guest->controller->screen(), kPlayerInspect)
       << "Escape closed the screen rather than the panel";
   guest->controller->OnEvent(ftxui::Event::Escape);
@@ -1344,13 +1272,13 @@ TEST_F(PartyControllerTest, TheMemberLeavingClosesTheInspectScreen) {
   leader->controller->OnEvent(ftxui::Event::Return);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPlayerInspect);
-  EXPECT_EQ(leader->player_inspect_panel->character().username(), "Wand");
+  EXPECT_EQ(leader->panels->player_inspect.character().username(), "Wand");
 
   // The guest leaves: down past both members to Leave Party, then Yes.
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
   guest->controller->OnEvent(ftxui::Event::ArrowRight);
-  ASSERT_EQ(guest->party_panel.Chosen(), PartyAction::kLeave);
+  ASSERT_EQ(guest->panels->party_select.Chosen(), PartyAction::kLeave);
   guest->controller->OnEvent(ftxui::Event::Return);
   guest->controller->OnEvent(ftxui::Event::ArrowLeft);
   guest->controller->OnEvent(ftxui::Event::Return);
@@ -1370,17 +1298,18 @@ TEST_F(PartyControllerTest, AMemberCannotTakeAFightOfTheirOwn) {
   guest->controller->OnEvent(ftxui::Event::Return);
 
   ASSERT_EQ(guest->controller->screen(), kBossNotice);
-  ASSERT_EQ(guest->controller->notice_lines().size(), 1u);
-  EXPECT_EQ(guest->controller->notice_lines()[0], "You are not the leader.");
-  EXPECT_TRUE(guest->controller->notice_is_refusal());
+  ASSERT_EQ(guest->controller->view().notice_lines.size(), 1u);
+  EXPECT_EQ(guest->controller->view().notice_lines[0],
+            "You are not the leader.");
+  EXPECT_TRUE(guest->controller->view().notice_is_refusal);
 
   // The leader may be refused for other reasons (these characters have no
   // weapon), but never because of whose party it is.
   leader->controller->OnEvent(ftxui::Event::Escape);
   leader->controller->OpenDailiesEntry(DailiesEntry::kBoss);
   leader->controller->OnEvent(ftxui::Event::Return);
-  ASSERT_EQ(leader->controller->notice_lines().size(), 1u);
-  EXPECT_EQ(leader->controller->notice_lines()[0],
+  ASSERT_EQ(leader->controller->view().notice_lines.size(), 1u);
+  EXPECT_EQ(leader->controller->view().notice_lines[0],
             "You have no weapon equipped!");
 }
 
@@ -1471,8 +1400,8 @@ TEST_F(PartyControllerTest, OneWalkingOutLeavesTheFightToTheOther) {
   // has its cursor.
   guest->controller->OnEvent(ftxui::Event::Escape);
   ASSERT_EQ(guest->controller->screen(), kMain);
-  EXPECT_FALSE(guest->menu_panel->box_open());
-  EXPECT_LT(guest->menu_panel->box_cursor(), 0);
+  EXPECT_FALSE(guest->panels->menu.box_open());
+  EXPECT_LT(guest->panels->menu.box_cursor(), 0);
   // The remaining player keeps fighting, and the other's panel disappears.
   ASSERT_NE(leader->controller->boss_run(), nullptr);
   EXPECT_EQ(leader->controller->screen(), kBossFight);
@@ -1488,12 +1417,12 @@ TEST_F(PartyControllerTest, LosingTheServerClosesThePartyScreen) {
 
   server_.Stop();
   ASSERT_TRUE(WaitFor({client.get()}, [&]() {
-    return client->controller->party_notice_prompt().open();
+    return client->controller->view().party_notice_prompt.open();
   }));
 
   // Moved off the screen, so closing the notice lands somewhere real.
   EXPECT_EQ(client->controller->screen(), kMain);
-  EXPECT_TRUE(client->controller->party_notice_is_refusal());
+  EXPECT_TRUE(client->controller->view().party_notice_is_refusal);
 }
 
 TEST_F(PartyControllerTest, TheEntrySaysSoWhenThereIsNoConnection) {
@@ -1502,9 +1431,9 @@ TEST_F(PartyControllerTest, TheEntrySaysSoWhenThereIsNoConnection) {
   OpenMultiplayer(client, MultiplayerEntry::kParty);
 
   EXPECT_EQ(client.controller->screen(), kMain);
-  EXPECT_TRUE(client.controller->party_notice_prompt().open());
-  EXPECT_TRUE(client.controller->party_notice_is_refusal());
-  EXPECT_FALSE(client.controller->party_notice().empty());
+  EXPECT_TRUE(client.controller->view().party_notice_prompt.open());
+  EXPECT_TRUE(client.controller->view().party_notice_is_refusal);
+  EXPECT_FALSE(client.controller->view().party_notice.empty());
 }
 
 TEST_F(PartyControllerTest, AnotherBuildsServerSaysWhy) {
@@ -1518,7 +1447,7 @@ TEST_F(PartyControllerTest, AnotherBuildsServerSaysWhy) {
 
   OpenMultiplayer(player, MultiplayerEntry::kParty);
   EXPECT_NE(player.controller->screen(), kPartySelect);
-  EXPECT_FALSE(player.controller->party_notice().empty());
+  EXPECT_FALSE(player.controller->view().party_notice.empty());
 }
 
 }  // namespace

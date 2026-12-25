@@ -222,12 +222,12 @@ void PartySelectPanel::CloseMenu() {
   menu_open_ = false;
 }
 
-void PartySelectPanel::MoveMenuCursor(int delta) {
-  if (delta < 0) {
-    menu_.Up();
-  } else {
-    menu_.Down();
+MenuKey PartySelectPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
   }
+  return key;
 }
 
 int PartySelectPanel::menu_selected() const {

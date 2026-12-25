@@ -113,9 +113,8 @@ FamiliarSwitchPanel::Action FamiliarSwitchPanel::OnEvent(
   if (IsBack(event)) {
     return Action::kClose;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    cursor_ =
-        StepCursor(cursor_, event == ftxui::Event::ArrowUp ? -1 : 1, Stops());
+  if (const int step = UpDownStep(event); step != 0) {
+    cursor_ = StepCursor(cursor_, step, Stops());
     return Action::kNone;
   }
   if (IsForward(event)) {

@@ -149,6 +149,7 @@ cc_library(
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",
         "//src/frontend/widgets/text:marquee",
+        "//src/frontend/widgets/text:skill_book",
         "//src/protos:skill_proto_cc",
         "@ftxui//:dom",
     ],

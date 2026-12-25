@@ -144,10 +144,9 @@ void AddIncomeLines(const CharacterInstance& character,
 // instead of cutting off the tail.
 std::vector<StatLine> CombatStatLines(
     const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, bool with_percents,
-    bool with_advanced, Activity preset, std::optional<StatPreset> gear) {
-  DerivedStats derived = DerivedStatsFor(character, skills, /*buffs_up=*/{},
-                                         /*allies=*/{}, preset, gear);
+    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
+    bool with_percents, bool with_advanced, Activity preset,
+    std::optional<StatPreset> gear) {
   const EquipStats e = TotalEquipStats(character, derived);
   // The gear the row shows: the preset for the activity, unless overridden.
   const StatPreset slot =
@@ -192,17 +191,21 @@ std::vector<StatLine> ExtraStatLines(const CharacterInstance& character,
                                      const std::map<std::string, Skill>& skills,
                                      Activity preset,
                                      std::optional<StatPreset> gear) {
-  return CombatStatLines(character, skills, /*with_percents=*/true,
+  return CombatStatLines(character, skills,
+                         DerivedStatsFor(character, skills, /*buffs_up=*/{},
+                                         /*allies=*/{}, preset, gear),
+                         /*with_percents=*/true,
                          /*with_advanced=*/true, preset, gear);
 }
 
 std::vector<StatLine> PanelExtraStatLines(
     const CharacterInstance& character, const AccountInstance& account,
-    const std::map<std::string, Skill>& skills, Activity preset) {
+    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
+    Activity preset) {
   if (!Unlocked(Feature::kCombatStats, character, account)) {
     return {};
   }
-  return CombatStatLines(character, skills,
+  return CombatStatLines(character, skills, derived,
                          Unlocked(Feature::kDamageStats, character, account),
                          Unlocked(Feature::kAdvancedStats, character, account),
                          preset, std::nullopt);

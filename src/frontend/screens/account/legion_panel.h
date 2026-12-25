@@ -105,7 +105,8 @@ class LegionPanel {
   void CloseMenu() {
     preset_menu_open_ = false;
   }
-  void MoveMenuCursor(int delta);
+  // Closes the menu on either answer; the entry chosen can still be read.
+  MenuKey OnMenuEvent(const ftxui::Event& event);
   // The entry under the menu cursor, as a PresetMenuItem.
   int preset_menu_selected() const {
     return preset_menu_.selected();

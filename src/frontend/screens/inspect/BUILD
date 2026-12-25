@@ -97,6 +97,7 @@ cc_library(
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",
         "//src/frontend/widgets/text:marquee",
+        "//src/frontend/widgets/text:skill_book",
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",
         "//src/protos:skill_proto_cc",

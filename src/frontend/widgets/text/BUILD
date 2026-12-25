@@ -74,7 +74,6 @@ cc_library(
         ":colors",
         ":format",
         "//src/character:inner_ability",
-        "//src/character:skill_placement",
         "//src/character:stat_preset",
         "//src/character/account:familiar",
         "//src/character/account:legion",
@@ -148,6 +147,32 @@ cc_test(
     deps = [
         ":text_field",
         "@ftxui//:component",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "skill_book",
+    srcs = ["skill_book.cc"],
+    hdrs = ["skill_book.h"],
+    deps = [
+        ":colors",
+        "//src/character:skill_placement",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@ftxui//:screen",
+    ],
+)
+
+cc_test(
+    name = "skill_book_test",
+    size = "small",
+    srcs = ["skill_book_test.cc"],
+    deps = [
+        ":skill_book",
+        "//src/character:skill_placement",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
         "@googletest//:gtest_main",
     ],
 )

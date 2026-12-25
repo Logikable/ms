@@ -15,17 +15,7 @@ namespace {
 
 // amount_selector_test covers the selector's mechanics. These tests cover what
 // this dialog says and what amount it starts at.
-class SymbolCombinePanelTest : public testing::Test {
- protected:
-  static std::string Render(const SymbolCombinePanel& panel) {
-    ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(48),
-                                                 ftxui::Dimension::Fixed(14));
-    ftxui::Render(screen, panel.Render());
-    return screen.ToString();
-  }
-};
-
-TEST_F(SymbolCombinePanelTest, PassesTheAnswerThrough) {
+TEST(SymbolCombinePanelTest, PassesTheAnswerThrough) {
   SymbolCombinePanel panel;
   panel.Reset("Arcane Symbol: Morass", 2, 0, 15, 2667, std::vector<int>(4, 1));
   EXPECT_EQ(panel.OnEvent(ftxui::Event::Escape), ConfirmChoice::kCancelled);
@@ -35,7 +25,7 @@ TEST_F(SymbolCombinePanelTest, PassesTheAnswerThrough) {
   EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), ConfirmChoice::kConfirmed);
 }
 
-TEST_F(SymbolCombinePanelTest, TheExpRowKeepsOffTheRightBorder) {
+TEST(SymbolCombinePanelTest, TheExpRowKeepsOffTheRightBorder) {
   SymbolCombinePanel panel;
   panel.Reset("Arcane Symbol: Vanishing Journey", 1, 0, 12, 2679,
               std::vector<int>(30, 1));

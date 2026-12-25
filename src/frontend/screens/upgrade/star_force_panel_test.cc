@@ -32,18 +32,6 @@ class StarForcePanelTest : public PanelTest {
     return EquipInstance(proto, state);
   }
 
-  // The line drawn below the one containing `needle`, or "" if there is none.
-  static std::string LineAfter(const std::string& rendered,
-                               const std::string& needle) {
-    size_t at = rendered.find(needle);
-    size_t eol = at == std::string::npos ? at : rendered.find('\n', at);
-    if (eol == std::string::npos) {
-      return "";
-    }
-    size_t next = rendered.find('\n', eol + 1);
-    return rendered.substr(eol + 1, next - eol - 1);
-  }
-
   // The cell where the first character of `label` lands. Used for the styling
   // ftxui records per pixel (a focused button's inversion, a greyed one's dim),
   // which the rendered string doesn't contain.

@@ -68,7 +68,7 @@ std::string EffectText(const Skill& skill, int level) {
 
 LinkSkillPanel::LinkSkillPanel(CharacterInstance& character,
                                const std::map<std::string, Skill>& skills)
-    : character_(character), skills_(skills) {
+    : character_(character), skills_(skills), books_(skills) {
 }
 
 void LinkSkillPanel::Reset() {
@@ -86,8 +86,7 @@ void LinkSkillPanel::Reset() {
 }
 
 const Skill* LinkSkillPanel::MineSkill() const {
-  for (const Skill* skill :
-       SkillsForAdvancement(skills_, JOB_ADVANCEMENT_LINK)) {
+  for (const Skill* skill : books_.Page(JOB_ADVANCEMENT_LINK)) {
     if (BranchOf(skill->link_line()) == BranchOf(character_.proto().job())) {
       return skill;
     }
@@ -98,8 +97,7 @@ const Skill* LinkSkillPanel::MineSkill() const {
 std::vector<const Skill*> LinkSkillPanel::EnabledSkills() const {
   std::vector<const Skill*> held;
   for (const std::string& name : character_.link_skills(preset_)) {
-    for (const Skill* skill :
-         SkillsForAdvancement(skills_, JOB_ADVANCEMENT_LINK)) {
+    for (const Skill* skill : books_.Page(JOB_ADVANCEMENT_LINK)) {
       // The autofill includes every line's skill, earned or not. One that
       // nobody has taken to 70 yet stays in the preset without drawing a row
       // reading 0.
@@ -116,8 +114,7 @@ std::vector<const Skill*> LinkSkillPanel::AllSkills() const {
   std::vector<const Skill*> rest;
   const Skill* mine = MineSkill();
   std::vector<const Skill*> held = EnabledSkills();
-  for (const Skill* skill :
-       SkillsForAdvancement(skills_, JOB_ADVANCEMENT_LINK)) {
+  for (const Skill* skill : books_.Page(JOB_ADVANCEMENT_LINK)) {
     // A line nobody on the account has taken past its first level grants
     // nothing, and a row reading 0 would only advertise a skill that isn't
     // available.
@@ -290,9 +287,13 @@ void LinkSkillPanel::CloseMenu() {
   preset_menu_open_ = false;
 }
 
-void LinkSkillPanel::MoveMenuCursor(int delta) {
-  ItemMenu& menu = preset_menu_open_ ? preset_menu_ : OpenMenuHere();
-  delta < 0 ? menu.Up() : menu.Down();
+MenuKey LinkSkillPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key =
+      (preset_menu_open_ ? preset_menu_ : OpenMenuHere()).OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
+  }
+  return key;
 }
 
 LinkMenuChoice LinkSkillPanel::menu_choice() const {

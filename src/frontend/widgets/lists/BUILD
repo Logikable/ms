@@ -230,6 +230,7 @@ cc_library(
     deps = [
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/text:keys",
+        "@ftxui//:component",
         "@ftxui//:dom",
     ],
 )

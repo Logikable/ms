@@ -84,6 +84,19 @@ void ItemMenu::Select(int index) {
   }
 }
 
+MenuKey ItemMenu::OnEvent(const ftxui::Event& event) {
+  if (event == ftxui::Event::ArrowUp) {
+    Up();
+  } else if (event == ftxui::Event::ArrowDown) {
+    Down();
+  } else if (IsBack(event)) {
+    return MenuKey::kClosed;
+  } else if (IsForward(event)) {
+    return MenuKey::kChosen;
+  }
+  return MenuKey::kNone;
+}
+
 void ItemMenu::Reset() {
   std::fill(disabled_.begin(), disabled_.end(), false);
   std::fill(hidden_.begin(), hidden_.end(), false);

@@ -13,12 +13,6 @@ namespace {
 
 class StatInspectPanelTest : public PanelTest {
  protected:
-  std::string RenderAt(InspectStat stat, const StatBreakdown& breakdown) {
-    StatInspectPanel panel;
-    panel.SetStat(stat, breakdown);
-    return RenderElement(panel.Render());
-  }
-
   static int ColumnsOf(InspectStat stat, const StatBreakdown& breakdown) {
     StatInspectPanel panel;
     panel.SetStat(stat, breakdown);

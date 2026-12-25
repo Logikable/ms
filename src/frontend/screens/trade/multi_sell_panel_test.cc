@@ -64,17 +64,6 @@ class MultiSellTest : public PanelTest {
     return false;
   }
 
-  // The screen row naming `item`, so a column can be read from its own row
-  // rather than from anywhere on screen.
-  std::string RowFor(MultiSellPanel& panel, const std::string& item) {
-    for (const std::string& row : ScreenRows(panel)) {
-      if (row.find(item) != std::string::npos) {
-        return row;
-      }
-    }
-    return "";
-  }
-
   // The screen row of the window's top border.
   int TopRow(MultiSellPanel& panel) {
     std::vector<std::string> rows = ScreenRows(panel);

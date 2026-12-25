@@ -23,6 +23,7 @@ cc_library(
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",
         "//src/frontend/widgets/text:marquee",
+        "//src/frontend/widgets/text:skill_book",
         "//src/frontend/widgets/text:text_columns",
         "//src/frontend/widgets/text:text_field",
         "//src/protos:character_proto_cc",

@@ -71,38 +71,6 @@ class EquippedPanelTest : public PanelTest {
     return seen;
   }
 
-  // The rendered Equipped panel of a `job` wearing a 45-attack weapon and a
-  // 25-attack projectile. Nothing here asserts which one counts; the caller
-  // reads that from the rows.
-  std::string RenderWorn(Job job, const std::string& weapon_name,
-                         EquipType weapon_type, const std::string& ammo_name,
-                         EquipType ammo_type) {
-    EquipPrototype weapon;
-    weapon.set_name(weapon_name);
-    weapon.set_equip_type(weapon_type);
-    weapon.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-    weapon.mutable_base_stats()->set_attack(45);
-    EquipPrototype ammo;
-    ammo.set_name(ammo_name);
-    ammo.set_equip_type(ammo_type);
-    ammo.set_equip_slot(EQUIP_SLOT_PROJECTILE);
-    ammo.mutable_base_stats()->set_attack(25);
-
-    Character proto;
-    proto.set_job(job);
-    characters_.push_back(
-        std::make_unique<CharacterInstance>(rng_, std::move(proto)));
-    CharacterInstance& character = *characters_.back();
-    character.PickUp(std::make_unique<EquipInstance>(weapon));
-    character.Equip(0);
-    character.PickUp(std::make_unique<EquipInstance>(ammo));
-    character.Equip(0);
-    EXPECT_EQ(character.equip_stats().attack(), 45) << ammo_name << " counted";
-
-    EquippedPanel panel(character, account_, panel_focus_);
-    return RenderComponent(panel.MakeComponent([]() {}));
-  }
-
   // The panel holds a reference, so each character must outlive its render.
   std::vector<std::unique_ptr<CharacterInstance>> characters_;
 };

@@ -183,12 +183,12 @@ void CharacterSelectPanel::CloseMenu() {
   menu_open_ = false;
 }
 
-void CharacterSelectPanel::MoveMenuCursor(int delta) {
-  if (delta < 0) {
-    menu_.Up();
-  } else {
-    menu_.Down();
+MenuKey CharacterSelectPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
   }
+  return key;
 }
 
 int CharacterSelectPanel::menu_selected() const {
