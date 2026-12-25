@@ -1,21 +1,32 @@
---- a/src/ftxui/component/screen_interactive.cpp	2026-12-02 13:36:16.732404060 -0800
-+++ b/src/ftxui/component/screen_interactive.cpp	2026-12-02 13:36:16.732404060 -0800
-@@ -134,6 +134,7 @@
+diff -ru a/src/ftxui/component/screen_interactive.cpp b/src/ftxui/component/screen_interactive.cpp
+--- a/src/ftxui/component/screen_interactive.cpp
++++ b/src/ftxui/component/screen_interactive.cpp
+@@ -134,6 +134,11 @@
  
  #elif defined(__EMSCRIPTEN__)
  #include <emscripten.h>
++#include <emscripten/threading.h>
 +#include <unistd.h>
++
++// Counts the page's calls to ftxui_on_input, and what the reader sleeps on.
++std::atomic<uint32_t> g_input_count = 0;
  
  // Read char from the terminal.
  void EventListener(std::atomic<bool>* quit, Sender<Task> out) {
-@@ -141,10 +142,21 @@
+@@ -141,15 +146,36 @@
  
    char c;
    while (!*quit) {
 -    while (read(STDIN_FILENO, &c, 1), c)
++    // Taken before reading, so input arriving after the last read isn't slept
++    // through.
++    const uint32_t seen = g_input_count;
 +    bool read_any = false;
 +    while (read(STDIN_FILENO, &c, 1), c) {
        parser.Add(c);
+-
+-    emscripten_sleep(1);
+-    parser.Timeout(1);
 +      read_any = true;
 +    }
 +    // xterm.js hands over each key's sequence whole, so once the input is
@@ -24,11 +35,22 @@
 +    if (read_any) {
 +      parser.Timeout(1000);
 +    }
- 
--    emscripten_sleep(1);
-+    // A real sleep: this runs on a pthread, and emscripten_sleep would need
-+    // the whole game built with ASYNCIFY.
-+    usleep(1000);
-     parser.Timeout(1);
++    // Every read runs on the page's own thread, so polling is dear. The
++    // timeout is only for noticing `quit`.
++    emscripten_futex_wait(&g_input_count, seen, 100.0);
    }
  }
+ 
+ extern "C" {
++// The page calls this once stdin has something to read.
++EMSCRIPTEN_KEEPALIVE
++void ftxui_on_input() {
++  ++g_input_count;
++  emscripten_futex_wake(&g_input_count, 1);
++}
++}
++
++extern "C" {
+ EMSCRIPTEN_KEEPALIVE
+ void ftxui_on_resize(int columns, int rows) {
+   Terminal::SetFallbackSize({

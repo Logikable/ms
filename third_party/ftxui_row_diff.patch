@@ -1,0 +1,151 @@
+diff -ru a/include/ftxui/component/screen_interactive.hpp b/include/ftxui/component/screen_interactive.hpp
+--- a/include/ftxui/component/screen_interactive.hpp
++++ b/include/ftxui/component/screen_interactive.hpp
+@@ -130,6 +130,11 @@
+ 
+   bool frame_valid_ = false;
+ 
++  // What the terminal shows, so a frame sends only the rows it changes.
++  std::vector<std::vector<Pixel>> drawn_;
++  // Whether the terminal may have lost it: the next frame is sent whole.
++  bool redraw_all_ = true;
++
+   bool force_handle_ctrl_c_ = true;
+   bool force_handle_ctrl_z_ = true;
+ 
+diff -ru a/include/ftxui/screen/screen.hpp b/include/ftxui/screen/screen.hpp
+--- a/include/ftxui/screen/screen.hpp
++++ b/include/ftxui/screen/screen.hpp
+@@ -33,6 +33,12 @@
+ 
+   std::string ToString() const;
+ 
++  // The rows that differ from `previous`, a frame of the same size, each
++  // written whole at its own place on a screen starting at the terminal's
++  // origin. Empty when none do.
++  std::string ToStringChanges(
++      const std::vector<std::vector<Pixel>>& previous) const;
++
+   // Print the Screen on to the terminal.
+   void Print() const;
+ 
+diff -ru a/src/ftxui/component/screen_interactive.cpp b/src/ftxui/component/screen_interactive.cpp
+--- a/src/ftxui/component/screen_interactive.cpp
++++ b/src/ftxui/component/screen_interactive.cpp
+@@ -624,6 +624,7 @@
+ // private
+ void ScreenInteractive::Install() {
+   frame_valid_ = false;
++  redraw_all_ = true;
+ 
+   // Flush the buffer for stdout to ensure whatever the user has printed before
+   // is fully applied before we start modifying the terminal configuration. This
+@@ -957,8 +958,15 @@
+   }
+ 
+   const bool resized = (dimx != dimx_) || (dimy != dimy_);
+-  ResetCursorPosition();
+-  std::cout << ResetPosition(/*clear=*/resized);
++  // Rows can be written by address only on a screen that fills the terminal.
++  const bool addressable =
++      use_alternative_screen_ && dimension_ == Dimension::Fullscreen;
++  const bool changes_only = addressable && !resized && !redraw_all_;
++  const std::string previous_cursor = set_cursor_position;
++  if (!changes_only) {
++    ResetCursorPosition();
++    std::cout << ResetPosition(/*clear=*/resized);
++  }
+ 
+   // If the terminal width decrease, the terminal emulator will start wrapping
+   // lines and make the display dirty. We should clear it completely.
+@@ -1035,8 +1043,21 @@
+     }
+   }
+ 
+-  std::cout << ToString() << set_cursor_position;
+-  Flush();
++  if (changes_only) {
++    const std::string changes = ToStringChanges(drawn_);
++    if (!changes.empty() || set_cursor_position != previous_cursor) {
++      // The cursor's place is relative to the last cell.
++      std::cout << changes << "\x1B[" << dimy_ << ";" << dimx_ << "H"
++                << set_cursor_position;
++      Flush();
++    }
++    std::swap(drawn_, pixels_);
++  } else {
++    std::cout << ToString() << set_cursor_position;
++    Flush();
++    drawn_ = pixels_;
++  }
++  redraw_all_ = false;
+   Clear();
+   frame_valid_ = true;
+ }
+@@ -1089,6 +1110,8 @@
+   }
+ 
+   if (signal == SIGWINCH) {
++    // Even one back to the size last drawn at: the terminal may have cut rows.
++    redraw_all_ = true;
+     Post(Event::Special({0}));
+     return;
+   }
+diff -ru a/src/ftxui/screen/screen.cpp b/src/ftxui/screen/screen.cpp
+--- a/src/ftxui/screen/screen.cpp
++++ b/src/ftxui/screen/screen.cpp
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by the MIT license that can be found in
+ // the LICENSE file.
+ #include <cstddef>  // for size_t
++#include <algorithm>  // for equal
+ #include <cstdint>
+ #include <iostream>  // for operator<<, stringstream, basic_ostream, flush, cout, ostream
+ #include <limits>
+@@ -448,6 +449,46 @@
+   return ss.str();
+ }
+ 
++std::string Screen::ToStringChanges(
++    const std::vector<std::vector<Pixel>>& previous) const {
++  const auto same = [](const Pixel& a, const Pixel& b) {
++    return a.character == b.character && a.blink == b.blink &&
++           a.bold == b.bold && a.dim == b.dim && a.italic == b.italic &&
++           a.inverted == b.inverted && a.underlined == b.underlined &&
++           a.underlined_double == b.underlined_double &&
++           a.strikethrough == b.strikethrough &&
++           // An id names a link only within its own frame.
++           a.hyperlink == 0 && b.hyperlink == 0 &&
++           a.foreground_color == b.foreground_color &&
++           a.background_color == b.background_color;
++  };
++  std::stringstream ss;
++  const Pixel default_pixel;
++  for (int y = 0; y < dimy_; ++y) {
++    if (std::equal(pixels_[y].begin(), pixels_[y].end(), previous[y].begin(),
++                   previous[y].end(), same)) {
++      continue;
++    }
++    ss << "\x1B[" << (y + 1) << ";1H";
++    const Pixel* previous_pixel_ref = &default_pixel;
++    bool previous_fullwidth = false;
++    for (const auto& pixel : pixels_[y]) {
++      if (!previous_fullwidth) {
++        UpdatePixelStyle(this, ss, *previous_pixel_ref, pixel);
++        previous_pixel_ref = &pixel;
++        if (pixel.character.empty()) {
++          ss << " ";
++        } else {
++          ss << pixel.character;
++        }
++      }
++      previous_fullwidth = (string_width(pixel.character) == 2);
++    }
++    UpdatePixelStyle(this, ss, *previous_pixel_ref, default_pixel);
++  }
++  return ss.str();
++}
++
+ // Print the Screen to the terminal.
+ void Screen::Print() const {
+   std::cout << ToString() << '\0' << std::flush;

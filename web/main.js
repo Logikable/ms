@@ -285,7 +285,15 @@
       meta = JSON.parse(localStorage.getItem(META_KEY)) || {};
     } catch {}
     const storeMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
-    const stdin = [];
+    // Keys waiting for the game, which sleeps until told there are some.
+    let wakeGame = () => {};
+    const stdin = {
+      bytes: [],
+      push(...bytes) {
+        this.bytes.push(...bytes);
+        wakeGame();
+      },
+    };
     const term = new Terminal({
       cols: COLS,
       rows: ROWS,
@@ -388,22 +396,23 @@
     // Keys go to the game as the bytes a terminal would send.
     const encoder = new TextEncoder();
     term.onData((s) => {
-      for (const b of encoder.encode(s)) stdin.push(b);
+      stdin.push(...encoder.encode(s));
     });
     term.onBinary((s) => {
       for (let i = 0; i < s.length; ++i) stdin.push(s.charCodeAt(i) & 0xff);
     });
 
     // ftxui ends every frame with a NUL, so the screen is written whole.
-    const stdout = [];
+    let stdout = [];
     const stderr = [];
-    const onStdout = (code) => {
-      if (code === 0) {
-        term.write(new Uint8Array(stdout));
-        stdout.length = 0;
-      } else {
-        stdout.push(code);
+    const onStdout = (bytes) => {
+      for (let end; (end = bytes.indexOf(0)) !== -1;
+           bytes = bytes.subarray(end + 1)) {
+        for (const part of stdout) term.write(part);
+        stdout = [];
+        if (end > 0) term.write(bytes.subarray(0, end));
       }
+      if (bytes.length > 0) stdout.push(bytes);
     };
     const decoder = new TextDecoder();
     const stderrText = () => decoder.decode(new Uint8Array(stderr)).trim();
@@ -784,9 +793,8 @@
         runtime = module;
         // 0 when there's nothing: ftxui reads one byte at a time until it
         // gets a NUL, and an empty read would leave its last byte in place.
-        module.FS.init(() => (stdin.length ? stdin.shift() : 0),
-                       onStdout,
-                       (code) => stderr.push(code));
+        module.FS.init(() => (stdin.bytes.length ? stdin.bytes.shift() : 0),
+                       null, (code) => stderr.push(code));
         if (reloadNote) {
           module.FS.writeFile(
             NOTE_PATH, Uint8Array.from(reloadNote, (c) => c.charCodeAt(0)));
@@ -804,9 +812,21 @@
         });
       }],
       onRuntimeInitialized() {
+        // The runtime's own stdout hands over one byte at a time. The copy is
+        // needed: the heap is shared, and the game writes on.
+        const out = runtime.FS.streams[1];
+        out.stream_ops = {
+          ...out.stream_ops,
+          write(stream, buffer, offset, length) {
+            // The heap's bytes come signed, which xterm.js misreads.
+            onStdout(new Uint8Array(buffer.subarray(offset, offset + length)));
+            return length;
+          },
+        };
         // Before main runs, so the game lays itself out at this size.
         runtime._ftxui_on_resize(cols, rows);
         tellGame = () => runtime._ftxui_on_resize(cols, rows);
+        wakeGame = () => runtime._ftxui_on_input();
         useGameWidths(runtime);
       },
       print: (s) => console.log(s),

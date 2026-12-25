@@ -509,3 +509,12 @@ cc_library(
         "@ftxui//:dom",
     ],
 )
+
+cc_test(
+    name = "frame_rows_test",
+    srcs = ["frame_rows_test.cc"],
+    deps = [
+        "@ftxui//:screen",
+        "@googletest//:gtest_main",
+    ],
+)

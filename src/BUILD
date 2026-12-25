@@ -364,7 +364,7 @@ cc_binary(
             "-sSTACK_SIZE=8MB",
             "-sDEFAULT_PTHREAD_STACK_SIZE=4MB",
             "-sEXPORTED_RUNTIME_METHODS=FS,IDBFS,UTF8ToString,addRunDependency,removeRunDependency",
-            "-sEXPORTED_FUNCTIONS=_main,_ftxui_on_resize",
+            "-sEXPORTED_FUNCTIONS=_main,_ftxui_on_resize,_ftxui_on_input",
             "-sMODULARIZE",
             "-sEXPORT_NAME=createGame",
             "-sENVIRONMENT=web,worker",
