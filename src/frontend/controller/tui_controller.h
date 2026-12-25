@@ -390,14 +390,15 @@ class TuiController {
   // OnEvent's dispatch to any screen but the main view. Each one swallows every
   // key it has no use for.
   void OnModalEvent(ftxui::Event event);
+  // Leaves `screen_` unchanged while pending; otherwise moves to `back` and
+  // returns true only on confirm.
+  bool OnConfirm(ConfirmChoice choice, Screen back);
 
   // Where the item under the focused panel's cursor is. The only place that
   // reads panel_focus_ to answer that.
   ItemRef SelectedItem() const;
 
   bool OnMainViewEvent(ftxui::Event event);
-  void OnAchievementsEvent(ftxui::Event event);
-  void OnPlayerAchievementsEvent(ftxui::Event event);
   // Closes a dropdown open over the main view as Escape would. A menu over
   // another screen isn't one of these.
   void CloseMainViewDropdown();
@@ -414,11 +415,7 @@ class TuiController {
   // screen to return to. One handler, because to the player they are one
   // screen, opened from the bag, the shop, or another player's sheet.
   void OnCardEvent(ftxui::Event event, InspectPanel& panel, Screen back);
-  void OnInspectEvent(ftxui::Event event);
   void OnScrollSelectEvent(ftxui::Event event);
-  void OnScrollResultEvent(ftxui::Event event);
-  void OnApAllocEvent(ftxui::Event event);
-  void OnSkillLearnEvent(ftxui::Event event);
   void OnSkillMenuEvent(ftxui::Event event);
   void OnSkillInspectEvent(ftxui::Event event);
   void OnJobMenuEvent(ftxui::Event event);
@@ -427,14 +424,10 @@ class TuiController {
   void OpenPresetMove(PresetKind kind, StatPreset slot, Screen back);
   void OnPresetMoveEvent(ftxui::Event event);
   void OnBuffMenuEvent(ftxui::Event event);
-  void OnBuffInfoEvent(ftxui::Event event);
-  void OnBuffBuyEvent(ftxui::Event event);
   void OnHexaStatMenuEvent(ftxui::Event event);
   void OnHexaStatActivateEvent(ftxui::Event event);
   void OnHexaStatConfirmEvent(ftxui::Event event);
-  void OnHexaStatInspectEvent(ftxui::Event event);
   void OnHexaStatEnhanceEvent(ftxui::Event event);
-  void OnHexaStatResetEvent(ftxui::Event event);
   // Whether the player's own node `view_.hexa_node` has room for a level and
   // the Fragments to pay for it.
   bool HexaStatCanEnhance() const;
@@ -442,12 +435,10 @@ class TuiController {
   // screen it was opened from.
   Screen HexaStatReturn() const;
   void OnJobInspectEvent(ftxui::Event event);
-  void OnJobAdvanceEvent(ftxui::Event event);
   void OnQuitEvent(ftxui::Event event);
   void OnCharacterSelectEvent(ftxui::Event event);
   void OnLegionEvent(ftxui::Event event);
   void OnLegionMenuEvent(ftxui::Event event);
-  void OnLegionResetEvent(ftxui::Event event);
   void OnCharacterMenuEvent(ftxui::Event event);
   void OnCharacterDeleteEvent(ftxui::Event event);
   void OnCharacterOfflineEvent(ftxui::Event event);
@@ -470,8 +461,6 @@ class TuiController {
   void OnStarForceEvent(ftxui::Event event);
   void OnHammerEvent(ftxui::Event event);
   void OnPolishEvent(ftxui::Event event);
-  void OnPolishResultEvent(ftxui::Event event);
-  void OnHammerResultEvent(ftxui::Event event);
   void OnCubeEvent(ftxui::Event event);
   // Buys one use of `cube` on the cubing screen's item: applied, or for a
   // choosing cube, offered as After.
@@ -481,25 +470,14 @@ class TuiController {
   // as After for Black.
   void RerollFlame(FlameType flame);
   void OnSoulEvent(ftxui::Event event);
-  void OnStarForceResultEvent(ftxui::Event event);
   void OnBoxOpenEvent(ftxui::Event event);
   void OnBoxMenuEvent(ftxui::Event event);
-  void OnBoxInspectEvent(ftxui::Event event);
   void OnBoxConfirmEvent(ftxui::Event event);
   void OnTraceRecoverEvent(ftxui::Event event);
-  void OnTraceRecoverResultEvent(ftxui::Event event);
-  void OnSellEvent(ftxui::Event event);
-  void OnSellEquipEvent(ftxui::Event event);
-  void OnSymbolLevelEvent(ftxui::Event event);
   void OnFamiliarInspectEvent(ftxui::Event event);
   void OnFamiliarSwitchEvent(ftxui::Event event);
-  void OnFamiliarLevelEvent(ftxui::Event event);
   void OnFamiliarCubeEvent(ftxui::Event event);
-  void OnHyperResetEvent(ftxui::Event event);
-  void OnVMatrixResetEvent(ftxui::Event event);
   void OnAbilityRerollEvent(ftxui::Event event);
-  void OnSymbolCombineEvent(ftxui::Event event);
-  void OnMultiSellEvent(ftxui::Event event);
   void OnMapSelectEvent(ftxui::Event event);
   void OnMapMenuEvent(ftxui::Event event);
   void OnMobInspectEvent(ftxui::Event event);
@@ -508,9 +486,6 @@ class TuiController {
   void OnTradeEvent(ftxui::Event event);
   void OnTradeMenuEvent(ftxui::Event event);
   void OnTradeConfirmEvent(ftxui::Event event);
-  void OnTradeLeaveEvent(ftxui::Event event);
-  void OnTradeItemAmountEvent(ftxui::Event event);
-  void OnTradeAmountEvent(ftxui::Event event);
   void OnPartySelectEvent(ftxui::Event event);
   void OnPartyMenuEvent(ftxui::Event event);
   void OnPlayerInspectEvent(ftxui::Event event);
@@ -608,7 +583,6 @@ class TuiController {
   MultiplayerSnapshot Lobby() const;
   void OnBossSelectEvent(ftxui::Event event);
   void OnBossConfirmEvent(ftxui::Event event);
-  void OnBossNoticeEvent(ftxui::Event event);
   // Shows a one-button screen with its prompt ready, so every screen dismissed
   // by [Continue] is opened the same way.
   void OpenNotice(Screen screen);
@@ -624,12 +598,9 @@ class TuiController {
   // The Symbols row: the claim, or a notice that today's is already claimed.
   void OpenSymbolClaim();
   void OnDailiesEvent(ftxui::Event event);
-  void OnNoticeToMainEvent(ftxui::Event event);
   void OnBossFightEvent(ftxui::Event event);
   void OnBossAbortEvent(ftxui::Event event);
   void OnBossResultEvent(ftxui::Event event);
-  void OnBossAnalysisEvent(ftxui::Event event);
-  void OnOfflineEvent(ftxui::Event event);
   // Releases the finished run and returns to the fight list. Every panel a
   // fight ends on is dismissed with this.
   void LeaveBossRun();
@@ -638,22 +609,16 @@ class TuiController {
   void OpenBoxEntry();
   // Start and Stop toggle the tool; View shows its overlay.
   void OpenAnalysisEntry(AnalysisEntry entry);
-  void OnAnalysisEvent(ftxui::Event event);
   void OnKeybindsEvent(ftxui::Event event);
   void OnOptionsEvent(ftxui::Event event);
   void OnJukeboxEvent(ftxui::Event event);
   // Puts the captured key in the waiting slot, or says why it couldn't. Ignores
   // events that aren't keys, so the slot keeps waiting.
   void TakeCapturedKey(const ftxui::Event& key);
-  // Leaves the Keybinds screen for the box it was opened from.
-  void LeaveKeybinds();
-  void LeaveOptions();
-  void LeaveJukebox();
   // The bank screen: the bag above the account's storage, the menu a row opens,
   // the amount dialog for a balance, and the card Inspect opens.
   void OnBankEvent(ftxui::Event event);
   void OnBankMenuEvent(ftxui::Event event);
-  void OnBankAmountEvent(ftxui::Event event);
   // Shows "Inventory full." or "Bank full." if there was no room.
   void MoveInBank();
   void OpenBankAmount();
@@ -665,7 +630,6 @@ class TuiController {
 
   void OnShopEvent(ftxui::Event event);
   void OnShopMenuEvent(ftxui::Event event);
-  void OnShopInspectEvent(ftxui::Event event);
   // Scrolls every inspect card back to the top, with the left half of the
   // screen taking the arrows. Called as each such screen opens.
   void OpenInspectCards();
@@ -688,7 +652,6 @@ class TuiController {
   // Returns false for an item with one slot, and the arrows then scroll the
   // card sideways instead.
   bool StepComparisonSlot(int step);
-  void OnShopBuyEvent(ftxui::Event event);
   // Sets up the buy dialog for a buy-back row, which is priced and limited by
   // the sale rather than by the shop's stock.
   void OpenBuyBackDialog(const BuyBackEntry& entry);
