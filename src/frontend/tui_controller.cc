@@ -4077,7 +4077,7 @@ bool TuiController::OnBossConfirmEvent(ftxui::Event event) {
     // party of one, it is the local run below with no network involved.
     multiplayer_->client().StartFight(boss_run_key_,
                                       boss_select_panel_.selected_difficulty(),
-                                      PARTY_MODE_SHARED, state_.FightOptions());
+                                      state_.FightOptions());
     screen_ = kBossSelect;
     return true;
   }

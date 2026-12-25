@@ -6,22 +6,9 @@ import "src/protos/achievement.proto";
 import "src/protos/character.proto";
 import "src/protos/equip.proto";
 
-// Messages between the client and the server. None of this is saved to disk, so
-// field numbers can move, but both ends must agree on them. That is what
-// kMultiplayerVersion in //src/multiplayer:protocol is for: when a message
-// changes, bump the version and older clients are turned away instead of
-// misread.
-
-// How a party shares what it kills.
-enum PartyMode {
-  PARTY_MODE_UNSPECIFIED = 0;
-  // One boss and one set of drops: meso and drop rolls are divided by the
-  // number of players.
-  PARTY_MODE_SHARED = 1;
-  // Each player fights their own copy of the boss and is paid as if they came
-  // alone.
-  PARTY_MODE_SOLO_TOGETHER = 2;
-}
+// Messages between the client and the server, never saved to disk. A client
+// built from other sources than the server is turned away (kMultiplayerVersion
+// in //src/multiplayer:protocol).
 
 // The options a player has turned on in the boss screen's options row. Every
 // party member must have the same ones, bar `void_drops`, or the leader's start
@@ -49,9 +36,8 @@ message PlayerInfo {
   // clears everything a party doesn't need.
   //
   // The whole character is sent, not a table of numbers, so the screen showing
-  // it runs the same stat code as the owner's panels. Items are referred to by
-  // name, so the sheet only makes sense to a client with the same catalogs,
-  // which the protocol version guarantees. The lobby listing strips it.
+  // it runs the same stat code as the owner's panels. The lobby listing strips
+  // it.
   Character sheet = 5;
 
   // When each boss this character has cleared opens again, as a Unix time
@@ -60,9 +46,8 @@ message PlayerInfo {
   // listing along with the sheet.
   map<string, int64> boss_locked_until = 13;
 
-  // Whether this player has Autoswap Presets on. It sits beside the sheet, not
-  // in it, because it is an account setting, not a character one. It is still
-  // sent with the player so others read their sheet the way they do.
+  // Whether this player has Autoswap Presets on, so others read their sheet the
+  // way they do. An account setting, so beside the sheet rather than in it.
   bool autoswap_presets = 7;
 
   // The options they have set on the boss screen, which the server requires
@@ -71,10 +56,7 @@ message PlayerInfo {
 
   // The best level each of the account's other characters has reached in its
   // job line, keyed by that line's second job (int32 because of a proto3 map
-  // limitation). It sits beside the sheet for the same reason as
-  // autoswap_presets: it is the account's progress, not this character's, and
-  // their link skills can't be worked out from the sheet alone. See
-  // //src/character/account:link.
+  // limitation), for their link skills. See //src/character/account:link.
   map<int32, int32> link_lines = 9;
 
   // The account's achievements, for the Inspect screen. Beside the sheet for
@@ -146,7 +128,8 @@ message StartFight {
   // difficulties.
   string boss_key = 1;
   int32 difficulty_index = 2;
-  PartyMode mode = 3;
+  // How the party shared the kill, which only ever had one answer.
+  reserved 3;
   // The leader's options, which every member's must match.
   BossOptions options = 4;
 }
@@ -384,7 +367,8 @@ message ConfirmTrade {
 // being left, and never having traded.
 message TradeState {
   string id = 1;
-  string partner_account_id = 2;
+  // The partner's account id.
+  reserved 2;
   string partner_name = 3;
   // False while the other player has been invited but hasn't pressed Trade
   // back. Their panel shows no name until then.
@@ -481,8 +465,8 @@ message Refused {
     REASON_ALREADY_IN_PARTY = 5;
     REASON_NOT_IN_PARTY = 6;
     REASON_UNKNOWN_BOSS = 7;
-    // The server is draining before an update and accepts nothing new.
-    REASON_DRAINING = 8;
+    // "Draining", which a Rejected says instead.
+    reserved 8;
     // The character is below the fight's required level.
     REASON_LEVEL_TOO_LOW = 9;
     // A kick or promotion named someone who isn't in the party.

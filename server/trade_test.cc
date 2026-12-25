@@ -54,7 +54,6 @@ TEST_F(TradeTest, AsksWithoutOpeningTheirScreen) {
   // notification until they request back.
   TradeState mine = trades_.StateFor("one");
   EXPECT_FALSE(mine.id().empty());
-  EXPECT_EQ(mine.partner_account_id(), "two");
   EXPECT_EQ(mine.partner_name(), "two");
   EXPECT_FALSE(mine.partner_joined());
 

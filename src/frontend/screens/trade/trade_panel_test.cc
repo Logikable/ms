@@ -22,7 +22,6 @@ namespace {
 TradeState Trade(const std::string& partner, bool joined) {
   TradeState trade;
   trade.set_id("t1");
-  trade.set_partner_account_id("two");
   trade.set_partner_name(partner);
   trade.set_partner_joined(joined);
   return trade;
