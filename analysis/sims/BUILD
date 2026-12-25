@@ -445,3 +445,40 @@ sh_test(
     args = ["$(location :progression_sim)"],
     data = [":progression_sim"],
 )
+
+sim_binary(
+    name = "sheet_sim",
+    srcs = ["sheet_sim.cc"],
+    deps = [
+        "//analysis:sim_jobs",
+        "//analysis:sim_world",
+        "//src:game_state",
+        "//src/character",
+        "//src/character:character_stats",
+        "//src/character:converted_stat",
+        "//src/combat:damage",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+    ],
+)
+
+sim_binary(
+    name = "hexa_share_sim",
+    srcs = ["hexa_share_sim.cc"],
+    deps = [
+        "//analysis:parallel",
+        "//analysis:sim_jobs",
+        "//analysis:sim_world",
+        "//src:game_state",
+        "//src/character",
+        "//src/character:converted_stat",
+        "//src/character:exp_table",
+        "//src/character/matrix:hexa_matrix",
+        "//src/combat:damage_breakdown",
+        "//src/combat/boss:boss_run",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+    ],
+)

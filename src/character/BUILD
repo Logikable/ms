@@ -276,6 +276,36 @@ cc_library(
 )
 
 cc_library(
+    name = "converted_stat",
+    srcs = ["converted_stat.cc"],
+    hdrs = ["converted_stat.h"],
+    deps = [
+        ":character",
+        ":character_stats",
+        ":job_branch",
+        ":stat_preset",
+        "//src/character/matrix:hexa_matrix",
+        "//src/combat:constants",
+        "//src/combat:damage",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
+    ],
+)
+
+cc_test(
+    name = "converted_stat_test",
+    size = "small",
+    srcs = ["converted_stat_test.cc"],
+    deps = [
+        ":converted_stat",
+        "//src/combat:damage",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "progression",
     srcs = ["progression.cc"],
     hdrs = ["progression.h"],

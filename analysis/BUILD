@@ -268,6 +268,22 @@ cc_library(
 )
 
 cc_test(
+    name = "converted_stat_books_test",
+    size = "small",
+    srcs = ["converted_stat_books_test.cc"],
+    deps = [
+        ":sim_jobs",
+        ":sim_world",
+        "//src:game_state",
+        "//src/character:character_stats",
+        "//src/character:converted_stat",
+        "//src/character:exp_table",
+        "//src/combat:damage",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "sim_boss_test",
     size = "small",
     srcs = ["sim_boss_test.cc"],
