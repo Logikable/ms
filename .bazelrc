@@ -23,4 +23,4 @@ build --define=MULTIPLAYER_STAMP=0
 
 # The browser build, for its download: everything but the maths of a fight is
 # built for size. Used by tools/deploy_web.py and tools/web_local.sh.
-build:web --per_file_copt=src/frontend/.*,src/protos/.*,external/.*@-Os
+build:web --per_file_copt=src/.*,external/.*,-src/combat/.*,-src/character/.*,-src/item/.*@-Os
