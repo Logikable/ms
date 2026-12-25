@@ -41,7 +41,6 @@ cc_test(
     srcs = ["v_matrix_test.cc"],
     deps = [
         ":v_matrix",
-        "//src/protos:skill_proto_cc",
         "@googletest//:gtest_main",
     ],
 )

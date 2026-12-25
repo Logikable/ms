@@ -43,7 +43,6 @@ cc_library(
         "//src/multiplayer:protocol",
         "//src/protos:boss_proto_cc",
         "//src/protos:multiplayer_proto_cc",
-        "@abseil-cpp//absl/strings",
     ],
 )
 
@@ -143,7 +142,6 @@ cc_binary(
         ":server",
         "//src:embedded_data",
         "//src:proto_loader",
-        "//src/character",
         "//src/multiplayer:protocol",
         "//src/net:socket",
         "//src/protos:boss_proto_cc",
@@ -206,8 +204,6 @@ cc_test(
     deps = [
         ":server",
         ":test_server",
-        "//src:embedded_data",
-        "//src:proto_loader",
         "//src/character",
         "//src/multiplayer:protocol",
         "//src/net:socket",

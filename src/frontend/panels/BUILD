@@ -99,7 +99,6 @@ cc_library(
         "//src/frontend/widgets/lists:item_columns",
         "//src/frontend/widgets/lists:item_menu",
         "//src/frontend/widgets/lists:item_row",
-        "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:format",
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",

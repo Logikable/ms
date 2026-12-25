@@ -75,7 +75,6 @@ cc_library(
     deps = [
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/prompts:confirm_prompt",
-        "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:format",
         "@ftxui//:component",
         "@ftxui//:dom",

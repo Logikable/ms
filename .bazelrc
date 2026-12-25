@@ -10,6 +10,12 @@ build --per_file_copt=external/.*@-w
 # compiles each edit once per mode. Nothing here relies on assert().
 build -c opt
 
+# Compile test drivers unoptimized while keeping -c opt so libraries, sims and
+# the game share one analysis cache and stay at -O2. The three data-heavy tests
+# stay optimized because their COMDAT template instantiations slow down at -O0.
+build --per_file_copt=.*_test\.cc$,-.*(bis|screen_fit|converted_stat_books)_test\.cc$@-O0
+build --per_file_copt=src/embedded_data\.cc$@-O0
+
 # One action cache shared by every checkout and worktree, so a new worktree or
 # a release branch reuses what master already compiled instead of starting
 # from scratch. Trimmed to 20GB by Bazel itself.
@@ -20,6 +26,10 @@ build --experimental_disk_cache_gc_max_size=20G
 # all carry 0, so they play with each other; the deploy scripts pass the stamp
 # tools/multiplayer_stamp.py computes, which a later --define overrides.
 build --define=MULTIPLAYER_STAMP=0
+
+# Skip building the non-C++ protoc language generators from source when a
+# prebuilt protoc binary exists for this host (falls back automatically).
+build --@protobuf//bazel/toolchains:prefer_prebuilt_protoc=true
 
 # The browser build, for its download: everything but the maths of a fight is
 # built for size. Used by tools/deploy_web.py and tools/web_local.sh.

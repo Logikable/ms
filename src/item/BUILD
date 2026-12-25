@@ -176,7 +176,6 @@ cc_test(
         ":stack_tab",
         "//src/protos:item_proto_cc",
         "@googletest//:gtest_main",
-        "@protobuf",
     ],
 )
 
@@ -304,7 +303,6 @@ cc_test(
         "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/testing:data_files",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
     ],
 )

@@ -47,7 +47,6 @@ cc_library(
     deps = [
         ":sim_checkpoint_proto_cc",
         "@abseil-cpp//absl/log",
-        "@abseil-cpp//absl/strings",
     ],
 )
 
@@ -107,7 +106,6 @@ cc_library(
         "//src/combat:damage",
         "//src/combat:encounter",
         "//src/combat:measure",
-        "//src/item:equip_instance",
         "//src/protos:boss_proto_cc",
         "//src/protos:character_proto_cc",
         "//src/protos:mob_proto_cc",
@@ -282,7 +280,6 @@ cc_library(
         "//src/item:projectile",
         "//src/item:ring_box",
         "//src/item:shop",
-        "//src/item/upgrade:spell_trace_cost",
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
@@ -302,7 +299,6 @@ cc_library(
         "//src:game_state",
         "//src:map_level",
         "//src:proto_loader",
-        "//src/character",
         "//src/character/matrix:hexa_matrix",
         "//src/combat:bis_rate",
         "//src/protos:bis_proto_cc",

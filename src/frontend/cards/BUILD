@@ -50,7 +50,6 @@ cc_test(
         "//src/combat:offline",
         "//src/frontend/testing:panel_test_base",
         "@ftxui//:dom",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -75,7 +74,6 @@ cc_test(
         ":advancement_card",
         ":level_up_card",
         "//src/frontend/testing:screen_text",
-        "//src/frontend/widgets:chrome",
         "//src/protos:character_proto_cc",
         "@ftxui//:dom",
         "@ftxui//:screen",
@@ -101,7 +99,6 @@ cc_test(
         ":death_card",
         ":level_up_card",
         "//src/frontend/testing:screen_text",
-        "//src/frontend/widgets:chrome",
         "@ftxui//:dom",
         "@ftxui//:screen",
         "@googletest//:gtest_main",

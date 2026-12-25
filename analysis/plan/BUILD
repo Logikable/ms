@@ -140,7 +140,6 @@ cc_library(
         "//analysis:sim_gear",
         "//analysis:yardstick",
         "//src:game_state",
-        "//src/character",
         "//src/character:character_stats",
         "//src/combat:damage",
         "//src/item:equip_instance",
@@ -198,7 +197,6 @@ cc_library(
         "//src/item:equip_instance",
         "//src/item:shop",
         "//src/item/upgrade:flame",
-        "//src/item/upgrade:potential",
         "//src/item/upgrade:soul",
         "//src/item/upgrade:spell_trace_cost",
         "//src/item/upgrade:star_force_cost",
@@ -215,7 +213,6 @@ cc_library(
     deps = [
         "//analysis:exact",
         "//src:game_state",
-        "//src/character",
         "//src/character/matrix:hexa_matrix",
         "//src/character/matrix:hexa_stat",
         "//src/character/matrix:sol_erda",
@@ -345,7 +342,6 @@ cc_test(
     srcs = ["skill_plan_test.cc"],
     deps = [
         ":skill_plan",
-        "//src:build_config",
         "//src:game_state",
         "//src/character:skill_placement",
         "//src/character/matrix:hexa_matrix",

@@ -100,7 +100,6 @@ cc_test(
         "//src/character/matrix:sol_erda",
         "//src/combat/boss:boss_run",
         "//src/frontend/testing:screen_text",
-        "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/text:colors",
         "@ftxui//:dom",
         "@ftxui//:screen",
