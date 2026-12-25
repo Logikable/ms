@@ -17,7 +17,6 @@ an area attack are listed without a count.
 import argparse
 import collections
 import glob
-import math
 import os
 import re
 import statistics

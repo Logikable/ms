@@ -15,9 +15,8 @@ never a guess.
 """
 import argparse
 import glob
-import os
 import re
-import sys
+
 
 import wz
 
