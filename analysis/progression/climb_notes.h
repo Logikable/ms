@@ -5,12 +5,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "analysis/plan/ability_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/combat/encounter.h"
 #include "src/game_state.h"
 

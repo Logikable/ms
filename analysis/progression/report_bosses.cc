@@ -11,16 +11,12 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "analysis/plan/ability_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/report_format.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_format.h"
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/exp_table.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/encounter.h"

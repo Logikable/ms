@@ -8,11 +8,7 @@
 #include <vector>
 
 #include "analysis/drop_value.h"
-#include "analysis/plan/ability_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/yardstick.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/combat/encounter.h"
 #include "src/game_state.h"
 #include "src/protos/boss.pb.h"

@@ -18,7 +18,6 @@
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
 #include "src/character/account/legion.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/boss_reset.h"
 #include "src/character/exp_table.h"
 #include "src/game_state.h"
