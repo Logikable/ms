@@ -33,7 +33,7 @@
 #include "src/combat/fight_authority.h"
 #include "src/game_state.h"
 #include "src/protos/boss.pb.h"
-#include "src/protos/multiplayer.pb.h"
+#include "src/protos/boss_options.pb.h"
 
 namespace ms {
 
