@@ -52,25 +52,6 @@ sim_binary(
 )
 
 sim_binary(
-    name = "flame_sim",
-    srcs = ["flame_sim.cc"],
-    deps = [
-        "//analysis:sim_jobs",
-        "//analysis:sim_world",
-        "//analysis:yardstick",
-        "//analysis/plan:cube_plan",
-        "//analysis/plan:flame_plan",
-        "//src:game_state",
-        "//src/character:job_advancement",
-        "//src/item:equip_instance",
-        "//src/item/upgrade:flame",
-        "//src/protos:equip_proto_cc",
-        "@abseil-cpp//absl/flags:flag",
-        "@abseil-cpp//absl/flags:parse",
-    ],
-)
-
-sim_binary(
     name = "finisher_sim",
     srcs = ["finisher_sim.cc"],
     deps = [
@@ -270,21 +251,6 @@ sim_binary(
 )
 
 sim_binary(
-    name = "mob_curve_sim",
-    srcs = ["mob_curve_sim.cc"],
-    deps = [
-        "//src:embedded_data",
-        "//src:proto_loader",
-        "//src:spawn",
-        "//src/combat:constants",
-        "//src/protos:map_proto_cc",
-        "//src/protos:mob_proto_cc",
-        "@abseil-cpp//absl/flags:flag",
-        "@abseil-cpp//absl/flags:parse",
-    ],
-)
-
-sim_binary(
     name = "reference_page",
     srcs = ["reference_page.cc"],
     data = ["reference_page.html"],
@@ -389,38 +355,6 @@ sim_binary(
         "@abseil-cpp//absl/flags:parse",
         "@abseil-cpp//absl/log",
         "@abseil-cpp//absl/strings",
-    ],
-)
-
-sim_binary(
-    name = "sacred_clear_sim",
-    srcs = ["sacred_clear_sim.cc"],
-    deps = [
-        "//analysis:sim_world",
-        "//src:game_state",
-        "//src:sacred_dailies",
-        "//src/character:dailies",
-        "//src/character:progression",
-        "//src/character/account:link",
-        "//src/combat:clear_time",
-        "//src/protos:multiplayer_proto_cc",
-        "//src/save",
-        "@abseil-cpp//absl/flags:flag",
-        "@abseil-cpp//absl/flags:parse",
-    ],
-)
-
-sim_binary(
-    name = "liberation_sim",
-    srcs = ["liberation_sim.cc"],
-    deps = [
-        "//analysis:sim_jobs",
-        "//analysis:sim_world",
-        "//src:game_state",
-        "//src/combat/boss:boss_run",
-        "//src/combat/boss:liberation",
-        "@abseil-cpp//absl/flags:flag",
-        "@abseil-cpp//absl/flags:parse",
     ],
 )
 
