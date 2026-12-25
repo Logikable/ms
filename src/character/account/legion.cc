@@ -26,6 +26,14 @@ constexpr int kStatEffect[] = {10, 20, 40, 80, 100};
 constexpr double kMaxHpEffect[] = {0.02, 0.03, 0.04, 0.05, 0.06};
 constexpr double kCritRateEffect[] = {0.01, 0.02, 0.03, 0.04, 0.05};
 
+int LegionRankFor(int legion_level) {
+  return std::clamp(legion_level / kLegionLevelPerRank, 0, kLegionRanks);
+}
+
+bool IsExpandedLegionStat(LegionStat stat) {
+  return stat >= LEGION_STAT_STATUS_RESISTANCE;
+}
+
 }  // namespace
 
 CharacterRank CharacterRankFor(int level) {
@@ -60,18 +68,10 @@ int LegionPointsFor(CharacterRank rank) {
   return static_cast<int>(rank);
 }
 
-int LegionRankFor(int legion_level) {
-  return std::clamp(legion_level / kLegionLevelPerRank, 0, kLegionRanks);
-}
-
 int LegionMemberSlots(int rank) {
   rank = std::clamp(rank, 1, kLegionRanks);
   return kTierMemberSlots[(rank - 1) / kRanksPerTier] +
          (rank - 1) % kRanksPerTier;
-}
-
-bool IsExpandedLegionStat(LegionStat stat) {
-  return stat >= LEGION_STAT_STATUS_RESISTANCE;
 }
 
 int LegionStatCap(LegionStat stat, int rank) {

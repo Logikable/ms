@@ -65,12 +65,6 @@ const Ladder* LadderFor(HexaNodeKind kind) {
   }
 }
 
-}  // namespace
-
-int MaxHexaNodeLevel(HexaNodeKind kind) {
-  return LadderFor(kind) == nullptr ? 0 : kHexaNodeMaxLevel;
-}
-
 HexaPrice HexaNodeStepPrice(HexaNodeKind kind, int level) {
   const Ladder* ladder = LadderFor(kind);
   if (ladder == nullptr || level < 1 || level > kHexaNodeMaxLevel ||
@@ -79,6 +73,12 @@ HexaPrice HexaNodeStepPrice(HexaNodeKind kind, int level) {
   }
   const Step& step = (*ladder)[level - 1];
   return {step.sol_erda * kEnergyPerSolErda, step.fragments};
+}
+
+}  // namespace
+
+int MaxHexaNodeLevel(HexaNodeKind kind) {
+  return LadderFor(kind) == nullptr ? 0 : kHexaNodeMaxLevel;
 }
 
 HexaPrice HexaNodePrice(HexaNodeKind kind, int from, int to) {

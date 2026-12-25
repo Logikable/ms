@@ -32,6 +32,13 @@ int FloorLog(int base, int value) {
   return steps;
 }
 
+int HyperStatPointsAtLevel(int level) {
+  if (level < kHyperStatUnlockLevel) {
+    return 0;
+  }
+  return level / kLevelsPerPointBand - kPointsPerLevelOffset;
+}
+
 }  // namespace
 
 void MigrateHyperStats(HyperStats& stats) {
@@ -45,13 +52,6 @@ const HyperStatPreset& PresetOf(const HyperStats& stats, StatPreset slot) {
 HyperStatPreset& PresetOf(HyperStats& stats, StatPreset slot) {
   MigrateHyperStats(stats);
   return *stats.mutable_presets(IndexOf(slot));
-}
-
-int HyperStatPointsAtLevel(int level) {
-  if (level < kHyperStatUnlockLevel) {
-    return 0;
-  }
-  return level / kLevelsPerPointBand - kPointsPerLevelOffset;
 }
 
 int TotalHyperStatPoints(int level) {

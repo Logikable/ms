@@ -45,10 +45,6 @@ void MigrateHyperStats(HyperStats& stats);
 const HyperStatPreset& PresetOf(const HyperStats& stats, StatPreset slot);
 HyperStatPreset& PresetOf(HyperStats& stats, StatPreset slot);
 
-// Points reaching `level` gives: floor(level / 10) - 11, so 3 per level at 140,
-// 4 at 150, and 19 at 300. Zero below the unlock level.
-int HyperStatPointsAtLevel(int level);
-
 // Every point a character at `level` has earned, spent and unspent. 339 at
 // level 200, and 1,699 at 300.
 int TotalHyperStatPoints(int level);

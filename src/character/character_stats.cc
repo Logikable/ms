@@ -1464,9 +1464,16 @@ SkillEffect SwingLeversOf(const SkillEffect& effect) {
   return swing;
 }
 
+namespace {
+
+// GMS's cap on item drop rate from every source together (+400%).
+constexpr double kItemDropCap = 4.00;
+
 bool SkillAllowsWeapon(const Skill& skill, EquipType weapon) {
   return ListAllowsWeapon(skill.required_equip_type(), weapon);
 }
+
+}  // namespace
 
 int BonusSkillLevels(const CharacterInstance& character,
                      const std::map<std::string, Skill>& skills,
