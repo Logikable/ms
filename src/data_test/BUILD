@@ -32,7 +32,6 @@ cc_test(
     srcs = ["bis_test.cc"],
     args = ["--gtest_filter=-BisSearchTest.*:BisSixthJobTest.*"],
     deps = [
-        "//src:build_config",
         "//src:embedded_data",
         "//src:game_state",
         "//src:proto_loader",
@@ -61,7 +60,6 @@ cc_test(
     args = ["--gtest_filter=BisSearchTest.*:BisSixthJobTest.*"],
     tags = ["manual"],
     deps = [
-        "//src:build_config",
         "//src:embedded_data",
         "//src:game_state",
         "//src:proto_loader",

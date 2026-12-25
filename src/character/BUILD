@@ -37,7 +37,6 @@ cc_library(
         ":inner_ability",
         ":job_branch",
         ":skill_placement",
-        "//src:build_config",
         "//src/character/account:familiar",
         "//src/character/account:guild",
         "//src/character/account:legion",
@@ -352,7 +351,6 @@ cc_library(
     srcs = ["exp_table.cc"],
     hdrs = ["exp_table.h"],
     deps = [
-        "//src:build_config",
         "//src/protos:character_proto_cc",
     ],
 )

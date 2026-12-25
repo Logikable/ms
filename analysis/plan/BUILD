@@ -345,7 +345,6 @@ cc_test(
     srcs = ["skill_plan_test.cc"],
     deps = [
         ":skill_plan",
-        "//src:build_config",
         "//src:game_state",
         "//src/character:skill_placement",
         "//src/character/matrix:hexa_matrix",

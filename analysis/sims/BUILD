@@ -94,7 +94,6 @@ sim_binary(
         "//analysis:parallel",
         "//analysis:sim_jobs",
         "//analysis:sim_world",
-        "//src:build_config",
         "//src:game_state",
         "//src/character",
         "//src/character:max_character",

@@ -58,7 +58,6 @@ cc_library(
         ":liberation",
         ":phase_rules",
         ":placement",
-        "//src:build_config",
         "//src:game_state",
         "//src:spawn",
         "//src/character",
@@ -88,7 +87,6 @@ cc_test(
     srcs = ["boss_run_test.cc"],
     deps = [
         ":boss_run",
-        "//src:build_config",
         "//src:game_state",
         "//src/character",
         "//src/character:honor",

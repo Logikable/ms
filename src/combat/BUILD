@@ -242,7 +242,6 @@ cc_library(
     deps = [
         ":constants",
         ":damage",
-        "//src:build_config",
         "//src:game_state",
         "//src:map_force",
         "//src:spawn",
@@ -272,7 +271,6 @@ cc_test(
     deps = [
         ":constants",
         ":encounter",
-        "//src:build_config",
         "//src:game_state",
         "//src/character:character_stats",
         "//src/character:consumables",
