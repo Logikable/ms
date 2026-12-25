@@ -1489,10 +1489,8 @@ TEST(ComputeCombatParamsTest, AFinalAttackCanStrikeOneEnemyOnly) {
   ASSERT_EQ(swing.per_swing_final_attack_rolls.size(), 1u);
   EXPECT_NEAR(swing.per_swing_final_attack_rolls[0].chance, 0.60, 1e-9);
   EXPECT_EQ(swing.per_swing_final_attack_rolls[0].count, 1);
-  ASSERT_FALSE(swing.per_swing_final_attack_damage.empty());
-  EXPECT_DOUBLE_EQ(swing.per_swing_final_attack_damage[0],
-                   swing.per_swing_final_attack_rolls[0].damage[0] * 0.60);
-  EXPECT_EQ(swing.per_swing_final_attack_enemies, 1);
+  EXPECT_GT(swing.per_swing_final_attack_rolls[0].damage[0], 0.0);
+  EXPECT_EQ(swing.per_swing_final_attack_rolls[0].max_enemies, 1);
 }
 
 // Split Shot's shape: a buff that only grants a Final Attack. It needs the
@@ -1545,7 +1543,7 @@ TEST(ComputeCombatParamsTest, ABuffCanGrantAFinalAttackWithItsOwnReach) {
   ASSERT_EQ(params.buffs.size(), 1u);
   // The buff isn't active in the plain set, so no attack triggers anything.
   for (const AttackOption& attack : params.attacks) {
-    EXPECT_TRUE(attack.per_swing_final_attack_damage.empty()) << attack.name;
+    EXPECT_TRUE(attack.per_swing_final_attack_rolls.empty()) << attack.name;
   }
   const std::vector<AttackOption>& under = params.Attacks(1);
   const AttackOption* aimed = nullptr;
@@ -1561,12 +1559,11 @@ TEST(ComputeCombatParamsTest, ABuffCanGrantAFinalAttackWithItsOwnReach) {
   ASSERT_NE(wide, nullptr);
   // Ten enemies behind an attack that hits one. The follow-up has its own
   // reach, which is why it's a count and not a flag.
-  ASSERT_FALSE(aimed->per_swing_final_attack_damage.empty());
-  EXPECT_EQ(aimed->per_swing_final_attack_enemies, 10);
   ASSERT_EQ(aimed->per_swing_final_attack_rolls.size(), 1u);
+  EXPECT_EQ(aimed->per_swing_final_attack_rolls[0].max_enemies, 10);
   EXPECT_DOUBLE_EQ(aimed->per_swing_final_attack_rolls[0].chance, 1.0);
   // The attack without the group gets none of it.
-  EXPECT_TRUE(wide->per_swing_final_attack_damage.empty());
+  EXPECT_TRUE(wide->per_swing_final_attack_rolls.empty());
   EXPECT_TRUE(wide->final_attack_damage.empty());
 }
 
@@ -1814,12 +1811,9 @@ TEST(ComputeCombatParamsTest, AFinalAttackCanFollowASummonsOwnClock) {
   EXPECT_EQ(summoned.name, "Thunder Sphere");
   // The key point: the orb triggers the ark, over the ark's own number of
   // enemies.
-  ASSERT_FALSE(summoned.per_swing_final_attack_damage.empty());
-  EXPECT_EQ(summoned.per_swing_final_attack_enemies, 15);
   ASSERT_EQ(summoned.per_swing_final_attack_rolls.size(), 1u);
+  EXPECT_EQ(summoned.per_swing_final_attack_rolls[0].max_enemies, 15);
   EXPECT_DOUBLE_EQ(summoned.per_swing_final_attack_rolls[0].chance, 1.0);
-  EXPECT_DOUBLE_EQ(summoned.per_swing_final_attack_damage[0],
-                   summoned.per_swing_final_attack_rolls[0].damage[0]);
   // The character's own lightning attack still triggers it too.
   const AttackOption* swung = nullptr;
   for (const AttackOption& attack : params.Attacks(1)) {
@@ -1828,7 +1822,7 @@ TEST(ComputeCombatParamsTest, AFinalAttackCanFollowASummonsOwnClock) {
     }
   }
   ASSERT_NE(swung, nullptr);
-  EXPECT_EQ(swung->per_swing_final_attack_enemies, 15);
+  EXPECT_EQ(swung->per_swing_final_attack_rolls.size(), 1u);
 
   // Without the flag, the orb triggers nothing like any other summon, and the
   // attack is unchanged.
@@ -1845,11 +1839,10 @@ TEST(ComputeCombatParamsTest, AFinalAttackCanFollowASummonsOwnClock) {
 
   CombatParams bare = ComputeCombatParams(plain);
   ASSERT_EQ(bare.AutoAttacks(1).size(), 1u);
-  EXPECT_TRUE(bare.AutoAttacks(1)[0].per_swing_final_attack_damage.empty());
-  EXPECT_EQ(bare.AutoAttacks(1)[0].per_swing_final_attack_enemies, 1);
+  EXPECT_TRUE(bare.AutoAttacks(1)[0].per_swing_final_attack_rolls.empty());
   for (const AttackOption& attack : bare.Attacks(1)) {
     if (attack.name == "Chain Lightning") {
-      EXPECT_EQ(attack.per_swing_final_attack_enemies, 15);
+      EXPECT_EQ(attack.per_swing_final_attack_rolls.size(), 1u);
     }
   }
 }
@@ -3097,7 +3090,6 @@ TEST(ComputeCombatParamsTest, ASwingCanLeaveABurn) {
   ASSERT_EQ(swing.name, "Flame Sweep");
   ASSERT_EQ(swing.dots.size(), 1u);
   EXPECT_EQ(swing.dots[0].slot, 0);
-  EXPECT_EQ(params.dot_count, 2);
   ASSERT_EQ(swing.dots[0].damage.size(), 1u);
   EXPECT_DOUBLE_EQ(swing.dots[0].interval_seconds, 1.0 * factor);
   EXPECT_DOUBLE_EQ(swing.dots[0].duration_seconds, 5.0 * factor);
@@ -3179,7 +3171,6 @@ TEST(ComputeCombatParamsTest, APassivesBurnRidesEverySwing) {
 
   CombatParams params = ComputeCombatParams(state);
   ASSERT_EQ(params.attacks.size(), 2u);
-  EXPECT_EQ(params.dot_count, 2);
   // The basic attack carries the poison too, since it's on the claw, not a
   // skill.
   ASSERT_EQ(params.attacks[0].dots.size(), 1u);
@@ -5989,10 +5980,7 @@ TEST(ComputeCombatParamsTest, AscendantShadowCastsThenFlurries) {
   ASSERT_EQ(cast->strike_seconds.size(), 39u);
   EXPECT_NEAR(cast->strike_seconds.front(), 0.66, 1e-9);
   EXPECT_NEAR(cast->strike_seconds.back(), 3.84, 1e-9);
-  ASSERT_EQ(cast->strike_shares.size(), 39u);
-  for (double share : cast->strike_shares) {
-    EXPECT_NEAR(share, 1.0 / 39, 1e-9);
-  }
+  EXPECT_EQ(cast->groups.size(), 39u);
 }
 
 // Flashpoint as shipped at 30: both presses as one fixed 2.64s swing, priced
@@ -6060,7 +6048,7 @@ TEST(ComputeCombatParamsTest, FlashpointIgnoresHatsRingsBuffsAndPassiveFd) {
   ASSERT_NE(flash, nullptr);
   EXPECT_TRUE(flash->held);
   EXPECT_NEAR(flash->swing_seconds, 2.64, 1e-9);
-  EXPECT_DOUBLE_EQ(flash->final_attack_damage[0], 0.0);
+  EXPECT_TRUE(flash->final_attack_rolls.empty());
 
   EquipPrototype hat;
   hat.set_name("Hat");

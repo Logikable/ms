@@ -632,8 +632,9 @@ class BossRun {
   int ascents_left_ = kAscentUsesPerBossFight;
   // The phase's damage table, and the phase and level it was built for. Nothing
   // that feeds it changes within a phase, and rebuilding it every frame took
-  // 94% of a daily-boss sim's time. Level is tracked too, since a clear pays
-  // EXP while the last phase is still running.
+  // 94% of a daily-boss sim's time. GameState.party is seated before the run
+  // and left alone until it ends. Level is tracked too, since a clear pays EXP
+  // while the last phase is still running.
   CombatParams params_;
   int params_phase_ = -1;
   int params_level_ = 0;

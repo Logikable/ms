@@ -78,51 +78,38 @@ constexpr double kMobHitIntervalSeconds = 1.5;
 // respawns can be held forever, so players can survive it by outlasting it.
 constexpr double kBeatHealFraction = 0.10;
 
+// Totals the Final Attacks rolled for each enemy hit; empty without any.
+void SumFinalAttacks(AttackOption& attack) {
+  std::vector<double>& total = attack.final_attack_damage;
+  total.clear();
+  for (const FinalAttackRoll& roll : attack.final_attack_rolls) {
+    total.resize(roll.damage.size(), 0.0);
+    for (std::size_t i = 0; i < roll.damage.size(); ++i) {
+      total[i] += roll.damage[i] * roll.chance * roll.count;
+    }
+  }
+}
+
 // For casts that deal no damage and so trigger nothing.
 void ClearFinalAttacks(AttackOption& attack) {
   attack.final_attack_damage.clear();
   attack.final_attack_rolls.clear();
-  attack.per_swing_final_attack_damage.clear();
   attack.per_swing_final_attack_rolls.clear();
-  attack.per_swing_final_attack_enemies = 1;
 }
 
-// Removes Final Attacks that only the character's own attacks trigger, and
-// recomputes the totals from what remains. A filter rather than a wipe, because
-// some (like Frost Ark's shock) trigger from the orb as well as the bolts. See
-// Skill.follows_own_clock.
+// Removes Final Attacks that only the character's own attacks trigger. A filter
+// rather than a wipe, because some (like Frost Ark's shock) trigger from the
+// orb as well as the bolts. See Skill.follows_own_clock.
 void KeepOwnClockFinalAttacks(AttackOption& attack) {
-  std::vector<double>* banks[] = {&attack.final_attack_damage,
-                                  &attack.per_swing_final_attack_damage};
-  std::vector<FinalAttackRoll>* lists[] = {
-      &attack.final_attack_rolls, &attack.per_swing_final_attack_rolls};
-  attack.per_swing_final_attack_enemies = 1;
-  for (int i = 0; i < 2; ++i) {
-    std::vector<FinalAttackRoll> kept;
-    for (FinalAttackRoll& roll : *lists[i]) {
-      if (roll.follows_own_clock) {
-        kept.push_back(std::move(roll));
-      }
-    }
-    *lists[i] = std::move(kept);
-    if (lists[i]->empty()) {
-      banks[i]->clear();
-      continue;
-    }
-    // Each total is the sum of its sources' values, so recompute it from the
-    // rolls that remain.
-    std::fill(banks[i]->begin(), banks[i]->end(), 0.0);
-    for (const FinalAttackRoll& roll : *lists[i]) {
-      for (std::size_t t = 0; t < banks[i]->size(); ++t) {
-        (*banks[i])[t] += roll.damage[t] * roll.chance * roll.count;
-      }
-    }
+  for (std::vector<FinalAttackRoll>* rolls :
+       {&attack.final_attack_rolls, &attack.per_swing_final_attack_rolls}) {
+    rolls->erase(std::remove_if(rolls->begin(), rolls->end(),
+                                [](const FinalAttackRoll& roll) {
+                                  return !roll.follows_own_clock;
+                                }),
+                 rolls->end());
   }
-  // The widest remaining source, as AddFinalAttacks computes it.
-  for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
-    attack.per_swing_final_attack_enemies =
-        std::max(attack.per_swing_final_attack_enemies, roll.max_enemies);
-  }
+  SumFinalAttacks(attack);
 }
 
 // Removes what only the character's own attacks trigger: HP recovery, Final
@@ -558,8 +545,6 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
                      OffenseStats follow, int level, int swing_lines,
                      const std::vector<CombatType>& types,
                      AttackOption& attack) {
-  attack.final_attack_damage.assign(types.size(), 0.0);
-  attack.per_swing_final_attack_damage.assign(types.size(), 0.0);
   if (attack.held) {
     return;  // an Ascent triggers nothing
   }
@@ -610,34 +595,19 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
       roll.extra_credit = source.extra_credit;
       roll.extra_rolls = RollsFor(extra);
     }
-    // A source with its own reach is totaled separately, since its value is
-    // added over its own reach rather than the attack's.
-    std::vector<double>& bank = source.max_enemies > 0
-                                    ? attack.per_swing_final_attack_damage
-                                    : attack.final_attack_damage;
     for (std::size_t i = 0; i < types.size(); ++i) {
       roll.damage.push_back(ExpectedAttackDamage(follow, *types[i].mob));
       if (roll.extra_every > 0) {
         roll.extra_damage.push_back(ExpectedAttackDamage(extra, *types[i].mob));
       }
-      bank[i] += roll.damage.back() * roll.chance * roll.count;
     }
     if (source.max_enemies > 0) {
-      // The widest of the per-attack sources: they roll on the same attack, so
-      // their reach is the furthest any of them goes.
-      attack.per_swing_final_attack_enemies =
-          std::max(attack.per_swing_final_attack_enemies, source.max_enemies);
       attack.per_swing_final_attack_rolls.push_back(std::move(roll));
     } else {
       attack.final_attack_rolls.push_back(std::move(roll));
     }
   }
-  if (attack.final_attack_rolls.empty()) {
-    attack.final_attack_damage.clear();
-  }
-  if (attack.per_swing_final_attack_rolls.empty()) {
-    attack.per_swing_final_attack_damage.clear();
-  }
+  SumFinalAttacks(attack);
 }
 
 // The strike this attack triggers on its own cooldown, priced as a separate
@@ -754,31 +724,19 @@ void AddCastShape(const Skill* skill, int level, const DerivedStats& derived,
   attack.scatter_max_hits_per_enemy = skill->scatter().max_hits_per_enemy();
 }
 
-// Each strike's share is its group's part of the swing, read against the first
-// mob type: the strikes differ only in multiplier, which every type scales
-// alike. A list that doesn't match the strikes is ignored (data_test checks).
+// A list that doesn't match the strikes is ignored (data_test checks): the
+// fight reads strike i as group i.
 void AddStrikeTimes(const Skill& skill, double speed_factor,
                     AttackOption& attack) {
   if (skill.strike_ms().empty() ||
       skill.strike_ms_size() != static_cast<int>(attack.groups.size())) {
     return;
   }
-  double total = 0.0;
-  for (const HitGroup& group : attack.groups) {
-    total += group.damage.empty() ? 0.0 : group.damage[0];
-  }
-  const double strikes = static_cast<double>(attack.groups.size());
-  for (int i = 0; i < skill.strike_ms_size(); ++i) {
-    const HitGroup& group = attack.groups[i];
-    attack.strike_seconds.push_back(skill.strike_ms(i) / 1000.0 * speed_factor);
-    attack.strike_shares.push_back(total > 0.0 ? group.damage[0] / total
-                                               : 1.0 / strikes);
+  for (int ms : skill.strike_ms()) {
+    attack.strike_seconds.push_back(ms / 1000.0 * speed_factor);
   }
 }
 
-// One attack's damage against every mob type. `skill` is null for the basic
-// attack, a plain 100% hit on one target. `equipped` is the character's gear
-// plus what passives grant; the formula can't tell them apart.
 // A SwingHit that lands as attacks of its own: its damage, and the swing's
 // Final Attacks and procs on each. One per skill; see
 // SwingHit.separate_attacks.
@@ -808,6 +766,9 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
   }
 }
 
+// One attack's damage against every mob type. `skill` is null for the basic
+// attack, a plain 100% hit on one target. `equipped` is the character's gear
+// plus what passives grant; the formula can't tell them apart.
 AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
                        EquipType weapon, const Skill* skill, int level,
                        const std::vector<CombatType>& types,
@@ -1801,22 +1762,6 @@ void NumberDots(AttackSet& set, int shared) {
   }
 }
 
-// Burn slots each monster needs for every burn this character can apply. Checks
-// every list, since summons can apply burns too.
-int DotSlotsNeeded(const CombatParams& params) {
-  int slots = 0;
-  const std::vector<const std::vector<AttackOption>*> lists = {
-      &params.attacks, &params.auto_attacks, &params.triggered_attacks};
-  for (const std::vector<AttackOption>* list : lists) {
-    for (const AttackOption& attack : *list) {
-      for (const DotApplication& burn : attack.dots) {
-        slots = std::max(slots, burn.slot + 1);
-      }
-    }
-  }
-  return slots;
-}
-
 // Everything the character can attack with under one set of stats: their own,
 // or with some buffs active. `wearer` is whose gear the swings are priced with
 // (the character, or a stripped/sealed snapshot such as PriceAscentsBare or
@@ -2403,7 +2348,6 @@ void AddAttacks(const GameState& state, const DerivedStats& derived,
   params.attacks = std::move(base.attacks);
   params.auto_attacks = std::move(base.auto_attacks);
   params.triggered_attacks = std::move(base.triggered_attacks);
-  params.dot_count = DotSlotsNeeded(params);
   std::vector<const Skill*> buff_skills =
       StagedBuffSkills(BuffSkillsFor(state.character, state.skills, preset));
   if (static_cast<int>(buff_skills.size()) > kMaxBuffWindows) {

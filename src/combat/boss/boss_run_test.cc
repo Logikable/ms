@@ -1562,10 +1562,14 @@ TEST(BossRunTest, APityKillPaysOneUnrolled) {
   EXPECT_EQ(state->character.CountOwned(DropEquips().at("mark")), 5);
 }
 
-// Void drops keeps a sure equip from dropping and pays everything else.
+// Void drops keeps a sure equip from dropping and pays everything else. The
+// kill doesn't count toward the equip's pity, which would spend it on nothing.
 TEST(BossRunTest, VoidDropsPaysAllButEquips) {
   std::unique_ptr<GameState> state = MakeState();
   Boss boss = RewardingBoss(/*mark_chance=*/1.0);
+  for (MobDrop& drop : *boss.mutable_difficulties(0)->mutable_drops()) {
+    drop.set_pity(5);
+  }
   BossOptions no_equips;
   no_equips.set_void_drops(true);
   BossRun run("zakum", boss, 0, /*authority=*/nullptr, no_equips);
@@ -1577,6 +1581,8 @@ TEST(BossRunTest, VoidDropsPaysAllButEquips) {
   ASSERT_EQ(run.reward().items.size(), 1);
   EXPECT_EQ(run.reward().items[0].name, "Zakum's Soul Shard");
   EXPECT_EQ(state->character.CountOwned(DropEquips().at("mark")), 0);
+  ASSERT_EQ(state->account.boss_pity().size(), 1);
+  EXPECT_NE(state->account.boss_pity()[0].drop(), "mark");
   EXPECT_TRUE(state->character.HasDefeated("zakum"));
 }
 
@@ -2213,17 +2219,20 @@ TEST(BossRunTest, ASharedClearPaysTheDropsItWasDealt) {
 }
 
 // The run tells the authority its Item Drop Rate, because the clear rolls
-// against the best one in the party.
-TEST(BossRunTest, ASharedRunReportsItsDropRate) {
+// against the best one in the party, and only the drops its pity makes due.
+TEST(BossRunTest, ASharedRunReportsItsDropRateAndPity) {
   std::unique_ptr<GameState> state = MakeState(1000000, 1000000);
   WearDropGear(*state, 50);
 
-  Boss boss = TwoPhaseBoss();
+  Boss boss = RewardingBoss();
+  boss.mutable_difficulties(0)->mutable_drops(0)->set_pity(2);
+  boss.mutable_difficulties(0)->mutable_drops(1)->set_pity(1);
   TestAuthority authority(2);
   BossRun run("zakum", boss, 0, &authority);
   run.Advance(*state, 0.1);
 
   EXPECT_DOUBLE_EQ(authority.reported_drop_pct_, 0.5);
+  EXPECT_EQ(authority.reported_pity_, std::vector<std::string>({"shard"}));
 }
 
 // A 6th job Bow Master with a plain filler and an Ascent that takes

@@ -23,6 +23,18 @@ struct GuardTimes {
   double interval_seconds = 0.0;
 };
 
+// The damage taken over `seconds` from `from`, in seconds at full damage:
+// the guard's open factor a second while it is open, its cut while shut.
+double GuardCover(const GuardTimes& guard, double from, double seconds);
+
+// The same per second over a whole cycle: what a use lands at on average.
+double GuardMean(const GuardTimes& guard);
+
+// Seconds to deal `hp` at `rate` before a guard's cut: shut until it opens,
+// then at its mean. The estimate measures nothing, so it must see the cut, or a
+// shut boss looks dead before its first opening and nothing is saved for it.
+double GuardedSeconds(double hp, double rate, const GuardTimes& guard);
+
 }  // namespace ms
 
 #endif  // MS_SRC_COMBAT_GUARD_TIMES_H_

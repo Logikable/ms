@@ -33,6 +33,7 @@ class TestAuthority : public FightAuthority {
     reported_spot_ = report.spot;
     reported_attack_ = report.attack_name;
     reported_drop_pct_ = report.item_drop_pct;
+    reported_pity_ = report.pity_due;
     for (const SharedLine& line : report.lines) {
       reported_.push_back(line);
     }
@@ -67,6 +68,7 @@ class TestAuthority : public FightAuthority {
   int reported_spot_ = -1;
   std::string reported_attack_;
   double reported_drop_pct_ = 0.0;
+  std::vector<std::string> reported_pity_;
   std::vector<SharedLine> reported_;
   std::vector<BreakdownRow> reported_breakdown_;
 

@@ -340,7 +340,7 @@ SkillEffect BuffEffectAt(const Buff& buff, int level) {
 }
 
 SkillEffect OpeningEffectAt(const BuffOpening& opening, int level) {
-  SkillEffect at = EffectAt(opening.base(), opening.per_level(), level);
+  SkillEffect at = opening.base();
   for (const BuffStep& step : opening.step()) {
     if (level >= step.from_level()) {
       at = EffectAt(at, step.base(), 2);
