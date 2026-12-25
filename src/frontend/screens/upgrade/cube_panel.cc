@@ -218,16 +218,16 @@ void CubePanel::MoveCursor(int delta) {
 }
 
 ftxui::Element CubePanel::Render(bool focused) const {
-  const ShelfWidths widths = Widths();
+  static const ShelfWidths kWidths = Widths();
   std::vector<ftxui::Element> rows = {
-      ftxui::text("  " + PadRight("Name", widths.name) + "  " +
-                  PadRight("Type", widths.type) + "  " +
-                  PadLeft("Cost", widths.cost) + " "),
+      ftxui::text("  " + PadRight("Name", kWidths.name) + "  " +
+                  PadRight("Type", kWidths.type) + "  " +
+                  PadLeft("Cost", kWidths.cost) + " "),
       ThemedSeparator(),
   };
   for (int i = 0; i < static_cast<int>(shelf_.size()); ++i) {
     const Cube& cube = CubeOf(shelf_[i].type);
-    rows.push_back(ShelfRow(cube, widths, i == selected_, meso_ >= cube.cost,
+    rows.push_back(ShelfRow(cube, kWidths, i == selected_, meso_ >= cube.cost,
                             shelf_[i].lead));
   }
   // The shelf keeps its full height with or without cubes to fill it.

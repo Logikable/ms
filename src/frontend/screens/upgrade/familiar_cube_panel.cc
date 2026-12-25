@@ -104,15 +104,13 @@ ftxui::Element FamiliarCubePanel::RenderConfirm() const {
       ThemedSeparator(),
   };
   if (familiar_ != nullptr) {
-    const LineWidths widths = MeasureLines();
-    // The rank dot the card shows on each line, so the lines look the same in
-    // the window and on the card behind it.
+    static const LineWidths kWidths = MeasureLines();
     for (const FamiliarLine& line : familiar_->lines()) {
       body.push_back(CenteredRow(ftxui::hbox({
           ftxui::text("◼ ") | ftxui::color(RarityColor(line.rank())),
-          ftxui::text(PadRight(FamiliarLineName(line.type()), widths.name) +
+          ftxui::text(PadRight(FamiliarLineName(line.type()), kWidths.name) +
                       "  " +
-                      PadLeft(FamiliarLineValueText(line), widths.value)),
+                      PadLeft(FamiliarLineValueText(line), kWidths.value)),
       })));
     }
     AppendRunningCombatPower(body, running_);
