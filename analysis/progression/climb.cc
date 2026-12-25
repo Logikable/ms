@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
-#include <future>
 #include <memory>
 #include <string>
 #include <utility>
@@ -417,8 +416,7 @@ std::string ClimbKey(Job branch, unsigned int seed) {
 
 Climb Play(const Catalogs& catalogs, Job branch,
            const std::vector<std::string>& maps, unsigned int seed,
-           const Checkpointing& saves,
-           const std::shared_future<AltLadders>* ladders) {
+           const Checkpointing& saves, const AltLadders* ladders) {
   GameState state = NewState(catalogs, seed);
   // A plain field rather than a constructor argument, so a sim that fights
   // bosses must opt in. This one runs the dailies.

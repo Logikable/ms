@@ -51,8 +51,8 @@ void PrintDetail(const Catalogs& catalogs, const Climb& climb) {
 
 }  // namespace
 
-void PrintTokenOdds(const Job* branches, const std::vector<Climb>& climbs,
-                    int count) {
+void PrintTokenOdds(const std::vector<Job>& branches,
+                    const std::vector<Climb>& climbs) {
   std::printf(
       "\nThe chance a climb makes those kills and comes away with nothing, "
       "since one seed\ndropping a token says little at a rate this long. "
@@ -65,7 +65,7 @@ void PrintTokenOdds(const Job* branches, const std::vector<Climb>& climbs,
         (std::string("no ") + (token + std::strlen("Frozen "))).c_str());
   }
   std::printf("\n%s\n", std::string(26 + 20 * kNumFrozenTokens, '-').c_str());
-  for (int i = 0; i < count; ++i) {
+  for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     if (PathTo(branches[i]).size() < 3) {
       continue;
     }

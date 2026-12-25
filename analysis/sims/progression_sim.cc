@@ -50,7 +50,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
-#include <future>
 #include <map>
 #include <numeric>
 #include <string>
@@ -212,17 +211,8 @@ void Run() {
   // at the Link Skills level.
   const unsigned int base_seed =
       static_cast<unsigned int>(absl::GetFlag(FLAGS_seed));
-  std::vector<std::promise<AltLadders>> climbed(per_branch);
-  std::vector<std::shared_future<AltLadders>> ladders;
-  ladders.reserve(per_branch);
-  for (int r = 0; r < per_branch; ++r) {
-    ladders.push_back(climbed[r].get_future().share());
-  }
-  std::vector<AltLadders> by_run =
+  const std::vector<AltLadders> ladders =
       ClimbAlts(catalogs, maps, base_seed, per_branch);
-  for (int r = 0; r < per_branch; ++r) {
-    climbed[r].set_value(std::move(by_run[r]));
-  }
   std::vector<std::vector<Climb>> runs(count, std::vector<Climb>(per_branch));
   // Longest first, so the last climbs to finish aren't the slow ones: a job
   // with its 6th written climbs past 260 and plays its HEXA Matrix, about
@@ -270,13 +260,13 @@ void Run() {
   // through --branch): a 2nd job stays off the top maps, and the cape only
   // drops up there.
   PrintFrozenDrops(branches, typical);
-  PrintTokenOdds(branches.data(), typical, count);
+  PrintTokenOdds(branches, typical);
   PrintTargets(branches, runs);
   if (absl::GetFlag(FLAGS_boss_report)) {
     PrintBossTimeline(catalogs, branches, typical);
     PrintMesoLedger(branches, typical);
     PrintRunQuotes(branches, typical);
-    PrintAlts(ladders[0].get(), branches, typical);
+    PrintAlts(ladders[0], branches, typical);
     PrintCubing(branches, typical);
     PrintFlaming(branches, typical);
     PrintPotentialLevels(branches, typical);

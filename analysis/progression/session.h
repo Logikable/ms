@@ -3,7 +3,6 @@
 #define MS_ANALYSIS_PROGRESSION_SESSION_H_
 
 #include <cstdint>
-#include <future>
 #include <map>
 #include <random>
 #include <string>
@@ -177,11 +176,10 @@ struct Session {
   std::string key;
   unsigned int seed = 0;
   bool saved = false;
-  // Every line's alt climb, still running beside this one when the run
-  // begins, or null when alts aren't leveled; the alts
-  // standing; and the seconds still owed to them, which the next stretches
-  // play on the alts before the main earns anything.
-  const std::shared_future<AltLadders>* ladders = nullptr;
+  // Pre-climbed alt ladder per line for this run's seed, or null during an alt
+  // climb; the alts standing; and the seconds still owed to them, which the
+  // next stretches pay before the main earns anything.
+  const AltLadders* ladders = nullptr;
   AltLevels alts;
   std::vector<LegionMember> legion_mules;
   double alt_debt = 0.0;

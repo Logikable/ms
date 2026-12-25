@@ -174,7 +174,7 @@ int AltsLeveled(const Session& run) {
 // 12 / 6,000 Legion = full 40/40 outer grid in ~16 days).
 std::optional<RosterChange> AddMules(const Session& run) {
   constexpr int kMaxAdd = 10;
-  const AltLadders& ladders = run.ladders->get();
+  const AltLadders& ladders = *run.ladders;
   std::vector<Job> lines;
   for (Job line : kMuleLines) {
     AltLadders::const_iterator it = ladders.find(line);
@@ -217,7 +217,7 @@ std::optional<RosterChange> AddMules(const Session& run) {
 // never steal Lv285 boss level parity.
 std::optional<RosterChange> RaiseMulesTo140(const Session& run) {
   constexpr int kMaxRaised = 6;
-  const AltLadders& ladders = run.ladders->get();
+  const AltLadders& ladders = *run.ladders;
   const LegionSummary summary = run.state.character.legion_summary();
   const int main_level = run.state.character.proto().level();
   const bool filling = summary.rank < 12;
@@ -263,7 +263,7 @@ std::optional<RosterChange> RaiseAMuleTo200(const Session& run) {
   if (rank < 12 || rank >= 16 || run.state.character.proto().level() < 285) {
     return std::nullopt;
   }
-  const AltLadders& ladders = run.ladders->get();
+  const AltLadders& ladders = *run.ladders;
   RosterChange change = Standing(run);
   LegionMember* quickest = nullptr;
   for (LegionMember& mule : change.mules) {
@@ -291,8 +291,8 @@ std::optional<RosterChange> RaiseAMuleTo200(const Session& run) {
 // Every change on offer today: the next rung of each link line, then the mules.
 std::vector<RosterChange> RosterChanges(const Session& run) {
   std::vector<RosterChange> changes;
-  for (const AltStep& step : AltSteps(run.ladders->get(), run.alts,
-                                      run.state.character.proto().job())) {
+  for (const AltStep& step :
+       AltSteps(*run.ladders, run.alts, run.state.character.proto().job())) {
     RosterChange change = Standing(run);
     change.raises_mules = false;
     change.alts[step.line] = step.level;
