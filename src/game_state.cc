@@ -202,14 +202,23 @@ std::string ItemKeyNamed(const GameState& state, const std::string& name) {
   return "";
 }
 
+bool ScrollFitsEquip(const Scroll& scroll, const EquipPrototype& proto) {
+  for (int category : scroll.applicable_job_categories()) {
+    if (std::find(proto.equip_job_categories().begin(),
+                  proto.equip_job_categories().end(),
+                  category) != proto.equip_job_categories().end()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The biggest scroll paid with an item that raises `attack` on `proto`, once
 // something drops that item; null otherwise. Every such scroll outdoes the
 // traces on its kind of equipment.
 const Scroll* DroppedScrollFor(const GameState& state,
                                const EquipPrototype& proto, ScrollTarget target,
                                ScrollType attack) {
-  std::set<int> item_categories(proto.equip_job_categories().begin(),
-                                proto.equip_job_categories().end());
   const Scroll* best = nullptr;
   int best_raise = 0;
   for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
@@ -220,11 +229,8 @@ const Scroll* DroppedScrollFor(const GameState& state,
         raise <= best_raise) {
       continue;
     }
-    bool fits = false;
-    for (int category : scroll.applicable_job_categories()) {
-      fits = fits || item_categories.count(category) > 0;
-    }
-    if (fits && AnythingDrops(state, ItemKeyNamed(state, scroll.paid_with()))) {
+    if (ScrollFitsEquip(scroll, proto) &&
+        AnythingDrops(state, ItemKeyNamed(state, scroll.paid_with()))) {
       best = &scroll;
       best_raise = raise;
     }
@@ -238,8 +244,6 @@ const Scroll* DroppedScrollFor(const GameState& state,
 const Scroll* BestScrollOfType(const GameState& state,
                                const EquipPrototype& proto, ScrollTarget target,
                                ScrollType type) {
-  std::set<int> item_categories(proto.equip_job_categories().begin(),
-                                proto.equip_job_categories().end());
   const Scroll* best = nullptr;
   for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
     const Scroll& scroll = entry.second;
@@ -247,11 +251,7 @@ const Scroll* BestScrollOfType(const GameState& state,
         scroll.tier() != TierForLevel(proto.required_level())) {
       continue;
     }
-    bool fits = false;
-    for (int category : scroll.applicable_job_categories()) {
-      fits = fits || item_categories.count(category) > 0;
-    }
-    if (fits &&
+    if (ScrollFitsEquip(scroll, proto) &&
         (best == nullptr || scroll.success_rate() < best->success_rate())) {
       best = &scroll;
     }
@@ -474,20 +474,19 @@ std::vector<std::string> FrozenArmour() {
           "frozen_cape", "frozen_gloves", "frozen_boots"};
 }
 
+std::vector<std::string> WithPiece(std::vector<std::string> names,
+                                   std::string piece) {
+  if (!piece.empty()) {
+    names.push_back(std::move(piece));
+  }
+  return names;
+}
+
 // The level the Chaos Root Abyss opens at, and so the earliest anyone can own
 // what its Pieces buy. The gear is wearable at 150, but nothing pays for a
 // piece until 200, so a character dressed here is one the game could really
 // produce.
 constexpr int kRootAbyssLevel = 200;
-
-std::vector<std::string> RootAbyssGear(Job job) {
-  std::vector<std::string> names = RootAbyssArmour(job);
-  std::string weapon = RootAbyssWeapon(job);
-  if (!weapon.empty()) {
-    names.push_back(std::move(weapon));
-  }
-  return names;
-}
 
 // The level Damien and Lotus open at, and so the earliest anyone can own what
 // their coins buy. The same rule as the Root Abyss one tier down: the gear is
@@ -541,36 +540,6 @@ constexpr int kBellonaLevel = 280;
 // workbench never wears the Mark.
 std::vector<std::string> HardBlackHeavenGear() {
   return {"berserked", "magic_eyepatch", "black_heart"};
-}
-
-// The pitched pieces Hard Lucid and Hard Will drop: the belt, and the
-// spellbook of the branch's main stat (every Explorer pirate is cut).
-std::vector<std::string> HardLucidAndWillGear(Job job) {
-  std::vector<std::string> names = {"dreamy_belt"};
-  const std::string spellbook = CursedSpellbook(job);
-  if (!spellbook.empty()) {
-    names.push_back(spellbook);
-  }
-  return names;
-}
-
-std::vector<std::string> AbsoLabGear(Job job) {
-  std::vector<std::string> names = AbsoLabArmour(job);
-  std::string weapon = AbsoLabWeapon(job);
-  if (!weapon.empty()) {
-    names.push_back(std::move(weapon));
-  }
-  return names;
-}
-
-// The branch's whole Arcane Umbra set, replacing AbsoLab piece for piece.
-std::vector<std::string> ArcaneUmbraGear(Job job) {
-  std::vector<std::string> names = ArcaneUmbraArmour(job);
-  std::string weapon = ArcaneUmbraWeapon(job);
-  if (!weapon.empty()) {
-    names.push_back(std::move(weapon));
-  }
-  return names;
 }
 
 // Boss drops, the only things that fill the accessory and pocket slots. They
@@ -802,14 +771,30 @@ void WearGenesisWeapon(GameState& state, int level, const GearSetup& equips) {
   }
 }
 
+// Equips `key` if the catalog has it, first freeing the weakest slot in its
+// family when every slot is full.
+void WearIfPresent(GameState& state, const std::string& key,
+                   const GearSetup& equips) {
+  auto it = state.equips.find(key);
+  if (it != state.equips.end()) {
+    MakeRoomFor(state, it->second);
+    WearAll(state, {key}, equips);
+  }
+}
+
+void WearIfOwned(GameState& state, const std::string& key, int level,
+                 const GearSetup& equips) {
+  auto it = state.equips.find(key);
+  if (it != state.equips.end() && level >= OwnedFromLevel(it->second)) {
+    MakeRoomFor(state, it->second);
+    WearAll(state, {key}, equips);
+  }
+}
+
 // Every boss tier the workbench's level opens, over the job's own gear.
 void WearWorkbenchTiers(GameState& state, const GearSetup& equips) {
   const int level = state.character.proto().level();
   const Job job = state.character.proto().job();
-  // The Frozen set on top, from the 3rd job up. It drops instead of selling, so
-  // only a workbench will ever wear the whole set. Every piece fits a 3rd job
-  // at level 100, giving four slots; a 4th job adds the two from the token shop
-  // above, for six.
   if (state.character.proto().job_stage() >= 3) {
     WearAll(state, FrozenArmour(), equips);
     WearAll(state, BossAccessories(), equips);
@@ -818,46 +803,31 @@ void WearWorkbenchTiers(GameState& state, const GearSetup& equips) {
   // Last, so it replaces the Frozen pieces it supersedes and not the other way
   // round.
   if (level >= kRootAbyssLevel) {
-    WearAll(state, RootAbyssGear(job), equips);
+    WearAll(state, WithPiece(RootAbyssArmour(job), RootAbyssWeapon(job)),
+            equips);
     WearAll(state, PrincessNoSecondary(job), equips);
   }
   if (level >= kTotemLevel) {
     WearAll(state, AntiqueTotems(), equips);
   }
   if (level >= kAbsoLabLevel) {
-    WearAll(state, AbsoLabGear(job), equips);
+    WearAll(state, WithPiece(AbsoLabArmour(job), AbsoLabWeapon(job)), equips);
     WearAll(state, HardBlackHeavenGear(), equips);
   }
   if (level >= kGuardianAngelSlimeLevel) {
-    std::map<std::string, EquipPrototype>::const_iterator ring =
-        state.equips.find("guardian_angel_ring");
-    if (ring != state.equips.end()) {
-      MakeRoomFor(state, ring->second);
-      WearAll(state, {"guardian_angel_ring"}, equips);
-    }
+    WearIfPresent(state, "guardian_angel_ring", equips);
   }
   if (level >= kLucidAndWillLevel) {
-    WearAll(state, ArcaneUmbraGear(job), equips);
-    WearAll(state, HardLucidAndWillGear(job), equips);
+    WearAll(state, WithPiece(ArcaneUmbraArmour(job), ArcaneUmbraWeapon(job)),
+            equips);
+    WearAll(state, WithPiece({"dreamy_belt"}, CursedSpellbook(job)), equips);
   }
   if (level >= kGloomAndDarknellLevel) {
-    // The Commanding Force Earring outclasses the Estella Earrings.
     WearAll(state, {"commanding_force_earring"}, equips);
-    std::map<std::string, EquipPrototype>::const_iterator ring =
-        state.equips.find("endless_terror");
-    if (ring != state.equips.end()) {
-      MakeRoomFor(state, ring->second);
-      WearAll(state, {"endless_terror"}, equips);
-    }
+    WearIfPresent(state, "endless_terror", equips);
   }
   if (level >= kVerusHillaLevel) {
-    // The Source of Suffering outclasses the Daybreak Pendant.
-    std::map<std::string, EquipPrototype>::const_iterator pendant =
-        state.equips.find("source_of_suffering");
-    if (pendant != state.equips.end()) {
-      MakeRoomFor(state, pendant->second);
-      WearAll(state, {"source_of_suffering"}, equips);
-    }
+    WearIfPresent(state, "source_of_suffering", equips);
   }
   if (level >= kKalosLevel) {
     WearAll(state, EternalArmour(job), equips);
@@ -866,25 +836,10 @@ void WearWorkbenchTiers(GameState& state, const GearSetup& equips) {
     WearAll(state, EternalLimbArmour(job), equips);
   }
   if (level >= kSerenLevel) {
-    std::map<std::string, EquipPrototype>::const_iterator emblem =
-        state.equips.find(MitrasRage(job));
-    if (emblem != state.equips.end()) {
-      MakeRoomFor(state, emblem->second);
-      WearAll(state, {emblem->first}, equips);
-    }
+    WearIfPresent(state, MitrasRage(job), equips);
   }
-  std::map<std::string, EquipPrototype>::const_iterator badge =
-      state.equips.find("genesis_badge");
-  if (badge != state.equips.end() && level >= OwnedFromLevel(badge->second)) {
-    MakeRoomFor(state, badge->second);
-    WearAll(state, {badge->first}, equips);
-  }
-  std::map<std::string, EquipPrototype>::const_iterator heart =
-      state.equips.find("total_control");
-  if (heart != state.equips.end() && level >= OwnedFromLevel(heart->second)) {
-    MakeRoomFor(state, heart->second);
-    WearAll(state, {heart->first}, equips);
-  }
+  WearIfOwned(state, "genesis_badge", level, equips);
+  WearIfOwned(state, "total_control", level, equips);
   WearGenesisWeapon(state, level, equips);
 }
 
@@ -1194,38 +1149,24 @@ void BuyMaxConsumables(GameState& state) {
   }
 }
 
-// Every symbol MaxSymbolLevel gives the level, worn and levelled. Called before
-// the bag is cleared, so the replaced level-1 starter is removed with the other
-// leftovers.
-void WearMaxSymbols(GameState& state) {
+// Every symbol `level` wears, levelled to its cap (when `bis`) or to
+// MaxSymbolLevel. Called before the bag is cleared, so the replaced starter is
+// removed with the other leftovers.
+void WearSymbols(GameState& state, bool bis) {
   const int level = state.character.proto().level();
   for (const std::pair<const std::string, EquipPrototype>& entry :
        state.equips) {
     const EquipPrototype& proto = entry.second;
-    int symbol_level = MaxSymbolLevel(proto.equip_slot(), level);
+    const int symbol_level =
+        bis ? (IsSymbol(proto) && state.character.MeetsLevel(proto)
+                   ? SymbolMaxLevel(proto)
+                   : 0)
+            : MaxSymbolLevel(proto.equip_slot(), level);
     if (symbol_level == 0) {
       continue;
     }
     Equip raised;
     raised.set_symbol_level(symbol_level);
-    int row = static_cast<int>(state.character.inventory().size());
-    state.character.PickUp(std::make_unique<EquipInstance>(proto, raised));
-    if (static_cast<int>(state.character.inventory().size()) > row) {
-      state.character.Equip(row);
-    }
-  }
-}
-
-// Every symbol the level can wear, at its maximum.
-void WearBisSymbols(GameState& state) {
-  for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
-    const EquipPrototype& proto = entry.second;
-    if (!IsSymbol(proto) || !state.character.MeetsLevel(proto)) {
-      continue;
-    }
-    Equip raised;
-    raised.set_symbol_level(SymbolMaxLevel(proto));
     int row = static_cast<int>(state.character.inventory().size());
     state.character.PickUp(std::make_unique<EquipInstance>(proto, raised));
     if (static_cast<int>(state.character.inventory().size()) > row) {
@@ -1489,55 +1430,35 @@ void ThrowMaxToggles(GameState& state) {
   }
 }
 
-// `bis` builds --mode=bis's maxima instead of max mode's sweep: every fight
-// the level opens beaten, every symbol and node at its top, the default lines
-// SearchBis starts from, and no farming pieces.
-void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
-                     const LinkTally& tally,
-                     std::vector<LegionMember> legion_roster,
-                     bool bis = false) {
-  const MaxGear gear = MaxGearForLevel(level);
+GearSetup MaxSetupFor(int level, const MaxGear& gear, bool bis) {
+  if (bis) {
+    return BisSetup();
+  }
   GearSetup equips;
   equips.scrolled = true;
   equips.stars = gear.stars;
   equips.weapon_stars = gear.weapon_stars;
-  // At the cap the sweep is read at the run's end, when the boss accessories
-  // and pets are full of dropped scrolls. Not the weapon: it was traced before
-  // ten Magical Scrolls dropped, and holding its slots (and so its stars) for
-  // them paid nothing (2026-10-26).
-  if (bis) {
-    equips = BisSetup();
-  } else if (level >= kSixthJobLevel) {
+  // At the cap the boss accessories and pets hold dropped scrolls, not the
+  // weapon (which was traced before ten Magical Scrolls dropped).
+  if (level >= kSixthJobLevel) {
     equips.dropped_scrolls_from = kGuardianAngelSlimeLevel;
     equips.dropped_weapon_scrolls = false;
   } else {
     equips.dropped_scrolls_from = std::numeric_limits<int>::max();
   }
+  return equips;
+}
 
-  state.character.SetUsername(UsernameFor(advancement));
-  state.character.AddMeso(kMaxLeftoverMeso);
-  ClimbToJob(state, advancement, level, kSpendEveryStage, equips);
-  ThrowMaxToggles(state);
-  const int reached = state.character.proto().level();
+void DressMaxGear(GameState& state, int reached, const GearSetup& equips,
+                  bool bis) {
   WearAll(state, MaxOutfit(state.character.proto().job(), reached), equips);
-  std::map<std::string, EquipPrototype>::const_iterator badge =
-      state.equips.find("genesis_badge");
-  if (badge != state.equips.end() &&
-      (bis ? reached >= kBlackMageLevel
-           : reached >= OwnedFromLevel(badge->second))) {
-    MakeRoomFor(state, badge->second);
-    WearAll(state, {badge->first}, equips);
-  }
-  // Between checkpoints like the badge: the sweep wore it once it had cleared
-  // Extreme Lotus, from 282.
-  std::map<std::string, EquipPrototype>::const_iterator heart =
-      state.equips.find("total_control");
-  if (!bis && heart != state.equips.end() &&
-      reached >= OwnedFromLevel(heart->second)) {
-    MakeRoomFor(state, heart->second);
-    WearAll(state, {heart->first}, equips);
-  }
-  if (!bis) {
+  if (bis) {
+    if (reached >= kBlackMageLevel) {
+      WearIfPresent(state, "genesis_badge", equips);
+    }
+  } else {
+    WearIfOwned(state, "genesis_badge", reached, equips);
+    WearIfOwned(state, "total_control", reached, equips);
     WearGenesisWeapon(state, reached, equips);
     WearMaxFarmPieces(state, reached, equips);
   }
@@ -1550,32 +1471,15 @@ void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
     return cleared > 0 && cleared <= reached;
   });
   WearStarterSymbol(state);
-  if (bis) {
-    WearBisSymbols(state);
-  } else {
-    WearMaxSymbols(state);
-  }
+  WearSymbols(state, bis);
   WearAll(state, MaxPets(), equips);
   // The climb's leftovers: pieces a level gate says to carry instead of wear,
   // and weapons replaced later.
   state.character.ClearEquipInventory();
+}
 
-  if (!bis) {
-    DressMaxPotentials(state, gear);
-    DressMaxFlames(state);
-  }
-  WearMaxSoul(state.character, state.skills, state.bosses, state.mobs,
-              state.items);
-  MaxVMatrix(state, bis);
-  if (!bis) {
-    MaxHexa(state);
-  }
-  // After the matrix: a HEXA node can need a V node's level first.
-  if (bis) {
-    DressBisDefaults(state);
-  } else {
-    WearMaxFamiliars(state, reached);
-  }
+void SpendMaxAllocations(GameState& state, int reached, const LinkTally& tally,
+                         std::vector<LegionMember> legion_roster, bool bis) {
   state.character.set_link_tally(tally);
   state.character.ReconcileLinkSkills(state.skills);
   state.character.set_legion_roster(std::move(legion_roster));
@@ -1600,6 +1504,40 @@ void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
                         state.mobs);
   }
   BuyMaxConsumables(state);
+}
+
+// `bis` builds --mode=bis's maxima instead of max mode's sweep: every fight
+// the level opens beaten, every symbol and node at its top, the default lines
+// SearchBis starts from, and no farming pieces.
+void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
+                     const LinkTally& tally,
+                     std::vector<LegionMember> legion_roster,
+                     bool bis = false) {
+  const MaxGear gear = MaxGearForLevel(level);
+  const GearSetup equips = MaxSetupFor(level, gear, bis);
+  state.character.SetUsername(UsernameFor(advancement));
+  state.character.AddMeso(kMaxLeftoverMeso);
+  ClimbToJob(state, advancement, level, kSpendEveryStage, equips);
+  ThrowMaxToggles(state);
+  const int reached = state.character.proto().level();
+  DressMaxGear(state, reached, equips, bis);
+  if (!bis) {
+    DressMaxPotentials(state, gear);
+    DressMaxFlames(state);
+  }
+  WearMaxSoul(state.character, state.skills, state.bosses, state.mobs,
+              state.items);
+  MaxVMatrix(state, bis);
+  if (!bis) {
+    MaxHexa(state);
+  }
+  // After the matrix: a HEXA node can need a V node's level first.
+  if (bis) {
+    DressBisDefaults(state);
+  } else {
+    WearMaxFamiliars(state, reached);
+  }
+  SpendMaxAllocations(state, reached, tally, std::move(legion_roster), bis);
 }
 
 // The rest of a max account: the alts in `account` past its first member, the
@@ -1647,6 +1585,32 @@ void SeedMaxRoster(GameState& state, const std::vector<MaxMember>& account,
   }
 }
 
+MaxMember SeedTarget(const TestOptions& options) {
+  const JobAdvancement chosen = options.job != JOB_ADVANCEMENT_UNSPECIFIED
+                                    ? options.job
+                                    : kTestAdvancement;
+  const int level = LevelForJob(chosen, options.level);
+  // --job names the line, not where to stop in it: a max character at a level
+  // has taken every advancement that level allows.
+  return {HighestAdvancementAt(chosen, level), level};
+}
+
+void BuildMaxMain(GameState& state, const std::vector<MaxMember>& account,
+                  bool playable_roster, bool bis) {
+  SeedMaxRoster(state, account, playable_roster);
+  ResetToBeginner(state);
+  MaxOneCharacter(state, account[0].advancement, account[0].level,
+                  MaxTally(account, 0), MaxLegionRoster(account, 0), bis);
+}
+
+void FinishMaxAccount(GameState& state) {
+  *state.account.mutable_legion() = state.character.legion();
+  // Recompute the tally from the roster: from now on the account provides it,
+  // and removing a slot changes it.
+  state.MirrorAccount();
+  state.current_map = kHomeMap;
+}
+
 // The max mode character: what a player who spent well has at this level. Set
 // directly instead of played for, with every number priced against the climb's
 // income by then (max_character.cc has the math). Nothing from the workbench:
@@ -1654,31 +1618,15 @@ void SeedMaxRoster(GameState& state, const std::vector<MaxMember>& account,
 void SeedMax(GameState& state, const TestOptions& options) {
   ThrowWorkbenchSwitches(state);
   state.MirrorAccount();
-  // The same default as the workbench: the highest advancement written in the
-  // line, which is where boss rosters are measured from.
-  const JobAdvancement chosen = options.job != JOB_ADVANCEMENT_UNSPECIFIED
-                                    ? options.job
-                                    : kTestAdvancement;
-  const int level = LevelForJob(chosen, options.level);
-  // --job names the line, not where to stop in it: a max character at a level
-  // has taken every advancement that level allows.
-  const JobAdvancement advancement = HighestAdvancementAt(chosen, level);
-  const Job played_line = LineOf(JobForAdvancement(advancement));
+  const MaxMember main = SeedTarget(options);
+  const Job played_line = LineOf(JobForAdvancement(main.advancement));
 
-  std::vector<MaxMember> account = {{advancement, level}};
-  for (const MaxMember& alt : MaxAltMembers(played_line, level)) {
+  std::vector<MaxMember> account = {main};
+  for (const MaxMember& alt : MaxAltMembers(played_line, main.level)) {
     account.push_back(alt);
   }
-  SeedMaxRoster(state, account, options.playable_roster);
-  ResetToBeginner(state);
-  MaxOneCharacter(state, advancement, level, MaxTally(account, 0),
-                  MaxLegionRoster(account, 0));
-  // The main's Legion is the account's.
-  *state.account.mutable_legion() = state.character.legion();
-  // Recompute the tally from the roster: from now on the account provides it,
-  // and removing a slot changes it.
-  state.MirrorAccount();
-  state.current_map = kHomeMap;
+  BuildMaxMain(state, account, options.playable_roster, /*bis=*/false);
+  FinishMaxAccount(state);
 }
 
 // The Legion's members past the link alts, up to a full Legion: whichever
@@ -1713,15 +1661,11 @@ void AddBisLegionMembers(GameState& state, std::vector<MaxMember>& account) {
 void SeedBis(GameState& state, const TestOptions& options) {
   ThrowWorkbenchSwitches(state);
   state.MirrorAccount();
-  const JobAdvancement chosen = options.job != JOB_ADVANCEMENT_UNSPECIFIED
-                                    ? options.job
-                                    : kTestAdvancement;
-  const int level = LevelForJob(chosen, options.level);
-  const JobAdvancement advancement = HighestAdvancementAt(chosen, level);
-  const Job own = FourthJobOf(LineOf(JobForAdvancement(advancement)));
+  const MaxMember main = SeedTarget(options);
+  const Job own = FourthJobOf(LineOf(JobForAdvancement(main.advancement)));
 
-  const BisBuild* build = FindBisBuild(options.bis_tables, own, level);
-  std::vector<MaxMember> account = {{advancement, level}};
+  const BisBuild* build = FindBisBuild(options.bis_tables, own, main.level);
+  std::vector<MaxMember> account = {main};
   if (build != nullptr) {
     for (int job : build->legion()) {
       account.push_back(
@@ -1735,24 +1679,19 @@ void SeedBis(GameState& state, const TestOptions& options) {
     }
     // A first build of the main, only to choose the rest of the Legion by.
     ResetToBeginner(state);
-    MaxOneCharacter(state, advancement, level, MaxTally(account, 0),
+    MaxOneCharacter(state, main.advancement, main.level, MaxTally(account, 0),
                     MaxLegionRoster(account, 0), /*bis=*/true);
     AddBisLegionMembers(state, account);
   }
 
-  SeedMaxRoster(state, account, options.playable_roster);
-  ResetToBeginner(state);
-  MaxOneCharacter(state, advancement, level, MaxTally(account, 0),
-                  MaxLegionRoster(account, 0), /*bis=*/true);
+  BuildMaxMain(state, account, options.playable_roster, /*bis=*/true);
   if (build != nullptr) {
     ApplyBisBuild(state, *build);
   } else {
     SearchBis(state,
               options.bis_rate ? options.bis_rate : BisRate(BisSwingRate));
   }
-  *state.account.mutable_legion() = state.character.legion();
-  state.MirrorAccount();
-  state.current_map = kHomeMap;
+  FinishMaxAccount(state);
 }
 
 }  // namespace
@@ -1800,7 +1739,6 @@ GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
   } else {
     SeedPlay(*this);
   }
-  character.UseEquipSets(equip_sets);
   MirrorAccount();
 }
 
@@ -1943,33 +1881,25 @@ int OwnedFromLevel(const EquipPrototype& proto) {
   if (proto.set_family() == "Mitra's Rage") {
     return kSerenLevel;
   }
-  // Extreme Lotus opens at 210 like the others, but it's a level 285 fight,
-  // so it counts from max mode's first clear.
+  auto clear_or_never = [](const std::string& boss, const std::string& diff) {
+    const int cleared = MaxClearLevel(boss, diff);
+    return cleared > 0 ? cleared : kNeverOwned;
+  };
+  // Boss drops whose fight opens at a lower level than max mode clears it.
   if (proto.name() == "Total Control") {
-    const int cleared = MaxClearLevel("lotus", "Extreme");
-    return cleared > 0 ? cleared : kNeverOwned;
+    return clear_or_never("lotus", "Extreme");
   }
-  // The Brilliant pieces come only from Hard fights, which count from max
-  // mode's first clear.
   if (proto.name() == "Immortal Legacy") {
-    const int cleared = MaxClearLevel("first_adversary", "Hard");
-    return cleared > 0 ? cleared : kNeverOwned;
+    return clear_or_never("first_adversary", "Hard");
   }
   if (proto.name() == "Sanguinary Spirit") {
-    const int cleared = MaxClearLevel("bellona", "Hard");
-    return cleared > 0 ? cleared : kNeverOwned;
+    return clear_or_never("bellona", "Hard");
   }
-  // The Black Mage opens at 255, so the badge counts from max mode's first
-  // clear of him.
   if (proto.name() == "Genesis Badge") {
-    const int cleared = MaxClearLevel("black_mage", "Hard");
-    return cleared > 0 ? cleared : kNeverOwned;
+    return clear_or_never("black_mage", "Hard");
   }
-  // Only the Liberation pays a Genesis weapon, so it counts from max mode's
-  // first win of it.
   if (IsGenesisWeapon(proto)) {
-    const int won = MaxClearLevel(kLiberationKey, "Genesis");
-    return won > 0 ? won : kNeverOwned;
+    return clear_or_never(kLiberationKey, "Genesis");
   }
   if (proto.name() == "Berserked" || proto.name() == "Magic Eyepatch" ||
       proto.name() == "Black Heart") {
@@ -1980,10 +1910,6 @@ int OwnedFromLevel(const EquipPrototype& proto) {
   }
   return proto.required_level();
 }
-
-}  // namespace ms
-
-namespace ms {
 
 Equip BisUpgradedWith(const GameState& state, const EquipPrototype& proto,
                       const Scroll* scroll) {
