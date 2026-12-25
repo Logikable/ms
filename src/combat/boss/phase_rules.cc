@@ -274,21 +274,14 @@ std::vector<ShieldSpan> SelfShieldSpans(const BossPhase& phase,
   // form.
   int first = 0;
   if (!shield.form().empty()) {
-    double cycle = 0.0;
-    bool found = false;
-    for (const PhaseForm& form : phase.forms()) {
-      if (!found && form.name() == shield.form()) {
-        offset = cycle;
-        length = std::max(0, form.seconds());
-        found = true;
-      }
-      cycle += std::max(0, form.seconds());
-    }
-    if (!found || cycle <= 0.0 || length <= 0.0) {
+    const std::optional<FormPlace> place = PlaceOfForm(phase, shield.form());
+    if (!place) {
       return spans;
     }
+    offset = place->offset;
+    length = place->length;
     anchor = phase_began;
-    period = cycle;
+    period = place->cycle;
   } else {
     if (shield.interval_ms() <= 0) {
       return spans;

@@ -48,7 +48,6 @@ std::string SourceName(const CombatParams& params, const DamageSource& source) {
       return source.index < 0 ? "(reflected)" : named(params.auto_attacks, "");
     case DamageOrigin::kSwingClock:
       return named(params.triggered_attacks, "");
-      return named(params.triggered_attacks, "");
     case DamageOrigin::kSideStrike:
       return named(params.attacks, " (side strike)");
     case DamageOrigin::kLoad:
