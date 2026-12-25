@@ -25,8 +25,9 @@ constexpr std::chrono::seconds kConnectTimeout(kWebBuild ? 20 : 5);
 // How long one pass of the connection waits on the socket. Short enough that
 // Stop() responds quickly and the heartbeat is never late. It's also the delay
 // on every party action, since a message queued during a wait is sent at the
-// start of the next pass.
-constexpr std::chrono::milliseconds kPumpTimeout(5);
+// start of the next pass. Longer in the browser, where each pass costs the
+// page's own thread several calls.
+constexpr std::chrono::milliseconds kPumpTimeout(kWebBuild ? 20 : 5);
 // How long each sleep lasts while waiting between connection attempts. Nothing
 // depends on it, so it wakes rarely.
 constexpr std::chrono::milliseconds kRetrySleep(50);
