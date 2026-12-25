@@ -34,6 +34,18 @@ namespace ms {
 
 namespace {
 
+// Returns the last band whose threshold `level` has reached, or null if none.
+template <typename Band, std::size_t N>
+const Band* LatestBand(const Band (&bands)[N], int level) {
+  const Band* best = nullptr;
+  for (const Band& band : bands) {
+    if (level >= band.level) {
+      best = &band;
+    }
+  }
+  return best;
+}
+
 // The stars //analysis/sims:progression_sim's sweep wore on arriving at each
 // level: the fifth of ten branches from the top over every starred piece (the
 // lower median piece of each branch). 200 on from the --exact sweep of
@@ -71,7 +83,6 @@ struct OutfitBand {
   Pick picks[kMaxPicks];
 };
 
-constexpr SetFamily kRA = SetFamily::kRootAbyss;
 constexpr SetFamily kAL = SetFamily::kAbsoLab;
 constexpr SetFamily kAU = SetFamily::kArcaneUmbra;
 constexpr SetFamily kET = SetFamily::kEternal;
@@ -549,12 +560,28 @@ constexpr HexaStatBand kHexaStatBands[] = {
      {{6, 9, 5}, {5, 7, 8}, {5, 10, 5}}},
 };
 
-// The level from which the sweep's bossing Inner Ability had reached
-// Legendary. Farming is rolled once bossing settles: still Rare at 230 and
-// Legendary by 260 in the --exact sweep of 2026-11-27, so Epic never shows.
+// The level from which the sweep's bossing and farming Inner Ability presets
+// reached Legendary.
 constexpr int kLegendaryAbilityLevel = 170;
-constexpr int kEpicFarmingAbilityLevel = 260;
 constexpr int kLegendaryFarmingAbilityLevel = 260;
+
+AbilityLineType PrimaryAbilityLine(StatField primary) {
+  switch (primary) {
+    case STAT_FIELD_DEX:
+      return ABILITY_LINE_TYPE_DEX;
+    case STAT_FIELD_INT:
+      return ABILITY_LINE_TYPE_INT;
+    case STAT_FIELD_LUK:
+      return ABILITY_LINE_TYPE_LUK;
+    default:
+      return ABILITY_LINE_TYPE_STR;
+  }
+}
+
+AbilityLineType AttackAbilityLine(StatField primary) {
+  return primary == STAT_FIELD_INT ? ABILITY_LINE_TYPE_MAGIC_ATTACK
+                                   : ABILITY_LINE_TYPE_ATTACK;
+}
 
 // The %stat line for the stat the character fights with.
 PotentialLineType StatShareFor(StatField primary) {
@@ -980,22 +1007,12 @@ double MaxHyperRate(CharacterInstance& character,
 }  // namespace
 
 MaxGear MaxGearForLevel(int level) {
-  MaxGear gear = kBands[0].gear;
-  for (const GearBand& band : kBands) {
-    if (level >= band.level) {
-      gear = band.gear;
-    }
-  }
-  return gear;
+  const GearBand* band = LatestBand(kBands, level);
+  return band != nullptr ? band->gear : kBands[0].gear;
 }
 
 std::vector<std::string> MaxOutfit(Job job, int level) {
-  const OutfitBand* band = nullptr;
-  for (const OutfitBand& candidate : kOutfits) {
-    if (level >= candidate.level) {
-      band = &candidate;
-    }
-  }
+  const OutfitBand* band = LatestBand(kOutfits, level);
   std::vector<std::string> keys;
   if (band == nullptr) {
     return keys;
@@ -1013,15 +1030,14 @@ std::vector<std::string> MaxOutfit(Job job, int level) {
 }
 
 std::vector<MaxFarmPiece> MaxFarmOutfit(int level) {
+  const FarmBand* band = LatestBand(kFarmOutfits, level);
   std::vector<MaxFarmPiece> pieces;
-  for (const FarmBand& band : kFarmOutfits) {
-    if (level >= band.level) {
-      pieces.clear();
-      for (const MaxFarmPiece& piece : band.pieces) {
-        if (piece.key != nullptr) {
-          pieces.push_back(piece);
-        }
-      }
+  if (band == nullptr) {
+    return pieces;
+  }
+  for (const MaxFarmPiece& piece : band->pieces) {
+    if (piece.key != nullptr) {
+      pieces.push_back(piece);
     }
   }
   return pieces;
@@ -1058,12 +1074,7 @@ int MaxClearLevel(const std::string& boss, const std::string& difficulty) {
 
 std::vector<MaxAlt> MaxAlts(Job played_line, int level) {
   std::vector<MaxAlt> alts;
-  const AltBand* band = nullptr;
-  for (const AltBand& candidate : kAltBands) {
-    if (level >= candidate.level) {
-      band = &candidate;
-    }
-  }
+  const AltBand* band = LatestBand(kAltBands, level);
   if (band == nullptr) {
     return alts;
   }
@@ -1079,58 +1090,54 @@ std::vector<MaxAlt> MaxAlts(Job played_line, int level) {
 }
 
 int MaxMatrixLevel(const Skill& node, int level) {
-  double share = 0.0;
-  for (const MatrixBand& band : kMatrixBands) {
-    if (level < band.level) {
-      continue;
-    }
-    switch (node.v_node()) {
-      case V_NODE_KIND_JOB:
-        share = band.job;
-        break;
-      case V_NODE_KIND_BOOST:
-        share = band.boost;
-        break;
-      case V_NODE_KIND_ARCHETYPE:
-        share = band.archetype;
-        break;
-      default:
-        share = band.common;
-        break;
-    }
+  const MatrixBand* band = LatestBand(kMatrixBands, level);
+  if (band == nullptr) {
+    return 0;
+  }
+  double share = band->common;
+  switch (node.v_node()) {
+    case V_NODE_KIND_JOB:
+      share = band->job;
+      break;
+    case V_NODE_KIND_BOOST:
+      share = band->boost;
+      break;
+    case V_NODE_KIND_ARCHETYPE:
+      share = band->archetype;
+      break;
+    default:
+      break;
   }
   return static_cast<int>(std::lround(share * SkillMaxLevel(node)));
 }
 
 int MaxHexaMatrixLevel(const Skill& node, int level) {
+  const HexaBand* band = LatestBand(kHexaBands, level);
+  if (band == nullptr) {
+    return 0;
+  }
   double share = 0.0;
-  for (const HexaBand& band : kHexaBands) {
-    if (level < band.level) {
-      continue;
-    }
-    switch (node.hexa_node()) {
-      case HEXA_NODE_KIND_ORIGIN:
-        share = band.origin;
-        break;
-      case HEXA_NODE_KIND_ASCENT:
-        share = band.ascent;
-        break;
-      case HEXA_NODE_KIND_MASTERY:
-        share = band.mastery;
-        break;
-      case HEXA_NODE_KIND_ENHANCEMENT:
-        share = band.enhancement;
-        break;
-      case HEXA_NODE_KIND_COMMON:
-        share = band.common;
-        break;
-      case HEXA_NODE_KIND_ARCHETYPE:
-        share = band.archetype;
-        break;
-      default:
-        share = 0.0;
-        break;
-    }
+  switch (node.hexa_node()) {
+    case HEXA_NODE_KIND_ORIGIN:
+      share = band->origin;
+      break;
+    case HEXA_NODE_KIND_ASCENT:
+      share = band->ascent;
+      break;
+    case HEXA_NODE_KIND_MASTERY:
+      share = band->mastery;
+      break;
+    case HEXA_NODE_KIND_ENHANCEMENT:
+      share = band->enhancement;
+      break;
+    case HEXA_NODE_KIND_COMMON:
+      share = band->common;
+      break;
+    case HEXA_NODE_KIND_ARCHETYPE:
+      share = band->archetype;
+      break;
+    default:
+      break;
   }
   return static_cast<int>(
       std::lround(share * MaxHexaNodeLevel(node.hexa_node())));
@@ -1138,12 +1145,7 @@ int MaxHexaMatrixLevel(const Skill& node, int level) {
 
 HexaStats MaxHexaStats(int level) {
   HexaStats stats;
-  const HexaStatBand* held = nullptr;
-  for (const HexaStatBand& band : kHexaStatBands) {
-    if (level >= band.level) {
-      held = &band;
-    }
-  }
+  const HexaStatBand* held = LatestBand(kHexaStatBands, level);
   if (held == nullptr) {
     return stats;
   }
@@ -1170,13 +1172,11 @@ int MaxSymbolLevel(EquipSlot slot, int level) {
   if ((area < 0 || area >= 6) && sacred < 0) {
     return 0;
   }
-  int symbol_level = 0;
-  for (const SymbolBand& band : kSymbolBands) {
-    if (level >= band.level) {
-      symbol_level = sacred >= 0 ? band.sacred[sacred] : band.arcane[area];
-    }
+  const SymbolBand* band = LatestBand(kSymbolBands, level);
+  if (band == nullptr) {
+    return 0;
   }
-  return symbol_level;
+  return sacred >= 0 ? band->sacred[sacred] : band->arcane[area];
 }
 
 Potential MaxPotentialFor(EquipSlot slot, const MaxGear& gear,
@@ -1207,12 +1207,7 @@ Potential MaxPotentialFor(EquipSlot slot, const MaxGear& gear,
 FlameLines MaxFlameFor(const EquipPrototype& proto, int level,
                        StatField primary, StatField secondary) {
   FlameLines lines;
-  const FlameBand* band = nullptr;
-  for (const FlameBand& candidate : kFlameBands) {
-    if (level >= candidate.level) {
-      band = &candidate;
-    }
-  }
+  const FlameBand* band = LatestBand(kFlameBands, level);
   if (band == nullptr || !SlotTakesFlame(proto.equip_slot()) ||
       !Supports(proto, UPGRADE_FLAME)) {
     return lines;
@@ -1347,24 +1342,8 @@ void SpendMaxBossAbility(CharacterInstance& character,
     return;
   }
   const StatField primary = PrimaryStatField(character.proto().job());
-  AbilityLineType stat = ABILITY_LINE_TYPE_STR;
-  switch (primary) {
-    case STAT_FIELD_DEX:
-      stat = ABILITY_LINE_TYPE_DEX;
-      break;
-    case STAT_FIELD_INT:
-      stat = ABILITY_LINE_TYPE_INT;
-      break;
-    case STAT_FIELD_LUK:
-      stat = ABILITY_LINE_TYPE_LUK;
-      break;
-    default:
-      break;
-  }
   const AbilityLineType offered[] = {
-      stat,
-      primary == STAT_FIELD_INT ? ABILITY_LINE_TYPE_MAGIC_ATTACK
-                                : ABILITY_LINE_TYPE_ATTACK,
+      PrimaryAbilityLine(primary), AttackAbilityLine(primary),
       ABILITY_LINE_TYPE_CRIT_RATE, ABILITY_LINE_TYPE_BOSS_DAMAGE};
   // One Legendary line over two Epic ones, as MaxAbilityPreset reasons.
   const AbilityRank ranks[] = {ABILITY_RANK_LEGENDARY, ABILITY_RANK_EPIC,
@@ -1403,18 +1382,15 @@ void SpendMaxBossAbility(CharacterInstance& character,
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level) {
   AbilityPreset built;
   // Meso on top and drop below it, the lines the sweep's farming rolls chase.
-  if (preset == Activity::kFarming && level >= kEpicFarmingAbilityLevel) {
-    const AbilityRank top = level >= kLegendaryFarmingAbilityLevel
-                                ? ABILITY_RANK_LEGENDARY
-                                : ABILITY_RANK_EPIC;
-    built.set_rank(top);
+  if (preset == Activity::kFarming && level >= kLegendaryFarmingAbilityLevel) {
+    built.set_rank(ABILITY_RANK_LEGENDARY);
     const AbilityLineType types[] = {ABILITY_LINE_TYPE_MESO,
                                      ABILITY_LINE_TYPE_ITEM_DROP,
                                      ABILITY_LINE_TYPE_MESO};
     for (int i = 0; i < kAbilityLines; ++i) {
       AbilityLine& line = *built.add_lines();
       line.set_type(types[i]);
-      line.set_rank(i == 0 ? top : ABILITY_RANK_EPIC);
+      line.set_rank(i == 0 ? ABILITY_RANK_LEGENDARY : ABILITY_RANK_EPIC);
     }
     return built;
   }
@@ -1428,34 +1404,12 @@ AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level) {
     }
     return built;
   }
-  AbilityLineType stat = ABILITY_LINE_TYPE_STR;
-  switch (primary) {
-    case STAT_FIELD_DEX:
-      stat = ABILITY_LINE_TYPE_DEX;
-      break;
-    case STAT_FIELD_INT:
-      stat = ABILITY_LINE_TYPE_INT;
-      break;
-    case STAT_FIELD_LUK:
-      stat = ABILITY_LINE_TYPE_LUK;
-      break;
-    default:
-      break;
-  }
-  // One Legendary line and two Epic ones, which is what resetting realistically
-  // lands on: only the top line has the ability's rank, and the two below roll
-  // Epic far more often than Unique. Critical rate on top is what
-  // //analysis/plan:ability_plan finds best for bosses.
-  //
-  // Attack Speed is the line GMS players chase, and it's deliberately left out:
-  // the Extreme Green Potion already gives boss fights an extra stage past the
-  // cap this line is limited by, so the line would be useless in every boss
-  // fight.
-  const AbilityLineType attack = primary == STAT_FIELD_INT
-                                     ? ABILITY_LINE_TYPE_MAGIC_ATTACK
-                                     : ABILITY_LINE_TYPE_ATTACK;
+  // One Legendary line and two Epic ones: Attack Speed is omitted because the
+  // Extreme Green Potion already covers boss fights past the soft cap.
   built.set_rank(ABILITY_RANK_LEGENDARY);
-  const AbilityLineType types[] = {ABILITY_LINE_TYPE_CRIT_RATE, attack, stat};
+  const AbilityLineType types[] = {ABILITY_LINE_TYPE_CRIT_RATE,
+                                   AttackAbilityLine(primary),
+                                   PrimaryAbilityLine(primary)};
   const AbilityRank ranks[] = {ABILITY_RANK_LEGENDARY, ABILITY_RANK_EPIC,
                                ABILITY_RANK_EPIC};
   for (int i = 0; i < kAbilityLines; ++i) {
@@ -1468,12 +1422,7 @@ AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level) {
 
 FamiliarBook MaxFamiliars(StatField primary, int level) {
   FamiliarBook book;
-  const FamiliarBand* band = nullptr;
-  for (const FamiliarBand& candidate : kFamiliarBands) {
-    if (candidate.level <= level) {
-      band = &candidate;
-    }
-  }
+  const FamiliarBand* band = LatestBand(kFamiliarBands, level);
   if (band == nullptr) {
     return book;
   }
@@ -1489,27 +1438,24 @@ FamiliarBook MaxFamiliars(StatField primary, int level) {
       line.set_rank(held.rank);
     }
   }
-  // The rest, one level at a time on whichever is lowest: the cheapest step.
-  std::vector<Familiar*> rest;
-  for (std::size_t i = kMaxSummonedFamiliars; i < FamiliarRoster().size();
-       ++i) {
-    Familiar& other = *book.add_familiars();
-    other.set_name(FamiliarRoster()[i].name);
-    rest.push_back(&other);
-  }
-  int left = band->total_levels - kMaxSummonedFamiliars * band->main_level;
-  for (int step = 0; left > 0; ++step, --left) {
-    Familiar& next = *rest[step % rest.size()];
-    next.set_level(std::min(kFamiliarMaxLevel, next.level() + 1));
-  }
-  // A familiar never levelled has no entry, as in a played book.
-  FamiliarBook levelled;
-  for (const Familiar& familiar : book.familiars()) {
-    if (familiar.level() > 0) {
-      *levelled.add_familiars() = familiar;
+  // The rest, distributed evenly cheapest step first; unlevelled entries are
+  // omitted, as in a played book.
+  const std::size_t rest_count = FamiliarRoster().size() - kMaxSummonedFamiliars;
+  const int left = band->total_levels - kMaxSummonedFamiliars * band->main_level;
+  if (left > 0 && rest_count > 0) {
+    const int base = left / static_cast<int>(rest_count);
+    const int extra = left % static_cast<int>(rest_count);
+    for (std::size_t i = 0; i < rest_count; ++i) {
+      const int gained =
+          std::min(kFamiliarMaxLevel, base + (static_cast<int>(i) < extra ? 1 : 0));
+      if (gained > 0) {
+        Familiar& other = *book.add_familiars();
+        other.set_name(FamiliarRoster()[kMaxSummonedFamiliars + i].name);
+        other.set_level(gained);
+      }
     }
   }
-  return levelled;
+  return book;
 }
 
 const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
