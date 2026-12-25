@@ -17,6 +17,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "ftxui/component/component.hpp"
 #include "ftxui/component/screen_interactive.hpp"
@@ -31,6 +32,7 @@
 #include "src/frontend/main_layout.h"
 #include "src/frontend/panels/combat_panel.h"
 #include "src/frontend/progress_watcher.h"
+#include "src/frontend/screens/inspect/skill_inspect_panel.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/multiplayer/session.h"
@@ -237,6 +239,10 @@ class Tui {
   // Screen-state machine: owns screen_ and the event-handling logic.
   TuiController controller_;
   const ControllerView& view_;
+  // The last LargestPreviewCard, and the book and width it was measured for.
+  std::vector<const Skill*> job_card_skills_;
+  int job_card_columns_ = -1;
+  PreviewCardSize job_card_size_;
 
   // ftxui components built in Run().
   ftxui::Component equip_component_;

@@ -226,6 +226,7 @@ cc_library(
         "//src/frontend/screens/boss:boss_clear_panel",
         "//src/frontend/screens/boss:boss_fight_panel",
         "//src/frontend/screens/hexa:hexa_stat_card",
+        "//src/frontend/screens/inspect:skill_inspect_panel",
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets:exp_bar",
         "//src/frontend/widgets/lists:item_menu",

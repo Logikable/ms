@@ -32,10 +32,6 @@ namespace {
 // of it.
 constexpr char kBorderRun[] = "\u2500";
 
-constexpr int kSlotWidth = 10;
-constexpr int kInfoWidth = 20;
-constexpr int kScrollWidth = 6;
-
 // Fills a row with background colour rather than block glyphs, so the label can
 // sit on top without both needing the same characters. The label uses one
 // colour over the filled part and another past it. One row per label line, all
@@ -48,14 +44,14 @@ class ProgressBarNode : public ftxui::Node {
                   ftxui::Color empty = kBarEmpty,
                   std::vector<double> dividers = {}, float shield = 0.0f)
       : frac_(std::clamp(frac, 0.0f, 1.0f)),
-        shield_(std::max(0.0f, shield)),
         fill_(fill),
         empty_(empty),
         labels_(std::move(labels)),
         label_on_fill_(label_on_fill),
         label_off_fill_(label_off_fill),
         buff_count_(buff_count),
-        dividers_(std::move(dividers)) {
+        dividers_(std::move(dividers)),
+        shield_(std::max(0.0f, shield)) {
     if (labels_.empty()) {
       labels_.push_back("");
     }
@@ -160,7 +156,7 @@ class ProgressBarNode : public ftxui::Node {
   int buff_count_;
   std::vector<double> dividers_;
   // Past the fill, as a fraction of the width; see ProgressBar.
-  float shield_ = 0.0f;
+  float shield_;
 };
 
 // Lays out its child at the child's own size from the top-left of the parent's

@@ -860,10 +860,17 @@ ftxui::Element Tui::RenderShopInspect() {
 ftxui::Element Tui::RenderJobInspect() {
   // One size for the whole book: the card keeps that size whichever skill is
   // selected, so the screen doesn't shift as the cursor moves.
+  // Measuring it lays every skill out twice, so it is kept until the book or
+  // the terminal's width changes.
   int rows = ftxui::Terminal::Size().dimy;
-  PreviewCardSize card =
-      LargestPreviewCard(panels_.job_inspect.Skills(),
-                         ftxui::Terminal::Size().dimx - kJobInspectBookWidth);
+  int columns = ftxui::Terminal::Size().dimx - kJobInspectBookWidth;
+  std::vector<const Skill*> skills = panels_.job_inspect.Skills();
+  if (skills != job_card_skills_ || columns != job_card_columns_) {
+    job_card_size_ = LargestPreviewCard(skills, columns);
+    job_card_skills_ = std::move(skills);
+    job_card_columns_ = columns;
+  }
+  const PreviewCardSize card = job_card_size_;
   panels_.skill_inspect.SetSkill(panels_.job_inspect.selected_skill(), 0, 0,
                                  SkillInspectPanel::kPreview);
   panels_.skill_inspect.SetWidthBounds(card.columns, card.columns);
