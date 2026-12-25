@@ -32,9 +32,8 @@ bool Stocked(const EquipPrototype& proto, Payment payment) {
                                 : !proto.token_prices().empty();
 }
 
-// Whether a weapon shelf holds this slot. The other shelf holds every other
-// worn item, so both shelves use this one check and nothing can fall between
-// them.
+// Whether a weapon shelf holds this slot. The Equips shelf holds every other
+// non-pet worn item, so nothing can fall between them.
 bool IsWeaponSlot(EquipSlot slot) {
   // Projectiles go on the weapon shelf instead of their own: a claw or bow uses
   // them, and a tab with two items isn't worth having.

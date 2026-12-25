@@ -23,9 +23,8 @@ void SortEquipItems(
     std::vector<std::unique_ptr<EquipTabItem>>& items,
     const std::function<bool(const EquipPrototype&)>& equippable);
 
-// Sorts a Use or Etc tab: Spell Traces, then shop tokens, then soul shards,
-// then everything else, each by descending count. Ties sort by name, so sorting
-// twice gives the same result.
+// Sorts the Etc tab by descending count (currencies live in CurrencyPurse).
+// Ties sort by name, so sorting twice gives the same result.
 void SortStacks(std::vector<StackableItem>& stacks);
 
 }  // namespace ms
