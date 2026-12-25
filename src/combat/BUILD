@@ -84,6 +84,7 @@ cc_library(
 
 cc_test(
     name = "pity_test",
+    size = "small",
     srcs = ["pity_test.cc"],
     deps = [
         ":pity",
