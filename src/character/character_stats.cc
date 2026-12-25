@@ -448,9 +448,7 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   // skill leaves, not to the swing. See SkillBoost.
   into.dot_skill_pct +=
       boost.dot_skill_pct() + boost.dot_skill_pct_per_level() * (level - 1);
-  into.dot_duration_seconds +=
-      boost.dot_duration_seconds() +
-      boost.dot_duration_seconds_per_level() * (level - 1);
+  into.dot_duration_seconds += boost.dot_duration_seconds();
   into.finish_skill_pct += boost.finish_skill_pct() +
                            boost.finish_skill_pct_per_level() * (level - 1);
   // This multiplies rather than adds, so two would compound. Nothing grants

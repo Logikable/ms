@@ -123,10 +123,6 @@ class InspectPanel {
   // equipped card, even though it is drawn first, because the player came to
   // read the item they asked about. Call when the screen opens.
   void Reset();
-  // True while the inspected item belongs to a set. Whether the set card is
-  // drawn is a separate question, since the width may have removed it, and the
-  // last render answers that.
-  bool HasSetCard() const;
   Card focused_card() const {
     return focus_;
   }

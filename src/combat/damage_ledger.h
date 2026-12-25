@@ -22,7 +22,6 @@ enum class DamageOrigin {
   kSwing,
   kOwnClock,    // a summon, or another skill on its own timer
   kSwingClock,  // a skill triggered by landed attacks rather than by time
-  kKillClock,   // a skill triggered by kills
   kSideStrike,  // an extra strike an attack triggers alongside itself
   kBurn,
   kLoad,  // a charge another skill stored for this attack to spend

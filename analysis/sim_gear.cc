@@ -730,19 +730,6 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
   return chosen;
 }
 
-void OutfitWeapon(GameState& state, EquipType type) {
-  ClimbLadder(state, type, /*budget=*/false);
-  EquipType ammo = AmmoFor(type);
-  if (ammo != EQUIP_TYPE_UNSPECIFIED) {
-    ClimbLadder(state, ammo, /*budget=*/false);
-  }
-  const EquipPrototype* off_hand = BestSecondary(state, /*budget=*/false);
-  if (off_hand != nullptr) {
-    WearCopy(state.character, *off_hand);
-  }
-  BuyAccessories(state, /*budget=*/false);
-}
-
 bool ReachedSymbolArea(const CharacterInstance& character,
                        const EquipPrototype& proto) {
   return !IsArcaneSymbol(proto) ||

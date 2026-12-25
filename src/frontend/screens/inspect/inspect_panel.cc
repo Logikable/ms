@@ -376,10 +376,6 @@ void InspectPanel::Reset() {
   shown_since_ = std::chrono::steady_clock::now();
 }
 
-bool InspectPanel::HasSetCard() const {
-  return SetOfItem() != nullptr;
-}
-
 ftxui::Element InspectPanel::RenderItemOnly(bool focused,
                                             const std::string& title,
                                             bool stats_in_head) const {

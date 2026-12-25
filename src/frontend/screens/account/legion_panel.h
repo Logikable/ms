@@ -92,10 +92,6 @@ class LegionPanel {
   LegionStat stat() const {
     return stat_;
   }
-  // Whether the cursor on a stat is on [+] rather than [-].
-  bool on_plus() const {
-    return on_plus_;
-  }
   StatPreset preset() const {
     return preset_;
   }

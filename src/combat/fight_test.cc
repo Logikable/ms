@@ -681,18 +681,6 @@ void AddTriggeredAttack(CombatParams& params, int attacks, double damage,
   params.triggered_attacks.push_back(std::move(cast));
 }
 
-// Adds a skill timed by enemies defeated, hitting `reach` mobs for `damage`
-// each every `kills` kills.
-void AddKillClockedAttack(CombatParams& params, int kills, double damage,
-                          int reach = 1) {
-  AttackOption cast;
-  cast.name = "Fountain";
-  cast.max_enemies = reach;
-  cast.kills_per_cast = kills;
-  cast.damage_per_hit.assign(params.types.size(), damage);
-  params.triggered_attacks.push_back(std::move(cast));
-}
-
 // Gives `attack` a bigger form that replaces every `every`th use, hitting
 // `reach` mobs for `damage`. With `marks`, the count runs per mob struck and
 // the form lands on top of the triggering strike. A `swing` above 0 is the
@@ -1618,14 +1606,11 @@ TEST(CombatSimTest, ReflectionCanFinishAMob) {
   CombatParams params = MakeParams(100.0, 1000.0, {MakeType(&snail, 1.0, 2)});
   GivePlayerHp(params, 100, /*interval=*/1.0, /*damage=*/10.0);
   params.damage_reflect_pct = 5.0;
-  // A kill counts however it happened: rewards pay for it like any other kill,
-  // and it charges a kill-timed skill the same way. The attack is 100 seconds
-  // away, so neither is from the attack.
-  AddKillClockedAttack(params, /*kills=*/1, /*damage=*/40.0);
 
+  // The attack is 100 seconds away, so the kill isn't from it. Rewards pay for
+  // it like any other.
   sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 2);  // reflection and its release
-  EXPECT_TRUE(sim.respawning());
+  EXPECT_EQ(sim.view().kills_this_step[0], 1);
 }
 
 TEST(CombatSimTest, ClearingTheMapHealsThePlayer) {
@@ -1954,63 +1939,6 @@ TEST(CombatSimTest, ATriggeredAttackReachesWhatItsSkillSays) {
 
   sim.Advance(params, 1.0);
   EXPECT_EQ(sim.view().kills_this_step[0], 6);
-}
-
-// A twelve-kill clock: the twelfth enemy defeated releases what the previous
-// eleven built up. Defeats are counted one step late, so the release lands on
-// the step after the one that completed the count.
-TEST(CombatSimTest, AKillClockedAttackFiresOnTheTwelfthDefeat) {
-  Mob snail = MakeMob("Snail", 10);
-  CombatSim sim;
-  // One attack, one kill; the release kills one more when it comes.
-  CombatParams params = MakeParams(1.0, 1.0, {MakeType(&snail, 10.0, 13)});
-  AddKillClockedAttack(params, /*kills=*/12, /*damage=*/10.0);
-
-  for (int i = 0; i < 12; ++i) {
-    sim.Advance(params, 1.0);
-    EXPECT_EQ(sim.view().kills_this_step[0], 1) << "swing " << i + 1;
-  }
-  sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 2);  // the release, and the swing
-}
-
-// A wide attack can kill more than the whole count at once, and owes a release
-// for each full count. The remainder carries over, as the attack count does.
-TEST(CombatSimTest, ACrowdFallingAtOnceOwesEveryReleaseItCharged) {
-  Mob snail = MakeMob("Snail", 10);
-  CombatSim sim;
-  CombatParams params =
-      MakeParams(1.0, 1.0, {MakeType(&snail, 10.0, 24)}, /*reach=*/12);
-  AddKillClockedAttack(params, /*kills=*/5, /*damage=*/10.0);
-
-  sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 12);  // the swing alone
-  // Twelve defeats owe two releases with two left over, so the next twelve owe
-  // three: the remainder still counts.
-  sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 14);
-  sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 15);
-}
-
-// A defeat counts however it happened: the character never attacks here, and a
-// summon's kills charge the fountain alone. The release's own kill counts too,
-// which keeps it going once started.
-TEST(CombatSimTest, ADefeatChargesItHoweverItWasDealt) {
-  Mob snail = MakeMob("Snail", 10);
-  CombatSim sim;
-  CombatParams params = MakeParams(1.0, 1.0, {MakeType(&snail, 0.0, 8)});
-  AddAutoAttack(params, /*interval=*/1.0, /*damage=*/10.0);
-  AddKillClockedAttack(params, /*kills=*/2, /*damage=*/10.0);
-
-  sim.Advance(params, 1.0);
-  EXPECT_EQ(sim.view().kills_this_step[0], 1);  // the summon, charging it
-  // The second defeat triggers a release, and its kill is half of the next
-  // count, so from here the summon alone keeps a release coming every step.
-  for (int i = 0; i < 3; ++i) {
-    sim.Advance(params, 1.0);
-    EXPECT_EQ(sim.view().kills_this_step[0], 2) << "step " << i + 2;
-  }
 }
 
 // A healing cast isn't an attack, so it counts toward nothing. A character

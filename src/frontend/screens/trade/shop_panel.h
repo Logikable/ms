@@ -78,7 +78,6 @@ enum ShopMenuItem : int {
   kShopMenuInspect = 0,
   kShopMenuBuy = 1,
   kShopMenuClose = 2,
-  kNumShopMenuItems = 3,
 };
 
 class ShopPanel {

@@ -432,19 +432,16 @@ class GearShopper {
   // Affordability is left to the caller, since what they can't afford now they
   // may afford next level.
   std::vector<Candidate> Offers(GameState& state);
-  // Buys the affordable offer with the most combat power per meso, moving to
-  // the next one whenever the bag or meso refuses. Returns whether it bought
-  // anything.
-  bool BuyBest(GameState& state, GearSpend& spend);
-  // BuyBest off `offers`, sorted as Shelf sorts them. The offer bought, or
-  // null if every one was refused.
+  // Buys the affordable one of `offers`, sorted as Shelf sorts them, with the
+  // most combat power per meso, moving to the next whenever the bag or meso
+  // refuses. The offer bought, or null if every one was refused.
   const Candidate* BuyFrom(GameState& state,
                            const std::vector<Candidate>& offers,
                            GearSpend& spend);
   // Pays for one offer and applies it. Returns false if it was refused.
   bool BuyOffer(GameState& state, const Candidate& candidate, GearSpend& spend);
   // One function per kind of offer. False means the bag or meso refused, and
-  // BuyBest tries the next offer.
+  // BuyFrom tries the next offer.
   bool BuyCube(GameState& state, EquipSlot slot, StatPreset gear, CubeType cube,
                const CubeProgram& program, GearSpend& spend);
   bool BuyFlame(GameState& state, EquipSlot slot, FlameType flame,

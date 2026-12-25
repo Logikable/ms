@@ -1469,10 +1469,8 @@ message SkillBoost {
   // own timer. It exists for Poison Mist - Aftermath, which GMS states as
   // "Bonus 6 seconds of additional damage".
   //
-  // Read at the granting skill's level. Always seconds, never a share, since
-  // GMS states seconds.
+  // Always seconds, never a share, since GMS states seconds.
   double dot_duration_seconds = 13;
-  double dot_duration_seconds_per_level = 14;
   // Seconds added to the named skill's buff duration. Separate from the fields
   // above for the same reason they are separate from `effect`: a buff has its
   // own timer, and lengthening it isn't a lever it grants. It exists for Holy
@@ -1970,13 +1968,7 @@ message Skill {
   // keeps the skill worth the same with a fast or slow swing, and it is how GMS
   // states these, because the player is being rewarded for attacking.
   int32 attacks_per_cast = 20;
-  // The third timer: enemies defeated instead of swings or seconds.
-  //
-  // A skill uses one of the three timers. Counting kills makes the skill useful
-  // only against crowds: on a boss almost nothing dies, so it goes quiet
-  // without needing to be told.
-  int32 kills_per_cast = 35;
-  // The fourth: Freeze Stacks the character's lightning swings take off,
+  // The third: Freeze Stacks the character's lightning swings take off,
   // counted exactly. Cryo Shock goes off on every tenth. Summons spend none
   // (GMS's orbs and current zones), so only swings feed it.
   int32 freeze_spent_per_cast = 112;

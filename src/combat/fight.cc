@@ -1801,7 +1801,6 @@ void CombatSim::Reap() {
     for (QueuedMob& mob : *mobs) {
       if (mob.hp <= 0.0) {
         ++view_.kills_this_step[mob.type];
-        ++kills_pending_;
       } else {
         survivors.push_back(std::move(mob));
       }
@@ -2499,7 +2498,6 @@ void CombatSim::Reflect(const CombatParams& params, double damage_taken) {
     return;
   }
   ++view_.kills_this_step[front.type];
-  ++kills_pending_;
   queue_.erase(queue_.begin());
 }
 
@@ -3005,28 +3003,6 @@ void CombatSim::CreditSwing(const CombatParams& params, double weight) {
       for (int strike = 0; strike < cast.strikes_per_pulse; ++strike) {
         Strike(cast, {DamageOrigin::kSwingClock, i});
       }
-    }
-  }
-}
-
-void CombatSim::CreditKills(const CombatParams& params) {
-  // Taken before anything fires: kills from these casts count toward the next
-  // one.
-  int defeated = kills_pending_;
-  kills_pending_ = 0;
-  const std::vector<AttackOption>& casts = TriggeredAttacks(params);
-  kill_count_.resize(casts.size(), 0);
-  for (int i = 0; i < static_cast<int>(casts.size()); ++i) {
-    const AttackOption& cast = casts[i];
-    if (cast.kills_per_cast <= 0) {
-      continue;
-    }
-    kill_count_[i] += defeated;
-    // A wide attack can kill more than the whole count in one step, and each
-    // multiple fires once. The remainder carries over.
-    while (kill_count_[i] >= cast.kills_per_cast) {
-      kill_count_[i] -= cast.kills_per_cast;
-      Strike(cast, {DamageOrigin::kKillClock, i});
     }
   }
 }
@@ -3600,9 +3576,6 @@ void CombatSim::Advance(const CombatParams& params, double elapsed_seconds) {
                        ? Reached(options[aimed_])
                        : 0;
   RunAutoCasts(params, dt);
-  // After the respawn refilled the mobs, so a skill triggered by the attack
-  // that cleared the map still has something to hit.
-  CreditKills(params);
   // Before the attack, so a burn applied last step has ticked and a monster
   // that thawed this step is thawed for this step's attack.
   RunDots(dt);

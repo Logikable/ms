@@ -1693,15 +1693,13 @@ void MakeCastHarmless(AttackOption& attack) {
 }
 
 // Files a skill that runs on its own timer under what the timer counts: landed
-// attacks, kills, or seconds.
+// attacks, Freeze Stacks spent, or seconds.
 void FileAutoAttack(const Skill& swung, double speed_factor,
                     AttackOption& attack, AttackSet& set) {
   attack.swing_seconds = 0.0;  // not an attack, so never charged
   ClearSwingRiders(attack);    // swing-triggered effects don't apply
-  if (swung.attacks_per_cast() > 0 || swung.kills_per_cast() > 0 ||
-      swung.freeze_spent_per_cast() > 0) {
+  if (swung.attacks_per_cast() > 0 || swung.freeze_spent_per_cast() > 0) {
     attack.attacks_per_cast = swung.attacks_per_cast();
-    attack.kills_per_cast = swung.kills_per_cast();
     attack.freeze_spent_per_cast = swung.freeze_spent_per_cast();
     set.triggered_attacks.push_back(std::move(attack));
     return;

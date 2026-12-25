@@ -14,9 +14,6 @@ constexpr int kRankLevels[] = {60, 100, 140, 200, 250};
 // The member count at each tier's first rank; each later rank adds one.
 constexpr int kTierMemberSlots[] = {9, 18, 27, 36, 41};
 constexpr int kRanksPerTier = 5;
-constexpr const char* kTierNames[] = {"Nameless", "Renowned", "Heroic",
-                                      "Legendary", "Supreme"};
-constexpr const char* kNumerals[] = {"I", "II", "III", "IV", "V"};
 // The expanded stats' cap from each rank on: GMS's outer grid, which reached 6,
 // 13, 21, 30 and 40 squares per area at these ranks.
 constexpr struct {
@@ -65,15 +62,6 @@ int LegionPointsFor(CharacterRank rank) {
 
 int LegionRankFor(int legion_level) {
   return std::clamp(legion_level / kLegionLevelPerRank, 0, kLegionRanks);
-}
-
-std::string LegionRankName(int rank) {
-  if (rank <= 0 || rank > kLegionRanks) {
-    return "";
-  }
-  const int tier = (rank - 1) / kRanksPerTier;
-  const int step = (rank - 1) % kRanksPerTier;
-  return std::string(kTierNames[tier]) + " Legion Rank " + kNumerals[step];
 }
 
 int LegionMemberSlots(int rank) {

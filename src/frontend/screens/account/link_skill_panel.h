@@ -100,10 +100,6 @@ class LinkSkillPanel {
   // Removes it again. Does nothing when the cursor has no skill.
   void RemoveSelected();
 
-  // The level of the skill under the cursor: what the account has earned on its
-  // line, whether or not this character has it equipped yet.
-  int SelectedLevel() const;
-
   // Opens the menu for the window with the cursor, or the preset menu on the
   // bar. Neither opens when nothing is under the cursor.
   void OpenMenu();

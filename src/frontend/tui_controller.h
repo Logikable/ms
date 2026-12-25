@@ -475,9 +475,6 @@ class TuiController {
   const ItemMenu& preset_menu() const {
     return preset_menu_;
   }
-  PresetKind preset_kind() const {
-    return preset_kind_;
-  }
   StatPreset preset_slot() const {
     return preset_slot_;
   }
@@ -798,8 +795,6 @@ class TuiController {
   const EquipInstance* flame_item() const;
   // The weapon the soul screen is working on, read live like cube_item.
   const EquipInstance* soul_item() const;
-  // Returns the trace being recovered while in kTraceRecover, or nullptr.
-  const EquipTabItem* trace_recover_item() const;
 
   // Whether `panel` is shown for this character. The equipped panel and the bag
   // unlock as they level; the other two are there from the start. Both the

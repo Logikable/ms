@@ -127,7 +127,7 @@ class CombatSim {
     return own_clock_damage_;
   }
   // own_clock_damage() split by source. Look up the index in the list for its
-  // origin: kOwnClock in params.auto_attacks, kSwingClock and kKillClock in
+  // origin: kOwnClock in params.auto_attacks, kSwingClock in
   // params.triggered_attacks, the rest in params.attacks.
   const std::map<DamageSource, double>& own_clock_by_source() const {
     return own_clock_by_source_;
@@ -637,11 +637,6 @@ class CombatSim {
   // times as often. Remainders carry over, or a rapid attack would never
   // trigger the skill.
   void CreditSwing(const CombatParams& params, double weight);
-  // Credits kills to skills triggered by kills and fires any that are due. Uses
-  // a count the reaping keeps, so kills count however they happened. The
-  // pending count is taken before anything fires, so a wide skill on a dying
-  // crowd can't retrigger itself over and over in one step.
-  void CreditKills(const CombatParams& params);
   // Clears the step's reported values and starts the ledger's step. All of it
   // describes this step only.
   void OpenStep(const CombatParams& params);
@@ -812,14 +807,8 @@ class CombatSim {
   // Attacks credited toward each triggered skill's next cast. Fractional, since
   // an attack can count for less than one.
   std::vector<double> trigger_count_;
-  // Kills credited toward the same casts. Whole numbers.
-  std::vector<int> kill_count_;
   // Freeze Stacks spent toward the same casts.
   std::vector<int> freeze_spent_count_;
-  // Kills since CreditKills last ran. Stored rather than read from
-  // view_.kills_this_step, which resets every step, since the count belongs to
-  // the skill's trigger rather than the step.
-  int kills_pending_ = 0;
   // The state of one attack, one entry per attack in params.attacks.
   struct AttackClock {
     double cooldown_left = 0.0;

@@ -179,8 +179,6 @@ struct AttackOption {
   // Landed attacks between casts, for attacks triggered by attacking. An attack
   // has only one of these three triggers.
   int attacks_per_cast = 0;
-  // Kills between casts, for attacks triggered by kills.
-  int kills_per_cast = 0;
   // Freeze Stacks spent between casts. See Skill.freeze_spent_per_cast.
   int freeze_spent_per_cast = 0;
   // How much one landed attack counts toward attacks_per_cast. Usually 1; less

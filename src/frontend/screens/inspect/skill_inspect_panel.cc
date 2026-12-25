@@ -674,11 +674,6 @@ std::vector<Row> InvariantRows(const Skill& skill) {
     rows.push_back(EffectRow(
         "Fires Every", std::to_string(skill.attacks_per_cast()) + " Attacks"));
   }
-  // The other counted timer: how many monsters the player kills.
-  if (skill.kills_per_cast() > 0) {
-    rows.push_back(EffectRow(
-        "Fires Every", std::to_string(skill.kills_per_cast()) + " Defeats"));
-  }
   if (skill.freeze_spent_per_cast() > 0) {
     rows.push_back(
         EffectRow("Fires Every", std::to_string(skill.freeze_spent_per_cast()) +
@@ -836,8 +831,7 @@ std::string MarkBoostText(const SkillBoost& boost, int level) {
   }
   // Seconds rather than a percentage, which is how GMS states it and the only
   // readable way: the target's page shows the whole ladder.
-  double dot_seconds = boost.dot_duration_seconds() +
-                       boost.dot_duration_seconds_per_level() * (level - 1);
+  double dot_seconds = boost.dot_duration_seconds();
   if (dot_seconds != 0.0) {
     AppendGain((dot_seconds > 0.0 ? "+" : "") + FormatNumber(dot_seconds) +
                    "s DoT Duration",

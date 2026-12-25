@@ -59,10 +59,6 @@ void Outfit(GameState& state, bool budget,
 // polearm never buys Blast.
 EquipType SettledWeaponType(GameState& state, bool budget);
 
-// Outfit with the weapon type already chosen, for a sim whose book isn't bought
-// by the time the weapon is needed.
-void OutfitWeapon(GameState& state, EquipType type);
-
 // Whether the character has reached the map that gives out `proto`. One symbol
 // waits at each Arcane River area. True for anything that isn't a symbol.
 bool ReachedSymbolArea(const CharacterInstance& character,

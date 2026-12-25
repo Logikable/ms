@@ -2709,13 +2709,6 @@ bool TuiController::OnStarForceResultEvent(ftxui::Event event) {
   return true;
 }
 
-const EquipTabItem* TuiController::trace_recover_item() const {
-  if (screen_ != kTraceRecover) {
-    return nullptr;
-  }
-  return &state_.character.inventory()[bag_row_];
-}
-
 bool TuiController::OnTraceRecoverEvent(ftxui::Event event) {
   bool busy = trace_recover_panel_.IsConfirming();
   // Two cards, with the tabs between them using Left and Right. Tab picks which

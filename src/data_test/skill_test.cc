@@ -948,13 +948,13 @@ TEST(SkillDataTest, OnlyADamagingSkillStatesAKeptHalf) {
 }
 
 // An auto-attack with no timer never fires, so a skill that forgets to say when
-// silently does nothing. It can use one of four timers (seconds, swings landed,
-// enemies defeated or Freeze Stacks spent) and needs exactly one.
+// silently does nothing. It can use one of three timers (seconds, swings landed
+// or Freeze Stacks spent) and needs exactly one.
 TEST(SkillDataTest, EveryAutoAttackSaysWhenItFires) {
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     const Skill& skill = entry.second;
     int clocks = (skill.cast_interval_seconds() > 0.0) +
-                 (skill.attacks_per_cast() > 0) + (skill.kills_per_cast() > 0) +
+                 (skill.attacks_per_cast() > 0) +
                  (skill.freeze_spent_per_cast() > 0);
     if (skill.kind() != SKILL_KIND_AUTO_ATTACK) {
       EXPECT_EQ(clocks, 0) << entry.first
@@ -1263,8 +1263,6 @@ TEST(SkillDataTest, NoSkillNamesBothClocks) {
       continue;
     }
     EXPECT_EQ(entry.second.cast_interval_seconds(), 0.0)
-        << entry.first << " both recharges and fires on its own clock";
-    EXPECT_EQ(entry.second.kills_per_cast(), 0)
         << entry.first << " both recharges and fires on its own clock";
     // A passive that casts a buff is the one exception: Divine Shield activates
     // when the character is hit, not when they press anything, so the cooldown
@@ -2200,9 +2198,6 @@ TEST(SkillDataTest, EverySkillBoostNamesAHoldableSkill) {
       EXPECT_FALSE(boost.dot_skill_pct_per_level() != 0.0 &&
                    boost.dot_skill_pct() == 0.0)
           << entry.first << " climbs a burn it never lifts";
-      EXPECT_FALSE(boost.dot_duration_seconds_per_level() != 0.0 &&
-                   boost.dot_duration_seconds() == 0.0)
-          << entry.first << " climbs a burn's clock it never lengthens";
       std::string unread;
       EXPECT_TRUE(BoostEffectIsSupported(boost.effect(), unread))
           << entry.first << " boosts " << boost.skill_name() << " with "

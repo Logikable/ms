@@ -49,8 +49,6 @@ int LegionPointsFor(CharacterRank rank);
 // The Legion's rank for a Legion level: 0 below Nameless Legion Rank I (500),
 // then 1 to kLegionRanks.
 int LegionRankFor(int legion_level);
-// "Nameless Legion Rank I" and so on; "" for rank 0.
-std::string LegionRankName(int rank);
 // How many characters give points at `rank`, from GMS: 9 at Nameless I up to 45
 // at Supreme V. Rank 0 counts as Nameless I, since the Legion opens before it.
 int LegionMemberSlots(int rank);

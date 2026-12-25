@@ -173,13 +173,13 @@ TEST(OutfitTest, WearsThreeFreePetsUnscrolled) {
   GameState state(equips, {{"premium", premium}}, {}, {{"snail", SnailMob()}},
                   {{"field", SnailMap()}});
   state.current_map = "field";
-  while (state.character.proto().level() < 30) {
+  while (state.character.proto().level() < UnlockLevel(Feature::kShop)) {
     state.character.LevelUp();
   }
 
   state.character.PickUp(std::make_unique<EquipInstance>(sword));
   ASSERT_TRUE(state.character.Equip(0));
-  OutfitWeapon(state, EQUIP_TYPE_ONE_HANDED_SWORD);
+  Outfit(state, /*budget=*/false, EQUIP_TYPE_ONE_HANDED_SWORD);
   for (EquipSlot slot : {EQUIP_SLOT_PET, EQUIP_SLOT_PET_2, EQUIP_SLOT_PET_3}) {
     EXPECT_NE(state.character.WornAt(StatPreset::kFirst, slot), nullptr);
   }

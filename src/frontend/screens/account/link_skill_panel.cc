@@ -222,11 +222,6 @@ LinkCursor LinkSkillPanel::cursor() const {
   return {LinkCursor::Kind::kSkill, rows[ClampedRow(rows)]};
 }
 
-int LinkSkillPanel::SelectedLevel() const {
-  const Skill* skill = cursor().skill;
-  return skill == nullptr ? 0 : LevelOf(*skill);
-}
-
 bool LinkSkillPanel::AddSelected() {
   const Skill* skill = cursor().skill;
   if (skill == nullptr) {

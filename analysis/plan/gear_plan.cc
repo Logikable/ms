@@ -1412,10 +1412,6 @@ std::vector<GearShopper::Candidate> GearShopper::Shelf(GameState& state) {
   return offers;
 }
 
-bool GearShopper::BuyBest(GameState& state, GearSpend& spend) {
-  return BuyFrom(state, Shelf(state), spend) != nullptr;
-}
-
 const GearShopper::Candidate* GearShopper::BuyFrom(
     GameState& state, const std::vector<Candidate>& offers, GearSpend& spend) {
   // Move down the list when an offer is refused. One piece's refusal shouldn't
