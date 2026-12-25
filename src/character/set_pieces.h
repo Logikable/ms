@@ -46,9 +46,6 @@ std::vector<std::string> EternalArmour(Job job);
 // The three Bellona's Enduring Vengeance buys: shoes, gloves and cape.
 std::vector<std::string> EternalLimbArmour(Job job);
 
-// The branch's Cygnus shoulder, sold on the shop's Equips shelf.
-std::string CygnusShoulder(Job job);
-
 // A family of per-class pieces, for a table that names the family and the slot
 // instead of each job's item.
 enum class SetFamily {
@@ -56,7 +53,6 @@ enum class SetFamily {
   kPrincessNo,  // the secondary
   kAbsoLab,
   kArcaneUmbra,
-  kCygnus,           // the shoulder
   kMitrasRage,       // the emblem
   kEternal,          // hat, top, bottom, shoulder, shoes, gloves, cape
   kCursedSpellbook,  // the pocket
