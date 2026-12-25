@@ -191,6 +191,52 @@ Checkpointing PrepareCheckpoints() {
   return saves;
 }
 
+void PrintReports(const Catalogs& catalogs, const std::vector<Job>& branches,
+                  const std::vector<std::vector<Climb>>& runs,
+                  const AltLadders& first_ladders) {
+  std::vector<Climb> typical;
+  typical.reserve(branches.size());
+  for (std::size_t i = 0; i < branches.size(); ++i) {
+    typical.push_back(runs[i][TypicalRun(runs[i])]);
+  }
+  if (absl::GetFlag(FLAGS_playtime)) {
+    PrintPlaytime(catalogs, branches, typical);
+    PrintMeso(branches, typical);
+    PrintHonor(branches, typical);
+    PrintAbility(branches, typical);
+  }
+  if (absl::GetFlag(FLAGS_ledger)) {
+    PrintLedger(branches, typical);
+  }
+  // The Frozen table skips branches that stop at their 2nd job (only reachable
+  // through --branch): a 2nd job stays off the top maps, and the cape only
+  // drops up there.
+  PrintFrozenDrops(branches, typical);
+  PrintTokenOdds(branches, typical);
+  PrintTargets(branches, runs);
+  if (absl::GetFlag(FLAGS_boss_report)) {
+    PrintBossTimeline(catalogs, branches, typical);
+    PrintMesoLedger(branches, typical);
+    PrintRunQuotes(branches, typical);
+    PrintAlts(first_ladders, branches, typical);
+    PrintCubing(branches, typical);
+    PrintFlaming(branches, typical);
+    PrintPotentialLevels(branches, typical);
+    PrintDefence(catalogs, branches, typical);
+    int weakest = WeakestBranch(catalogs, typical);
+    PrintCharacterSheet(catalogs, branches[weakest], typical[weakest]);
+  }
+  PrintBossReadiness(catalogs, branches, typical);
+  if (absl::GetFlag(FLAGS_drop_use)) {
+    PrintDropUse(catalogs, runs);
+    PrintLeftovers(runs);
+    PrintScrollWaits(runs);
+  }
+  if (!absl::GetFlag(FLAGS_potential_dump).empty()) {
+    DumpPotentials(absl::GetFlag(FLAGS_potential_dump), branches, typical);
+  }
+}
+
 void Run() {
   Catalogs catalogs = LoadCatalogs();
   std::vector<std::string> maps = HuntingGrounds(catalogs);
@@ -241,48 +287,7 @@ void Run() {
     std::ofstream(stats_out) << rows;
   }
 
-  std::vector<Climb> typical;
-  for (int i = 0; i < count; ++i) {
-    typical.push_back(runs[i][TypicalRun(runs[i])]);
-  }
-
-  if (absl::GetFlag(FLAGS_playtime)) {
-    PrintPlaytime(catalogs, branches, typical);
-    PrintMeso(branches, typical);
-    PrintHonor(branches, typical);
-    PrintAbility(branches, typical);
-  }
-  if (absl::GetFlag(FLAGS_ledger)) {
-    PrintLedger(branches, typical);
-  }
-
-  // The Frozen table skips branches that stop at their 2nd job (only reachable
-  // through --branch): a 2nd job stays off the top maps, and the cape only
-  // drops up there.
-  PrintFrozenDrops(branches, typical);
-  PrintTokenOdds(branches, typical);
-  PrintTargets(branches, runs);
-  if (absl::GetFlag(FLAGS_boss_report)) {
-    PrintBossTimeline(catalogs, branches, typical);
-    PrintMesoLedger(branches, typical);
-    PrintRunQuotes(branches, typical);
-    PrintAlts(ladders[0], branches, typical);
-    PrintCubing(branches, typical);
-    PrintFlaming(branches, typical);
-    PrintPotentialLevels(branches, typical);
-    PrintDefence(catalogs, branches, typical);
-    int weakest = WeakestBranch(catalogs, typical);
-    PrintCharacterSheet(catalogs, branches[weakest], typical[weakest]);
-  }
-  PrintBossReadiness(catalogs, branches, typical);
-  if (absl::GetFlag(FLAGS_drop_use)) {
-    PrintDropUse(catalogs, runs);
-    PrintLeftovers(runs);
-    PrintScrollWaits(runs);
-  }
-  if (!absl::GetFlag(FLAGS_potential_dump).empty()) {
-    DumpPotentials(absl::GetFlag(FLAGS_potential_dump), branches, typical);
-  }
+  PrintReports(catalogs, branches, runs, ladders[0]);
 }
 
 }  // namespace

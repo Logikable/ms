@@ -35,8 +35,6 @@
 namespace ms {
 namespace {
 
-// How much of each fight's time limit the branch needed: a clear at nine tenths
-// of the limit could be lost to the next balance change.
 // The value `share` of the way up `values` (0.5 the median, 0.9 the ninetieth
 // percentile), by nearest rank.
 double ShareOf(std::vector<double> values, double share) {
@@ -64,6 +62,35 @@ std::string CopiesTo(const EquipPrototype* proto, int to) {
 // Whole days, or "never" for a run that got no copy.
 std::string Days(double days) {
   return std::isinf(days) ? "never" : absl::StrFormat("%.0f", days);
+}
+
+template <typename RowMap>
+std::map<std::string, std::string> CollectDropRates(const Catalogs& catalogs,
+                                                    const RowMap& rows) {
+  std::map<std::string, std::string> rates;
+  for (const auto& [key, boss] : catalogs.bosses) {
+    for (const BossDifficulty& difficulty : boss.difficulties()) {
+      if (difficulty.coming_soon()) {
+        continue;
+      }
+      for (const MobDrop& drop : difficulty.drops()) {
+        std::string name;
+        if (drop.has_equip() && catalogs.equips.count(drop.equip()) > 0) {
+          name = catalogs.equips.at(drop.equip()).name();
+        } else if (catalogs.items.count(drop.item()) > 0) {
+          name = catalogs.items.at(drop.item()).name();
+        }
+        if (rows.count(name) == 0) {
+          continue;
+        }
+        std::string& rate = rates[name];
+        rate += absl::StrFormat(
+            "%s%s %s %g%%", rate.empty() ? "" : ", ", difficulty.name(),
+            boss.name(), 100.0 * drop.per_kill() * std::max(1, drop.rolls()));
+      }
+    }
+  }
+  return rates;
 }
 
 }  // namespace
@@ -186,32 +213,10 @@ void PrintDropUse(const Catalogs& catalogs,
     }
   }
   // The table rates, by drop name, and the piece behind a name.
-  std::map<std::string, std::string> rates;
+  std::map<std::string, std::string> rates = CollectDropRates(catalogs, rows);
   std::map<std::string, const EquipPrototype*> pieces;
   for (const auto& [key, equip] : catalogs.equips) {
     pieces[equip.name()] = &equip;
-  }
-  for (const auto& [key, boss] : catalogs.bosses) {
-    for (const BossDifficulty& difficulty : boss.difficulties()) {
-      if (difficulty.coming_soon()) {
-        continue;
-      }
-      for (const MobDrop& drop : difficulty.drops()) {
-        std::string name;
-        if (drop.has_equip() && catalogs.equips.count(drop.equip()) > 0) {
-          name = catalogs.equips.at(drop.equip()).name();
-        } else if (catalogs.items.count(drop.item()) > 0) {
-          name = catalogs.items.at(drop.item()).name();
-        }
-        if (rows.count(name) == 0) {
-          continue;
-        }
-        std::string& rate = rates[name];
-        rate += absl::StrFormat(
-            "%s%s %s %g%%", rate.empty() ? "" : ", ", difficulty.name(),
-            boss.name(), 100.0 * drop.per_kill() * std::max(1, drop.rolls()));
-      }
-    }
   }
   std::vector<std::pair<double, std::string>> order;
   for (const auto& [name, row] : rows) {
