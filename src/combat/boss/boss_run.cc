@@ -1609,10 +1609,7 @@ void BossRun::DropShared(const SharedFight& shared) {
 
 void BossRun::RunSharedPhase(GameState& state, double dt,
                              const SharedFight& shared) {
-  // Rebuild every step instead of caching like RunPhase: the table depends
-  // partly on party membership, which can change mid-phase.
-  CombatParams params =
-      ComputeBossParams(state, boss_key_, *difficulty(), phase_);
+  const CombatParams& params = PhaseParams(state);
   if (!params.active) {
     // No weapon, or a phase the catalogs don't have. The player can still watch
     // the party fight.
