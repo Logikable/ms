@@ -681,6 +681,125 @@ void GearShopper::PieceOffers(GameState& state, const Basis& basis,
   }
 }
 
+namespace {
+
+struct HeldSymbol {
+  EquipSlot slot;
+  EquipPrototype proto;
+  ms::Equip worn;
+};
+
+std::vector<HeldSymbol> CollectForceSymbols(const CharacterInstance& character,
+                                            bool sacred) {
+  std::vector<HeldSymbol> held;
+  for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
+       character.equipped(kBossGear)) {
+    const EquipPrototype& proto = entry.second->prototype();
+    if (sacred ? IsSacredSymbol(proto) : IsArcaneSymbol(proto)) {
+      held.push_back({entry.first, proto, entry.second->equip_state()});
+    }
+  }
+  return held;
+}
+
+HeldSymbol* CheapestSymbolUpgrade(std::vector<HeldSymbol>& held,
+                                  const std::string& only_boss,
+                                  int64_t* price_out) {
+  HeldSymbol* cheapest = nullptr;
+  int64_t price = 0;
+  for (HeldSymbol& symbol : held) {
+    if (!SymbolCanLevelUp(symbol.proto, symbol.worn) ||
+        (!only_boss.empty() &&
+         symbol.proto.sacred_symbol().boss() != only_boss)) {
+      continue;
+    }
+    const int64_t cost =
+        SymbolLevelUpCost(symbol.proto, SymbolLevel(symbol.worn));
+    if (cost > 0 && (cheapest == nullptr || cost < price)) {
+      cheapest = &symbol;
+      price = cost;
+    }
+  }
+  *price_out = price;
+  return cheapest;
+}
+
+}  // namespace
+
+std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
+    const GameState& state, const Basis& basis, const MapForce& force,
+    const std::string& boss_key) {
+  const bool sacred = force.abbreviation == "SAC";
+  std::vector<HeldSymbol> held = CollectForceSymbols(state.character, sacred);
+  auto factor_for = [sacred, required = force.required](int owned_force) {
+    return sacred ? SacredFactorsFor(owned_force, required).damage_dealt
+                  : ArcaneFactorsFor(owned_force, required).damage_dealt;
+  };
+  // The yardstick is read at a factor of 1, so every other offer's gain is
+  // damage over the current factor; the run's is put in the same units.
+  const double now = force.factors.damage_dealt;
+  const double top =
+      factor_for(sacred ? force.required + 50 : force.required * 2);
+  const bool track_boss = sacred && !boss_key.empty();
+  const double base_boss_bonus =
+      track_boss ? SymbolBossDamagePct(state.character, boss_key, kBossGear)
+                 : 0.0;
+  double boss_bonus = base_boss_bonus;
+  const StatField primary = PrimaryStatField(state.character.proto().job());
+  EquipStats worn = basis.worn;
+  int owned = force.owned;
+  double factor = now;
+  Candidate run;
+  run.symbol = true;
+  std::optional<Candidate> best;
+  const std::string kAnyBoss;
+  while (true) {
+    int64_t price = 0;
+    const bool need_boss_only = factor >= top;
+    if (need_boss_only && !track_boss) {
+      break;
+    }
+    HeldSymbol* cheapest = CheapestSymbolUpgrade(
+        held, need_boss_only ? boss_key : kAnyBoss, &price);
+    if (cheapest == nullptr) {
+      break;
+    }
+    const int level = SymbolLevel(cheapest->worn);
+    LevelUpSymbol(cheapest->proto, cheapest->worn);
+    worn = Plus(worn, Minus(SymbolStatsFor(cheapest->proto, primary, level + 1),
+                            SymbolStatsFor(cheapest->proto, primary, level)));
+    owned += SymbolForce(cheapest->proto, level + 1) -
+             SymbolForce(cheapest->proto, level);
+    const double prev_boss_bonus = boss_bonus;
+    if (track_boss && cheapest->proto.sacred_symbol().boss() == boss_key &&
+        SymbolMaxed(cheapest->proto, cheapest->worn)) {
+      boss_bonus += kSacredMaxBossDamagePct;
+    }
+    if (run.symbol_run.empty()) {
+      run.slot = cheapest->slot;
+      run.outlay = price;
+    }
+    run.symbol_run.push_back(cheapest->slot);
+    run.cost += price;
+    const double reached = factor_for(owned);
+    if (reached <= factor && boss_bonus <= prev_boss_bonus) {
+      continue;
+    }
+    factor = std::max(factor, reached);
+    const double power = PowerWith(state, basis.yard, basis.derived, worn);
+    const double scaled =
+        boss_key.empty() ? power * factor / now
+                         : power * ((factor / now) * ((1.0 + boss_bonus) /
+                                                      (1.0 + base_boss_bonus)));
+    run.gain = (scaled - basis.power) * basis.scale;
+    if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
+      run.stats = Minus(worn, basis.worn);
+      best = run;
+    }
+  }
+  return best;
+}
+
 std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
     GameState& state, const Basis& basis) {
   Fight fight;
@@ -707,109 +826,7 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
   if (force.required <= 0) {
     return std::nullopt;
   }
-  const bool sacred = force.abbreviation == "SAC";
-  struct Held {
-    EquipSlot slot;
-    EquipPrototype proto;
-    ms::Equip worn;
-  };
-  std::vector<Held> held;
-  for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
-       state.character.equipped(kBossGear)) {
-    const bool matches = sacred ? IsSacredSymbol(entry.second->prototype())
-                                : IsArcaneSymbol(entry.second->prototype());
-    if (matches) {
-      held.push_back({entry.first, entry.second->prototype(),
-                      entry.second->equip_state()});
-    }
-  }
-  // The yardstick is read at a factor of 1, so every other offer's gain is
-  // damage over the current factor; the run's is put in the same units.
-  const double now = force.factors.damage_dealt;
-  const double top =
-      sacred
-          ? SacredFactorsFor(force.required + 50, force.required).damage_dealt
-          : ArcaneFactorsFor(force.required * 2, force.required).damage_dealt;
-  const double base_boss_bonus =
-      sacred ? SymbolBossDamagePct(state.character, fight.first, kBossGear)
-             : 0.0;
-  double boss_bonus = base_boss_bonus;
-  const StatField primary = PrimaryStatField(state.character.proto().job());
-  EquipStats worn = basis.worn;
-  int owned = force.owned;
-  double factor = now;
-  Candidate run;
-  run.symbol = true;
-  std::optional<Candidate> best;
-  auto boss_symbol_can_level = [&]() {
-    if (!sacred) {
-      return false;
-    }
-    for (const Held& symbol : held) {
-      if (symbol.proto.sacred_symbol().boss() == fight.first &&
-          !SymbolMaxed(symbol.proto, symbol.worn) &&
-          SymbolCanLevelUp(symbol.proto, symbol.worn)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  while (factor < top || boss_symbol_can_level()) {
-    Held* cheapest = nullptr;
-    int64_t price = 0;
-    const bool only_boss_symbol = factor >= top;
-    for (Held& symbol : held) {
-      if (!SymbolCanLevelUp(symbol.proto, symbol.worn)) {
-        continue;
-      }
-      if (only_boss_symbol &&
-          symbol.proto.sacred_symbol().boss() != fight.first) {
-        continue;
-      }
-      const int64_t cost =
-          SymbolLevelUpCost(symbol.proto, SymbolLevel(symbol.worn));
-      if (cost > 0 && (cheapest == nullptr || cost < price)) {
-        cheapest = &symbol;
-        price = cost;
-      }
-    }
-    if (cheapest == nullptr) {
-      break;
-    }
-    const int level = SymbolLevel(cheapest->worn);
-    LevelUpSymbol(cheapest->proto, cheapest->worn);
-    worn = Plus(worn, Minus(SymbolStatsFor(cheapest->proto, primary, level + 1),
-                            SymbolStatsFor(cheapest->proto, primary, level)));
-    owned += SymbolForce(cheapest->proto, level + 1) -
-             SymbolForce(cheapest->proto, level);
-    const double prev_boss_bonus = boss_bonus;
-    if (sacred && cheapest->proto.sacred_symbol().boss() == fight.first &&
-        SymbolMaxed(cheapest->proto, cheapest->worn)) {
-      boss_bonus += kSacredMaxBossDamagePct;
-    }
-    if (run.symbol_run.empty()) {
-      run.slot = cheapest->slot;
-      run.outlay = price;
-    }
-    run.symbol_run.push_back(cheapest->slot);
-    run.cost += price;
-    const double reached =
-        sacred ? SacredFactorsFor(owned, force.required).damage_dealt
-               : ArcaneFactorsFor(owned, force.required).damage_dealt;
-    if (reached <= factor && boss_bonus <= prev_boss_bonus) {
-      continue;
-    }
-    factor = std::max(factor, reached);
-    const double mult =
-        (factor / now) * ((1.0 + boss_bonus) / (1.0 + base_boss_bonus));
-    run.gain =
-        PowerWith(state, basis.yard, basis.derived, worn) * mult - basis.power;
-    if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
-      run.stats = Minus(worn, basis.worn);
-      best = run;
-    }
-  }
-  return best;
+  return BestForceRun(state, basis, force, fight.first);
 }
 
 std::optional<GearShopper::Candidate> GearShopper::FarmForceRunOffer(
@@ -827,72 +844,7 @@ std::optional<GearShopper::Candidate> GearShopper::FarmForceRunOffer(
   if (force.abbreviation != "SAC" || force.required <= 0) {
     return std::nullopt;
   }
-  struct Held {
-    EquipSlot slot;
-    EquipPrototype proto;
-    ms::Equip worn;
-  };
-  std::vector<Held> held;
-  for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
-       state.character.equipped(kBossGear)) {
-    if (IsSacredSymbol(entry.second->prototype())) {
-      held.push_back({entry.first, entry.second->prototype(),
-                      entry.second->equip_state()});
-    }
-  }
-  const double now = force.factors.damage_dealt;
-  const double top =
-      SacredFactorsFor(force.required + 50, force.required).damage_dealt;
-  const StatField primary = PrimaryStatField(state.character.proto().job());
-  EquipStats worn = farm.worn;
-  int owned = force.owned;
-  double factor = now;
-  Candidate run;
-  run.symbol = true;
-  std::optional<Candidate> best;
-  while (factor < top) {
-    Held* cheapest = nullptr;
-    int64_t price = 0;
-    for (Held& symbol : held) {
-      if (!SymbolCanLevelUp(symbol.proto, symbol.worn)) {
-        continue;
-      }
-      const int64_t cost =
-          SymbolLevelUpCost(symbol.proto, SymbolLevel(symbol.worn));
-      if (cost > 0 && (cheapest == nullptr || cost < price)) {
-        cheapest = &symbol;
-        price = cost;
-      }
-    }
-    if (cheapest == nullptr) {
-      break;
-    }
-    const int level = SymbolLevel(cheapest->worn);
-    LevelUpSymbol(cheapest->proto, cheapest->worn);
-    worn = Plus(worn, Minus(SymbolStatsFor(cheapest->proto, primary, level + 1),
-                            SymbolStatsFor(cheapest->proto, primary, level)));
-    owned += SymbolForce(cheapest->proto, level + 1) -
-             SymbolForce(cheapest->proto, level);
-    if (run.symbol_run.empty()) {
-      run.slot = cheapest->slot;
-      run.outlay = price;
-    }
-    run.symbol_run.push_back(cheapest->slot);
-    run.cost += price;
-    const double reached = SacredFactorsFor(owned, force.required).damage_dealt;
-    if (reached <= factor) {
-      continue;
-    }
-    factor = reached;
-    run.gain = (PowerWith(state, farm.yard, farm.derived, worn) * factor / now -
-                farm.power) *
-               farm.scale;
-    if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
-      run.stats = Minus(worn, farm.worn);
-      best = run;
-    }
-  }
-  return best;
+  return BestForceRun(state, farm, force);
 }
 
 std::optional<GearShopper::Candidate> GearShopper::ConsumableOffer(
