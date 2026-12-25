@@ -99,7 +99,7 @@ double WorthOf(Session& run, const RosterBaseline& now,
   if (run.state.character.legion_unlocked()) {
     const LegionSummary new_summary = run.state.character.legion_summary();
     const bool new_outer =
-        !run.legion_measured ||
+        !run.legion.measured ||
         LegionStatCap(LEGION_STAT_CRIT_DAMAGE, new_summary.rank) >
             LegionStatCap(LEGION_STAT_CRIT_DAMAGE, old_summary.rank);
     if (new_outer) {
@@ -115,9 +115,9 @@ double WorthOf(Session& run, const RosterBaseline& now,
       SpendLegionByWorth(run.state.character, StatPreset::kSecond, boss_w);
     } else {
       SpendLegionByWorth(run.state.character, StatPreset::kFirst,
-                         run.legion_farming);
+                         run.legion.farming);
       SpendLegionByWorth(run.state.character, StatPreset::kSecond,
-                         run.legion_bossing);
+                         run.legion.bossing);
     }
   }
   double after[2] = {0.0, 0.0};
@@ -356,7 +356,7 @@ void ConsiderAlts(Session& run) {
   run.legion_mules = best->mules;
   WearAlts(run.state, run.alts, &run.legion_mules);
   if (best->raises_mules) {
-    run.legion_measured = false;
+    run.legion.measured = false;
   }
   run.alt_debt += best->seconds;
   const int64_t kept = std::max<int64_t>(0, best->meso);

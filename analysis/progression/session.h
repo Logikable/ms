@@ -117,6 +117,18 @@ struct BossRetry {
   int arcane_at_last_try = 0;
 };
 
+// Cached farming/bossing worth tables for Hyper Stats, Legion, or Inner
+// Ability, re-measured when the target fight changes or power grows by
+// kRemeasureGrowth.
+template <typename T>
+struct WorthCache {
+  T farming;
+  T bossing;
+  bool measured = false;
+  int64_t power = 0;
+  std::pair<std::string, int> aim;
+};
+
 // Everything one run of one branch carries while it plays. Kept together
 // because the two halves, the climb and the days after it, differ only in what
 // they farm for and when they stop.
@@ -149,40 +161,16 @@ struct Session {
   std::mt19937 rng;
   // The state of each fight, by boss key.
   std::map<std::string, BossRetry> fights;
-  // Value of a line of each type and rank, measured the first time the
-  // character reaches the level that unlocks Inner Ability.
-  AbilityWorth farming_worth;
-  AbilityWorth bossing_worth;
-  // The Hyper Stat worth table, one per preset. The two are allocated
-  // separately, since what helps against a crowd isn't what helps against a
-  // boss.
-  HyperWorth hyper_farming;
-  HyperWorth hyper_bossing;
-  bool hyper_measured = false;
-  int64_t hyper_power = 0;
-  // The fight the tables above were measured against. Ignored defence's value
-  // depends on the fight, and triples between Cygnus and Lotus, so a new target
-  // is as good a reason to re-measure as a stronger character.
-  std::pair<std::string, int> hyper_aim;
-  // The Legion's tables, re-measured as the Hyper Stats' are and also when
-  // its points or rank move.
-  LegionWorth legion_farming;
-  LegionWorth legion_bossing;
-  bool legion_measured = false;
-  int64_t legion_power = 0;
-  std::pair<std::string, int> legion_aim;
+  WorthCache<AbilityWorth> ability;
+  WorthCache<HyperWorth> hyper;
+  WorthCache<LegionWorth> legion;
   int legion_points = 0;
+  int legion_rank = 0;
   // The Sacred dailies' last measured shares, and when; see ClaimDailySymbols.
   std::map<std::string, double> sacred_shares;
   int sacred_level = 0;
   int sacred_power = 0;
   double sacred_seconds = -1.0;
-  int legion_rank = 0;
-  std::pair<std::string, int> ability_aim;
-  bool ability_measured = false;
-  // The CombatPower the worth table was measured at, so it can be re-measured
-  // once the character has outgrown it.
-  int64_t ability_power = 0;
   MatrixChoice matrix;
   // Where this climb is saved, and under what name.
   const Checkpointing* saves = nullptr;
