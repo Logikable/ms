@@ -213,20 +213,15 @@ const EquipInstance* Flammable(const GameState& state, EquipSlot slot) {
   return item != nullptr && item->CanFlame() ? item : nullptr;
 }
 
-}  // namespace
-
 std::vector<double> FlameGains(const GameState& state, const CubeBasis& basis,
                                EquipSlot slot, FlameType flame, int samples,
-                               std::mt19937& rng, double* standing) {
+                               std::mt19937& rng) {
   std::vector<double> gains;
   const EquipInstance* item = Flammable(state, slot);
   if (item == nullptr) {
     return gains;
   }
   const FlamePricing pricing = PricingFor(state, basis, *item);
-  if (standing != nullptr) {
-    *standing = pricing.standing;
-  }
   gains.reserve(samples);
   for (int i = 0; i < samples; ++i) {
     const FlameLines rolled =
@@ -236,6 +231,8 @@ std::vector<double> FlameGains(const GameState& state, const CubeBasis& basis,
   std::sort(gains.begin(), gains.end());
   return gains;
 }
+
+}  // namespace
 
 FlameProgram BestFlameProgram(const GameState& state, const CubeBasis& basis,
                               EquipSlot slot, FlameType flame,

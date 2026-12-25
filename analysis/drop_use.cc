@@ -274,7 +274,6 @@ void DropUse::Look(const GameState& state,
       continue;
     }
     row.most_worn = std::max(row.most_worn, in_use);
-    row.seen_in_use = true;
     row.last_use = Snapshot(state, name, row, held_spares_used, day);
   }
 }

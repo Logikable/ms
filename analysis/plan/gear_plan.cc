@@ -197,18 +197,13 @@ bool Deposit(GameState& state, int index) {
   return false;
 }
 
-// Bag slots a spare never takes once the bank is full, so drops still land.
-constexpr int kBagRoomForDrops = kBankPageCapacity;
-
 // Whether spares of a worn piece at `stars` are worth keeping: it can still
-// boom on the way to `ceiling`, and no shop sells a copy. Every one is kept,
-// since a spare sells for next to nothing and 22 stars takes about seven.
-bool KeepsBoomSpares(const EquipPrototype& proto, int stars, int ceiling) {
+// boom below its star cap, and no shop sells a copy.
+bool KeepsBoomSpares(const EquipPrototype& proto, int stars) {
   if (!CanEverDestroy(proto) || proto.shop_price() > 0) {
     return false;
   }
-  return stars < std::min(ceiling, EquipTabItem::MaxStarsForLevel(
-                                       proto.required_level()));
+  return stars < EquipTabItem::MaxStarsForLevel(proto.required_level());
 }
 
 // Stars on the least-starred worn copy of `name` on the Boss preset, or -1 if
@@ -453,8 +448,7 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
                                                              EquipSlot slot,
                                                              int level,
                                                              int stars) {
-  int ceiling =
-      std::min(plan_.star_ceiling, EquipTabItem::MaxStarsForLevel(level));
+  int ceiling = EquipTabItem::MaxStarsForLevel(level);
   if (stars >= ceiling) {
     return std::nullopt;
   }
@@ -474,9 +468,8 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
           piece->equip_state().remaining_upgrade_slots() > 0) {
         continue;
       }
-      const int cap = std::min(
-          plan_.star_ceiling,
-          EquipTabItem::MaxStarsForLevel(piece->prototype().required_level()));
+      const int cap =
+          EquipTabItem::MaxStarsForLevel(piece->prototype().required_level());
       if (cap >= 22 && piece->stars() < 22) {
         if (piece->stars() < 15) {
           unfinished_under_22 = true;
@@ -1700,7 +1693,6 @@ void GearShopper::RecoverWaiting(GameState& state, GearSpend& spend) {
 }
 
 void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
-  const int ceiling = plan_.star_ceiling;
   // A banked spare whose piece no longer needs it comes back to be sold, while
   // the bag has room to take it.
   BankInstance& bank = state.account.mutable_bank();
@@ -1714,7 +1706,7 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
         const EquipPrototype& proto = item->prototype();
         const int boss_worn = WornBossStars(state.character, proto.name());
         const bool needed =
-            (boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn, ceiling)) ||
+            (boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn)) ||
             (HasTraceInBag(state.character, proto.name()) &&
              CanEverDestroy(proto) && proto.shop_price() <= 0);
         keep = needed && spares_held[proto.name()] < kMaxBoomSparesPerItem;
@@ -1815,8 +1807,7 @@ void GearShopper::SellSpares(GameState& state, GearSpend& spend) {
       } else {
         const int boss_worn = WornBossStars(state.character, proto.name());
         allow.in_bag = AwaitsSplit(state.character, proto.name()) ? 1 : 0;
-        allow.boom_spares =
-            boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn, ceiling);
+        allow.boom_spares = boss_worn >= 0 && KeepsBoomSpares(proto, boss_worn);
       }
       kept = allowance.insert({proto.name(), allow}).first;
     }

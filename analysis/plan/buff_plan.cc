@@ -118,8 +118,6 @@ void BuyIfWorthIt(GameState& state, const BuffPolicy& policy,
   }
 }
 
-}  // namespace
-
 // Whether `info` should be switched on. Each buff is decided differently.
 bool WorthSwitchingOn(GameState& state, const BuffYield& yield,
                       const ConsumableInfo& info) {
@@ -147,6 +145,8 @@ bool WorthSwitchingOn(GameState& state, const BuffYield& yield,
       return RaisesTheStage(state);
   }
 }
+
+}  // namespace
 
 void PlanBuffs(GameState& state, const BuffPolicy& policy,
                const BuffYield& yield, BuffSpend* spend) {

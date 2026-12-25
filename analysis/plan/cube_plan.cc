@@ -516,6 +516,8 @@ bool CubeRun::Takes(const GameState& state, const Potential& rolled) const {
   return then > now || (then == now && gain > kept);
 }
 
+namespace {
+
 // Whether the character could ever buy `proto`. A tier priced in tokens only
 // counts once one of its tokens has dropped, so a character who can't clear
 // Damien or Lotus keeps the weapon in hand.
@@ -533,6 +535,8 @@ bool WithinReach(const GameState& state, const EquipPrototype& proto) {
   }
   return false;
 }
+
+}  // namespace
 
 bool Replaceable(const GameState& state, EquipSlot slot) {
   const EquipInstance* item = Worn(state, kBossGear, slot);

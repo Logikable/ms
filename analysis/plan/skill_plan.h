@@ -24,16 +24,6 @@ namespace ms {
 // must read the state passed in, not any state it captured.
 using SkillRate = std::function<double(GameState&)>;
 
-// The catalog keyed by the name skill requirements use: the display name, not
-// the catalog key.
-std::map<std::string, const Skill*> SkillsByName(const GameState& state);
-
-// Raises `skill` by `levels`, buying its prerequisites first. Returns the
-// points spent: more than `levels` when a prerequisite had to be bought, fewer
-// when SP runs out. The caller restores the character afterwards.
-int BuySkill(GameState& state, const Skill& skill,
-             const std::map<std::string, const Skill*>& named, int levels);
-
 // Spends the pool one point at a time where it measures best, stopping when
 // nothing raises the rate. Points the book can't use are left unspent.
 //

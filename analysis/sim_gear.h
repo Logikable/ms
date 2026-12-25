@@ -45,9 +45,6 @@ inline constexpr StatPreset kFarmGear = StatPreset::kFirst;
 // The gear boss loot rolls at. With no pieces of its own it is the farm gear.
 inline constexpr StatPreset kDropGear = kDropPreset;
 
-// Whether `slot` holds a piece farming and boss fights wear separately.
-bool SplitsFarmGear(EquipSlot slot);
-
 // Name of the character's weapon, or "-" if empty-handed.
 std::string HeldWeaponName(const CharacterInstance& character);
 

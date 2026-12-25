@@ -115,7 +115,6 @@ class DropUse {
     double low_drop = 0.0;
     double high_drop = 0.0;
     int most_worn = 0;
-    bool seen_in_use = false;
     DropUseResult last_use;
   };
 

@@ -38,10 +38,6 @@ struct SoulRolls;
 
 // How far the player intends to upgrade what they wear.
 struct GearPlan {
-  // A star limit the shopper won't pass regardless of value. It exists so runs
-  // can be compared at a fixed limit; the shopper doesn't need it, since star
-  // prices rise faster than their gains and it stops well before this.
-  int star_ceiling = kMaxStarForce;
   // Whether the shopper cubes at all. Off is for comparison: the same climb
   // with all cube meso left for stars.
   bool cubes = true;

@@ -416,13 +416,9 @@ Equip AtCeiling(const EquipPrototype& proto, const Scroll* scroll,
   return state;
 }
 
-}  // namespace
-
 bool SplitsFarmGear(EquipSlot slot) {
   return PotentialGroupOf(slot) == PotentialGroup::kAccessory;
 }
-
-namespace {
 
 // Wears a fresh `proto` with state `made` in `slot`, leaving the displaced copy
 // in the bag. `slot` is where the item is worn: every ring says
