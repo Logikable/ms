@@ -806,34 +806,25 @@ const EquipPrototype* TuiController::ShopInspectProto() const {
 
 TuiController::ComparisonSubject TuiController::InspectSubject() const {
   const EquipTabItem* item = nullptr;
+  const EquipPrototype* proto = nullptr;
   switch (screen_) {
-    // An item already worn is itself the comparison, so it is compared against
-    // nothing and its card has no tab bar.
+    // An already-worn item is itself the comparison, so show no comparison card.
     case kInspect:
       item = subject_.equipped() ? nullptr : inspect_item();
       break;
-    case kShopInspect: {
-      const EquipPrototype* proto = ShopInspectProto();
-      if (proto == nullptr) {
-        return {};
-      }
-      return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
-    }
-    case kBoxInspect: {
-      const EquipPrototype* proto = panels_.box.selected_equip();
-      if (proto == nullptr) {
-        return {};
-      }
-      return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
-    }
+    case kShopInspect:
+      proto = ShopInspectProto();
+      break;
+    case kBoxInspect:
+      proto = panels_.box.selected_equip();
+      break;
     case kBankInspect:
       item = panels_.bank.selected_equip();
       break;
     case kTradeInspect:
       item = view_.trade_inspect_equip.get();
       break;
-    // The member's own slot, not the one Equip would fill: the viewer wants to
-    // know what they wear in the same slot, and the member's gear isn't moving.
+    // Compare against the slot the member wears it in, not SlotToFill.
     case kPlayerItemInspect: {
       const EquipInstance* theirs = panels_.player_inspect.selected_item();
       if (theirs == nullptr) {
@@ -844,11 +835,13 @@ TuiController::ComparisonSubject TuiController::InspectSubject() const {
     default:
       return {};
   }
-  if (item == nullptr) {
+  if (item != nullptr) {
+    proto = &item->prototype();
+  }
+  if (proto == nullptr) {
     return {};
   }
-  return {&item->prototype(),
-          state_.character.SlotToFill(item->prototype(), ComparisonPreset())};
+  return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
 }
 
 bool TuiController::StepComparisonSlot(int step) {
@@ -1014,8 +1007,11 @@ RunningCombatPower TuiController::RunningFrom(const EquipInstance& start,
                                               bool rolled) const {
   RunningCombatPower power;
   power.start = WornPower(start);
-  if (rolled) {
-    power.delta = RolledDelta(start, now);
+  if (rolled && power.start.has_value()) {
+    if (const std::optional<int64_t> after = WornPower(now);
+        after.has_value()) {
+      power.delta = *after - *power.start;
+    }
   }
   return power;
 }
@@ -1456,44 +1452,35 @@ void TuiController::EnsureFocusIsVisible() {
 }
 
 Screen TuiController::SeedUpgradeScreen(Screen next) {
-  if (next != kScrollSelect && next != kStarForce && next != kCubing &&
-      next != kFlaming && next != kSouling && next != kHammer &&
-      next != kPolish) {
-    return next;
+  switch (next) {
+    case kScrollSelect:
+      break;
+    case kPolish:
+      panels_.polish.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kHammer:
+      panels_.hammer.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kStarForce:
+      panels_.star_force.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kCubing:
+      panels_.cube.Reset();
+      break;
+    case kFlaming:
+      panels_.flame.Reset();
+      break;
+    case kSouling:
+      panels_.soul.Reset();
+      break;
+    default:
+      return next;
   }
-  // Each acts on the item under the cursor. It is resolved here so nothing
-  // later needs to check which panel had focus.
   subject_ = SelectedItem();
-  if (next == kScrollSelect) {
-    OpenInspectCards();
-  }
-  if (next == kPolish) {
-    panels_.polish.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kHammer) {
-    panels_.hammer.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kStarForce) {
-    panels_.star_force.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kCubing) {
-    panels_.cube.Reset();
-    OpenInspectCards();
-  }
-  if (next == kFlaming) {
-    panels_.flame.Reset();
-    OpenInspectCards();
-  }
-  if (next == kSouling) {
-    panels_.soul.Reset();
-    OpenInspectCards();
-  }
+  OpenInspectCards();
   return next;
 }
 
