@@ -4080,9 +4080,10 @@ TEST_F(TuiControllerTest, SettingsOpensItsBoxOverTheCorner) {
   // The cursor is still on the menu row until the player moves up into the box.
   EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Up moves through the box from the bottom, so the entry nearest the row
-  // comes first: Jukebox, Keybinds, Options.
+  // comes first.
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(panels_->menu.box_cursor(), 2);
+  EXPECT_EQ(panels_->menu.box_cursor(),
+            static_cast<int>(MenuPanel::SettingsEntries().size()) - 1);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Escape closes the box.
@@ -4107,6 +4108,9 @@ TEST_F(TuiControllerTest, WalkingOffSettingsClosesItsBox) {
 }
 
 TEST_F(TuiControllerTest, TheJukeboxOpensFromTheBoxAndComesBackToIt) {
+  if (!kAudioEnabled) {
+    GTEST_SKIP() << "built with --define=audio=off";
+  }
   OpenJukebox();
   EXPECT_EQ(controller_->screen(), kJukebox);
   // The screen opens on the song list, and Tab moves the keys to the buttons.
@@ -4121,6 +4125,9 @@ TEST_F(TuiControllerTest, TheJukeboxOpensFromTheBoxAndComesBackToIt) {
 
 // Escape closes the mode box first, instead of leaving the screen.
 TEST_F(TuiControllerTest, EscapeShutsTheJukeboxModeBoxBeforeTheScreen) {
+  if (!kAudioEnabled) {
+    GTEST_SKIP() << "built with --define=audio=off";
+  }
   OpenJukebox();
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::ArrowLeft);
