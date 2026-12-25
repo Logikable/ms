@@ -236,7 +236,8 @@ int main(int argc, char** argv) {
   test.job = ParseJob(absl::GetFlag(FLAGS_job), mode);
   test.level = ParseLevel(absl::GetFlag(FLAGS_level), test.job, mode);
   test.bis_rate = ms::BisFightRate;
-  if (mode == ms::GameMode::kBis) {
+  // The page only ever plays, so its download leaves the tables out.
+  if (!ms::kWebBuild && mode == ms::GameMode::kBis) {
     for (auto& [job, table] :
          ms::LoadTextProtoMap<ms::BisTable>(ms::EmbeddedBis())) {
       test.bis_tables.push_back(std::move(table));

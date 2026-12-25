@@ -4,7 +4,7 @@ load("@rules_python//python:defs.bzl", "py_binary")
 # The browser build: the game compiled to WebAssembly, and the page that runs
 # it. tools/deploy_web.py adds the music and publishes it.
 #
-#   bazelisk build //web:site
+#   bazelisk build --config=web //web:site
 wasm_cc_binary(
     name = "ms_wasm",
     cc_target = "//src:ms",

@@ -54,11 +54,12 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, check=True, **kwargs)
 
 
-def build(stamp, target):
+def build(stamp, target, *flags):
     """Builds `target` with the multiplayer stamp and returns its file."""
-    run(["bazelisk", "build", stamp, target], cwd=ROOT)
+    run(["bazelisk", "build", stamp, *flags, target], cwd=ROOT)
     out = subprocess.run(
-        ["bazelisk", "cquery", stamp, "--output=files", target], cwd=ROOT,
+        ["bazelisk", "cquery", stamp, *flags, "--output=files", target],
+        cwd=ROOT,
         check=True, capture_output=True, text=True).stdout.strip()
     return os.path.join(ROOT, out.splitlines()[-1])
 
@@ -267,7 +268,7 @@ def main():
         ["python3", os.path.join(ROOT, "tools", "multiplayer_stamp.py")],
         check=True, capture_output=True, text=True).stdout.strip()
     check_live(stamp)
-    site_tar = build(stamp, "//web:site")
+    site_tar = build(stamp, "//web:site", "--config=web")
     encode_music()
     keep = args.site is not None
     site = args.site or tempfile.mkdtemp(prefix="ms-web-")
