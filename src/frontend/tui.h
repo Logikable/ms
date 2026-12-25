@@ -26,47 +26,11 @@
 #include "src/combat/fight.h"
 #include "src/combat/offline.h"
 #include "src/frontend/celebration.h"
+#include "src/frontend/controller/tui_controller.h"
 #include "src/frontend/keybinds.h"
 #include "src/frontend/main_layout.h"
-#include "src/frontend/panels/character_panel.h"
 #include "src/frontend/panels/combat_panel.h"
-#include "src/frontend/panels/equipped_panel.h"
-#include "src/frontend/panels/inventory_panel.h"
-#include "src/frontend/panels/menu_panel.h"
 #include "src/frontend/progress_watcher.h"
-#include "src/frontend/screens/account/link_skill_panel.h"
-#include "src/frontend/screens/analysis_panel.h"
-#include "src/frontend/screens/boss/boss_select_panel.h"
-#include "src/frontend/screens/inspect/all_stats_panel.h"
-#include "src/frontend/screens/inspect/buff_info_panel.h"
-#include "src/frontend/screens/inspect/hyper_stat_inspect_panel.h"
-#include "src/frontend/screens/inspect/inspect_panel.h"
-#include "src/frontend/screens/inspect/job_inspect_panel.h"
-#include "src/frontend/screens/inspect/mob_inspect_panel.h"
-#include "src/frontend/screens/inspect/player_inspect_panel.h"
-#include "src/frontend/screens/inspect/skill_inspect_panel.h"
-#include "src/frontend/screens/inspect/skill_inspect_screen.h"
-#include "src/frontend/screens/inspect/stat_inspect_panel.h"
-#include "src/frontend/screens/map_select_panel.h"
-#include "src/frontend/screens/multiplayer/party_select_panel.h"
-#include "src/frontend/screens/multiplayer/player_list_panel.h"
-#include "src/frontend/screens/settings/jukebox_panel.h"
-#include "src/frontend/screens/settings/keybinds_panel.h"
-#include "src/frontend/screens/settings/options_panel.h"
-#include "src/frontend/screens/trade/bank_panel.h"
-#include "src/frontend/screens/trade/buy_panel.h"
-#include "src/frontend/screens/trade/multi_sell_panel.h"
-#include "src/frontend/screens/trade/sell_equip_panel.h"
-#include "src/frontend/screens/trade/sell_panel.h"
-#include "src/frontend/screens/trade/shop_panel.h"
-#include "src/frontend/screens/trade/trade_panel.h"
-#include "src/frontend/screens/upgrade/cube_panel.h"
-#include "src/frontend/screens/upgrade/flame_panel.h"
-#include "src/frontend/screens/upgrade/scroll_panel.h"
-#include "src/frontend/screens/upgrade/soul_panel.h"
-#include "src/frontend/screens/upgrade/star_force_panel.h"
-#include "src/frontend/screens/upgrade/trace_recover_panel.h"
-#include "src/frontend/tui_controller.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/multiplayer/session.h"
@@ -180,6 +144,11 @@ class Tui {
   // window, by which time a destroyed item is no longer in the bag.
   ftxui::Element RenderStarForce();
   ftxui::Element RenderStarForceResult();
+  // `panel` between the item's card and, unless it is null, the card of what
+  // the upgrade makes of it.
+  ftxui::Element BeforeAndAfter(const EquipInstance& before,
+                                ftxui::Element panel,
+                                const EquipInstance* after);
   ftxui::Element RenderHammer();
   ftxui::Element RenderPolish();
   ftxui::Element RenderPolishResult();
@@ -249,73 +218,21 @@ class Tui {
   // the loop and ticker threads share; everything else about the fight belongs
   // to the loop.
   std::atomic<bool> in_boss_fight_ = false;
-  // Shared with equip_panel_, inventory_panel_ and Container::Tab. Changed by
-  // controller_ (Tab) and by panels (Equip/Unequip).
+  // Shared with the panels and Container::Tab. Changed by controller_ (Tab) and
+  // by the panels (Equip/Unequip).
   int panel_focus_ = kEquipPanel;
 
   // The player's key map, built from the save's bindings. Every key the
   // components see has passed through it.
   KeyMap keys_;
 
-  // Main view panels (always constructed; rendered in kMain and kItemMenu).
-  CharacterPanel char_panel_;
   CombatPanel combat_panel_;
-  MenuPanel menu_panel_;
-  AnalysisPanel analysis_panel_;
-  EquippedPanel equip_panel_;
-  InventoryPanel inventory_panel_;
-  ScrollPanel scroll_panel_;
-  InspectPanel inspect_panel_;
-  // The second card: kTraceRecover's recovered item, and kStarForce's next
-  // star.
-  InspectPanel preview_inspect_panel_;
-  // The Job Inspect screen's card, beside the book.
-  SkillInspectPanel skill_inspect_panel_;
-  SkillInspectScreen skill_inspect_screen_;
-  StarForcePanel star_force_panel_;
-  CubePanel cube_panel_;
-  FlamePanel flame_panel_;
-  SoulPanel soul_panel_;
+  Panels panels_;
   // The item the star force screen last drew, and the same item with one more
   // star. Kept after the attempt because the result window is drawn over these
   // two cards, and a destroyed item is no longer in the bag.
   std::optional<EquipInstance> star_force_before_;
   std::optional<EquipInstance> star_force_after_;
-  std::optional<EquipInstance> hammer_after_;
-  std::optional<EquipInstance> polish_after_;
-  TraceRecoverPanel trace_recover_panel_;
-  SellPanel sell_panel_;
-  SellEquipPanel sell_equip_panel_;
-  MultiSellPanel multi_sell_panel_;
-  MapSelectPanel map_select_panel_;
-  MobInspectPanel mob_inspect_panel_;
-  BossSelectPanel boss_select_panel_;
-  PartySelectPanel party_select_panel_;
-  // Everyone connected, and the player selected with Inspect in either list.
-  PlayerListPanel player_list_panel_;
-  TradePanel trade_panel_;
-  PlayerInspectPanel player_inspect_panel_;
-  // The card for an item another player is wearing. It is separate from
-  // inspect_panel_ because a set card counts the pieces the wearer has on, and
-  // the wearer here is someone else.
-  InspectPanel player_item_panel_;
-  // The job's book, viewed before taking the advancement.
-  JobInspectPanel job_inspect_panel_;
-  // The key bindings screen, opened from the Settings box.
-  KeybindsPanel keybinds_panel_;
-  OptionsPanel options_panel_;
-  JukeboxPanel jukebox_panel_;
-  // Every stat on one screen, opened from the Character panel's last row.
-  AllStatsPanel all_stats_panel_;
-  HyperStatInspectPanel hyper_stat_inspect_panel_;
-  StatInspectPanel stat_inspect_panel_;
-  // One buff's effects and its two prices, opened from the Buffs tab's menu.
-  BuffInfoPanel buff_info_panel_;
-  ShopPanel shop_panel_;
-  BuyPanel buy_panel_;
-  // The bag above the account's shared storage, opened from the Bank tab.
-  BankPanel bank_panel_;
-  LinkSkillPanel link_skill_panel_;
 
   // Screen-state machine: owns screen_ and the event-handling logic.
   TuiController controller_;

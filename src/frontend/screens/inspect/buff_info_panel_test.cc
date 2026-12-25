@@ -14,12 +14,6 @@ namespace {
 
 class BuffInfoPanelTest : public PanelTest {
  protected:
-  std::string RenderBuff(ConsumableType type, bool owned = false) {
-    BuffInfoPanel panel;
-    panel.SetBuff(type, owned);
-    return RenderElement(panel.Render());
-  }
-
   // The rows and columns the card asks for, read from its requirement. The test
   // screen is bigger than any card, so a rendered string can't tell.
   static ftxui::Requirement SizeOf(ConsumableType type, bool owned = false) {

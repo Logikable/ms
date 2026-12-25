@@ -13,12 +13,6 @@ namespace {
 
 class FamiliarSwitchPanelTest : public PanelTest {
  protected:
-  std::string Render(const FamiliarSwitchPanel& panel) {
-    ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(120),
-                                                 ftxui::Dimension::Fixed(30));
-    ftxui::Render(screen, panel.Render(true));
-    return screen.ToString();
-  }
   FamiliarBook book_;
 };
 

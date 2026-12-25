@@ -67,17 +67,6 @@ class InventoryPanelTest : public PanelTest {
     return false;
   }
 
-  EquipPrototype MakeThrowingStars() {
-    EquipPrototype stars;
-    stars.set_name("Subi Throwing-Stars");
-    stars.set_equip_slot(EQUIP_SLOT_PROJECTILE);
-    stars.set_equip_type(EQUIP_TYPE_THROWING_STAR);
-    stars.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
-    stars.add_unsupported_upgrades(UPGRADE_SCROLL);
-    stars.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
-    return stars;
-  }
-
   ItemPrototype MakeStackable(const std::string& name, int sell_price = 0) {
     ItemPrototype proto;
     proto.set_name(name);

@@ -5,8 +5,8 @@
  * The caller owns panel_focus and shares it with the panel components so
  * Container::Tab can read it; TuiController changes it on Tab.
  */
-#ifndef MS_SRC_FRONTEND_TUI_CONTROLLER_H_
-#define MS_SRC_FRONTEND_TUI_CONTROLLER_H_
+#ifndef MS_SRC_FRONTEND_CONTROLLER_TUI_CONTROLLER_H_
+#define MS_SRC_FRONTEND_CONTROLLER_TUI_CONTROLLER_H_
 
 #include <map>
 #include <memory>
@@ -19,55 +19,10 @@
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/offline.h"
+#include "src/frontend/controller/panels.h"
 #include "src/frontend/item_ref.h"
 #include "src/frontend/keybinds.h"
 #include "src/frontend/notification_box.h"
-#include "src/frontend/panels/character_panel.h"
-#include "src/frontend/panels/equipped_panel.h"
-#include "src/frontend/panels/inventory_panel.h"
-#include "src/frontend/panels/menu_panel.h"
-#include "src/frontend/screens/account/achievements_panel.h"
-#include "src/frontend/screens/account/character_select_panel.h"
-#include "src/frontend/screens/account/dailies_panel.h"
-#include "src/frontend/screens/account/familiar_card.h"
-#include "src/frontend/screens/account/familiar_switch_panel.h"
-#include "src/frontend/screens/account/legion_panel.h"
-#include "src/frontend/screens/account/link_skill_panel.h"
-#include "src/frontend/screens/boss/boss_analysis_panel.h"
-#include "src/frontend/screens/boss/boss_select_panel.h"
-#include "src/frontend/screens/hexa/hexa_stat_activate_panel.h"
-#include "src/frontend/screens/hexa/hexa_stat_enhance_panel.h"
-#include "src/frontend/screens/inspect/buff_info_panel.h"
-#include "src/frontend/screens/inspect/inspect_panel.h"
-#include "src/frontend/screens/inspect/job_inspect_panel.h"
-#include "src/frontend/screens/inspect/mob_inspect_panel.h"
-#include "src/frontend/screens/inspect/player_inspect_panel.h"
-#include "src/frontend/screens/inspect/skill_inspect_screen.h"
-#include "src/frontend/screens/level_up_panel.h"
-#include "src/frontend/screens/map_select_panel.h"
-#include "src/frontend/screens/multiplayer/party_select_panel.h"
-#include "src/frontend/screens/multiplayer/player_list_panel.h"
-#include "src/frontend/screens/settings/jukebox_panel.h"
-#include "src/frontend/screens/settings/keybinds_panel.h"
-#include "src/frontend/screens/settings/options_panel.h"
-#include "src/frontend/screens/trade/bank_panel.h"
-#include "src/frontend/screens/trade/box_panel.h"
-#include "src/frontend/screens/trade/buy_panel.h"
-#include "src/frontend/screens/trade/multi_sell_panel.h"
-#include "src/frontend/screens/trade/sell_equip_panel.h"
-#include "src/frontend/screens/trade/sell_panel.h"
-#include "src/frontend/screens/trade/shop_panel.h"
-#include "src/frontend/screens/trade/trade_panel.h"
-#include "src/frontend/screens/upgrade/cube_panel.h"
-#include "src/frontend/screens/upgrade/familiar_cube_panel.h"
-#include "src/frontend/screens/upgrade/flame_panel.h"
-#include "src/frontend/screens/upgrade/hammer_panel.h"
-#include "src/frontend/screens/upgrade/polish_panel.h"
-#include "src/frontend/screens/upgrade/scroll_panel.h"
-#include "src/frontend/screens/upgrade/soul_panel.h"
-#include "src/frontend/screens/upgrade/star_force_panel.h"
-#include "src/frontend/screens/upgrade/symbol_combine_panel.h"
-#include "src/frontend/screens/upgrade/trace_recover_panel.h"
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/lists/item_menu.h"
@@ -95,54 +50,11 @@ enum class PartyAsk { kNone, kKick, kPromote, kLeave };
 // after closing the game doesn't need to hear what that minute paid.
 inline constexpr double kOfflineNoticeSeconds = 60.0;
 
-// Every panel the controller drives, bundled together. A struct of references
-// instead of 25 constructor parameters written out three times in the same
-// order. `Tui` owns the panels; this must not outlive it.
-struct Screens {
-  CharacterPanel& char_panel;
-  EquippedPanel& equip_panel;
-  InventoryPanel& inventory_panel;
-  ScrollPanel& scroll_panel;
-  // The item card, and the preview card beside it on kTraceRecover and
-  // kStarForce.
-  InspectPanel& inspect_panel;
-  InspectPanel& preview_inspect_panel;
-  StarForcePanel& star_force_panel;
-  CubePanel& cube_panel;
-  FlamePanel& flame_panel;
-  SoulPanel& soul_panel;
-  TraceRecoverPanel& trace_recover_panel;
-  SellPanel& sell_panel;
-  SellEquipPanel& sell_equip_panel;
-  MultiSellPanel& multi_sell_panel;
-  MapSelectPanel& map_select_panel;
-  MobInspectPanel& mob_inspect_panel;
-  BossSelectPanel& boss_select_panel;
-  PartySelectPanel& party_select_panel;
-  PlayerListPanel& player_list_panel;
-  TradePanel& trade_panel;
-  PlayerInspectPanel& player_inspect_panel;
-  // The card for an item another player is wearing, which takes the same keys
-  // as the player's own.
-  InspectPanel& player_item_panel;
-  ShopPanel& shop_panel;
-  BuyPanel& buy_panel;
-  BankPanel& bank_panel;
-  LinkSkillPanel& link_skill_panel;
-  JobInspectPanel& job_inspect_panel;
-  SkillInspectScreen& skill_inspect_screen;
-  BuffInfoPanel& buff_info_panel;
-  MenuPanel& menu_panel;
-  KeybindsPanel& keybinds_panel;
-  OptionsPanel& options_panel;
-  JukeboxPanel& jukebox_panel;
-};
-
 class TuiController {
  public:
   // panel_focus is a reference shared with the panel components and
   // Container::Tab; the controller changes it as focus moves.
-  TuiController(GameState& state, Screens screens, BattleAnalysis& analysis,
+  TuiController(GameState& state, Panels& panels, BattleAnalysis& analysis,
                 KeyMap& keys, int& panel_focus,
                 MultiplayerSession* multiplayer = nullptr);
 
@@ -226,21 +138,15 @@ class TuiController {
   bool hexa_from_inspect() const {
     return hexa_from_inspect_;
   }
-  const HexaStatActivatePanel& hexa_activate_panel() const {
-    return hexa_activate_panel_;
-  }
   const ConfirmPrompt& hexa_confirm_prompt() const {
     return hexa_confirm_prompt_;
-  }
-  const HexaStatEnhancePanel& hexa_enhance_panel() const {
-    return hexa_enhance_panel_;
   }
   const ConfirmPrompt& hexa_reset_prompt() const {
     return hexa_reset_prompt_;
   }
   // Runs the Enhance panel's gold down, once a tick.
   void AdvanceHexaEnhance(double seconds) {
-    hexa_enhance_panel_.Advance(seconds);
+    panels_.hexa_enhance.Advance(seconds);
   }
   // The node the menu and card are about, and whose it is.
   int hexa_node() const {
@@ -485,19 +391,10 @@ class TuiController {
 
   // The character select and its Delete confirmation, for the renderer. Both
   // belong to the controller, like the dailies card.
-  const CharacterSelectPanel& character_select_panel() const {
-    return character_select_panel_;
-  }
   // The Legion screen and its Reset question, owned here like the character
   // select.
-  const LegionPanel& legion_panel() const {
-    return legion_panel_;
-  }
   // The Achievements screen, and whose it shows on kPlayerAchievements: the
   // last sheet the server sent for them.
-  AchievementsPanel& achievements_panel() {
-    return achievements_panel_;
-  }
   const PlayerInfo& achievements_player() const {
     return achievements_player_;
   }
@@ -536,26 +433,11 @@ class TuiController {
   // played; see Tui::StartPlayingCharacter.
   bool TakeCharacterSwitch();
 
-  const DailiesPanel& dailies_panel() const {
-    return dailies_panel_;
-  }
   // The Level Up and Combine dialogs for an Arcane Symbol, and Level Up for a
   // familiar. The controller owns them because neither holds game state, only
   // what Reset set.
-  const LevelUpPanel& level_up_panel() const {
-    return level_up_panel_;
-  }
   // The Familiar tab's screens, owned here for the same reason. Not const:
   // the renderer hands them the book and the terminal's rows every frame.
-  FamiliarCard& familiar_card() {
-    return familiar_card_;
-  }
-  FamiliarSwitchPanel& familiar_switch_panel() {
-    return familiar_switch_panel_;
-  }
-  FamiliarCubePanel& familiar_cube_panel() {
-    return familiar_cube_panel_;
-  }
   // The familiar those screens are about, by roster name, and the preset whose
   // row Switch replaces.
   const std::string& familiar_species() const {
@@ -563,12 +445,6 @@ class TuiController {
   }
   StatPreset familiar_preset() const {
     return familiar_preset_;
-  }
-  const SymbolCombinePanel& symbol_combine_panel() const {
-    return symbol_combine_panel_;
-  }
-  const BoxPanel& box_panel() const {
-    return box_panel_;
   }
 
   // The quit dialog's prompt, for the same reason.
@@ -637,9 +513,6 @@ class TuiController {
   bool boss_result_on_analysis() const {
     return boss_result_on_analysis_;
   }
-  const BossAnalysisPanel& boss_analysis_panel() const {
-    return boss_analysis_panel_;
-  }
   // What the player earned while the game was closed, and the button that
   // dismisses its card.
   const OfflineReport& offline_report() const {
@@ -706,7 +579,7 @@ class TuiController {
   // What the Multi-Sell screen has selected. The screen owns the selection;
   // this lets a caller read it without going through the panel.
   const SaleBasket& multi_sell_basket() const {
-    return multi_sell_panel_.basket();
+    return panels_.multi_sell.basket();
   }
   const ScrollResult& scroll_result() const {
     return scroll_result_;
@@ -720,18 +593,12 @@ class TuiController {
   const PolishResult& polish_result() const {
     return polish_result_;
   }
-  PolishPanel& polish_panel() {
-    return polish_panel_;
-  }
   // The ring on the Polish screen while in kPolish, or nullptr otherwise, with
   // the grindstone that works on it and the skill it grants.
   const EquipInstance* polish_item() const;
   const ItemPrototype* polish_stone() const;
   const Skill* polish_skill() const;
   // The Hammer screen's panel, which only this controller opens.
-  HammerPanel& hammer_panel() {
-    return hammer_panel_;
-  }
   // The item on the Hammer screen while in kHammer, or nullptr otherwise.
   const EquipInstance* hammer_item() const;
   const TraceRecoveryResult& trace_recovery_result() const {
@@ -1122,13 +989,10 @@ class TuiController {
   std::vector<InspectedSkill> BoostedBy(const Skill& skill) const;
 
   GameState& state_;
+  Panels& panels_;
   SkillBooks books_;
   // Kept so focus arriving here can clear the Advance tab's gold; otherwise the
   // panel runs itself.
-  CharacterPanel& char_panel_;
-  EquippedPanel& equip_panel_;
-  InventoryPanel& inventory_panel_;
-  ScrollPanel& scroll_panel_;
   // Which slot of the inspected ring's family the Equipped card shows, as an
   // index into the family. Unset until the arrows move the tab bar, which lets
   // the card open on the slot Equip would fill. Cleared whenever an inspect
@@ -1136,24 +1000,6 @@ class TuiController {
   std::optional<int> compare_slot_;
   // The item card, and the preview beside it on kTraceRecover and
   // kStarForce. Kept so the arrows can scroll whichever is being read.
-  InspectPanel& inspect_panel_;
-  InspectPanel& preview_inspect_panel_;
-  StarForcePanel& star_force_panel_;
-  CubePanel& cube_panel_;
-  FlamePanel& flame_panel_;
-  SoulPanel& soul_panel_;
-  TraceRecoverPanel& trace_recover_panel_;
-  SellPanel& sell_panel_;
-  SellEquipPanel& sell_equip_panel_;
-  MultiSellPanel& multi_sell_panel_;
-  MapSelectPanel& map_select_panel_;
-  MobInspectPanel& mob_inspect_panel_;
-  BossSelectPanel& boss_select_panel_;
-  PartySelectPanel& party_select_panel_;
-  PlayerListPanel& player_list_panel_;
-  TradePanel& trade_panel_;
-  PlayerInspectPanel& player_inspect_panel_;
-  InspectPanel& player_item_panel_;
   // The member the inspect screen is showing, so the lobby's next update about
   // them is applied to it.
   std::string inspect_account_;
@@ -1172,21 +1018,10 @@ class TuiController {
   // The screen the skill card returns to for the player's own character: the
   // main view, or the Link Skills screen that opened it.
   Screen skill_card_return_ = kMain;
-  JobInspectPanel& job_inspect_panel_;
-  SkillInspectScreen& skill_inspect_screen_;
-  BuffInfoPanel& buff_info_panel_;
-  MenuPanel& menu_panel_;
-  KeybindsPanel& keybinds_panel_;
-  OptionsPanel& options_panel_;
-  JukeboxPanel& jukebox_panel_;
   // The measurement the Analysis entry starts and stops. The session owns it,
   // not the controller, since it outlives every screen that reads it.
   BattleAnalysis& analysis_;
   KeyMap& keys_;
-  ShopPanel& shop_panel_;
-  BuyPanel& buy_panel_;
-  BankPanel& bank_panel_;
-  LinkSkillPanel& link_skill_panel_;
   // Catalog key of the item the buy dialog is open on, so the purchase looks up
   // the prototype rather than trusting a pointer to outlive the screen.
   std::string buy_item_;
@@ -1239,19 +1074,13 @@ class TuiController {
   bool hexa_from_inspect_ = false;
   ItemMenu hexa_menu_{
       {"Inspect", "Activate", "Change Stats", "Reset", "Close"}};
-  HexaStatActivatePanel hexa_activate_panel_;
   ConfirmPrompt hexa_confirm_prompt_;
-  HexaStatEnhancePanel hexa_enhance_panel_;
   ConfirmPrompt hexa_reset_prompt_;
-  DailiesPanel dailies_panel_;
   // Measures the Sacred Symbol dailies while the player is still on the way
   // to the claim; see OpenMenuEntry.
   SacredDailiesWorker sacred_worker_;
   // The shares the open claim offered, so the claim pays what it showed.
   std::map<std::string, double> sacred_shares_;
-  CharacterSelectPanel character_select_panel_;
-  LegionPanel legion_panel_;
-  AchievementsPanel achievements_panel_;
   PlayerInfo achievements_player_;
   ConfirmPrompt legion_reset_prompt_;
   ConfirmPrompt character_delete_prompt_;
@@ -1268,7 +1097,6 @@ class TuiController {
   // character select is the only screen other than the main view it can be
   // opened from.
   Screen quit_return_ = kMain;
-  LevelUpPanel level_up_panel_;
   ConfirmPrompt hyper_reset_prompt_;
   ConfirmPrompt v_matrix_reset_prompt_;
   // The Hyper Stat the open confirmation is about. Stored rather than read back
@@ -1287,8 +1115,6 @@ class TuiController {
   // See ability_rank_up(). OnEvent clears it before dispatching, so the reroll
   // that sets it keeps it and the key after clears it.
   bool ability_rank_up_ = false;
-  SymbolCombinePanel symbol_combine_panel_;
-  BoxPanel box_panel_{state_.character, state_.equips, state_.items};
   // The worn symbol the two symbol dialogs are about. Stored so the answer
   // applies to it, wherever the cursor went meanwhile.
   EquipSlot symbol_slot_ = EQUIP_SLOT_UNSPECIFIED;
@@ -1297,9 +1123,6 @@ class TuiController {
   std::string familiar_species_;
   StatPreset familiar_preset_ = StatPreset::kFirst;
   int familiar_row_ = 0;
-  FamiliarCard familiar_card_;
-  FamiliarSwitchPanel familiar_switch_panel_;
-  FamiliarCubePanel familiar_cube_panel_;
   ConfirmPrompt job_advance_prompt_;
   ConfirmPrompt quit_prompt_;
   // The boss confirmation and the fight it asks about. The title is stored so
@@ -1374,7 +1197,6 @@ class TuiController {
   ContinuePrompt boss_result_prompt_;
   bool boss_result_on_analysis_ = false;
   Screen boss_analysis_from_ = kBossClear;
-  BossAnalysisPanel boss_analysis_panel_;
   // The fight in progress and its catalog entry, so a clear is recorded under
   // the names the reset clock reads.
   std::unique_ptr<BossRun> boss_run_;
@@ -1391,13 +1213,11 @@ class TuiController {
   bool quit_requested_ = false;
   ScrollResult scroll_result_;
   StarForceResult star_force_result_;
-  HammerPanel hammer_panel_;
   HammerResult hammer_result_;
-  PolishPanel polish_panel_;
   PolishResult polish_result_;
   TraceRecoveryResult trace_recovery_result_;
 };
 
 }  // namespace ms
 
-#endif  // MS_SRC_FRONTEND_TUI_CONTROLLER_H_
+#endif  // MS_SRC_FRONTEND_CONTROLLER_TUI_CONTROLLER_H_
