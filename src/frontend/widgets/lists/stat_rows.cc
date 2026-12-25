@@ -276,7 +276,7 @@ StatBreakdown StatBreakdownFor(const CharacterInstance& character,
 std::string CombatPowerText(int64_t power, PowerDisplay display) {
   std::string value = FormatWithCommas(power);
   if (display == POWER_DISPLAY_HEXA_CONVERTED) {
-    return "HEXA Converted " + value;
+    return "HEXA " + value;
   }
   return (power > 999999 ? "CP " : "Combat Power ") + value;
 }

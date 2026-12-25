@@ -89,7 +89,7 @@ StatBreakdown StatBreakdownFor(const CharacterInstance& character,
                                std::optional<StatPreset> gear = std::nullopt);
 
 // "Combat Power" and the number, shortened to "CP" once the number passes six
-// digits so the number isn't cut. "HEXA Converted" when that is what `display`
+// digits so the number isn't cut. "HEXA" when HEXA Converted is what `display`
 // shows.
 std::string CombatPowerText(int64_t power,
                             PowerDisplay display = POWER_DISPLAY_CUSTOM_CP);

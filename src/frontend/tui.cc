@@ -390,7 +390,7 @@ void Tui::NamePower() {
   flame_panel_.SetPowerLabel(label);
   soul_panel_.SetPowerLabel(label);
   controller_.familiar_cube_panel().SetPowerLabel(label);
-  const std::string delta = hexa ? "HEXA Converted" : "Combat Power";
+  const std::string delta = hexa ? "HEXA" : "Combat Power";
   inspect_panel_.SetDeltaLabel(delta);
   player_item_panel_.SetDeltaLabel(delta);
 }
