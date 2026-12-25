@@ -31,12 +31,9 @@ void SetLevel(GameState& state, int level) {
   state.character.RestoreFrom(proto, state.equips, state.items);
 }
 
-TEST(FamiliarReserveTest, FreeRollsHoldOutForTheBest) {
-  EXPECT_DOUBLE_EQ(FamiliarReserve({1.0, 3.0}, {0.5, 0.5}, 0.0), 3.0);
-}
-
 // With two equal outcomes, r solves 0.5 * 3 + 0.5 * r - price = r.
 TEST(FamiliarReserveTest, APriceLowersTheBar) {
+  EXPECT_DOUBLE_EQ(FamiliarReserve({1.0, 3.0}, {0.5, 0.5}, 0.0), 3.0);
   EXPECT_NEAR(FamiliarReserve({1.0, 3.0}, {0.5, 0.5}, 0.5), 2.0, 1e-9);
   EXPECT_NEAR(FamiliarReserve({1.0, 3.0}, {0.5, 0.5}, 5.0), 1.0, 1e-9)
       << "too dear to roll at all";

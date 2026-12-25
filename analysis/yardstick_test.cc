@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -178,12 +179,18 @@ TEST(HeldYardstickTest, HoldsWhatItTookWhileTheKitStands) {
   std::unique_ptr<GameState> state = ArmedOnAField();
   HeldYardstick held;
   const Yardstick& first = held.For(*state);
+  ASSERT_FALSE(first.strands.empty());
+  const std::uintptr_t cached_strands =
+      reinterpret_cast<std::uintptr_t>(first.strands.data());
   int level = first.target.level();
   std::size_t strands = first.strands.size();
 
-  // Meso isn't part of the kit, so gaining it must not trigger a new fight.
+  // Meso isn't part of the kit, so gaining it must return the cached yardstick
+  // without rebuilding its strand vector.
   state->character.AddMeso(1'000'000);
   const Yardstick& again = held.For(*state);
+  EXPECT_EQ(reinterpret_cast<std::uintptr_t>(again.strands.data()),
+            cached_strands);
   EXPECT_EQ(again.target.level(), level);
   EXPECT_EQ(again.strands.size(), strands);
 }
