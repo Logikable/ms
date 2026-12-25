@@ -376,9 +376,7 @@ GoalRuns SimulateCubes(GameState& state, GearShopper& shopper,
   const Cube& shelf = CubeOf(offer.cube_type);
   const EquipInstance* item = state.character.WornAt(offer.gear, offer.slot);
   const int level = item->prototype().required_level();
-  const Potential start = shelf.track == PotentialTrack::kMain
-                              ? item->equip_state().main_potential()
-                              : item->equip_state().bonus_potential();
+  const Potential start = PotentialOf(item->equip_state(), shelf.track);
   const int64_t purse = state.character.meso();
   const double power = shopper.Power(state);
   out.least_gain = std::numeric_limits<double>::infinity();
@@ -404,9 +402,7 @@ GoalRuns SimulateCubes(GameState& state, GearShopper& shopper,
     out.capped += rolls >= kGoalRollCap;
     out.costs.push_back(cost);
     const EquipInstance* now = state.character.WornAt(offer.gear, offer.slot);
-    const Potential& held = shelf.track == PotentialTrack::kMain
-                                ? now->equip_state().main_potential()
-                                : now->equip_state().bonus_potential();
+    const Potential& held = PotentialOf(now->equip_state(), shelf.track);
     const double gain = shopper.Power(state) / power - 1.0;
     out.gain_sum += gain;
     // A run cut off stopped on whatever it last rolled, not on the goal.
