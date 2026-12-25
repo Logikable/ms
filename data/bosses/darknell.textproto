@@ -1,7 +1,7 @@
 name: "Darknell"
 page: 2
 difficulties {
-  # GMS's own level (265) is kept, past the level cap.
+  # GMS's own level (265) is kept, twenty-five over the gate.
   name: "Normal"
   phases {
     bgm: "SubterminalPoint"

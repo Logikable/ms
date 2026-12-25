@@ -1,4 +1,3 @@
-# GMS: 10+x% final damage, jumping 5 at 10, 5 at 20 and 10 at 30.
 # GMS also raises the damage a double absorbs and fires the bullets without a
 # double; here no double is ever used up, so only the final damage is left.
 name: "Silhouette Mirage Boost"

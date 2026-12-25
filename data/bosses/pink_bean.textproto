@@ -32,8 +32,6 @@ difficulties {
     arena_height: 6
   }
   time_limit_seconds: 600
-  # At 170 the Shadower runs out of time and the Paladin and Bow Master finish
-  # with seconds to spare; ten levels later every branch clears in under 7:20.
   unlock_level: 170
   # Five Intense Power Crystals at his level's price.
   meso: 7022500

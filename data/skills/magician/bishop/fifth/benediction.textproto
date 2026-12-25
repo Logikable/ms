@@ -2,8 +2,8 @@
 # else's grows with the Bishop's INT, then is capped to a share of what the
 # Bishop kept (see AllyIntLever).
 #
-# GMS's INT steps are kept exactly, though a Bishop here tops out near 8,700 INT
-# against GMS's 100,000+; rescaling them would make it a different skill.
+# GMS's INT steps are kept exactly; rescaling them would make it a different
+# skill.
 #
 # Both ladders are smoothed to end at GMS's max, `18+floor(x/2)` and
 # `20+floor(x/3)`.

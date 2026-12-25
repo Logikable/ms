@@ -4,7 +4,6 @@ description:
   "A grindstone containing the intense power of faith. Use to consume the "
   "grindstone and Mesos to polish Level 5 Special Skill Rings for a chance to "
   "upgrade them to Level 6."
-# GMS: 5% and 1B a stone, twenty at most.
 grindstone {
   ring_level: 5
   chance_per_stone: 0.05

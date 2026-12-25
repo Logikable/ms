@@ -1,5 +1,5 @@
-# Its "+5% critical rate while holding a wand" depends on weapon type, which
-# nothing here models.
+# Its "+5% critical rate while holding a wand" depends on weapon type, not
+# modelled here.
 name: "MP Boost"
 description:
   "Increases Max MP and Attack Speed. Also increases MP proportional to your "
