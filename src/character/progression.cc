@@ -34,94 +34,59 @@ constexpr int kBossLevel = 110;
 
 // The early game in one place, in the order the player sees it.
 constexpr Unlock kUnlocks[] = {
-    // Level 2 unlocks nothing: the first level-up gives AP, and that is its
-    // whole lesson. Panels start appearing at 3.
+    // Level 2 unlocks nothing (first level-up introduces AP alone).
     {Feature::kEquipped, 3},
     {Feature::kBag, 4},
-    // Deliberately the same level as the bag: the bag is what makes taking
-    // something off possible, so move both together if either changes.
+    // Move together with kBag so unequipped items land in a visible panel.
     {Feature::kUnequip, 4},
-    // One level after the bag, the last panel the hotkeys tip covers: the tip
-    // leaves the corner and the menu replaces it.
+    // Replaces the hotkeys tip in the bottom-right corner at the same level.
     {Feature::kMenu, 5},
     {Feature::kSkills, 10},
     {Feature::kShop, 20},
     {Feature::kMultiplayer, 25},
-    // The 2nd job's level; see Feature::kCharacters.
     {Feature::kCharacters, 30},
-    // The same level as Characters; see Feature::kBank.
     {Feature::kBank, 30},
-    // Late enough that the player sees it after the early game, and late enough
-    // that meso for spell traces is coming in.
     {Feature::kScrolling, 40},
-    // Opening it earlier would only show the player fights they can't take.
     {Feature::kBoss, kBossLevel},
-    // Once scrolling has been learned. Gear below level 95 takes 5 stars, so
-    // the
-    // first stars are cheap lessons.
     {Feature::kStarForce, 80},
-    // Potential's own level; see kPotentialUnlockLevel. Well after star force:
-    // a cube costs 12M, which the income here buys about once an hour.
     {Feature::kPotential, kPotentialUnlockLevel},
-    // See kBonusPotentialUnlockLevel.
     {Feature::kBonusPotential, kBonusPotentialUnlockLevel},
     {Feature::kBlackCube, kBlackCubeUnlockLevel},
     {Feature::kWhiteCube, kWhiteCubeUnlockLevel},
     {Feature::kFlame, kFlameUnlockLevel},
     {Feature::kSoul, kSoulUnlockLevel},
-    // Hyper Stats' own level, where the points start; see
-    // kHyperStatUnlockLevel.
     {Feature::kHyperStats, kHyperStatUnlockLevel},
-    // The account level that opens the Legion; see kLegionLevel.
     {Feature::kLegion, kLegionLevel},
-    // The Wealth Acquisition Potion's level; see kConsumableUnlockLevel. The
-    // second buff waits until 190 and isn't listed at all before then.
     {Feature::kConsumables, kConsumableUnlockLevel},
-    // Arcane River opens at 200 and starts with a free symbol, so the tab has
-    // something in it when it appears.
     {Feature::kSymbols, 200},
     {Feature::kVPoints, 200},
     {Feature::kFamiliars, kFamiliarsLevel},
-    // Grandis's level. No symbol comes free here: the first is a drop.
     {Feature::kSacredSymbols, kGrandisLevel},
-    // Cubing's level: the presets arrive along with the reason to keep two sets
-    // of gear. See Feature::kEquipPresets.
     {Feature::kEquipPresets, kPotentialUnlockLevel},
-    // The first link skill threshold. Only the trail waits for it: the row and
-    // the skills are available from level 1.
+    // Only the trail waits for kLinkSkillsLevel; the skills work from level 1.
     {Feature::kLinkSkills, kLinkSkillsLevel},
     {Feature::kGuildSkills, kGuildSkillsLevel},
-    // Bosses' level, since soloing them is the only source of the points.
     {Feature::kNoblesse, kBossLevel},
 };
 
-// Features unlocked by an advancement instead of a level, and which advancement
-// unlocks each. A separate table because level isn't the gate here: a Beginner
-// who never advances stays locked however high they level.
+// Gated by job advancement rather than level (a Beginner stays locked).
 struct StageUnlock {
   Feature feature;
   int stage;
 };
 
-// Attack, Magic Attack, Attack Speed and Defense appear with the 1st job, the
-// first thing that changes them. The percent rows wait for the 2nd, whose
-// passives give crit and damage, and the last three for the 3rd, which has the
-// skills that set them.
 constexpr StageUnlock kStageUnlocks[] = {
     {Feature::kCombatStats, 1},
     {Feature::kDamageStats, 2},
     {Feature::kAdvancedStats, 3},
 };
 
-// The upgrades levels unlock, in unlock order, with the slugs their gold-trail
-// record keys are built from. The slugs are written into saves, so changing one
-// forgets that anyone was led anywhere and restarts every player's trail.
+// Upgrade discovery trails in unlock order. Slugs are written into save files;
+// do not rename.
 struct UpgradeInfo {
   Feature feature;
   const char* slug;
-  // Whether the trail starts at the equipped weapon's name. Scrolling unlocks
-  // before the player may ever have opened the item menu, so it needs the
-  // marker; later upgrades don't.
+  // True if the trail starts on the equipped weapon before its item menu.
   bool from_weapon;
 };
 

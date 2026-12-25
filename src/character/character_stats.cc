@@ -32,20 +32,12 @@
 namespace ms {
 namespace {
 
-// Tolerance for the floor below, far smaller than any percentage a skill
-// grants.
 constexpr double kPercentEpsilon = 1e-9;
-
-// Hyper Stats are given in whole percents, like a worn item's stats.
 constexpr double kPercentToFraction = 100.0;
-
-// DEF every character gets from their primary stats before wearing anything:
-// 1.5 per point of STR and 0.4 per point of DEX and LUK. INT gives none.
 constexpr double kDefPerStr = 1.5;
 constexpr double kDefPerDexLuk = 0.4;
 
-// Whether a list of weapon types allows `weapon`. An empty list allows every
-// weapon, since a skill that names none works with all of them.
+// Empty list allows any weapon.
 bool ListAllowsWeapon(const google::protobuf::RepeatedField<int>& types,
                       EquipType weapon) {
   if (types.empty()) {
@@ -59,23 +51,17 @@ bool ListAllowsWeapon(const google::protobuf::RepeatedField<int>& types,
   return false;
 }
 
-// Whether this skill's timed buff also covers the party, not just the caster.
-// See Buff.ally_base.
 bool GrantsBuffToAllies(const Skill& skill) {
   return LongestBuffDuration(skill.buff()) > 0.0 &&
          (skill.buff().has_ally_base() || skill.buff().has_ally_per_level());
 }
 
-// Whether this is a skill that raises other skills' levels. It checks the data
-// rather than the name, so the rule that it doesn't raise itself holds for any
-// new skill written the same way.
 bool GrantsSkillLevels(const Skill& skill) {
   return skill.base().skill_level_bonus() > 0.0;
 }
 
-// Whether granted levels apply to this skill. GMS's Combat Orders lists the
-// exceptions: hyper, 5th and 6th job skills, and everything on the beginner's
-// page, which includes the book itself and the link skills.
+// GMS Combat Orders exceptions: hyper, 5th/6th job, account/equip/link, and
+// beginner-page skills receive no bonus levels.
 bool TakesGrantedLevels(const Skill& skill) {
   return !skill.hyper() && skill.v_node() == V_NODE_KIND_UNSPECIFIED &&
          skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED &&
@@ -84,34 +70,22 @@ bool TakesGrantedLevels(const Skill& skill) {
          !ListedIn(skill, JOB_ADVANCEMENT_BEGINNER);
 }
 
-// Whether this skill gives the rest of the party anything, either permanently
-// or while its buff lasts. See Skill.ally_base and Buff.ally_base.
 bool GrantsToAllies(const Skill& skill) {
   return skill.has_ally_base() || skill.has_ally_per_level() ||
          GrantsBuffToAllies(skill);
 }
 
-// A regeneration pulse as the skill states it, before the character's INT is
-// applied. `int_step` is the INT needed for one more helping. It is kept here
-// because total INT isn't known until every passive has been read.
+// Regen pulse deferred until total INT is known (`int_step` INT per extra
+// helping).
 struct RawRegen {
   RegenPulse pulse;
   double int_step = 0.0;
 };
 
-// The running totals of the learned passives. It is a DerivedStats, and the
-// shared fields mean the same thing; the final step in DerivedStatsFor changes
-// only what it must. The extra fields hold work in progress: flat grants that
-// still have to be combined with the allocation, and counts that mean nothing
-// until every passive is read.
-//
-// The final step writes five inherited fields from scratch: max_hp, max_mp,
-// def, base_def and regen_pulses. They stay at zero until then.
+// Accumulator extending DerivedStats with pre-fold grants; FoldDerived
+// computes max_hp, max_mp, def, base_def, and regen_pulses at the end.
 struct PassiveTotals : DerivedStats {
-  // Who inherits each skill's boosts; see Skill.inherits_boosts.
   BoostHeirs boost_heirs;
-  // Flat HP, MP and DEF from the passives. They are kept apart from the totals
-  // because each still has to be combined with the allocation and worn gear.
   int hp_grant = 0;
   int mp_grant = 0;
   int def_grant = 0;
@@ -119,60 +93,34 @@ struct PassiveTotals : DerivedStats {
   double max_hp_pct = 0.0;
   int mp_per_level = 0;
   double max_mp_pct = 0.0;
-  // Stored as a multiplier on DEF rather than a sum of percentages, because
-  // sources multiply: Phoenix's +30% and Reckless Hunt's -25% leave 97.5% of
-  // DEF, not 105%.
+  // Multiplicative DEF factor across skills.
   double def_factor = 1.0;
-  // Stats the passives grant. They become skill_stats once every passive is
-  // read.
   int str = 0;
   int dex = 0;
   int int_ = 0;
   int luk = 0;
   int attack = 0;
   int magic_attack = 0;
-  // One entry per skill that grants a regeneration pulse, in catalog order.
-  // They become regen_pulses once the character's total INT is known.
   std::vector<RawRegen> regen;
-  // Extra stacks a buff adds to that cap while it is up. Kept apart until
-  // FoldFreezeStacks, which only raises a cap the character already has.
+  // Buff cap bonus; applied only if the character already has freeze.cap > 0.
   int freeze_cap_bonus = 0;
-  // Pick Pocket's chance and Meso Explosion's damage. They come from two skills
-  // and are worth nothing alone, so they are totalled here and paired at the
-  // end. Damage fields stay per-line until FoldMesoExplosion multiplies in
-  // meso_lines.
+  // Paired across two skills; damage stays per-line until FoldMesoExplosion.
   FinalAttackSource meso_strike;
   int meso_lines = 1;
-  // Seconds the skill book takes off the shortest revival cooldown. Summed
-  // apart and subtracted once the shortest cooldown is known.
   double revive_cooldown_cut = 0.0;
-  // Share of AP-bought stats given back as flat stats. It is summed, then
-  // applied to the allocation once every passive is read; see DerivedStatsFor.
   double ap_stat_pct = 0.0;
-  // Skills' %STR/DEX/INT/LUK, which AddPotentials scales the way a potential's
-  // %stat line does. See SkillEffect.stat_pct.
   double stat_pct = 0.0;
-  // Share added to the one above before it is applied, so it multiplies Maple
-  // Warrior's own grant. Sources add up.
+  // Multiplies ap_stat_pct before applying to allocated AP stats.
   double ap_stat_bonus_pct = 0.0;
-  // Combo Orbs and the bonuses priced per orb. The count is the highest any
-  // passive grants, since a character has one ring of orbs however many skills
-  // describe it. The per-orb bonuses are applied only once every passive is
-  // read.
   int combo_orbs = 0;
   int attack_per_combo_orb = 0;
   double final_dmg_pct_per_combo_orb = 0.0;
   double boss_pct_per_combo_orb = 0.0;
   int def_per_combo_orb = 0;
-  // Share added to all four of those at once, and nothing else.
   double combo_orb_gain_pct = 0.0;
-  // Extra orbs that count only toward final damage above. They are added to the
-  // count rather than multiplied, because GMS's per-orb final damage is
-  // additive.
   double final_dmg_combo_orbs = 0.0;
 };
 
-// Every lever that is a plain sum, which is most of them.
 void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.hp_grant += WholeValue(granted.max_hp());
   totals.mp_grant += WholeValue(granted.max_mp());
@@ -219,32 +167,19 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
       WholeValue(granted.uncapped_attack_speed());
 }
 
-// Adds one level's levers to the running totals. This is separate from
-// AddPassive because a weapon bonus is a second set of the same levers. The
-// plain sums are in AddSummedLevers; this handles the levers that combine
-// another way.
 void AddEffect(const SkillEffect& granted, PassiveTotals& totals) {
   AddSummedLevers(granted, totals);
   totals.def_factor *= 1.0 + granted.def_pct();
-  // One skill lever raises both attacks. Only potentials grant them separately.
   totals.attack_pct += granted.attack_pct();
   totals.magic_attack_pct += granted.attack_pct();
-  // Damage sent to MP never reaches HP, and nothing tracks MP, so Magic Guard
-  // counts as damage reduction. Reduction multiplies: two 50% sources leave a
-  // quarter. Summing would leave none, and past 100% it would heal.
+  // Damage redirected to MP never reaches HP (MP isn't tracked in combat).
   totals.damage_taken_pct = 1.0 - (1.0 - totals.damage_taken_pct) *
                                       (1.0 - granted.damage_taken_pct()) *
                                       (1.0 - granted.damage_to_mp_pct());
-  // Dodge combines the same way for the same reason: the share two sources let
-  // through is the product of what each lets through.
   totals.dodge_chance =
       1.0 - (1.0 - totals.dodge_chance) * (1.0 - granted.dodge_chance());
-  // Unlike the two above, this reduction adds up, because it comes off the
-  // monster's own attack and GMS states every source as points on that number.
   totals.enemy_attack_pct += granted.enemy_attack_pct();
   totals.enemy_attack_reaches_boss |= granted.enemy_attack_reaches_boss();
-  // The pulse and its interval stay separate all the way to the fight, which
-  // restores HP on each tick instead of spreading it over the seconds between.
   if (granted.regen_interval_seconds() > 0.0 &&
       (granted.regen_pct() > 0.0 || granted.regen_hp() > 0.0)) {
     totals.regen.push_back(
@@ -253,22 +188,14 @@ void AddEffect(const SkillEffect& granted, PassiveTotals& totals) {
                  granted.regen_int_step()});
   }
   totals.status_resistance += granted.status_resistance();
-  // Read here rather than next to the cap itself, so a buff that grants either
-  // also counts. Buffs are only added through AddEffect.
   totals.freeze_cap_bonus += WholeValue(granted.freeze_stack_cap_bonus());
-  // The shortest cooldown wins rather than the sum: two revivals are not one
-  // long one, and what matters is how soon the next one comes.
+  // Shortest cooldown wins across sources.
   double revive = granted.revive_cooldown_seconds();
   if (revive > 0.0 && (totals.revive_cooldown_seconds <= 0.0 ||
                        revive < totals.revive_cooldown_seconds)) {
     totals.revive_cooldown_seconds = revive;
   }
-  // Unlike the cooldown itself, reductions to it add up: they are amounts of
-  // seconds, not a choice between cooldowns. Applied once every passive is
-  // read; see DerivedStatsFor.
   totals.revive_cooldown_cut += granted.revive_cooldown_cut_seconds();
-  // Same rule for the near-death heal: the shorter cooldown is used, and two
-  // sources don't add up.
   if (granted.emergency_heal_pct() > 0.0 &&
       (totals.emergency_heal.pct <= 0.0 ||
        granted.emergency_heal_cooldown_seconds() <
@@ -279,31 +206,18 @@ void AddEffect(const SkillEffect& granted, PassiveTotals& totals) {
                              granted.emergency_heal_cooldown_seconds()};
   }
   totals.ied = CombineIgnoredDefense(totals.ied, granted.ied_pct());
-  // The elemental version of ied. It adds up instead of combining
-  // multiplicatively, because GMS subtracts it from the resistance directly.
+  // IER is additive in GMS (subtracted directly from elemental resistance).
   totals.ier += granted.ier_pct();
-  // Mastery takes the best source instead of the sum: two masteries don't make
-  // a swing twice as steady.
   totals.mastery = std::max(totals.mastery, granted.mastery());
-  // The enemy's condition works the same way: a monster is either afflicted or
-  // not, and a skill raising another's rate still gives one rate. It is read
-  // here rather than next to the count because a SkillEffect is all an ally
-  // passes on.
   totals.condition.final_dmg_pct_when_afflicted =
       std::max(totals.condition.final_dmg_pct_when_afflicted,
                granted.final_dmg_pct_when_afflicted());
   totals.condition.final_dmg_pct_per_dot = std::max(
       totals.condition.final_dmg_pct_per_dot, granted.final_dmg_pct_per_dot());
-  // Final damage multiplies: two 10% sources give 21%. It is stored as the
-  // combined fraction because that is the single number the damage formula
-  // uses.
   totals.final_dmg_pct =
       (1.0 + totals.final_dmg_pct) * (1.0 + granted.final_dmg_pct()) - 1.0;
 }
 
-// Adds one skill's Final Attack. It is separate from AddEffect because what
-// triggers a Final Attack belongs to the skill, not to the level's levers, and
-// AddEffect only sees levers.
 void AddFinalAttack(const Skill& skill, const SkillEffect& granted,
                     PassiveTotals& totals) {
   FinalAttackSource source;
@@ -330,8 +244,6 @@ void AddFinalAttack(const Skill& skill, const SkillEffect& granted,
   totals.final_attacks.push_back(source);
 }
 
-// Adds one skill's chance to hit a single enemy harder. It is separate from
-// AddEffect for the same reason as AddFinalAttack.
 void AddProc(const Skill& skill, int level, PassiveTotals& totals) {
   const Proc& proc = skill.proc();
   SwingProc rolled;
@@ -345,9 +257,6 @@ void AddProc(const Skill& skill, int level, PassiveTotals& totals) {
   totals.procs.push_back(rolled);
 }
 
-// Adds Freezing Crush. When two skills grant it, the higher cap and the better
-// stack value win rather than summing. That lets Frost Clutch improve a stack
-// without granting a cap of its own.
 void AddFreezeStacks(const Skill& skill, const SkillEffect& granted,
                      PassiveTotals& totals) {
   totals.freeze.cap = std::max(totals.freeze.cap, skill.freeze_stack_cap());
@@ -358,22 +267,17 @@ void AddFreezeStacks(const Skill& skill, const SkillEffect& granted,
                granted.final_dmg_pct_per_freeze_stack());
   totals.freeze.ied_pct_per_stack = std::max(
       totals.freeze.ied_pct_per_stack, granted.ied_pct_per_freeze_stack());
-  // The stun bonus doesn't stack: one skill applies the stun and names the
-  // swings that benefit. A second skill would be a separate status.
   if (skill.stun().final_dmg_pct() > 0.0 &&
       skill.stun().lifted_tag() != SKILL_TAG_UNSPECIFIED) {
     totals.stun_lift.lifted_tag = skill.stun().lifted_tag();
     totals.stun_lift.from_skill = skill.name();
   }
-  // The mark works the same way, for the same reason.
   if (skill.mark().final_dmg_pct() > 0.0 &&
       skill.mark().lifted_tag() != SKILL_TAG_UNSPECIFIED) {
     totals.mark_lift.lifted_tag = skill.mark().lifted_tag();
   }
 }
 
-// Adds the scar. With two sources, the better value of each wins, the same as
-// for freezing: a deeper scar is still one scar.
 void AddScar(const SkillEffect& granted, PassiveTotals& totals) {
   totals.scar.chance = std::max(totals.scar.chance, granted.scar_chance());
   totals.scar.seconds = std::max(totals.scar.seconds, granted.scar_seconds());
@@ -383,16 +287,13 @@ void AddScar(const SkillEffect& granted, PassiveTotals& totals) {
       totals.scar.enemy_attack_pct, granted.enemy_attack_pct_when_scarred());
 }
 
-// How many burns a per-burn skill counts. The rates are added in AddEffect like
-// every other lever; only the cap belongs to the Skill.
 void AddDotCount(const Skill& skill, PassiveTotals& totals) {
   totals.condition.dot_count_cap =
       std::max(totals.condition.dot_count_cap, skill.dot_count_cap());
 }
 
-// Records Meso Explosion without adding it yet. Meso Mastery's points apply to
-// each of its lines, and skills are added in catalog order, so the pair waits
-// until every passive has been read.
+// Deferred until FoldMesoExplosion so cross-skill boosts and line counts fold
+// after all passives are read.
 void AddMesoExplosion(const Skill& skill, const SkillEffect& granted, int level,
                       PassiveTotals& totals) {
   double per_line = granted.meso_hit_pct();
@@ -405,8 +306,6 @@ void AddMesoExplosion(const Skill& skill, const SkillEffect& granted, int level,
   totals.meso_lines = SkillLinesAt(skill, level);
 }
 
-// Adds one boost's levers into the entry of the skill it targets. Each lever
-// combines with what is already there the usual way.
 void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
                    SkillBonus& into) {
   SkillEffect aimed = BoostEffectAt(boost, level);
@@ -420,7 +319,6 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   into.boss_pct += aimed.boss_pct();
   into.normal_pct += aimed.normal_pct();
   into.crit_rate += aimed.crit_rate();
-  // These two don't add up, for the usual reasons.
   into.ied = CombineIgnoredDefense(into.ied, aimed.ied_pct());
   into.final_dmg_pct =
       (1.0 + into.final_dmg_pct) * (1.0 + aimed.final_dmg_pct()) - 1.0;
@@ -429,21 +327,16 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   into.buff_effect = EffectAt(
       into.buff_effect,
       EffectAt(boost.buff_effect(), boost.buff_effect_per_level(), level), 2);
-  // A separate field from the other seven because it applies to the burn the
-  // skill leaves, not to the swing. See SkillBoost.
   into.dot_skill_pct +=
       boost.dot_skill_pct() + boost.dot_skill_pct_per_level() * (level - 1);
   into.dot_duration_seconds += boost.dot_duration_seconds();
   into.finish_skill_pct += boost.finish_skill_pct() +
                            boost.finish_skill_pct_per_level() * (level - 1);
-  // This multiplies rather than adds, so two would compound. Nothing grants
-  // two; multiplying is what the lever means.
   if (boost.final_attack_chance_mult() > 0.0) {
     into.final_attack_chance_mult *= boost.final_attack_chance_mult();
   }
-  // Extra hits the boost gives that skill. Each is read at the granting skill's
-  // level here. The swing they join is read at its own level, so a per-level
-  // ladder left on them would be applied twice.
+  // Bake granting skill's level into base and clear per_level so the target
+  // swing doesn't re-apply it at its own level.
   for (const SwingHit& hit : boost.extra_hit()) {
     SwingHit landed = hit;
     *landed.mutable_base() = EffectAt(hit.base(), hit.per_level(), level);
@@ -453,20 +346,13 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
   }
 }
 
-// Records the bonuses a list of boosts gives to other skills by name. This is
-// kept out of AddEffect, which only sees levers: the target skill is named on
-// the boost. Both a skill's own boosts and its buff's boosts come through here.
 void AddSkillBonuses(
     const google::protobuf::RepeatedPtrField<SkillBoost>& boosts, int level,
     const std::string& from, PassiveTotals& totals) {
   for (const SkillBoost& boost : boosts) {
-    // The boost gives nothing until the granting skill reaches its
-    // SkillBoost.min_level.
     if (level < boost.min_level()) {
       continue;
     }
-    // A form is a separate swing, and the fight looks up its entry by the name
-    // it swings under, so a boost reaching it is stored under that name too.
     for (const std::string& name :
          BoostTargetNames(boost, totals.boost_heirs)) {
       AddSkillBonus(boost, level, from, totals.skill_bonus[name]);
@@ -474,9 +360,6 @@ void AddSkillBonuses(
   }
 }
 
-// Records the wound a skill gives to the swings that apply it. It is read from
-// the skill that states it, like a boost: Assassinate and Sonic Blow don't
-// mention it, and neither applies one until Trickblade is learned.
 void AddWoundSources(const Skill& skill, PassiveTotals& totals) {
   const Wound& wound = skill.wound();
   if (wound.max_stacks() <= 0) {
@@ -490,9 +373,7 @@ void AddWoundSources(const Skill& skill, PassiveTotals& totals) {
   }
 }
 
-// For each exclusive group, the best value of each lever and which skill gives
-// it. It is built from everything the character and party have before anything
-// is added, because a group is settled among all its members at once.
+// Tracks best lever value per exclusive_group across character and party.
 class ExclusiveBest {
  public:
   void Consider(const Skill& skill, const SkillEffect& effect) {
@@ -509,16 +390,13 @@ class ExclusiveBest {
       }
       double value = effect.GetReflection()->GetDouble(effect, field);
       Claim& claim = group[field->number()];
-      // A tie goes to the one read first, in catalog order, so two members
-      // giving the same value only pay once.
+      // Tie goes to the first skill in catalog order so duplicates pay once.
       if (claim.source.empty() || value > claim.value) {
         claim = Claim{value, skill.name()};
       }
     }
   }
 
-  // `effect` minus every lever another member of its group gives more of.
-  // Skills in no group are unchanged, and that is nearly all of them.
   SkillEffect Thin(const Skill& skill, const SkillEffect& effect) const {
     std::map<std::string, std::map<int, Claim>>::const_iterator group =
         best_.find(skill.exclusive_group());
@@ -544,7 +422,6 @@ class ExclusiveBest {
     double value = 0.0;
     std::string source;
   };
-  // Keyed by group, then by the lever's field number.
   std::map<std::string, std::map<int, Claim>> best_;
 };
 
@@ -553,8 +430,6 @@ void AddPassive(const Skill& skill, int level, EquipType weapon,
   SkillEffect granted = exclusive.Thin(skill, SkillEffectAt(skill, level));
   if (DealsDamage(skill.kind())) {
     AddEffect(WithoutSwingLevers(granted), totals);
-    // The part of an attack skill that stays with the character rather than the
-    // swing. See Skill.passive.
     AddEffect(PassiveEffectAt(skill, level), totals);
   } else {
     AddEffect(granted, totals);
@@ -566,17 +441,12 @@ void AddPassive(const Skill& skill, int level, EquipType weapon,
   AddFreezeStacks(skill, granted, totals);
   AddScar(granted, totals);
   AddDotCount(skill, totals);
-  // A burn on a passive belongs to the character: the poison stays on the claw,
-  // so everything they hit gets it. Burns on attacks and summons are read where
-  // those are built.
   if (skill.kind() == SKILL_KIND_PASSIVE &&
       skill.dot().interval_seconds() > 0.0) {
     totals.dots.push_back(CharacterDot{skill.dot(), level, skill.name()});
   }
   AddMesoExplosion(skill, granted, level, totals);
   totals.combo_orbs = std::max(totals.combo_orbs, ComboOrbsAt(skill, level));
-  // A weapon bonus is a second set of the same levers for some of the weapons
-  // the skill accepts. It is read at level 1 because it is always flat.
   for (const WeaponBonus& bonus : skill.weapon_bonus()) {
     if (bonus.required_equip_type_size() > 0 &&
         ListAllowsWeapon(bonus.required_equip_type(), weapon)) {
@@ -586,9 +456,6 @@ void AddPassive(const Skill& skill, int level, EquipType weapon,
   }
 }
 
-// Turns the value of one line of a thrown meso into the value of a whole one,
-// now that Meso Mastery's points are known. Meso Explosion is not a swing, so
-// boosts aimed at it are applied here.
 void FoldMesoExplosion(PassiveTotals& totals) {
   FinalAttackSource& meso = totals.meso_strike;
   if (meso.damage_pct <= 0.0) {
@@ -608,8 +475,6 @@ void FoldMesoExplosion(PassiveTotals& totals) {
   meso.normal_skill_pct *= totals.meso_lines;
 }
 
-// Gives each extra hit one skill hands another the final damage aimed at the
-// giver. Run once every skill and buff is read, like the fold below.
 void FoldGivenHitBoosts(PassiveTotals& totals) {
   for (std::pair<const std::string, SkillBonus>& entry : totals.skill_bonus) {
     SkillBonus& bonus = entry.second;
@@ -628,9 +493,6 @@ void FoldGivenHitBoosts(PassiveTotals& totals) {
   }
 }
 
-// Gives each Final Attack the boosts aimed at the skill that triggers it. This
-// runs after all skills are read, because the granting skill may be read after
-// the one carrying the Final Attack.
 void FoldFinalAttackBoosts(PassiveTotals& totals) {
   for (FinalAttackSource& source : totals.final_attacks) {
     std::map<std::string, SkillBonus>::const_iterator boost =
@@ -638,9 +500,8 @@ void FoldFinalAttackBoosts(PassiveTotals& totals) {
     if (source.skill_name.empty() || boost == totals.skill_bonus.end()) {
       continue;
     }
-    // Scaled last so a doubling includes every additive source before it. It
-    // may go past 100%: RolledFinalAttack lands that many hits outright and
-    // rolls for the remainder.
+    // Multiplier applies after additive boosts; values > 1.0 land guaranteed
+    // extra hits plus a roll for the remainder.
     source.chance = (source.chance + boost->second.final_attack_chance) *
                     boost->second.final_attack_chance_mult;
     source.damage_bonus_pct += boost->second.damage_pct;
@@ -649,9 +510,6 @@ void FoldFinalAttackBoosts(PassiveTotals& totals) {
     source.final_dmg_pct =
         (1.0 + source.final_dmg_pct) * (1.0 + boost->second.final_dmg_pct) -
         1.0;
-    // Points on the hit's own multiplier, like GMS's "Night Lord's Mark Damage:
-    // +100% points". Only when the owning skill isn't also swung; otherwise the
-    // points already apply to that swing.
     if (!source.owner_swings) {
       source.damage_pct += boost->second.skill_pct;
       source.extra_pct += boost->second.final_attack_extra_pct;
@@ -659,25 +517,18 @@ void FoldFinalAttackBoosts(PassiveTotals& totals) {
   }
 }
 
-// Finalises the scar. With nothing to leave a scar, reading one is worthless: a
-// character with Chance Attack but no Scarring Sword has half the mechanism,
-// and half is worth nothing.
 void FoldScar(PassiveTotals& totals) {
   if (totals.scar.chance <= 0.0 || totals.scar.seconds <= 0.0) {
     totals.scar = Scar{};
   }
 }
 
-// Finalises the burn bonus by the same rule: a rate per burn with nothing
-// counting burns gives nothing.
 void FoldEnemyCondition(PassiveTotals& totals) {
   if (totals.condition.dot_count_cap <= 0) {
     totals.condition.final_dmg_pct_per_dot = 0.0;
   }
 }
 
-// Finalises the freeze stacks. A cap raised by a buff deepens Freezing Crush's
-// stacks, so it only counts when the character has Freezing Crush.
 void FoldFreezeStacks(PassiveTotals& totals) {
   if (totals.freeze.cap <= 0) {
     totals.freeze = FreezeStacks{};
@@ -687,45 +538,29 @@ void FoldFreezeStacks(PassiveTotals& totals) {
 }
 
 void FoldComboOrbs(PassiveTotals& totals) {
-  // The ring is worth its orb count, and a gain raises the whole ring, so it
-  // multiplies once here rather than wherever each lever is read.
   double ring = totals.combo_orbs * (1.0 + totals.combo_orb_gain_pct);
   totals.attack += WholeValue(totals.attack_per_combo_orb * ring);
   totals.boss_pct += totals.boss_pct_per_combo_orb * ring;
   totals.def_grant += WholeValue(totals.def_per_combo_orb * ring);
-  // Orbs granted only for final damage join the ring for that one lever, and a
-  // gain raises them like the rest. Sword Illusion detonates six Combo Orbs,
-  // whatever each one is worth at the time.
   double lit = (totals.combo_orbs + totals.final_dmg_combo_orbs) *
                (1.0 + totals.combo_orb_gain_pct);
   double orbs = totals.final_dmg_pct_per_combo_orb * lit;
   totals.final_dmg_pct = (1.0 + totals.final_dmg_pct) * (1.0 + orbs) - 1.0;
 }
 
-// Whether `skill` has a timed buff, one that lasts a while rather than forever.
-// See Skill.buff.
 bool GrantsBuff(const Skill& skill) {
   return LongestBuffDuration(skill.buff()) > 0.0;
 }
 
-// Whether this character gets anything from `skill`: it is in their book, they
-// hold the gear it needs, and they have a level in it. It is checked both when
-// adding the skill and when letting it supersede another, because a skill that
-// grants nothing must not replace anything. Missing gear stops the effect, not
-// the skill.
 bool GrantsAnything(const CharacterInstance& character, const Skill& skill,
                     int bonus, Activity activity) {
-  // A common node belongs to no advancement, so this asks which books the
-  // character holds rather than checking the advancement directly.
   return character.HoldsSkillFrom(skill, activity) &&
          SkillGearMet(character, skill, activity) &&
          EffectiveSkillLevel(character, skill, bonus, activity) > 0;
 }
 
-// Whether a grant that reaches one member reaches this one. It goes to the
-// first name in the roster that isn't the caster's, so every client picks the
-// same member without having to agree. Two members with the same name would
-// both get it, since a name is all a seated ally carries.
+// Single-target party grant goes to the lexicographically first non-caster so
+// every client picks the same member deterministically.
 bool ReachesThisMember(const CharacterInstance& character,
                        const AllyGrant& grant,
                        absl::Span<const CharacterInstance> allies) {
@@ -1402,14 +1237,7 @@ int FoldPercent(int flat, double pct) {
 
 }  // namespace
 
-// The levers an attack keeps for its own swing rather than giving to the
-// character. They are removed here and read back in OffenseStatsFor for the
-// skill being swung, so Gungnir's Descent ignores 30% on its own hit and Dark
-// Impale a moment later does not.
-//
-// Only swings keep them. GMS lists these on a summon only under "[Passive
-// Effects]", meaning they go to the character. That is why Arrow Illusion's
-// ignored defence goes to the Marksman rather than the decoy.
+// Must stay in sync with SwingLeversOf below.
 SkillEffect WithoutSwingLevers(const SkillEffect& effect) {
   SkillEffect kept = effect;
   kept.clear_ied_pct();
@@ -1426,9 +1254,6 @@ SkillEffect WithoutSwingLevers(const SkillEffect& effect) {
   return kept;
 }
 
-// The swing-only levers, for the skill page, which lists them separately so a
-// player sees which numbers apply only to that swing. It sits next to
-// WithoutSwingLevers because both must name the same levers.
 SkillEffect SwingLeversOf(const SkillEffect& effect) {
   SkillEffect swing;
   swing.set_ied_pct(effect.ied_pct());
@@ -1611,9 +1436,7 @@ std::vector<AllyGrant> AllyBuffsFor(
 
 namespace {
 
-// The HP and MP pools. A worn percentage adds to what skills grant instead of
-// compounding, since both are shares of the same pool. A pendant is not worth
-// more for being worn alongside Hyper Body.
+// Worn %HP/%MP adds to skills' share rather than compounding.
 void AddPools(int level, const AllocatedStats& allocated,
               const EquipStats& equipped, const PassiveTotals& passives,
               DerivedStats& stats) {
@@ -1627,10 +1450,6 @@ void AddPools(int level, const AllocatedStats& allocated,
                   passives.max_mp_pct + equipped.max_mp_pct() / 100.0);
 }
 
-// Base DEF reads the total stats, not just the allocation, since a ring's LUK
-// and a passive's LUK give the same DEF. The percentage then applies to the
-// whole pile, as for HP. It can be negative: Reckless Hunt trades DEF for
-// attack.
 void AddDefense(const AllocatedStats& allocated, const EquipStats& equipped,
                 const PassiveTotals& passives, DerivedStats& stats) {
   int str = allocated.str() + equipped.str() + passives.str;
@@ -1642,9 +1461,6 @@ void AddDefense(const AllocatedStats& allocated, const EquipStats& equipped,
                           passives.def_factor - 1.0);
 }
 
-// A regeneration pulse gives one more helping per whole step of INT. The
-// helping grows but the interval does not. It uses the character's total INT,
-// so a ring's INT counts the same as AP.
 void AddRegenPulses(const AllocatedStats& allocated, const EquipStats& equipped,
                     const PassiveTotals& passives, DerivedStats& stats) {
   int total_int = allocated.int_() + equipped.int_() + passives.int_;
@@ -1659,43 +1475,29 @@ void AddRegenPulses(const AllocatedStats& allocated, const EquipStats& equipped,
   }
 }
 
-// The character's drop and meso rates: what their gear gives, plus the two
-// potions that raise them past what gear alone can reach.
 void AddDropAndMesoRates(const CharacterInstance& character,
                          const EquipStats& equipped, Activity preset,
                          DerivedStats& stats) {
-  // The worn share is in whole percents and the granted share is a fraction.
-  // They add up, like boss damage in OffenseStatsFor.
   stats.item_drop_pct += equipped.item_drop_rate() / 100.0;
-  // Meso doesn't: the worn share has its own cap, so it is kept apart until
-  // MesoBonus combines the two.
   stats.equip_meso_pct += equipped.meso_rate() / 100.0;
-  // The Wealth Acquisition Potion does three things: a meso share past the
-  // equipment cap, the same share of drop rate, and a multiplier on the meso
-  // from both. It works only when farming, not in boss fights.
   if (preset == Activity::kFarming &&
       character.ConsumableInEffect(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
     stats.meso_pct += kWealthPotionMesoPct;
     stats.item_drop_pct += kWealthPotionDropPct;
     stats.meso_final_mult *= kWealthPotionMesoMult;
   }
-  // The Extreme Green Potion is the boss-fight counterpart: attack speed stages
-  // that work only in boss fights and can pass the soft cap.
   if (preset == Activity::kBossing &&
       character.ConsumableInEffect(CONSUMABLE_TYPE_EXTREME_GREEN_POTION)) {
     stats.uncapped_attack_speed_bonus += kGreenPotionAttackSpeed;
   }
-  // A familiar's boss drop line, which only one summoned familiar can give.
-  // Read from the Drop preset, as the roll's gear is (see DropRollRate).
   if (preset == Activity::kBossing && character.familiars_boost_boss_drops()) {
     stats.item_drop_pct += kFamiliarBossDropPct;
   }
   stats.item_drop_pct = std::min(stats.item_drop_pct, kItemDropCap);
 }
 
-// A maxed Sacred Symbol's EXP, and a Grand one's EXP, meso and drop rate at
-// every level. Boss damage waits for the boss; see SymbolBossDamagePct. Meso
-// goes outside the equipment cap, which holds potential lines.
+// Grand symbol meso goes outside equip_meso_pct's cap; boss damage waits for
+// SymbolBossDamagePct.
 void AddSymbolRates(const CharacterInstance& character, StatPreset gear,
                     DerivedStats& stats) {
   for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
