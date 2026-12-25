@@ -251,9 +251,6 @@ class TuiController {
   const BossRun* boss_run() const {
     return boss_run_.get();
   }
-  const ContinuePrompt& boss_result_prompt() const {
-    return boss_result_prompt_;
-  }
   // Shows that card at launch, before the player does anything, so they see
   // what they earned before the game. A report not worth a card shows nothing.
   void OpenOfflineReport(OfflineReport report);
@@ -308,11 +305,6 @@ class TuiController {
   Screen screen() const {
     return screen_;
   }
-  // What the Multi-Sell screen has selected. The screen owns the selection;
-  // this lets a caller read it without going through the panel.
-  const SaleBasket& multi_sell_basket() const {
-    return panels_.multi_sell.basket();
-  }
   // The item an upgrade screen is working on, read live. nullptr on any other
   // screen, and on kStarForceResult, where the item may be destroyed.
   const EquipInstance* upgrade_item() const;
@@ -325,11 +317,6 @@ class TuiController {
   // opens on the preset in use, so by default this is what the character is
   // wearing.
   StatPreset ComparisonPreset() const;
-  // What the player already wears in the slot the inspected item would fill,
-  // for the card beside it. nullptr when there is nothing to compare.
-  const EquipTabItem* inspect_comparison() const;
-  const EquipTabItem* player_item_comparison() const;
-  const EquipInstance* WornForComparison(const EquipPrototype& proto) const;
   // Every slot the open inspect screen's item could go in and what the player
   // wears in each, for the Equipped card and its tab bar. One slot for
   // everything except rings and pendants; empty on a screen with nothing to

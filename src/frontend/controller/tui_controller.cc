@@ -727,16 +727,6 @@ StatPreset TuiController::ComparisonPreset() const {
   return panels_.equipped.gear_preset();
 }
 
-const EquipInstance* TuiController::WornForComparison(
-    const EquipPrototype& proto) const {
-  EquipSlot slot = ComparisonSlot(
-      proto, state_.character.SlotToFill(proto, ComparisonPreset()));
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return nullptr;
-  }
-  return state_.character.WornAt(ComparisonPreset(), slot);
-}
-
 EquipSlot TuiController::ComparisonSlot(const EquipPrototype& proto,
                                         EquipSlot fallback) const {
   std::vector<EquipSlot> family = SlotFamily(proto.equip_slot());
@@ -998,38 +988,8 @@ std::optional<int64_t> TuiController::inspect_delta() const {
 }
 
 std::optional<int64_t> TuiController::player_item_delta() const {
-  // Priced into the slot the member wears it in, which is the slot this
-  // screen's card opens on; see player_item_comparison.
   return CombatPowerDelta(panels_.player_inspect.selected_item(),
                           panels_.player_inspect.selected_slot());
-}
-
-// A second copy of a worn ring compares against the worn one, which is what
-// Equip would swap it for.
-const EquipTabItem* TuiController::inspect_comparison() const {
-  // An item already worn is itself the comparison, so there is nothing to
-  // compare it with.
-  if (subject_.equipped()) {
-    return nullptr;
-  }
-  const EquipTabItem* item = inspect_item();
-  if (item == nullptr) {
-    return nullptr;
-  }
-  return WornForComparison(item->prototype());
-}
-
-// The viewer's own item in the slot the member's cursor is on. By slot rather
-// than by what it would replace: the member's gear isn't moving, and the viewer
-// wants to know what they wear in the same slot.
-const EquipTabItem* TuiController::player_item_comparison() const {
-  const EquipInstance* theirs = panels_.player_inspect.selected_item();
-  EquipSlot slot = panels_.player_inspect.selected_slot();
-  if (theirs == nullptr || slot == EQUIP_SLOT_UNSPECIFIED) {
-    return nullptr;
-  }
-  return state_.character.WornAt(ComparisonPreset(),
-                                 ComparisonSlot(theirs->prototype(), slot));
 }
 
 // Keys on the main view, after every screen above it has had a chance. Back
