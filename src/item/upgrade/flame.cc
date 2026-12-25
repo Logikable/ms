@@ -57,48 +57,62 @@ int WeaponBaseMagicAttack(const EquipPrototype& proto) {
   return matt > 0 ? matt : proto.base_stats().attack();
 }
 
-struct PairFields {
-  int (EquipStats::*get)() const;
-  void (EquipStats::*set)(int32_t);
-};
-
-// The fields a stat line raises; one for a single stat, two for a pair.
-std::vector<PairFields> StatFields(FlameStat stat) {
-  const PairFields str = {&EquipStats::str, &EquipStats::set_str};
-  const PairFields dex = {&EquipStats::dex, &EquipStats::set_dex};
-  const PairFields int_ = {&EquipStats::int_, &EquipStats::set_int_};
-  const PairFields luk = {&EquipStats::luk, &EquipStats::set_luk};
+void AddFlameStat(EquipStats& stats, FlameStat stat, int value) {
+  auto add_str = [&] { stats.set_str(stats.str() + value); };
+  auto add_dex = [&] { stats.set_dex(stats.dex() + value); };
+  auto add_int = [&] { stats.set_int_(stats.int_() + value); };
+  auto add_luk = [&] { stats.set_luk(stats.luk() + value); };
   switch (stat) {
     case FLAME_STAT_STR:
-      return {str};
+      add_str();
+      break;
     case FLAME_STAT_DEX:
-      return {dex};
+      add_dex();
+      break;
     case FLAME_STAT_INT:
-      return {int_};
+      add_int();
+      break;
     case FLAME_STAT_LUK:
-      return {luk};
+      add_luk();
+      break;
     case FLAME_STAT_STR_DEX:
-      return {str, dex};
+      add_str();
+      add_dex();
+      break;
     case FLAME_STAT_STR_INT:
-      return {str, int_};
+      add_str();
+      add_int();
+      break;
     case FLAME_STAT_STR_LUK:
-      return {str, luk};
+      add_str();
+      add_luk();
+      break;
     case FLAME_STAT_DEX_INT:
-      return {dex, int_};
+      add_dex();
+      add_int();
+      break;
     case FLAME_STAT_DEX_LUK:
-      return {dex, luk};
+      add_dex();
+      add_luk();
+      break;
     case FLAME_STAT_INT_LUK:
-      return {int_, luk};
+      add_int();
+      add_luk();
+      break;
     case FLAME_STAT_MAX_HP:
-      return {{&EquipStats::max_hp, &EquipStats::set_max_hp}};
+      stats.set_max_hp(stats.max_hp() + value);
+      break;
     case FLAME_STAT_ATTACK:
-      return {{&EquipStats::attack, &EquipStats::set_attack}};
+      stats.set_attack(stats.attack() + value);
+      break;
     case FLAME_STAT_MAGIC_ATTACK:
-      return {{&EquipStats::magic_attack, &EquipStats::set_magic_attack}};
+      stats.set_magic_attack(stats.magic_attack() + value);
+      break;
     case FLAME_STAT_BOSS_DAMAGE:
-      return {{&EquipStats::boss_damage, &EquipStats::set_boss_damage}};
+      stats.set_boss_damage(stats.boss_damage() + value);
+      break;
     default:
-      return {};
+      break;
   }
 }
 
@@ -220,10 +234,7 @@ int FlameLineValue(const FlameLine& line, const EquipPrototype& proto) {
 EquipStats FlameStats(const FlameLines& lines, const EquipPrototype& proto) {
   EquipStats stats;
   for (const FlameLine& line : lines) {
-    const int value = FlameLineValue(line, proto);
-    for (const PairFields& field : StatFields(line.stat())) {
-      (stats.*field.set)((stats.*field.get)() + value);
-    }
+    AddFlameStat(stats, line.stat(), FlameLineValue(line, proto));
   }
   return stats;
 }
