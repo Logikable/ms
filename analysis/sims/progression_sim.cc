@@ -21,14 +21,13 @@
  *
  * The player opens the game a handful of times a day, less often as the climb
  * slows (see LooksPerDay), and the character farms the whole time.
- * `--attention=0` has the player act at every level instead.
  *
  * Three sections, each behind its own flag:
  *
  *   --playtime  how long each branch takes to each level, and what it
  *               earned on the way.
  *   --ledger    where the meso went and what the character has to show
- *               for it; --buffs picks off, rent or buy for potions.
+ *               for it.
  *   --boss_report
  *               the level and playtime of each fight's first clear, and
  *               how far the branches that never won got. Read it with
@@ -48,7 +47,6 @@
  *   bazelisk run //analysis/sims:progression_sim -- --total_days=30 --runs=3
  */
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -160,74 +158,21 @@
 ABSL_FLAG(bool, exact, false,
           "Take none of the speed cuts that trade accuracy for time: the "
           "baseline every cut is checked against, within 5%.");
-ABSL_FLAG(double, step, 0.5,
-          "Seconds the fight is advanced by per tick. Comfortably finer than a "
-          "swing (0.66s) or a mob hit (1.5s), which is all the resolution the "
-          "climb needs: against 0.1s the playtimes move by under 2% and the "
-          "sweep takes a third as long.");
-ABSL_FLAG(int, settle_beats, 4,
-          "Respawns a map is played for before its rate is measured, so the "
-          "full map's opening burst isn't counted.");
-ABSL_FLAG(double, measure_seconds, 120.0,
-          "Game seconds a map's rate is measured over once it has settled: one "
-          "cycle of the usual 120s cooldown, about 16 respawns (32 under the "
-          "Wild Totem).");
-ABSL_FLAG(double, give_up_hours, 2000.0,
-          "Playtime after which a branch is written off as stuck.");
 ABSL_FLAG(bool, detail, false,
           "Also print the map and the weapon each level was spent on.");
 // Fixes the random stream, so a real change isn't hidden in roll noise. Change
 // it to see how much of a number is the seed.
 ABSL_FLAG(int, seed, 20260813, "The random stream every climb draws from.");
 ABSL_FLAG(bool, playtime, true, "Print how long the climb takes.");
-ABSL_FLAG(std::string, buffs, "auto",
-          "What the player does about the potions: auto (on when they pay, "
-          "bought when the horizon says they pay twice over), off, rent or "
-          "buy.");
 ABSL_FLAG(bool, ledger, true,
           "Print what the climb spent and what it is wearing at the cap.");
-ABSL_FLAG(int, star_ceiling, ms::kMaxStarForce,
-          "A star the shopper will not go past whatever its arithmetic says. "
-          "Here so one run can be pinned against another: the shopper decides "
-          "where to stop by price, and stops well short of this.");
-ABSL_FLAG(int, cube_samples, ms::kCubeSamples,
-          "Rolls each cube and flame run's stopping rule is solved from. Few "
-          "price a run near the best of them, far below what it takes.");
-ABSL_FLAG(bool, cubes, true,
-          "Whether the shopper cubes. Off is the counterfactual: the same "
-          "climb with every cube's meso left for the stars.");
-ABSL_FLAG(bool, flames, true,
-          "Whether the shopper uses Rebirth Flames. Off is the counterfactual, "
-          "as --cubes is.");
-ABSL_FLAG(bool, hold_dropped_scrolls, false,
-          "Whether a boss-gear slot a dropped scroll fits is left open for one "
-          "once a fight cleared drops it, instead of traced. Its stars wait "
-          "with it.");
-ABSL_FLAG(bool, familiars, true,
-          "Whether the player levels, summons and cubes familiars. Off is the "
-          "counterfactual, as --cubes is.");
-ABSL_FLAG(int, scroll_rate, 100,
-          "Success rate of the scrolls bought, as a whole percent. A lower "
-          "rate pays more per slot it lands and wastes the rest, which on a "
-          "drop-only piece is a slot nothing gets back.");
-ABSL_FLAG(bool, clean_slates, true,
-          "Whether the shopper may grind a slot at a lower rate, a Clean Slate "
-          "giving back each failure. Off is the counterfactual: --scroll_rate "
-          "alone.");
 ABSL_FLAG(bool, endgame, true,
           "Print what the days after the cap add up to: the best money map "
           "farmed and the dailies run, with the purse still spending.");
-ABSL_FLAG(bool, alts, true,
-          "Level alts for their link skills once the main reaches the Link "
-          "Skills level, whenever one pays for the farming hours it costs.");
-ABSL_FLAG(double, endgame_days, 7.0,
-          "Days played at the cap for the endgame section.");
 ABSL_FLAG(double, total_days, 120.0,
           "Stop every branch this many days after it started -- the climb and "
           "the days after the cap are one budget, which is what makes a fight "
-          "nobody beats a wall rather than a run that stopped short. 0 leaves "
-          "--give_up_hours and --endgame_days to say where each half stops on "
-          "its own.");
+          "nobody beats a wall rather than a run that stopped short.");
 ABSL_FLAG(bool, drop_use, false,
           "Print, for every boss drop, what dropped and what was used while it "
           "still mattered, over every run, against its drop rate.");
@@ -235,18 +180,6 @@ ABSL_FLAG(bool, boss_report, true,
           "Print where each fight falls across the branches: the level of the "
           "first clear, the clock at it, and how far the branches that never "
           "won it got.");
-ABSL_FLAG(bool, dailies, true,
-          "Run each unlocked boss once a day, on the climb and after it. A "
-          "run that misses the limit pays nothing and still costs the whole "
-          "of it, which is what trying too early spends.");
-ABSL_FLAG(double, attention, 1.0,
-          "Scales how often the player opens the game. 1 is the table in "
-          "LooksPerDay; a larger number is a more attentive player, and 0 "
-          "puts them there at every level, which is what this sim used to "
-          "assume.");
-ABSL_FLAG(bool, wall_times, false,
-          "Print each climb's own running time to stderr, split at the cap, "
-          "for finding the climb a sweep waits on.");
 ABSL_FLAG(int, runs, 1,
           "Climbs per branch, each on its own seed. Drops are rolled, so one "
           "climb says almost nothing about whether a set completes.");
@@ -257,11 +190,6 @@ ABSL_FLAG(int, checkpoint_at, 0,
           "binary that wrote it and thrown away by any other, so a checkpoint "
           "cannot outlive the change it was cut through -- which also means "
           "the first run after a build climbs the whole way.");
-ABSL_FLAG(std::string, ability_rank, "legendary",
-          "The Inner Ability rank a character rolls up to before they hold "
-          "any line through a reset. A lock buys nothing while what they are "
-          "short of is a rank, and the ladder to Legendary costs more honor "
-          "than a climb to the cap is paid.");
 ABSL_FLAG(std::vector<std::string>, potential_levels,
           std::vector<std::string>({"140", "170", "200", "230", "260"}),
           "Levels at which to record every worn piece's main and bonus "
@@ -283,18 +211,22 @@ ABSL_FLAG(std::string, branch, "",
           "free -- so name one when one is the question.");
 ABSL_FLAG(int, threads, 0,
           "Cap ParallelFor worker pool size (0 = hardware_concurrency).");
-ABSL_FLAG(bool, sixth_job_only, false,
-          "When --branch is empty, climb only branches with 6th job written.");
 
 namespace ms {
 namespace {
 
-// How a map's rate is measured; see MeasureYield. `seconds` is in game seconds,
-// stretched by GameSpeedFactor on the way in.
-struct ProbeWindow {
-  int settle_beats = 4;
-  double seconds = 120.0;
-};
+// Seconds a fight is advanced by per tick: finer than a swing (0.66s) or a mob
+// hit (1.5s). Against 0.1s the playtimes move by under 2% and the sweep takes a
+// third as long.
+constexpr double kStep = 0.5;
+
+// Respawns a map is played for before its rate is measured, so the full map's
+// opening burst isn't counted.
+constexpr int kSettleBeats = 4;
+
+// Game seconds a map's rate is then measured over, stretched by
+// GameSpeedFactor: one cycle of the usual 120s cooldown.
+constexpr double kMeasureSeconds = 120.0;
 
 // Levels the table reports running totals at: every tenth up to 140, where the
 // SP schedule ends, then every twentieth, and the 6th job's level last.
@@ -304,17 +236,9 @@ constexpr int kMilestones[] = {
     270, 280, 290, 300};
 constexpr int kNumMilestones = sizeof(kMilestones) / sizeof(kMilestones[0]);
 
-// The rank a character rerolls the ability up to before locking anything.
-AbilityRank AbilityRankWanted() {
-  const std::string& named = absl::GetFlag(FLAGS_ability_rank);
-  AbilityRank rank = ABILITY_RANK_UNSPECIFIED;
-  if (!AbilityRank_Parse("ABILITY_RANK_" + absl::AsciiStrToUpper(named),
-                         &rank) ||
-      rank == ABILITY_RANK_UNSPECIFIED) {
-    LOG(FATAL) << "Unknown --ability_rank '" << named << "'";
-  }
-  return rank;
-}
+// The rank a character rerolls the ability up to before locking anything: a
+// lock buys nothing while what they are short of is a rank.
+constexpr AbilityRank kAbilityRankWanted = ABILITY_RANK_LEGENDARY;
 
 // Spends everything the last level gave.
 void SpendPoints(CharacterInstance& character) {
@@ -617,23 +541,23 @@ struct Yield {
 // at: the opening respawns go unmeasured, since a full map pays a burst no
 // steady farm sees. The rate holds until the level or map changes, so the
 // climb measures once and awards a whole stretch, giving up HP drift within it.
-Yield MeasureYield(const GameState& state, const CombatParams& params,
-                   const ProbeWindow& window, double step) {
+Yield MeasureYield(const GameState& state, const CombatParams& params) {
   Yield yield;
   yield.kills_per_second.assign(params.types.size(), 0.0);
   if (!params.active || params.types.empty()) {
     yield.died = true;
     return yield;
   }
-  const double settle = window.settle_beats * params.respawn_seconds;
-  const double measure = std::max(
-      step, window.seconds * GameSpeedFactor(state.character.proto().level()));
+  const double settle = kSettleBeats * params.respawn_seconds;
+  const double measure =
+      std::max(kStep, kMeasureSeconds *
+                          GameSpeedFactor(state.character.proto().level()));
   std::vector<int64_t> total(params.types.size(), 0);
   double exp = 0.0;
   double measured = 0.0;
   CombatSim sim;
-  for (double elapsed = 0.0; measured < measure; elapsed += step) {
-    sim.Advance(params, step);
+  for (double elapsed = 0.0; measured < measure; elapsed += kStep) {
+    sim.Advance(params, kStep);
     if (sim.view().died_this_step) {
       yield.died = true;
       return yield;
@@ -641,7 +565,7 @@ Yield MeasureYield(const GameState& state, const CombatParams& params,
     if (elapsed < settle) {
       continue;
     }
-    measured += step;
+    measured += kStep;
     const std::vector<int64_t>& kills = sim.view().kills_this_step;
     for (std::size_t i = 0; i < params.types.size(); ++i) {
       total[i] += kills[i];
@@ -669,13 +593,13 @@ struct Probe {
 // CombatParams rather than AdvanceCombat, so the probe costs no EXP, meso or
 // HP.
 Probe ProbeMap(const GameState& state, const DropBasis& basis,
-               const std::string& map, const ProbeWindow& window, double step,
+               const std::string& map,
                const std::vector<EquipSlot>& missing_symbols = {},
                double drop_pct = 0.0) {
   CombatParams params = ComputeCombatParams(state, map);
 
   Probe probe;
-  Yield yield = MeasureYield(state, params, window, step);
+  Yield yield = MeasureYield(state, params);
   if (yield.died) {
     probe.died = true;  // nothing to fight is as bad as unusable
     return probe;
@@ -727,17 +651,16 @@ Probe ProbeMap(const GameState& state, const DropBasis& basis,
 constexpr double kMapLevelsBelow = 30.0;
 constexpr double kMapLevelsAbove = 40.0;
 
-// Moves the character to the map, among those they survive, that pays best for
-// what they're farming. Leaves them where they are if every map kills them,
-// which the give-up clock then catches.
 // How many of the last full probe's best maps a re-pick probes, unless exact.
 // A new item moves the character's rate on every map about alike, so the
 // order rarely changes beyond the top few; a new level re-probes them all.
 constexpr std::size_t kNearMaps = 4;
 
+// Moves the character to the map, among those they survive, that pays best for
+// what they're farming. Leaves them where they are if every map kills them,
+// which the give-up clock then catches.
 void PickMapFor(GameState& state, const std::vector<std::string>& all,
-                const ProbeWindow& window, double step, double power_per_meso,
-                HeldYardstick& held, bool for_meso,
+                double power_per_meso, HeldYardstick& held, bool for_meso,
                 std::vector<std::string>* ranked = nullptr, bool full = true) {
   // ClaimableSymbols only grants Arcane dailies up to HighestSymbolOwned. Fast
   // leveling can jump straight from Arcana to Tenebris/Grandis and miss Esfera
@@ -785,8 +708,7 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   // Each probe only reads the character, so they're played side by side.
   std::vector<Probe> probes(probed.size());
   ParallelFor(static_cast<int>(probed.size()), [&](int i) {
-    probes[i] = ProbeMap(state, basis, *probed[i], window, step,
-                         missing_symbols, drop_pct);
+    probes[i] = ProbeMap(state, basis, *probed[i], missing_symbols, drop_pct);
   });
   std::string best;
   double best_rate = 0.0;
@@ -834,18 +756,16 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
 
 // While climbing: the most EXP per second.
 void PickMap(GameState& state, const std::vector<std::string>& candidates,
-             const ProbeWindow& window, double step, double power_per_meso,
-             HeldYardstick& held, std::vector<std::string>* ranked = nullptr,
-             bool full = true) {
-  PickMapFor(state, candidates, window, step, power_per_meso, held,
+             double power_per_meso, HeldYardstick& held,
+             std::vector<std::string>* ranked = nullptr, bool full = true) {
+  PickMapFor(state, candidates, power_per_meso, held,
              /*for_meso=*/false, ranked, full);
 }
 
 // At the cap, where there's no EXP left to earn: the most meso per second.
 void PickMoneyMap(GameState& state, const std::vector<std::string>& candidates,
-                  const ProbeWindow& window, double step, double power_per_meso,
-                  HeldYardstick& held) {
-  PickMapFor(state, candidates, window, step, power_per_meso, held,
+                  double power_per_meso, HeldYardstick& held) {
+  PickMapFor(state, candidates, power_per_meso, held,
              /*for_meso=*/true);
 }
 
@@ -1086,9 +1006,6 @@ void SpendSolErda(GameState& state, GearShopper& shopper, MatrixChoice& matrix,
 // marginal offer, and after it the purse is empty.
 void SpendOnFamiliars(GameState& state, GearShopper& shopper,
                       const FamiliarPrices& prices, Ledger& ledger) {
-  if (!absl::GetFlag(FLAGS_familiars)) {
-    return;
-  }
   FamiliarSpend spend = SpendFamiliars(
       state, [&shopper](GameState& inner) { return shopper.Power(inner); },
       prices);
@@ -1098,10 +1015,10 @@ void SpendOnFamiliars(GameState& state, GearShopper& shopper,
 }
 
 void Retool(GameState& state, const std::vector<Job>& path, int* taken,
-            const std::vector<std::string>& maps, const ProbeWindow& window,
-            double step, Purse& purse, GearShopper& shopper, WeaponScout& scout,
-            PlanKey& planned, ToggleChoice& toggles, MatrixChoice& matrix,
-            MapChoice& mapped, Ledger& ledger, std::string* ring_memo,
+            const std::vector<std::string>& maps, Purse& purse,
+            GearShopper& shopper, WeaponScout& scout, PlanKey& planned,
+            ToggleChoice& toggles, MatrixChoice& matrix, MapChoice& mapped,
+            Ledger& ledger, std::string* ring_memo,
             const FamiliarPrices& familiar_prices) {
   AdvanceIfReady(state, path, taken, scout);
   SpendPoints(state.character);
@@ -1165,8 +1082,8 @@ void Retool(GameState& state, const std::vector<Job>& path, int* taken,
     const bool full = mapped.level != now_level;
     mapped.level = now_level;
     mapped.worn = std::move(worn);
-    PickMap(state, maps, window, step, shopper.power_per_meso(),
-            shopper.yardstick(), &mapped.ranked, full);
+    PickMap(state, maps, shopper.power_per_meso(), shopper.yardstick(),
+            &mapped.ranked, full);
   }
 }
 
@@ -1829,9 +1746,8 @@ constexpr LookAnchor kAttention[] = {{1, 48.0},  {30, 24.0}, {60, 12.0},
 constexpr int kNumAttention = sizeof(kAttention) / sizeof(kAttention[0]);
 
 double LooksPerDay(int level) {
-  double scale = absl::GetFlag(FLAGS_attention);
   if (kAttention[0].level >= level) {
-    return kAttention[0].per_day * scale;
+    return kAttention[0].per_day;
   }
   for (int i = 1; i < kNumAttention; ++i) {
     if (level > kAttention[i].level) {
@@ -1840,9 +1756,9 @@ double LooksPerDay(int level) {
     const LookAnchor& lo = kAttention[i - 1];
     const LookAnchor& hi = kAttention[i];
     double t = static_cast<double>(level - lo.level) / (hi.level - lo.level);
-    return (lo.per_day + t * (hi.per_day - lo.per_day)) * scale;
+    return lo.per_day + t * (hi.per_day - lo.per_day);
   }
-  return kAttention[kNumAttention - 1].per_day * scale;
+  return kAttention[kNumAttention - 1].per_day;
 }
 
 // When the player next opens the game. One look starts the day and the rest
@@ -1890,29 +1806,6 @@ struct FightState {
 // Everything one run of one branch carries while it plays. Kept together
 // because the two halves, the climb and the days after it, differ only in what
 // they farm for and when they stop.
-// Whether a fight `climb` has cleared drops the item named `name`.
-bool FightsClearedDrop(const Climb& climb, const GameState& state,
-                       const std::string& name) {
-  for (const std::pair<const std::string, BossLog>& entry : climb.bosses) {
-    const BossLog& log = entry.second;
-    std::map<std::string, Boss>::const_iterator boss =
-        state.bosses.find(log.boss);
-    if (log.clears == 0 || boss == state.bosses.end() ||
-        log.difficulty >= boss->second.difficulties_size()) {
-      continue;
-    }
-    for (const MobDrop& drop :
-         boss->second.difficulties(log.difficulty).drops()) {
-      std::map<std::string, ItemPrototype>::const_iterator item =
-          state.items.find(drop.item());
-      if (item != state.items.end() && item->second.name() == name) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 struct Session {
   GameState& state;
   const std::vector<std::string>& maps;
@@ -1929,8 +1822,6 @@ struct Session {
   // The state the current map was chosen in; see MapChoice.
   MapChoice mapped;
   Climb& climb;
-  double step = 0.5;
-  ProbeWindow window;
   // Playtime so far, when the next reset is due, and when the run ends.
   // Permanent purchases are weighed against the end, so it's rewritten when the
   // endgame section takes over.
@@ -2001,29 +1892,10 @@ struct Session {
   int64_t meso_reserve = 0;
 };
 
-// Converts the --buffs flag to a BuffMode.
-BuffMode BuffModeFromFlag() {
-  std::string mode = absl::GetFlag(FLAGS_buffs);
-  if (mode == "off") {
-    return BuffMode::kOff;
-  }
-  if (mode == "rent") {
-    return BuffMode::kRent;
-  }
-  if (mode == "buy") {
-    return BuffMode::kBuy;
-  }
-  if (mode != "auto") {
-    LOG(FATAL) << "--buffs must be auto, off, rent or buy";
-  }
-  return BuffMode::kAuto;
-}
-
 // What the player knows about buffs right now: how much of the run is left, and
 // how often they've been entering fights.
 BuffPolicy BuffPolicyFor(const Session& run) {
   BuffPolicy policy;
-  policy.mode = BuffModeFromFlag();
   policy.seconds_left = std::max(0.0, run.horizon - run.seconds);
   if (run.seconds > 0.0) {
     policy.boss_entries_per_second =
@@ -2071,7 +1943,7 @@ void PlanBuffsFor(Session& run, const CombatParams& params,
     other.respawn_seconds =
         (i == 0 ? kRespawnIntervalSeconds : totems[i - 1]->respawn_seconds) *
         GameSpeedFactor(level);
-    counters[i] = MeasureYield(run.state, other, run.window, run.step);
+    counters[i] = MeasureYield(run.state, other);
     if (!counters[i].died) {
       played[i] = &counters[i];
     }
@@ -2366,24 +2238,23 @@ void SpendHonor(Session& run) {
   // 80-150 days.
   const bool boss_basic =
       AbilityBasicSettled(run.state.character.ability(StatPreset::kSecond),
-                          AbilityRankWanted(), run.bossing_worth);
+                          kAbilityRankWanted, run.bossing_worth);
   const bool farm_basic =
       AbilityBasicSettled(run.state.character.ability(StatPreset::kFirst),
-                          AbilityRankWanted(), run.farming_worth);
+                          kAbilityRankWanted, run.farming_worth);
   if (!boss_basic) {
     run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, AbilityRankWanted(), StatPreset::kSecond, run.bossing_worth);
+        run.state, kAbilityRankWanted, StatPreset::kSecond, run.bossing_worth);
   } else if (!farm_basic) {
     run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, AbilityRankWanted(), StatPreset::kFirst, run.farming_worth);
+        run.state, kAbilityRankWanted, StatPreset::kFirst, run.farming_worth);
   } else {
     run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, AbilityRankWanted(), StatPreset::kSecond, run.bossing_worth);
+        run.state, kAbilityRankWanted, StatPreset::kSecond, run.bossing_worth);
     if (AbilitySettled(run.state.character.ability(StatPreset::kSecond),
-                       AbilityRankWanted(), run.bossing_worth)) {
-      run.climb.ability_honor_spent +=
-          SpendHonorOnAbility(run.state, AbilityRankWanted(),
-                              StatPreset::kFirst, run.farming_worth);
+                       kAbilityRankWanted, run.bossing_worth)) {
+      run.climb.ability_honor_spent += SpendHonorOnAbility(
+          run.state, kAbilityRankWanted, StatPreset::kFirst, run.farming_worth);
     }
   }
 }
@@ -2507,14 +2378,13 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
   return with / without;
 }
 
-// Whether Other Consumables is unlocked, allowed by --buffs, unowned, and off,
+// Whether Other Consumables is unlocked, unowned, and off,
 // so a single fight may rent it on demand.
 bool CanRentOtherConsumables(const GameState& state, int level,
                              const ConsumableInfo** info_out) {
   const ConsumableInfo* info =
       ConsumableInfoFor(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
-  if (info == nullptr || BuffModeFromFlag() == BuffMode::kOff ||
-      level < info->unlock_level ||
+  if (info == nullptr || level < info->unlock_level ||
       state.character.ConsumableOwned(info->type) ||
       state.character.ConsumableActive(info->type)) {
     return false;
@@ -2594,9 +2464,6 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power,
 // whether any was fought. A loss costs only playtime: the daily limit is used
 // by a clear, not an attempt.
 bool TakeOnBosses(Session& run, int level, bool levelled) {
-  if (!absl::GetFlag(FLAGS_dailies)) {
-    return false;
-  }
   if (run.seconds >= run.next_daily) {
     run.next_daily += kDaySeconds;
     for (std::pair<const std::string, FightState>& entry : run.fights) {
@@ -3091,14 +2958,10 @@ bool ResumeClimb(Session& run, ClimbCursor* cursor) {
   return true;
 }
 
-// When the climb gives up, whether or not it reached the cap. Under
-// --total_days the whole run has one budget, and the climb may use all of it.
-double GiveUpAt() {
-  double total = absl::GetFlag(FLAGS_total_days);
-  if (total > 0.0) {
-    return total * kDaySeconds;
-  }
-  return absl::GetFlag(FLAGS_give_up_hours) * 3600.0;
+// Where the run stops, whether or not it reached the cap: the climb and the
+// days after it share one budget.
+double EndOfRun() {
+  return absl::GetFlag(FLAGS_total_days) * kDaySeconds;
 }
 
 constexpr double kSacredRemeasureDays = 7.0;
@@ -3141,10 +3004,9 @@ void Restock(Session& run) {
   CollectSymbols(run.state.character);
   ClaimDailySymbols(run);
   const int64_t buff_unlocks_before = run.climb.ledger.buffs.bought;
-  Retool(run.state, run.path, &run.taken, run.maps, run.window, run.step,
-         run.purse, run.shopper, run.scout, run.planned, run.toggles,
-         run.matrix, run.mapped, run.climb.ledger, &run.ring_memo,
-         FamiliarPricesFor(run));
+  Retool(run.state, run.path, &run.taken, run.maps, run.purse, run.shopper,
+         run.scout, run.planned, run.toggles, run.matrix, run.mapped,
+         run.climb.ledger, &run.ring_memo, FamiliarPricesFor(run));
   if (run.climb.ledger.buffs.bought > buff_unlocks_before) {
     NoteBuffsBought(run);
     for (std::pair<const std::string, FightState>& entry : run.fights) {
@@ -3171,7 +3033,7 @@ void Restock(Session& run) {
 // fight.
 double FarmRate(Session& run, const DropBasis& basis) {
   CombatParams params = ComputeCombatParams(run.state);
-  Yield yield = MeasureYield(run.state, params, run.window, run.step);
+  Yield yield = MeasureYield(run.state, params);
   if (yield.died) {
     return 0.0;
   }
@@ -3560,21 +3422,23 @@ void NoteLevelReached(Session& run, ClimbCursor& cursor, int reached) {
                   HeldWeaponName(run.state.character)};
 }
 
+// Plays the character forward to the level cap, or until the give-up clock runs
+// out.
 void ClimbToCap(Session& run) {
-  double give_up = GiveUpAt();
+  double give_up = EndOfRun();
   run.horizon = give_up;
   ClimbCursor cursor;
   BeginClimb(run, cursor);
   CombatParams params = ComputeCombatParams(run.state);
   while (cursor.level < run.stop_level && run.seconds < give_up) {
     NoteCheckpoint(run, cursor);
-    Yield yield = MeasureYield(run.state, params, run.window, run.step);
+    Yield yield = MeasureYield(run.state, params);
     if (yield.died || yield.exp_per_second <= 0.0) {
       // No map they can survive, or nothing to earn on it. Pick a map again,
       // and if there's still none, let the give-up clock end the run rather
       // than spinning.
-      PickMap(run.state, run.maps, run.window, run.step,
-              run.shopper.power_per_meso(), run.shopper.yardstick());
+      PickMap(run.state, run.maps, run.shopper.power_per_meso(),
+              run.shopper.yardstick());
       CombatParams again = ComputeCombatParams(run.state);
       if (again.encounter == params.encounter) {
         run.seconds = give_up;
@@ -3588,20 +3452,16 @@ void ClimbToCap(Session& run) {
     const Character& proto = run.state.character.proto();
     double to_level =
         (ExpToNextLevel(cursor.level) - proto.exp()) / yield.exp_per_second;
-    double horizon = std::min(std::max(to_level, run.step),
-                              std::max(run.next_look - run.seconds, run.step));
+    double horizon = std::min(std::max(to_level, kStep),
+                              std::max(run.next_look - run.seconds, kStep));
     horizon = std::min(horizon, give_up - run.seconds);
     EarnOver(run, params, yield, horizon, cursor);
 
     int reached = run.state.character.proto().level();
     bool levelled = reached != cursor.level;
-    bool watching = absl::GetFlag(FLAGS_attention) <= 0.0;
     bool looked = false;
-    if (watching ? levelled : run.seconds >= run.next_look) {
-      if (!watching) {
-        run.next_look =
-            NextLook(run.seconds, reached, &run.looks_left, run.rng);
-      }
+    if (run.seconds >= run.next_look) {
+      run.next_look = NextLook(run.seconds, reached, &run.looks_left, run.rng);
       TakeLook(run, params, yield);
       looked = true;
     }
@@ -3614,9 +3474,8 @@ void ClimbToCap(Session& run) {
     // After retooling, so fights use the gear this look bought rather than what
     // the last look left.
     if (looked && TakeOnBosses(run, reached, levelled)) {
-      PickMap(run.state, run.maps, run.window, run.step,
-              run.shopper.power_per_meso(), run.shopper.yardstick(),
-              &run.mapped.ranked, /*full=*/false);
+      PickMap(run.state, run.maps, run.shopper.power_per_meso(),
+              run.shopper.yardstick(), &run.mapped.ranked, /*full=*/false);
     }
     if (looked) {
       params = ComputeCombatParams(run.state);
@@ -3703,8 +3562,8 @@ void RestockAtCap(Session& run, const CombatParams& params,
   int64_t power = PowerNow(run.state);
   if (power >= run.mapped.power * kRemapGrowth) {
     run.mapped.power = power;
-    PickMoneyMap(run.state, run.maps, run.window, run.step,
-                 run.shopper.power_per_meso(), run.shopper.yardstick());
+    PickMoneyMap(run.state, run.maps, run.shopper.power_per_meso(),
+                 run.shopper.yardstick());
   }
   run.climb.money_map = run.state.current_map;
 }
@@ -3733,10 +3592,7 @@ void NoteEndgame(Session& run, double began, int64_t earned_at_cap,
 // is affordable.
 void FarmAtCap(Session& run) {
   double began = run.seconds;
-  double total = absl::GetFlag(FLAGS_total_days);
-  double horizon =
-      total > 0.0 ? total * kDaySeconds
-                  : began + absl::GetFlag(FLAGS_endgame_days) * kDaySeconds;
+  const double horizon = EndOfRun();
   // The endgame's end is the run's end. The climb was weighing permanent
   // purchases against a give-up clock nobody reaches.
   run.horizon = horizon;
@@ -3744,18 +3600,18 @@ void FarmAtCap(Session& run) {
   int64_t earned_at_cap = run.purse.earned;
   int64_t spent_at_cap = run.purse.spent;
 
-  PickMoneyMap(run.state, run.maps, run.window, run.step,
-               run.shopper.power_per_meso(), run.shopper.yardstick());
+  PickMoneyMap(run.state, run.maps, run.shopper.power_per_meso(),
+               run.shopper.yardstick());
   run.climb.money_map = run.state.current_map;
   CombatParams params = ComputeCombatParams(run.state);
   // Looks come on the climb's schedule for the cap's level: a player at the cap
   // opens the game no more often than one grinding toward it.
   std::vector<double> carry;
   while (run.seconds < horizon) {
-    Yield yield = MeasureYield(run.state, params, run.window, run.step);
+    Yield yield = MeasureYield(run.state, params);
     if (yield.died) {
-      PickMoneyMap(run.state, run.maps, run.window, run.step,
-                   run.shopper.power_per_meso(), run.shopper.yardstick());
+      PickMoneyMap(run.state, run.maps, run.shopper.power_per_meso(),
+                   run.shopper.yardstick());
       CombatParams again = ComputeCombatParams(run.state);
       if (again.encounter == params.encounter) {
         break;  // no map left they can survive
@@ -3766,7 +3622,7 @@ void FarmAtCap(Session& run) {
     // Skipped ahead the same way as the climb, but to the next look alone,
     // since the clock is the only thing that moves here.
     double jump = std::min(run.next_look, horizon) - run.seconds;
-    jump = std::max(jump, run.step);
+    jump = std::max(jump, kStep);
     double farmed = PayAltDebt(run, jump);
     std::vector<int64_t> kills = KillsOver(yield, farmed, &carry);
     AwardCombatRewards(run.state, params, kills);
@@ -3795,15 +3651,7 @@ void FarmAtCap(Session& run) {
 // happens after the cap are left out.
 std::string ClimbSettings() {
   return absl::StrCat(
-      absl::GetFlag(FLAGS_step), ";", absl::GetFlag(FLAGS_settle_beats), ";",
-      absl::GetFlag(FLAGS_measure_seconds), ";",
-      absl::GetFlag(FLAGS_give_up_hours), ";", absl::GetFlag(FLAGS_total_days),
-      ";", absl::GetFlag(FLAGS_star_ceiling), ";",
-      absl::GetFlag(FLAGS_scroll_rate), ";", absl::GetFlag(FLAGS_clean_slates),
-      ";", absl::GetFlag(FLAGS_hold_dropped_scrolls), ";",
-      absl::GetFlag(FLAGS_cubes), ";", absl::GetFlag(FLAGS_dailies), ";",
-      absl::GetFlag(FLAGS_exact), ";", absl::GetFlag(FLAGS_attention), ";",
-      absl::GetFlag(FLAGS_ability_rank), ";",
+      absl::GetFlag(FLAGS_total_days), ";", absl::GetFlag(FLAGS_exact), ";",
       absl::GetFlag(FLAGS_checkpoint_at), ";",
       absl::StrJoin(absl::GetFlag(FLAGS_potential_levels), ","));
 }
@@ -3820,8 +3668,6 @@ std::string ClimbKey(Job branch, unsigned int seed) {
       seed, "_", settled);
 }
 
-// Plays the character forward to the level cap, or until the give-up clock runs
-// out.
 // Slots where `preset` wears its own piece rather than the boss preset's.
 int OwnPieces(const CharacterInstance& character, StatPreset preset) {
   int own = 0;
@@ -4032,20 +3878,7 @@ Climb Play(const Catalogs& catalogs, Job branch,
     climb.drop_tracker = std::make_shared<DropUse>(state);
   }
   GearPlan plan;
-  plan.star_ceiling = absl::GetFlag(FLAGS_star_ceiling);
-  plan.samples = absl::GetFlag(FLAGS_cube_samples);
-  plan.scroll_rate = absl::GetFlag(FLAGS_scroll_rate);
-  plan.clean_slates = absl::GetFlag(FLAGS_clean_slates);
-  plan.cubes = absl::GetFlag(FLAGS_cubes);
-  plan.flames = absl::GetFlag(FLAGS_flames);
-  const BuffMode buff_mode = BuffModeFromFlag();
-  plan.buy_consumables =
-      buff_mode == BuffMode::kAuto || buff_mode == BuffMode::kBuy;
-  if (absl::GetFlag(FLAGS_hold_dropped_scrolls)) {
-    plan.holds = [&climb, &state](const std::string& paid_with) {
-      return FightsClearedDrop(climb, state, paid_with);
-    };
-  }
+  plan.buy_consumables = true;
 
   Session run = {state,          maps,
                  PathTo(branch), 0,
@@ -4053,9 +3886,6 @@ Climb Play(const Catalogs& catalogs, Job branch,
                  WeaponScout(),  PlanKey(),
                  ToggleChoice(), MapChoice(),
                  climb};
-  run.step = absl::GetFlag(FLAGS_step);
-  run.window = {absl::GetFlag(FLAGS_settle_beats),
-                absl::GetFlag(FLAGS_measure_seconds)};
   run.rng.seed(seed);
   run.saves = &saves;
   state.MirrorAccount();
@@ -4063,22 +3893,10 @@ Climb Play(const Catalogs& catalogs, Job branch,
   run.seed = seed;
   climb.seed = seed;
   run.ladders = ladders;
-  const std::chrono::steady_clock::time_point began =
-      std::chrono::steady_clock::now();
   ClimbToCap(run);
-  const std::chrono::steady_clock::time_point capped =
-      std::chrono::steady_clock::now();
   if (absl::GetFlag(FLAGS_endgame) &&
       state.character.proto().level() >= kSixthJobLevel) {
     FarmAtCap(run);
-  }
-  if (absl::GetFlag(FLAGS_wall_times)) {
-    const std::chrono::duration<double> climbing = capped - began;
-    const std::chrono::duration<double> farming =
-        std::chrono::steady_clock::now() - capped;
-    std::fprintf(stderr, "%s seed %u: climb %.1fs, cap %.1fs\n",
-                 BranchName(branch).c_str(), seed, climbing.count(),
-                 farming.count());
   }
   // Read the shopper's lifetime totals where every run ends, not where the
   // endgame section does: it spends at every level of the climb, and a run that
@@ -4136,10 +3954,6 @@ AltLadder ClimbAlt(const Catalogs& catalogs, Job branch,
       kLinkRungLevels[kLinkRungsPerLine - 1]);
   Climb climb;
   GearPlan plan;
-  plan.star_ceiling = absl::GetFlag(FLAGS_star_ceiling);
-  plan.samples = absl::GetFlag(FLAGS_cube_samples);
-  plan.scroll_rate = absl::GetFlag(FLAGS_scroll_rate);
-  plan.clean_slates = absl::GetFlag(FLAGS_clean_slates);
   plan.cubes = false;
   plan.flames = false;
   Session run = {state,          maps,
@@ -4148,9 +3962,6 @@ AltLadder ClimbAlt(const Catalogs& catalogs, Job branch,
                  WeaponScout(),  PlanKey(),
                  ToggleChoice(), MapChoice(),
                  climb};
-  run.step = absl::GetFlag(FLAGS_step);
-  run.window = {absl::GetFlag(FLAGS_settle_beats),
-                absl::GetFlag(FLAGS_measure_seconds)};
   run.rng.seed(seed);
   run.seed = seed;
   run.stop_level = kLinkRungLevels[kLinkRungsPerLine - 1];
@@ -4400,9 +4211,9 @@ void PrintAbility(const std::vector<Job>& branches,
       "\nThe Inner Ability each climb rolled itself into. What a line is "
       "worth is measured on the\ncharacter who rolls for it -- the crowd for "
       "farming, the fight for bossing, taken again\nwhenever they outgrow "
-      "it -- and the pool is spent chasing the one line %s can\nput in the "
-      "top slot, the only slot that ever carries the ability's rank.\n",
-      absl::GetFlag(FLAGS_ability_rank).c_str());
+      "it -- and the pool is spent chasing the one line legendary can\nput in "
+      "the "
+      "top slot, the only slot that ever carries the ability's rank.\n");
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     const Climb& climb = climbs[i];
     char honor[16];
@@ -5801,8 +5612,7 @@ std::vector<Job> BranchesToClimb() {
   }
   std::vector<Job> wanted;
   for (Job branch : EveryBranch()) {
-    if (StageOf(branch) >= 4 &&
-        (!absl::GetFlag(FLAGS_sixth_job_only) || SixthJobWritten(branch))) {
+    if (StageOf(branch) >= 4) {
       wanted.push_back(branch);
     }
   }
@@ -6013,7 +5823,6 @@ void Run() {
   // The alt climbs go first, on the whole pool: run beside the mains, they
   // shared one thread with sixteen climbs, and every main waited ~20s on them
   // at the Link Skills level.
-  const bool alts = absl::GetFlag(FLAGS_alts);
   const unsigned int base_seed =
       static_cast<unsigned int>(absl::GetFlag(FLAGS_seed));
   std::vector<std::promise<AltLadders>> climbed(per_branch);
@@ -6022,12 +5831,10 @@ void Run() {
   for (int r = 0; r < per_branch; ++r) {
     ladders.push_back(climbed[r].get_future().share());
   }
-  if (alts) {
-    std::vector<AltLadders> by_run =
-        ClimbAlts(catalogs, maps, base_seed, per_branch);
-    for (int r = 0; r < per_branch; ++r) {
-      climbed[r].set_value(std::move(by_run[r]));
-    }
+  std::vector<AltLadders> by_run =
+      ClimbAlts(catalogs, maps, base_seed, per_branch);
+  for (int r = 0; r < per_branch; ++r) {
+    climbed[r].set_value(std::move(by_run[r]));
   }
   std::vector<std::vector<Climb>> runs(count, std::vector<Climb>(per_branch));
   // Longest first, so the last climbs to finish aren't the slow ones: a job
@@ -6043,9 +5850,8 @@ void Run() {
     const int i = order[k];
     const int run_index = i / count;
     unsigned int seed = base_seed + run_index;
-    runs[i % count][run_index] =
-        Play(catalogs, branches[i % count], maps, seed, saves,
-             alts ? &ladders[run_index] : nullptr);
+    runs[i % count][run_index] = Play(catalogs, branches[i % count], maps, seed,
+                                      saves, &ladders[run_index]);
   });
 
   if (!stats_out.empty()) {
@@ -6083,7 +5889,7 @@ void Run() {
     PrintBossTimeline(catalogs, branches, typical);
     PrintMesoLedger(branches, typical);
     PrintRunQuotes(branches, typical);
-    PrintAlts(alts ? ladders[0].get() : AltLadders(), branches, typical);
+    PrintAlts(ladders[0].get(), branches, typical);
     PrintCubing(branches, typical);
     PrintFlaming(branches, typical);
     PrintPotentialLevels(branches, typical);

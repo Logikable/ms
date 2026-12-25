@@ -365,18 +365,6 @@ const Scroll* SlateFor(const GameState& state, const Scroll& scroll) {
   return nullptr;
 }
 
-// Whether a dropped scroll `holds` waits for goes on `proto`.
-bool AwaitsDroppedScroll(const GameState& state, const EquipPrototype& proto,
-                         const std::function<bool(const std::string&)>& holds) {
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
-    if (DroppedScrollFits(entry.second, proto, state.character.proto().job()) &&
-        holds(entry.second.paid_with())) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Lowest required_level currently worn across all slots of `slot`'s family on
 // both presets (0 if any slot is empty).
 int MinWornLevelForSlot(const CharacterInstance& character, EquipSlot slot) {
@@ -430,7 +418,7 @@ const Scroll* GearShopper::ScrollFor(GameState& state, EquipSlot slot) {
   // fight per candidate either way and the character must be restored
   // afterwards.
   std::map<EquipSlot, const Scroll*> picked =
-      ChooseScrolls(state, plan_.scroll_rate);
+      ChooseScrolls(state, /*success_rate=*/100);
   for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
        state.character.equipped(kBossGear)) {
     std::map<EquipSlot, const Scroll*>::const_iterator found =
@@ -448,14 +436,6 @@ std::optional<GearShopper::Candidate> GearShopper::ScrollOffer(
   if (basis.trace == nullptr || open_slots <= 0) {
     return std::nullopt;
   }
-  // Only boss gear: UseDroppedScrolls fills nothing else.
-  if (plan_.holds && basis.gear == kBossGear) {
-    const EquipInstance* item = state.character.WornAt(basis.gear, slot);
-    if (item != nullptr &&
-        AwaitsDroppedScroll(state, item->prototype(), plan_.holds)) {
-      return std::nullopt;
-    }
-  }
   // Copied before ScrollFor, whose measuring destroys every EquipInstance.
   const EquipInstance* worn = state.character.WornAt(basis.gear, slot);
   if (worn == nullptr) {
@@ -465,13 +445,12 @@ std::optional<GearShopper::Candidate> GearShopper::ScrollOffer(
   const Scroll* chosen = ScrollFor(state, slot);
   // Nothing until a shelf has set the rate a slot is judged at: guessed, the
   // slot would be spent for good on the guess.
-  if (chosen == nullptr || (plan_.clean_slates && !slot_rate_.has_value())) {
+  if (chosen == nullptr || !slot_rate_.has_value()) {
     return std::nullopt;
   }
   const int64_t price = basis.trace->shop_price();
-  const Scroll* slate = plan_.clean_slates && LastTier(state, proto)
-                            ? SlateFor(state, *chosen)
-                            : nullptr;
+  const Scroll* slate =
+      LastTier(state, proto) ? SlateFor(state, *chosen) : nullptr;
   std::optional<Candidate> best;
   double best_net = 0.0;
   for (const Scroll* scroll : RatesOf(state, *chosen, proto)) {

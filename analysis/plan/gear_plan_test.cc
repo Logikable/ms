@@ -288,37 +288,9 @@ TEST_F(GearPlanTest, AReplacingRunMustBeCoveredWhole) {
   EXPECT_GT(choosing, 0) << "no choosing cube on the shelf to test";
 }
 
-// A weapon a dropped scroll fits is traced as usual, unless the plan holds its
-// slots for that scroll; then the shelf offers it neither trace nor star.
-TEST_F(GearPlanTest, AHeldSlotWaitsForTheDroppedScroll) {
-  const Scroll traced = GrowScrollableSword();
-  Scroll magical = traced;
-  magical.set_name("Magical");
-  magical.set_paid_with("Magical");
-  magical.mutable_stats()->set_attack(10);
-  state_->scrolls["magical"] = magical;
-  auto offers_for_weapon = [this](const GearPlan& plan) {
-    GearShopper shopper{plan};
-    shopper.Shelf(
-        *state_);  // the first shelf sets the rate slots are judged at
-    int offers = 0;
-    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-      offers += offer.scroll != nullptr ? 1 : 0;
-    }
-    return offers;
-  };
-
-  EXPECT_GT(offers_for_weapon(GearPlan()), 0);
-  GearPlan held;
-  held.holds = [](const std::string& paid_with) {
-    return paid_with == "Magical";
-  };
-  EXPECT_EQ(offers_for_weapon(held), 0);
-}
-
 // With Clean Slates giving back each failure, a 15% slot always lands, and
-// with nothing else to spend on the shopper grinds every slot at 15%. Without
-// slates, or on a piece a later tier replaces, it keeps the 100% trace.
+// with nothing else to spend on the shopper grinds every slot at 15%. On a
+// piece a later tier replaces it keeps the 100% trace.
 TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   const Scroll traced = GrowScrollableSword();
   Scroll fifteen = traced;
@@ -335,9 +307,9 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   slate.set_trace_cost(50);
   state_->scrolls["slate"] = slate;
   const Character before = state_->character.ToProto();
-  auto scrolled_attack = [this, &before](const GearPlan& plan) {
+  auto scrolled_attack = [this, &before]() {
     state_->character.RestoreFrom(before, state_->equips, state_->items);
-    GearShopper shopper{plan};
+    GearShopper shopper{GearPlan()};
     shopper.Spend(*state_);
     const Equip& sword =
         state_->character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON)
@@ -347,17 +319,14 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   };
   const int slots = 7 + 2;  // the Golden Hammer's two built in
 
-  EXPECT_EQ(scrolled_attack(GearPlan()), 9 * slots);
-  GearPlan plain;
-  plain.clean_slates = false;
-  EXPECT_EQ(scrolled_attack(plain), 3 * slots);
+  EXPECT_EQ(scrolled_attack(), 9 * slots);
 
   // A sword at a later tier would replace this one, and the grind with it.
   EquipPrototype later = state_->equips.at("sword");
   later.set_name("Later Sword");
   later.set_required_level(250);
   state_->equips["later_sword"] = later;
-  EXPECT_EQ(scrolled_attack(GearPlan()), 3 * slots);
+  EXPECT_EQ(scrolled_attack(), 3 * slots);
 }
 
 // A replacing run the purse can no longer cover again takes the first roll
@@ -666,7 +635,7 @@ TEST_F(GearPlanTest, Level230WithUnder10BStillBuysHigherRoiGearNotFrozen) {
   plan.flames = false;
   plan.buy_consumables = true;
   GearShopper shopper{plan};
-  shopper.Shelf(*state_);  // prime slot_rate_ for clean_slates scroll offers
+  shopper.Shelf(*state_);  // prime slot_rate_ for scroll offers
   GearSpend spend = shopper.Spend(*state_);
   EXPECT_GT(spend.slots_filled, 0);
   EXPECT_GT(spend.scrolls, 0);

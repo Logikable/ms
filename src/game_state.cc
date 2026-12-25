@@ -1511,7 +1511,7 @@ void MaxOneCharacter(GameState& state, JobAdvancement advancement, int level,
   // At the cap the sweep is read at the run's end, when the boss accessories
   // and pets are full of dropped scrolls. Not the weapon: it was traced before
   // ten Magical Scrolls dropped, and holding its slots (and so its stars) for
-  // them paid nothing (2026-10-26, progression_sim --hold_dropped_scrolls).
+  // them paid nothing (2026-10-26).
   if (bis) {
     equips = BisSetup();
   } else if (level >= kSixthJobLevel) {

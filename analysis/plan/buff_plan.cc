@@ -104,16 +104,12 @@ bool WorthBuying(double rent_per_second, double seconds_left,
   return rent_per_second * seconds_left > kBuyMargin * permanent_price;
 }
 
-// Buys `info` outright if the mode allows it, the character can afford it, and
-// (in kAuto) the remaining rent is worth more than the price.
+// Buys `info` outright if the character can afford it and the remaining rent is
+// worth more than the price.
 void BuyIfWorthIt(GameState& state, const BuffPolicy& policy,
                   const ConsumableInfo& info, double rent_per_second,
                   BuffSpend* spend) {
-  if (policy.mode == BuffMode::kRent || policy.mode == BuffMode::kOff) {
-    return;
-  }
-  if (policy.mode == BuffMode::kAuto &&
-      !WorthBuying(rent_per_second, policy.seconds_left,
+  if (!WorthBuying(rent_per_second, policy.seconds_left,
                    info.permanent_price)) {
     return;
   }
@@ -160,10 +156,6 @@ void PlanBuffs(GameState& state, const BuffPolicy& policy,
     if (level < info.unlock_level) {
       continue;
     }
-    if (policy.mode == BuffMode::kOff) {
-      SetBuff(character, info.type, false);
-      continue;
-    }
     SetBuff(character, info.type, WorthSwitchingOn(state, yield, info));
     if (!character.ConsumableActive(info.type)) {
       continue;
@@ -177,9 +169,6 @@ void PlanBuffs(GameState& state, const BuffPolicy& policy,
 }
 
 int64_t BuffMesoReserve(const GameState& state, const BuffPolicy& policy) {
-  if (policy.mode == BuffMode::kRent || policy.mode == BuffMode::kOff) {
-    return 0;
-  }
   const CharacterInstance& character = state.character;
   const int level = character.proto().level();
   int64_t reserve = 0;
@@ -192,8 +181,7 @@ int64_t BuffMesoReserve(const GameState& state, const BuffPolicy& policy) {
     const double rent = info.per_second
                             ? info.price
                             : info.price * policy.boss_entries_per_second;
-    if (policy.mode == BuffMode::kAuto &&
-        !WorthBuying(rent, policy.seconds_left, info.permanent_price)) {
+    if (!WorthBuying(rent, policy.seconds_left, info.permanent_price)) {
       continue;
     }
     if (reserve == 0 || info.permanent_price < reserve) {

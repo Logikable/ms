@@ -12,7 +12,6 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -47,14 +46,6 @@ struct GearPlan {
   bool cubes = true;
   // Whether the shopper uses Rebirth Flames, off for the same comparison.
   bool flames = true;
-  // Success rate of the scrolls bought, as a whole percent. A lower rate gives
-  // more per successful slot and wastes the rest, and on a drop-only piece a
-  // wasted slot is gone for good.
-  int scroll_rate = 100;
-  // Whether a slot may be ground at a lower rate with Clean Slates giving back
-  // each failure, the rate chosen by what the slot nets. Off is the old shop:
-  // `scroll_rate` alone.
-  bool clean_slates = true;
   // Rolls each cube or flame run's stopping rule is solved from. The default
   // is the sims' speed; at it the cheapest runs are priced short of what they
   // cost, which a report on one save can't afford.
@@ -62,10 +53,6 @@ struct GearPlan {
   // Whether permanent boss-damage consumables (Other Consumables) compete on
   // the shelf on damage per meso.
   bool buy_consumables = false;
-  // The dropped scrolls, by the item they're paid with, that a boss-gear slot
-  // is left open for instead of traced. Unset, every slot is traced. A held
-  // slot holds off the piece's stars too, since stars wait for full slots.
-  std::function<bool(const std::string&)> holds;
 };
 
 // What the shopper expected a kind of run to cost when it chose it, against

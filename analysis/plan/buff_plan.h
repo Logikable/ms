@@ -19,21 +19,9 @@
 
 namespace ms {
 
-// How a run treats buffs. Modes other than kAuto exist for comparison: the
-// climb with no buffs at all, or renting one it should have bought.
-enum class BuffMode {
-  kAuto,  // on when it pays, bought when the horizon pays twice over
-  kOff,   // never on
-  kRent,  // on when it pays, never bought
-  kBuy,   // on when it pays, bought as soon as affordable
-};
-
 // What the player knows when deciding.
 struct BuffPolicy {
-  BuffMode mode = BuffMode::kAuto;
-  // Seconds of the run still ahead. Exact under --total_days; otherwise the
-  // give-up clock, far longer than the real climb, so a buy decision always
-  // says yes.
+  // Seconds of the run still ahead.
   double seconds_left = 0.0;
   // Boss entries per second over the run so far. The Extreme Green Potion is
   // charged per entry, so this alone decides whether buying it can pay.
