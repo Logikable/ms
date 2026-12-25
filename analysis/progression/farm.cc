@@ -129,25 +129,9 @@ double BossPayout(const GameState& state, const DropBasis& basis,
                   const BossDifficulty& difficulty, double item_drop_pct) {
   double paid = difficulty.meso();
   for (const MobDrop& drop : difficulty.drops()) {
-    double rate = BossDropRate(drop, item_drop_pct) * DropRolls(drop);
-    if (rate <= 0.0) {
-      continue;
-    }
-    if (drop.has_item()) {
-      std::map<std::string, ItemPrototype>::const_iterator it =
-          state.items.find(drop.item());
-      if (it != state.items.end()) {
-        paid += rate * ItemDropValue(basis, drop.item(), it->second);
-      }
-      continue;
-    }
-    if (!drop.has_equip()) {
-      continue;
-    }
-    std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(drop.equip());
-    if (it != state.equips.end()) {
-      paid += rate * EquipDropValue(state, basis, it->second);
+    const double rate = BossDropRate(drop, item_drop_pct) * DropRolls(drop);
+    if (rate > 0.0) {
+      paid += rate * DropUnitValue(state, basis, drop);
     }
   }
   return paid;

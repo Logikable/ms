@@ -1390,6 +1390,25 @@ int AvailableCopies(const GameState& state, const EquipPrototype& proto) {
   return copies;
 }
 
+EquipStats AddEquipStats(const EquipStats& a, const EquipStats& b) {
+  const EquipStats sources[] = {a, b};
+  return SumEquipStats(sources);
+}
+
+EquipStats SubtractEquipStats(const EquipStats& a, const EquipStats& b) {
+  EquipStats d;
+  d.set_str(a.str() - b.str());
+  d.set_dex(a.dex() - b.dex());
+  d.set_int_(a.int_() - b.int_());
+  d.set_luk(a.luk() - b.luk());
+  d.set_attack(a.attack() - b.attack());
+  d.set_magic_attack(a.magic_attack() - b.magic_attack());
+  d.set_max_hp(a.max_hp() - b.max_hp());
+  d.set_max_mp(a.max_mp() - b.max_mp());
+  d.set_def(a.def() - b.def());
+  return d;
+}
+
 const TokenPrice* PayablePrice(const GameState& state,
                                const EquipPrototype& proto) {
   for (const TokenPrice& price : proto.token_prices()) {

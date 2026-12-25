@@ -88,28 +88,6 @@ double PowerWith(const GameState& state, const Yardstick& yard,
   return WorthOf(state, yard, stats, PassiveOffenseFor(derived));
 }
 
-EquipStats Plus(const EquipStats& a, const EquipStats& b) {
-  const EquipStats sources[] = {a, b};
-  return SumEquipStats(sources);
-}
-
-// Difference of two stat blocks. Used for what one more star adds: the gap
-// between the star gains at each level, not the next star alone, since scaled
-// stars compound.
-EquipStats Minus(const EquipStats& a, const EquipStats& b) {
-  EquipStats d;
-  d.set_str(a.str() - b.str());
-  d.set_dex(a.dex() - b.dex());
-  d.set_int_(a.int_() - b.int_());
-  d.set_luk(a.luk() - b.luk());
-  d.set_attack(a.attack() - b.attack());
-  d.set_magic_attack(a.magic_attack() - b.magic_attack());
-  d.set_max_hp(a.max_hp() - b.max_hp());
-  d.set_max_mp(a.max_mp() - b.max_mp());
-  d.set_def(a.def() - b.def());
-  return d;
-}
-
 // Whether an attempt from `stars` can destroy the item. GMS starts at 15 stars;
 // this reads the rate table so it follows any change there.
 bool CanDestroy(int stars) {
@@ -423,7 +401,7 @@ std::optional<GearShopper::Candidate> GearShopper::ScrollOffer(
     // failed scroll still uses up the slot, and on a piece nothing sells that
     // slot is gone.
     offer.gain = (PowerWith(state, basis.yard, basis.derived,
-                            Plus(basis.worn, scroll->stats())) -
+                            AddEquipStats(basis.worn, scroll->stats())) -
                   basis.power) *
                  basis.scale * (grind ? 100 : scroll->success_rate()) / 100.0;
     // A slot takes one scroll for good, so the rate is chosen by what the
@@ -496,16 +474,18 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   double spare = static_cast<double>(SpareCost(item->prototype()));
   if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
       copies < 1.0) {
-    const double without = PowerWith(state, basis.yard, basis.derived,
-                                     Minus(basis.worn, item->stats()));
+    const double without =
+        PowerWith(state, basis.yard, basis.derived,
+                  SubtractEquipStats(basis.worn, item->stats()));
     spare = std::max(spare,
                      (basis.power - without) * basis.scale / power_per_meso());
   }
   const EquipStats now = item->StarForceStatGains(stars);
   const auto gain_fn = [&state, &basis, item, &now](int to) {
-    return PowerWith(
-               state, basis.yard, basis.derived,
-               Plus(basis.worn, Minus(item->StarForceStatGains(to), now))) -
+    return PowerWith(state, basis.yard, basis.derived,
+                     AddEquipStats(basis.worn,
+                                   SubtractEquipStats(
+                                       item->StarForceStatGains(to), now))) -
            basis.power;
   };
   StarRunChoice run =
@@ -528,7 +508,7 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   offer.cost = static_cast<int64_t>(run.cost);
   offer.outlay = run.to > 22 ? 0 : static_cast<int64_t>(run.step_cost);
   offer.gain = run.gain * basis.scale;
-  offer.stats = Minus(item->StarForceStatGains(run.to), now);
+  offer.stats = SubtractEquipStats(item->StarForceStatGains(run.to), now);
   return offer;
 }
 
@@ -557,11 +537,11 @@ std::optional<GearShopper::Candidate> GearShopper::SymbolOffer(
   // ForceRunOffer, against the target fight's brackets.
   StatField primary = PrimaryStatField(state.character.proto().job());
   EquipStats added =
-      Minus(SymbolStatsFor(item->prototype(), primary, level + 1),
-            SymbolStatsFor(item->prototype(), primary, level));
-  offer.gain =
-      PowerWith(state, basis.yard, basis.derived, Plus(basis.worn, added)) -
-      basis.power;
+      SubtractEquipStats(SymbolStatsFor(item->prototype(), primary, level + 1),
+                         SymbolStatsFor(item->prototype(), primary, level));
+  offer.gain = PowerWith(state, basis.yard, basis.derived,
+                         AddEquipStats(basis.worn, added)) -
+               basis.power;
   if (IsSacredSymbol(item->prototype()) &&
       !item->prototype().sacred_symbol().boss().empty() &&
       level + 1 == kMaxSacredSymbolLevel) {
@@ -712,8 +692,10 @@ std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
     }
     const int level = SymbolLevel(cheapest->worn);
     LevelUpSymbol(cheapest->proto, cheapest->worn);
-    worn = Plus(worn, Minus(SymbolStatsFor(cheapest->proto, primary, level + 1),
-                            SymbolStatsFor(cheapest->proto, primary, level)));
+    worn = AddEquipStats(
+        worn,
+        SubtractEquipStats(SymbolStatsFor(cheapest->proto, primary, level + 1),
+                           SymbolStatsFor(cheapest->proto, primary, level)));
     owned += SymbolForce(cheapest->proto, level + 1) -
              SymbolForce(cheapest->proto, level);
     const double prev_boss_bonus = boss_bonus;
@@ -739,7 +721,7 @@ std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
                                                       (1.0 + base_boss_bonus)));
     run.gain = (scaled - basis.power) * basis.scale;
     if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
-      run.stats = Minus(worn, basis.worn);
+      run.stats = SubtractEquipStats(worn, basis.worn);
       best = run;
     }
   }

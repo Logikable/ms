@@ -36,6 +36,11 @@ int CountEquipsOwned(const GameState& state, const std::string& name);
 // that hold `proto`, and copies payable with held tokens.
 int AvailableCopies(const GameState& state, const EquipPrototype& proto);
 
+// Field-wise sum and difference of EquipStats (SubtractEquipStats covers the
+// flat fields added by stars, scrolls, and symbols).
+EquipStats AddEquipStats(const EquipStats& a, const EquipStats& b);
+EquipStats SubtractEquipStats(const EquipStats& a, const EquipStats& b);
+
 // The gear boss fights wear and the gear farming wears: the autoswap slots,
 // which the sims always run with. Boss fights read the second preset, whose own
 // pieces override the first; farming reads the first. Only accessories ever

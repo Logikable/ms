@@ -30,25 +30,6 @@ Mob StandIn(int level) {
   return mob;
 }
 
-// The body of `difficulty`'s objective phase: the part that decides the fight,
-// and so the part purchases should be judged on.
-Mob ObjectiveBody(const GameState& state, const BossDifficulty& difficulty) {
-  int phase = BossObjectivePhase(state.mobs, difficulty);
-  const Mob* toughest = nullptr;
-  for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
-    std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it == state.mobs.end()) {
-      continue;
-    }
-    if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
-      toughest = &it->second;
-    }
-  }
-  return toughest == nullptr ? StandIn(state.character.proto().level())
-                             : *toughest;
-}
-
 // `aim` when set, else AimedFight's pick.
 bool AimOrDefault(const GameState& state, const Fight* aim, Fight* fight) {
   if (aim != nullptr) {
@@ -207,6 +188,23 @@ std::string KitKey(const GameState& state, const Fight* aim) {
 }
 
 }  // namespace
+
+Mob ObjectiveBody(const GameState& state, const BossDifficulty& difficulty) {
+  int phase = BossObjectivePhase(state.mobs, difficulty);
+  const Mob* toughest = nullptr;
+  for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
+    std::map<std::string, Mob>::const_iterator it =
+        state.mobs.find(spawn.mob());
+    if (it == state.mobs.end()) {
+      continue;
+    }
+    if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
+      toughest = &it->second;
+    }
+  }
+  return toughest == nullptr ? StandIn(state.character.proto().level())
+                             : *toughest;
+}
 
 Yardstick YardstickFor(const GameState& state, const Fight* aim) {
   Yardstick yard;

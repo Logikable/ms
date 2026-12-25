@@ -152,6 +152,12 @@ class CubeRun {
   std::unique_ptr<Priced> priced_;
 };
 
+// TotalEquipStats' attack fold, reused when a candidate changes %ATT.
+int FoldAttack(int flat, double pct);
+
+// Weight given to an item the shopper may replace later: 1.0 when kept.
+double ReplaceableShare(const GameState& state, EquipSlot slot);
+
 // Whether the shopper is likely to replace what boss fights wear in `slot`: a
 // higher-level piece the character can wear and afford. A weapon must match the
 // type in hand. A tier priced in tokens counts only once a token is in the bag.

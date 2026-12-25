@@ -186,21 +186,7 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
   if (fight_yard.strands.empty()) {
     return 1.0;
   }
-  const int phase = BossObjectivePhase(state.mobs, difficulty);
-  const Mob* toughest = nullptr;
-  for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
-    std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it == state.mobs.end()) {
-      continue;
-    }
-    if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
-      toughest = &it->second;
-    }
-  }
-  if (toughest != nullptr) {
-    fight_yard.target = *toughest;
-  }
+  fight_yard.target = ObjectiveBody(state, difficulty);
   DerivedStats off = DerivedStatsFor(state.character, state.skills, {}, {},
                                      Activity::kBossing);
   const double without =
