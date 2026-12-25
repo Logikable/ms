@@ -16,6 +16,7 @@ cc_library(
     deps = [
         "//src:game_state",
         "//src/character",
+        "//src/character:job_name",
         "//src/protos:character_proto_cc",
         "//src/protos:skill_proto_cc",
         "@abseil-cpp//absl/log",
