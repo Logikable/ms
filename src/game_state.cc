@@ -1387,18 +1387,11 @@ void MaxHexa(GameState& state) {
   character.SetHexaStats(MaxHexaStats(level));
 }
 
-// Every job the fourth advancement leads to, one per line. Read from the
-// advancement table instead of listed, so a new line is included automatically.
 std::vector<Job> EveryFourthJob() {
   std::vector<Job> jobs;
-  for (Job first : JobChoicesForStage(JOB_BEGINNER, 1)) {
-    for (Job second : JobChoicesForStage(first, 2)) {
-      for (Job third : JobChoicesForStage(second, 3)) {
-        for (Job fourth : JobChoicesForStage(third, 4)) {
-          jobs.push_back(fourth);
-        }
-      }
-    }
+  jobs.reserve(kJobLines.size());
+  for (const JobLine& line : kJobLines) {
+    jobs.push_back(line.fourth);
   }
   return jobs;
 }
@@ -1425,9 +1418,9 @@ struct MaxMember {
 
 // The 4th job of `line`, named by its 2nd job.
 Job FourthJobOf(Job line) {
-  for (Job job : EveryFourthJob()) {
-    if (LineOf(job) == line) {
-      return job;
+  for (const JobLine& entry : kJobLines) {
+    if (entry.second == line) {
+      return entry.fourth;
     }
   }
   return JOB_UNSPECIFIED;

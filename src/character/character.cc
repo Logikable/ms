@@ -1,6 +1,7 @@
 #include "src/character/character.h"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <cstddef>
@@ -212,33 +213,43 @@ struct LevelUpGain {
   int mp;
 };
 
+struct BranchTraits {
+  JobBranch branch;
+  EquipJobCategory category;
+  StatField primary;
+  StatField secondary;
+  LevelUpGain level_gain;
+};
+
+constexpr BranchTraits kBranchTraits[] = {
+    {JobBranch::kNone, EQUIP_JOB_CATEGORY_UNSPECIFIED, STAT_FIELD_UNSPECIFIED,
+     STAT_FIELD_UNSPECIFIED, {36, 24}},
+    {JobBranch::kBeginner, EQUIP_JOB_CATEGORY_BEGINNER, STAT_FIELD_STR,
+     STAT_FIELD_DEX, {36, 24}},
+    {JobBranch::kWarrior, EQUIP_JOB_CATEGORY_WARRIOR, STAT_FIELD_STR,
+     STAT_FIELD_DEX, {48, 12}},
+    {JobBranch::kMagician, EQUIP_JOB_CATEGORY_MAGICIAN, STAT_FIELD_INT,
+     STAT_FIELD_LUK, {12, 48}},
+    {JobBranch::kArcher, EQUIP_JOB_CATEGORY_BOWMAN, STAT_FIELD_DEX,
+     STAT_FIELD_STR, {36, 24}},
+    {JobBranch::kRogue, EQUIP_JOB_CATEGORY_THIEF, STAT_FIELD_LUK,
+     STAT_FIELD_DEX, {36, 24}},
+};
+
+static_assert(kBranchTraits[static_cast<int>(JobBranch::kRogue)].branch ==
+                  JobBranch::kRogue,
+              "kBranchTraits must stay in JobBranch order");
+
+const BranchTraits& TraitsFor(Job job) {
+  return kBranchTraits[static_cast<int>(BranchOf(job))];
+}
+
 LevelUpGain LevelUpGainFor(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return {48, 12};
-    case JobBranch::kMagician:
-      return {12, 48};
-    default:
-      return {36, 24};
-  }
+  return TraitsFor(job).level_gain;
 }
 
 EquipJobCategory JobToCategory(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kBeginner:
-      return EQUIP_JOB_CATEGORY_BEGINNER;
-    case JobBranch::kWarrior:
-      return EQUIP_JOB_CATEGORY_WARRIOR;
-    case JobBranch::kArcher:
-      return EQUIP_JOB_CATEGORY_BOWMAN;
-    case JobBranch::kMagician:
-      return EQUIP_JOB_CATEGORY_MAGICIAN;
-    case JobBranch::kRogue:
-      return EQUIP_JOB_CATEGORY_THIEF;
-    case JobBranch::kNone:
-      return EQUIP_JOB_CATEGORY_UNSPECIFIED;
-  }
-  return EQUIP_JOB_CATEGORY_UNSPECIFIED;
+  return TraitsFor(job).category;
 }
 
 // Rebuilds one equip-tab entry from its saved state, or returns null if the
@@ -254,310 +265,79 @@ std::unique_ptr<EquipTabItem> RestoreEquipItem(
   return EquipItemFromState(*proto->second, state);
 }
 
-// The four beginner books. Every job in a line maps to the 1st job it came
-// from, however far along the line it is.
-JobAdvancement FirstAdvancement(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return JOB_ADVANCEMENT_SWORDMAN;
-    case JobBranch::kArcher:
-      return JOB_ADVANCEMENT_ARCHER;
-    case JobBranch::kMagician:
-      return JOB_ADVANCEMENT_MAGICIAN;
-    case JobBranch::kRogue:
-      return JOB_ADVANCEMENT_ROGUE;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+struct AdvancementEntry {
+  Job job = JOB_UNSPECIFIED;
+  int stage = 0;
+};
+
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+BuildAdvancementTable() {
+  std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE> table{};
+  for (const FirstJob& first : kFirstJobs) {
+    table[first.advancement] = {first.job, 1};
   }
+  for (const JobLine& line : kJobLines) {
+    table[line.adv2] = {line.second, 2};
+    table[line.adv3] = {line.third, 3};
+    table[line.adv4] = {line.fourth, 4};
+    table[line.adv5] = {line.fourth, 5};
+    table[line.adv6] = {line.fourth, 6};
+  }
+  return table;
 }
 
-// The ten 2nd job books. Later jobs still hold the one below them.
-JobAdvancement SecondAdvancement(Job job) {
-  switch (job) {
-    case JOB_FIGHTER:
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_FIGHTER;
-    case JOB_PAGE:
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PAGE;
-    case JOB_SPEARMAN:
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_SPEARMAN;
-    case JOB_HUNTER:
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_HUNTER;
-    case JOB_CROSSBOWMAN:
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_CROSSBOWMAN;
-    case JOB_ICE_LIGHTNING_WIZARD:
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD;
-    case JOB_FIRE_POISON_WIZARD:
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_WIZARD;
-    case JOB_CLERIC:
-    case JOB_PRIEST:
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_CLERIC;
-    case JOB_ASSASSIN:
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_ASSASSIN;
-    case JOB_BANDIT:
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_BANDIT;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
+                     Job_ARRAYSIZE>
+BuildJobStageTable() {
+  std::array<std::array<JobAdvancement, kMaxJobStage + 1>, Job_ARRAYSIZE>
+      table{};
+  for (const FirstJob& first : kFirstJobs) {
+    table[first.job][1] = first.advancement;
   }
+  for (const JobLine& line : kJobLines) {
+    JobAdvancement adv1 = JOB_ADVANCEMENT_UNSPECIFIED;
+    for (const FirstJob& first : kFirstJobs) {
+      if (first.job == line.first) {
+        adv1 = first.advancement;
+      }
+    }
+    table[line.second] = {JOB_ADVANCEMENT_UNSPECIFIED, adv1, line.adv2};
+    table[line.third] = {JOB_ADVANCEMENT_UNSPECIFIED, adv1, line.adv2,
+                         line.adv3};
+    table[line.fourth] = {JOB_ADVANCEMENT_UNSPECIFIED,
+                          adv1,
+                          line.adv2,
+                          line.adv3,
+                          line.adv4,
+                          line.adv5,
+                          line.adv6};
+  }
+  return table;
 }
 
-// The ten 3rd job books, one per job.
-JobAdvancement ThirdAdvancement(Job job) {
-  switch (job) {
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_BERSERKER;
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_CRUSADER;
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_WHITE_KNIGHT;
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_RANGER;
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_SNIPER;
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE;
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_MAGE;
-    case JOB_PRIEST:
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_PRIEST;
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_HERMIT;
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_CHIEF_BANDIT;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 4th job books, one per 3rd job.
-JobAdvancement FourthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 5th advancement. It isn't a job change: a Dark Knight stays a Dark Knight
-// and just opens another book, so every 4th job maps to its own name again.
-JobAdvancement FifthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT_V;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN_V;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO_V;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER_V;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN_V;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP_V;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD_V;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER_V;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 6th advancement, like the 5th, opens a matrix and keeps the job.
-JobAdvancement SixthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT_VI;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN_VI;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO_VI;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER_VI;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN_VI;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP_VI;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD_VI;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER_VI;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+    kAdvancementTable = BuildAdvancementTable();
+constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
+                     Job_ARRAYSIZE>
+    kJobStageTable = BuildJobStageTable();
 
 }  // namespace
 
 JobAdvancement AdvancementForJobStage(Job job, int stage) {
-  // A character keeps every book below their current one, so each stage covers
-  // the whole line: a Berserker still has their Swordman and Spearman skills.
-  switch (stage) {
-    case 1:
-      return FirstAdvancement(job);
-    case 2:
-      return SecondAdvancement(job);
-    case 3:
-      return ThirdAdvancement(job);
-    case 4:
-      return FourthAdvancement(job);
-    case 5:
-      return FifthAdvancement(job);
-    case 6:
-      return SixthAdvancement(job);
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+  const int index = static_cast<int>(job);
+  if (index < 0 || index >= Job_ARRAYSIZE || stage < 1 ||
+      stage > kMaxJobStage) {
+    return JOB_ADVANCEMENT_UNSPECIFIED;
   }
+  return kJobStageTable[index][stage];
 }
 
 Job JobForAdvancement(JobAdvancement advancement) {
-  switch (advancement) {
-    case JOB_ADVANCEMENT_SWORDMAN:
-      return JOB_SWORDMAN;
-    case JOB_ADVANCEMENT_ARCHER:
-      return JOB_ARCHER;
-    case JOB_ADVANCEMENT_MAGICIAN:
-      return JOB_MAGICIAN;
-    case JOB_ADVANCEMENT_ROGUE:
-      return JOB_ROGUE;
-    case JOB_ADVANCEMENT_FIGHTER:
-      return JOB_FIGHTER;
-    case JOB_ADVANCEMENT_PAGE:
-      return JOB_PAGE;
-    case JOB_ADVANCEMENT_SPEARMAN:
-      return JOB_SPEARMAN;
-    case JOB_ADVANCEMENT_HUNTER:
-      return JOB_HUNTER;
-    case JOB_ADVANCEMENT_CROSSBOWMAN:
-      return JOB_CROSSBOWMAN;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD:
-      return JOB_ICE_LIGHTNING_WIZARD;
-    case JOB_ADVANCEMENT_FIRE_POISON_WIZARD:
-      return JOB_FIRE_POISON_WIZARD;
-    case JOB_ADVANCEMENT_CLERIC:
-      return JOB_CLERIC;
-    case JOB_ADVANCEMENT_ASSASSIN:
-      return JOB_ASSASSIN;
-    case JOB_ADVANCEMENT_BANDIT:
-      return JOB_BANDIT;
-    case JOB_ADVANCEMENT_BERSERKER:
-      return JOB_BERSERKER;
-    case JOB_ADVANCEMENT_CRUSADER:
-      return JOB_CRUSADER;
-    case JOB_ADVANCEMENT_WHITE_KNIGHT:
-      return JOB_WHITE_KNIGHT;
-    case JOB_ADVANCEMENT_RANGER:
-      return JOB_RANGER;
-    case JOB_ADVANCEMENT_SNIPER:
-      return JOB_SNIPER;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE:
-      return JOB_ICE_LIGHTNING_MAGE;
-    case JOB_ADVANCEMENT_FIRE_POISON_MAGE:
-      return JOB_FIRE_POISON_MAGE;
-    case JOB_ADVANCEMENT_PRIEST:
-      return JOB_PRIEST;
-    case JOB_ADVANCEMENT_HERMIT:
-      return JOB_HERMIT;
-    case JOB_ADVANCEMENT_CHIEF_BANDIT:
-      return JOB_CHIEF_BANDIT;
-    case JOB_ADVANCEMENT_DARK_KNIGHT:
-    case JOB_ADVANCEMENT_DARK_KNIGHT_V:
-    case JOB_ADVANCEMENT_DARK_KNIGHT_VI:
-      return JOB_DARK_KNIGHT;
-    case JOB_ADVANCEMENT_PALADIN:
-    case JOB_ADVANCEMENT_PALADIN_V:
-    case JOB_ADVANCEMENT_PALADIN_VI:
-      return JOB_PALADIN;
-    case JOB_ADVANCEMENT_HERO:
-    case JOB_ADVANCEMENT_HERO_V:
-    case JOB_ADVANCEMENT_HERO_VI:
-      return JOB_HERO;
-    case JOB_ADVANCEMENT_BOW_MASTER:
-    case JOB_ADVANCEMENT_BOW_MASTER_V:
-    case JOB_ADVANCEMENT_BOW_MASTER_VI:
-      return JOB_BOW_MASTER;
-    case JOB_ADVANCEMENT_MARKSMAN:
-    case JOB_ADVANCEMENT_MARKSMAN_V:
-    case JOB_ADVANCEMENT_MARKSMAN_VI:
-      return JOB_MARKSMAN;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI:
-      return JOB_ICE_LIGHTNING_ARCH_MAGE;
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI:
-      return JOB_FIRE_POISON_ARCH_MAGE;
-    case JOB_ADVANCEMENT_BISHOP:
-    case JOB_ADVANCEMENT_BISHOP_V:
-    case JOB_ADVANCEMENT_BISHOP_VI:
-      return JOB_BISHOP;
-    case JOB_ADVANCEMENT_NIGHT_LORD:
-    case JOB_ADVANCEMENT_NIGHT_LORD_V:
-    case JOB_ADVANCEMENT_NIGHT_LORD_VI:
-      return JOB_NIGHT_LORD;
-    case JOB_ADVANCEMENT_SHADOWER:
-    case JOB_ADVANCEMENT_SHADOWER_V:
-    case JOB_ADVANCEMENT_SHADOWER_VI:
-      return JOB_SHADOWER;
-    default:
-      return JOB_UNSPECIFIED;
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return JOB_UNSPECIFIED;
   }
+  return kAdvancementTable[index].job;
 }
 
 int NextAdvancementLevel(int stage) {
@@ -580,13 +360,8 @@ int ExpectedTotalAp(int level, int job_stage) {
 }
 
 std::vector<std::string> StarterEquipsFor(Job job) {
-  // Each 1st job gets one weapon so it is playable right away, plus anything
-  // the weapon needs. The Rogue gets three items, and holding a dagger or a
-  // claw decides which skills they can use. The Archer gets arrows for the bow.
-  //
-  // A 2nd job gets its secondary and no weapon. It can afford a weapon of its
-  // tier, so a free one would undercut that choice, but nothing else fills the
-  // new secondary slot.
+  // Each 1st job gets a weapon (plus ammo for Archer/Rogue); each 2nd job gets
+  // its secondary, since nothing else fills the new slot.
   switch (job) {
     case JOB_SWORDMAN:
       return {"long_sword"};
@@ -623,8 +398,6 @@ std::vector<std::string> StarterEquipsFor(Job job) {
 
 std::vector<EquipType> ExpectedWeapons(Job job) {
   switch (job) {
-    // The 1st jobs, each listing what StarterEquipsFor gives it. The Rogue gets
-    // both weapons, and which one they hold decides what they can use.
     case JOB_SWORDMAN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD};
     case JOB_MAGICIAN:
@@ -633,51 +406,30 @@ std::vector<EquipType> ExpectedWeapons(Job job) {
       return {EQUIP_TYPE_BOW};
     case JOB_ROGUE:
       return {EQUIP_TYPE_DAGGER, EQUIP_TYPE_CLAW};
-    // The warrior branches, each with the pair of weapon types its skills name.
+    default:
+      break;
+  }
+  switch (LineOf(job)) {
     case JOB_FIGHTER:
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      // Both one- and two-handed versions, which displays as "Sword / Axe".
-      // There are no one-handed axes in the game yet, but the skill books name
-      // the type, so this does too.
+      // Includes 1H axes (none in data yet) to match skill books.
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
               EQUIP_TYPE_ONE_HANDED_AXE, EQUIP_TYPE_TWO_HANDED_AXE};
     case JOB_PAGE:
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
               EQUIP_TYPE_ONE_HANDED_BLUNT, EQUIP_TYPE_TWO_HANDED_BLUNT};
     case JOB_SPEARMAN:
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
       return {EQUIP_TYPE_SPEAR, EQUIP_TYPE_POLEARM};
     case JOB_HUNTER:
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
       return {EQUIP_TYPE_BOW};
     case JOB_CROSSBOWMAN:
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
       return {EQUIP_TYPE_CROSSBOW};
-    // Every mage line, however it casts: the staff is the magician's weapon and
-    // no branch has a second one.
     case JOB_FIRE_POISON_WIZARD:
     case JOB_ICE_LIGHTNING_WIZARD:
     case JOB_CLERIC:
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_PRIEST:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-    case JOB_BISHOP:
       return {EQUIP_TYPE_STAFF};
     case JOB_ASSASSIN:
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
       return {EQUIP_TYPE_CLAW};
     case JOB_BANDIT:
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
       return {EQUIP_TYPE_DAGGER};
     default:
       return {};
@@ -712,125 +464,43 @@ JobAdvancement AdvancementForSecondary(EquipType type) {
 }
 
 StatField PrimaryStatField(Job job) {
-  switch (BranchOf(job)) {
-    // The beginner uses STR, the warrior's stat, which their starting gear has.
-    case JobBranch::kBeginner:
-    case JobBranch::kWarrior:
-      return STAT_FIELD_STR;
-    case JobBranch::kArcher:
-      return STAT_FIELD_DEX;
-    case JobBranch::kMagician:
-      return STAT_FIELD_INT;
-    case JobBranch::kRogue:
-      return STAT_FIELD_LUK;
-    case JobBranch::kNone:
-      return STAT_FIELD_UNSPECIFIED;
-  }
-  return STAT_FIELD_UNSPECIFIED;
+  return TraitsFor(job).primary;
 }
 
 StatField SecondaryStatField(Job job) {
-  switch (BranchOf(job)) {
-    // Each branch's pair, swapped: warriors and archers share STR and DEX, and
-    // magicians and thieves share LUK and DEX.
-    case JobBranch::kBeginner:
-    case JobBranch::kWarrior:
-    case JobBranch::kRogue:
-      return STAT_FIELD_DEX;
-    case JobBranch::kArcher:
-      return STAT_FIELD_STR;
-    case JobBranch::kMagician:
-      return STAT_FIELD_LUK;
-    case JobBranch::kNone:
-      return STAT_FIELD_UNSPECIFIED;
-  }
-  return STAT_FIELD_UNSPECIFIED;
-}
-
-// One job leading to the next, for the advancements that offer one choice
-// instead of several.
-struct Successor {
-  Job from;
-  Job to;
-};
-
-// The 3rd advancement: one branch per 2nd job, so the picker offers a single
-// choice.
-constexpr Successor kThirdJobs[] = {
-    {JOB_SPEARMAN, JOB_BERSERKER},
-    {JOB_FIGHTER, JOB_CRUSADER},
-    {JOB_PAGE, JOB_WHITE_KNIGHT},
-    {JOB_HUNTER, JOB_RANGER},
-    {JOB_CROSSBOWMAN, JOB_SNIPER},
-    {JOB_ICE_LIGHTNING_WIZARD, JOB_ICE_LIGHTNING_MAGE},
-    {JOB_FIRE_POISON_WIZARD, JOB_FIRE_POISON_MAGE},
-    {JOB_CLERIC, JOB_PRIEST},
-    {JOB_ASSASSIN, JOB_HERMIT},
-    {JOB_BANDIT, JOB_CHIEF_BANDIT},
-};
-
-// The 4th advancement: one per 3rd job.
-constexpr Successor kFourthJobs[] = {
-    {JOB_BERSERKER, JOB_DARK_KNIGHT},
-    {JOB_WHITE_KNIGHT, JOB_PALADIN},
-    {JOB_CRUSADER, JOB_HERO},
-    {JOB_RANGER, JOB_BOW_MASTER},
-    {JOB_SNIPER, JOB_MARKSMAN},
-    {JOB_ICE_LIGHTNING_MAGE, JOB_ICE_LIGHTNING_ARCH_MAGE},
-    {JOB_FIRE_POISON_MAGE, JOB_FIRE_POISON_ARCH_MAGE},
-    {JOB_PRIEST, JOB_BISHOP},
-    {JOB_HERMIT, JOB_NIGHT_LORD},
-    {JOB_CHIEF_BANDIT, JOB_SHADOWER},
-};
-
-// The single job `job` advances to in `table`, or nothing.
-std::vector<Job> Successors(const Successor* table, int count, Job job) {
-  for (int i = 0; i < count; ++i) {
-    if (table[i].from == job) {
-      return {table[i].to};
-    }
-  }
-  return {};
+  return TraitsFor(job).secondary;
 }
 
 std::vector<Job> JobChoicesForStage(Job job, int stage) {
-  // The four explorer branches, ordered by main stat so the list reads
-  // STR/DEX/INT/LUK like the stat panel.
   if (stage == 1) {
-    return {JOB_SWORDMAN, JOB_ARCHER, JOB_MAGICIAN, JOB_ROGUE};
+    std::vector<Job> choices;
+    for (const FirstJob& first : kFirstJobs) {
+      choices.push_back(first.job);
+    }
+    return choices;
   }
-  // From here on the choices depend on the current job.
-  if (stage == 2 && job == JOB_SWORDMAN) {
-    return {JOB_FIGHTER, JOB_PAGE, JOB_SPEARMAN};
+  if (stage == 2) {
+    std::vector<Job> choices;
+    for (const JobLine& line : kJobLines) {
+      if (line.first == job) {
+        choices.push_back(line.second);
+      }
+    }
+    return choices;
   }
-  if (stage == 2 && job == JOB_ARCHER) {
-    return {JOB_HUNTER, JOB_CROSSBOWMAN};
-  }
-  if (stage == 2 && job == JOB_MAGICIAN) {
-    return {JOB_ICE_LIGHTNING_WIZARD, JOB_FIRE_POISON_WIZARD, JOB_CLERIC};
-  }
-  if (stage == 2 && job == JOB_ROGUE) {
-    return {JOB_ASSASSIN, JOB_BANDIT};
-  }
-  if (stage == 3) {
-    return Successors(kThirdJobs,
-                      static_cast<int>(sizeof(kThirdJobs) / sizeof(Successor)),
-                      job);
-  }
-  if (stage == 4) {
-    return Successors(kFourthJobs,
-                      static_cast<int>(sizeof(kFourthJobs) / sizeof(Successor)),
-                      job);
-  }
-  // The 5th advancement offers the job the character already has. It opens a
-  // book rather than changing the job, so there is nothing to choose.
-  if (stage == 5 && FifthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
-    return {job};
-  }
-  // Only a job whose 6th job book is written is offered it.
-  if (stage == 6 && SixthJobWritten(job) &&
-      SixthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
-    return {job};
+  for (const JobLine& line : kJobLines) {
+    if (stage == 3 && line.second == job) {
+      return {line.third};
+    }
+    if (stage == 4 && line.third == job) {
+      return {line.fourth};
+    }
+    if (stage == 5 && line.fourth == job) {
+      return {job};
+    }
+    if (stage == 6 && line.fourth == job && SixthJobWritten(job)) {
+      return {job};
+    }
   }
   return {};
 }
@@ -850,78 +520,11 @@ int BuffWindowsFor(const Buff& buff) {
 }
 
 int StageForAdvancement(JobAdvancement advancement) {
-  static_assert(JobAdvancement_ARRAYSIZE == 58,
-                "a new advancement needs its stage here");
-  switch (advancement) {
-    case JOB_ADVANCEMENT_SWORDMAN:
-    case JOB_ADVANCEMENT_ARCHER:
-    case JOB_ADVANCEMENT_MAGICIAN:
-    case JOB_ADVANCEMENT_ROGUE:
-      return 1;
-    case JOB_ADVANCEMENT_FIGHTER:
-    case JOB_ADVANCEMENT_PAGE:
-    case JOB_ADVANCEMENT_SPEARMAN:
-    case JOB_ADVANCEMENT_HUNTER:
-    case JOB_ADVANCEMENT_CROSSBOWMAN:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD:
-    case JOB_ADVANCEMENT_FIRE_POISON_WIZARD:
-    case JOB_ADVANCEMENT_CLERIC:
-    case JOB_ADVANCEMENT_ASSASSIN:
-    case JOB_ADVANCEMENT_BANDIT:
-      return 2;
-    case JOB_ADVANCEMENT_BERSERKER:
-    case JOB_ADVANCEMENT_CRUSADER:
-    case JOB_ADVANCEMENT_WHITE_KNIGHT:
-    case JOB_ADVANCEMENT_RANGER:
-    case JOB_ADVANCEMENT_SNIPER:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_MAGE:
-    case JOB_ADVANCEMENT_PRIEST:
-    case JOB_ADVANCEMENT_HERMIT:
-    case JOB_ADVANCEMENT_CHIEF_BANDIT:
-      return 3;
-    case JOB_ADVANCEMENT_DARK_KNIGHT:
-    case JOB_ADVANCEMENT_PALADIN:
-    case JOB_ADVANCEMENT_HERO:
-    case JOB_ADVANCEMENT_BOW_MASTER:
-    case JOB_ADVANCEMENT_MARKSMAN:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE:
-    case JOB_ADVANCEMENT_BISHOP:
-    case JOB_ADVANCEMENT_NIGHT_LORD:
-    case JOB_ADVANCEMENT_SHADOWER:
-      return 4;
-    case JOB_ADVANCEMENT_DARK_KNIGHT_V:
-    case JOB_ADVANCEMENT_PALADIN_V:
-    case JOB_ADVANCEMENT_HERO_V:
-    case JOB_ADVANCEMENT_BOW_MASTER_V:
-    case JOB_ADVANCEMENT_MARKSMAN_V:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_BISHOP_V:
-    case JOB_ADVANCEMENT_NIGHT_LORD_V:
-    case JOB_ADVANCEMENT_SHADOWER_V:
-      return 5;
-    case JOB_ADVANCEMENT_DARK_KNIGHT_VI:
-    case JOB_ADVANCEMENT_PALADIN_VI:
-    case JOB_ADVANCEMENT_HERO_VI:
-    case JOB_ADVANCEMENT_BOW_MASTER_VI:
-    case JOB_ADVANCEMENT_MARKSMAN_VI:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI:
-    case JOB_ADVANCEMENT_BISHOP_VI:
-    case JOB_ADVANCEMENT_NIGHT_LORD_VI:
-    case JOB_ADVANCEMENT_SHADOWER_VI:
-      return 6;
-    // No one advances into any of these, so none has a stage. Nothing keyed by
-    // stage (SP pools, the skills tab's numbered pages) applies to a common
-    // node, the beginner book or a link skill.
-    case JOB_ADVANCEMENT_COMMON:
-    case JOB_ADVANCEMENT_BEGINNER:
-    case JOB_ADVANCEMENT_LINK:
-    default:
-      return 0;
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return 0;
   }
+  return kAdvancementTable[index].stage;
 }
 
 // One Burning tier: how many characters must be above this one, and how many
