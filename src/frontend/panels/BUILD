@@ -62,10 +62,29 @@ cc_test(
 )
 
 cc_library(
+    name = "upgrade_menu",
+    srcs = ["upgrade_menu.cc"],
+    hdrs = ["upgrade_menu.h"],
+    deps = [
+        "//src:account",
+        "//src/character",
+        "//src/character:progression",
+        "//src/frontend:types",
+        "//src/frontend/screens/upgrade:scroll_panel",
+        "//src/frontend/widgets/lists:item_menu",
+        "//src/item:equip_instance",
+        "//src/item:ring_box",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:item_proto_cc",
+    ],
+)
+
+cc_library(
     name = "equipped_panel",
     srcs = ["equipped_panel.cc"],
     hdrs = ["equipped_panel.h"],
     deps = [
+        ":upgrade_menu",
         "//src/character",
         "//src/character:progression",
         "//src/character/account:familiar",
@@ -125,6 +144,7 @@ cc_library(
     srcs = ["inventory_panel.cc"],
     hdrs = ["inventory_panel.h"],
     deps = [
+        ":upgrade_menu",
         "//src/character",
         "//src/character:progression",
         "//src/character/force:symbol",
