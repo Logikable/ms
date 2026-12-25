@@ -143,50 +143,35 @@ void Row(const std::string& label, const std::vector<double>& dps,
   std::printf("%s\n", note.c_str());
 }
 
-void Run() {
-  const Catalogs catalogs = LoadCatalogs();
-  std::vector<double> windows;
-  for (absl::string_view w :
-       absl::StrSplit(absl::GetFlag(FLAGS_windows), ',')) {
-    windows.push_back(std::stod(std::string(w)));
-  }
-  const std::vector<double> base = Measure(
-      catalogs, [](const Catalogs&, GameState&) { return true; }, windows,
-      nullptr);
-  if (base.empty()) {
-    return;
-  }
-  std::printf("%s %s, objective phase; DPS by window:",
-              absl::GetFlag(FLAGS_boss).c_str(),
-              absl::GetFlag(FLAGS_difficulty).c_str());
-  for (size_t i = 0; i < windows.size(); ++i) {
-    std::printf("  %.0fs %.4gB/s", windows[i], base[i] / 1e9);
-  }
-  std::printf("\n");
-
-  GameState probe = NewState(catalogs, 1);
-  Load(catalogs, probe);
+void PrintSoulSwaps(const Catalogs& catalogs, const GameState& probe,
+                    const std::vector<double>& windows,
+                    const std::vector<double>& base) {
   EquipSlot soul_slot = EQUIP_SLOT_UNSPECIFIED;
   const Soul* worn = WornSoul(probe.character, &soul_slot);
-  if (worn != nullptr) {
-    std::printf("\nSoul lines at the worn soul's tier (worn: %s)\n",
-                SoulLine_Name(worn->line()).c_str());
-    for (int line = SOUL_LINE_ATTACK; line <= SoulLine_MAX; ++line) {
-      Soul soul = *worn;
-      soul.set_line(static_cast<SoulLine>(line));
-      Row(SoulLine_Name(soul.line()),
-          Measure(
-              catalogs,
-              [&](const Catalogs&, GameState& s) {
-                return s.character.TakeSoul(soul_slot, soul,
-                                            BossGear(s.character)) ||
-                       s.character.TakeSoul(soul_slot, soul);
-              },
-              windows, nullptr),
-          base, "");
-    }
+  if (worn == nullptr) {
+    return;
   }
+  std::printf("\nSoul lines at the worn soul's tier (worn: %s)\n",
+              SoulLine_Name(worn->line()).c_str());
+  for (int line = SOUL_LINE_ATTACK; line <= SoulLine_MAX; ++line) {
+    Soul soul = *worn;
+    soul.set_line(static_cast<SoulLine>(line));
+    Row(SoulLine_Name(soul.line()),
+        Measure(
+            catalogs,
+            [&](const Catalogs&, GameState& s) {
+              return s.character.TakeSoul(soul_slot, soul,
+                                          BossGear(s.character)) ||
+                     s.character.TakeSoul(soul_slot, soul);
+            },
+            windows, nullptr),
+        base, "");
+  }
+}
 
+void PrintContinuousRingSwaps(const Catalogs& catalogs,
+                              const std::vector<double>& windows,
+                              const std::vector<double>& base) {
   std::printf("\nContinuous Ring in the Cont Ring slot\n");
   for (int level : kBoxLevels) {
     const std::string name = absl::StrCat("Continuous Ring Lv. ", level);
@@ -199,7 +184,11 @@ void Run() {
             windows, nullptr),
         base, "");
   }
+}
 
+void PrintRestraintSwaps(const Catalogs& catalogs, const GameState& probe,
+                         const std::vector<double>& windows,
+                         const std::vector<double>& base) {
   std::printf("\nRing of Restraint in place of a worn ring\n");
   for (const auto& [slot, item] :
        probe.character.equipped(BossGear(probe.character))) {
@@ -220,7 +209,11 @@ void Run() {
           base, note);
     }
   }
+}
 
+void PrintBagRingSwaps(const Catalogs& catalogs, const GameState& probe,
+                       const std::vector<double>& windows,
+                       const std::vector<double>& base) {
   EquipSlot restraint_slot = EQUIP_SLOT_UNSPECIFIED;
   for (const auto& [slot, item] :
        probe.character.equipped(BossGear(probe.character))) {
@@ -269,6 +262,35 @@ void Run() {
             windows, &note),
         base, note);
   }
+}
+
+void Run() {
+  const Catalogs catalogs = LoadCatalogs();
+  std::vector<double> windows;
+  for (absl::string_view w :
+       absl::StrSplit(absl::GetFlag(FLAGS_windows), ',')) {
+    windows.push_back(std::stod(std::string(w)));
+  }
+  const std::vector<double> base = Measure(
+      catalogs, [](const Catalogs&, GameState&) { return true; }, windows,
+      nullptr);
+  if (base.empty()) {
+    return;
+  }
+  std::printf("%s %s, objective phase; DPS by window:",
+              absl::GetFlag(FLAGS_boss).c_str(),
+              absl::GetFlag(FLAGS_difficulty).c_str());
+  for (size_t i = 0; i < windows.size(); ++i) {
+    std::printf("  %.0fs %.4gB/s", windows[i], base[i] / 1e9);
+  }
+  std::printf("\n");
+
+  GameState probe = NewState(catalogs, 1);
+  Load(catalogs, probe);
+  PrintSoulSwaps(catalogs, probe, windows, base);
+  PrintContinuousRingSwaps(catalogs, windows, base);
+  PrintRestraintSwaps(catalogs, probe, windows, base);
+  PrintBagRingSwaps(catalogs, probe, windows, base);
 }
 
 }  // namespace
