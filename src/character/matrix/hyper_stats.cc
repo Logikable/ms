@@ -32,38 +32,26 @@ int FloorLog(int base, int value) {
   return steps;
 }
 
-}  // namespace
-
-void MigrateHyperStats(HyperStats& stats) {
-  if (stats.has_legacy_farming() || stats.has_legacy_bossing()) {
-    stats.clear_presets();
-    *stats.add_presets() = stats.legacy_farming();
-    *stats.add_presets() = stats.legacy_bossing();
-    stats.clear_legacy_farming();
-    stats.clear_legacy_bossing();
-  }
-  while (stats.presets_size() < kNumStatPresets) {
-    stats.add_presets();
-  }
-}
-
-const HyperStatPreset& PresetOf(const HyperStats& stats, StatPreset slot) {
-  if (IndexOf(slot) >= stats.presets_size()) {
-    return HyperStatPreset::default_instance();
-  }
-  return stats.presets(IndexOf(slot));
-}
-
-HyperStatPreset& PresetOf(HyperStats& stats, StatPreset slot) {
-  MigrateHyperStats(stats);
-  return *stats.mutable_presets(IndexOf(slot));
-}
-
 int HyperStatPointsAtLevel(int level) {
   if (level < kHyperStatUnlockLevel) {
     return 0;
   }
   return level / kLevelsPerPointBand - kPointsPerLevelOffset;
+}
+
+}  // namespace
+
+void MigrateHyperStats(HyperStats& stats) {
+  MigrateLegacyPairPresets(stats);
+}
+
+const HyperStatPreset& PresetOf(const HyperStats& stats, StatPreset slot) {
+  return PresetAt(stats, slot);
+}
+
+HyperStatPreset& PresetOf(HyperStats& stats, StatPreset slot) {
+  MigrateHyperStats(stats);
+  return *stats.mutable_presets(IndexOf(slot));
 }
 
 int TotalHyperStatPoints(int level) {

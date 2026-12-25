@@ -94,11 +94,6 @@ int HexaStatNodeLevels(const HexaStatNode& node);
 // the primary is at 10, so 50 stands. 0 for a full node.
 int64_t HexaStatEnhancePrice(const HexaStatNode& node);
 
-// The chance the next level goes to the primary at `primary_level`: 35% to
-// level 2, 20% to 6, then 15%, 10%, 5%, and none at 10. The rest is split
-// evenly between the additional stats that have room.
-double HexaStatPrimaryChance(int primary_level);
-
 // The chance the next level of `node` goes to each of its stats, by the rule
 // RollHexaStatLevel draws with. All three 0 for a full node.
 struct HexaStatChances {

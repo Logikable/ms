@@ -58,10 +58,6 @@ bool HammerPanel::Affordable() const {
   return hammers_ >= 1 && meso_ >= Cost();
 }
 
-bool HammerPanel::OnCancel() const {
-  return cancel_selected_ || !Affordable();
-}
-
 ftxui::Element HammerPanel::Render() const {
   if (item_ == nullptr) {
     return ThemedWindow(kTitle, EmptyState("no item"));
@@ -95,69 +91,20 @@ ftxui::Element HammerPanel::Render() const {
       RedUnless(ftxui::text(std::to_string(hammers_)), hammers_ >= 1),
   })));
   rows.push_back(PriceBlock(meso_, Cost(), meso_ >= Cost()));
-  rows.push_back(ThemedSeparator());
-  rows.push_back(CenteredRow(ButtonRow("Enhance", "Cancel",
-                                       /*go_focused=*/!OnCancel(),
-                                       /*leave_focused=*/OnCancel(),
-                                       /*go_enabled=*/Affordable())));
-  ftxui::Element content =
-      ftxui::vbox(std::move(rows)) |
-      ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, kConfirmButtonsWidth);
-  ftxui::Element main = ThemedWindow(kTitle, std::move(content));
-  ftxui::Element below =
-      confirm_.open()
-          ? confirm_.RenderWindow()
-          : (ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
-                                           ConfirmPrompt::kWindowHeight));
-  return ftxui::vbox({std::move(main), std::move(below)});
+  return EnhanceWindow(kTitle, std::move(rows), prompt_, Affordable());
 }
 
 ConfirmChoice HammerPanel::OnEvent(ftxui::Event event) {
-  if (confirm_.open()) {
-    ConfirmChoice choice = confirm_.OnEvent(std::move(event));
-    return choice == ConfirmChoice::kConfirmed ? choice
-                                               : ConfirmChoice::kPending;
-  }
-  if (event == ftxui::Event::ArrowLeft) {
-    cancel_selected_ = false;
-  } else if (event == ftxui::Event::ArrowRight) {
-    cancel_selected_ = true;
-  } else if (IsForward(event)) {
-    if (OnCancel()) {
-      return ConfirmChoice::kCancelled;
-    }
-    confirm_.Open();
-  }
-  return ConfirmChoice::kPending;
+  return prompt_.OnEvent(std::move(event), Affordable());
 }
 
 void HammerPanel::ResetConfirm() {
-  confirm_.Close();
-  cancel_selected_ = false;
+  prompt_.Reset();
 }
 
 ftxui::Element HammerPanel::RenderResult(const HammerResult& r) const {
-  std::string outcome_text = " FAILED ";
-  ftxui::Color outcome_color = kMutedYellow;
-  ftxui::Color accent = kTheme;
-  std::string stage_text = StageText(r.stage_before);
-  if (r.outcome == RollOutcome::kSucceeded) {
-    outcome_text = " SUCCESS ";
-    outcome_color = kYellow;
-    accent = kYellow;
-    stage_text += " → " + StageText(r.stage_before + 1);
-  } else if (r.outcome == RollOutcome::kRefused) {
-    // A backstop: the button is greyed while the attempt can't be paid for.
-    outcome_text = " CAN'T PAY ";
-    outcome_color = kRed;
-  }
-  return ResultWindow(
-      " Result ", r.equip_name,
-      {
-          CenteredRow(outcome_text) | ftxui::color(outcome_color),
-          CenteredRow(stage_text),
-      },
-      accent);
+  return RollResultWindow(r.equip_name, r.outcome, StageText(r.stage_before),
+                          StageText(r.stage_before + 1));
 }
 
 }  // namespace ms

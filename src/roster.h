@@ -37,10 +37,6 @@ struct RosterEntry {
 // back into their slot. The save is written from this, and slots index it.
 std::vector<CharacterSave> AllCharacters(const GameState& state);
 
-// The played character as a save slot: their sheet, their map and their three
-// timestamps.
-CharacterSave PlayedCharacterSave(const GameState& state);
-
 // The roster as character select lists it: most recently played first, then in
 // slot order for characters not played since the timestamp was added.
 std::vector<RosterEntry> Roster(const GameState& state);

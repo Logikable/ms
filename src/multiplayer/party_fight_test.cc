@@ -186,41 +186,6 @@ TEST_F(PartyFightTest, AClearIsToldToEveryone) {
                          0,
                          {{"Blizzard", 1.0 * kTestMobHp, 1, 1}}});
 
-  SharedFight ended;
-  ASSERT_TRUE(Await([&]() {
-    SharedFight fight;
-    if (!member_->fight.Fetch(fight) || fight.state != BossRunState::kWon) {
-      return false;
-    }
-    ended = fight;
-    return true;
-  }));
-  EXPECT_EQ(ended.share_count, 2);
-  // Everyone's table, including the player who never reported.
-  ASSERT_EQ(ended.breakdowns.size(), 2u);
-  EXPECT_EQ(ended.breakdowns[0].account_id, leader_->account_id);
-  EXPECT_EQ(ended.breakdowns[0].name, "Dagger");
-  ASSERT_EQ(ended.breakdowns[0].rows.size(), 1u);
-  EXPECT_EQ(ended.breakdowns[0].rows[0].skill, "Blizzard");
-  EXPECT_EQ(ended.breakdowns[0].rows[0].damage, kTestMobHp);
-  EXPECT_EQ(ended.breakdowns[0].rows[0].casts, 1);
-  EXPECT_TRUE(ended.breakdowns[1].rows.empty());
-}
-
-// The server deals the drops, so a certain drop always falls, to exactly one of
-// them: never both and never neither.
-TEST_F(PartyFightTest, ACertainDropFallsToOneOfThem) {
-  ASSERT_TRUE(Await([&]() {
-    SharedFight fight;
-    return leader_->fight.Fetch(fight) &&
-           fight.state == BossRunState::kFighting;
-  }));
-
-  SharedLine line;
-  line.slot = 0;
-  line.damage = kTestMobHp;
-  leader_->fight.Report({0, {line}, 0, "Blizzard", 0.5});
-
   SharedFight for_leader;
   SharedFight for_member;
   ASSERT_TRUE(Await([&]() {
@@ -234,7 +199,18 @@ TEST_F(PartyFightTest, ACertainDropFallsToOneOfThem) {
     return for_leader.state == BossRunState::kWon &&
            for_member.state == BossRunState::kWon;
   }));
+  EXPECT_EQ(for_member.share_count, 2);
+  // Everyone's table, including the player who never reported.
+  ASSERT_EQ(for_member.breakdowns.size(), 2u);
+  EXPECT_EQ(for_member.breakdowns[0].account_id, leader_->account_id);
+  EXPECT_EQ(for_member.breakdowns[0].name, "Dagger");
+  ASSERT_EQ(for_member.breakdowns[0].rows.size(), 1u);
+  EXPECT_EQ(for_member.breakdowns[0].rows[0].skill, "Blizzard");
+  EXPECT_EQ(for_member.breakdowns[0].rows[0].damage, kTestMobHp);
+  EXPECT_EQ(for_member.breakdowns[0].rows[0].casts, 1);
+  EXPECT_TRUE(for_member.breakdowns[1].rows.empty());
 
+  // The server deals the drops, so a certain drop falls to exactly one of them.
   ASSERT_EQ(for_leader.awards.size() + for_member.awards.size(), 1u);
   const SharedAward& won =
       for_leader.awards.empty() ? for_member.awards[0] : for_leader.awards[0];

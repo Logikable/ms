@@ -75,4 +75,43 @@ ftxui::Element ConfirmPrompt::RenderWindow() const {
   return ThemedWindow("", Render() | ftxui::hcenter);
 }
 
+void ActionConfirm::Reset() {
+  confirm_.Close();
+  cancel_selected_ = false;
+}
+
+ConfirmChoice ActionConfirm::OnEvent(ftxui::Event event, bool enabled,
+                                     bool confirm_enabled) {
+  if (confirm_.open()) {
+    ConfirmChoice choice = confirm_.OnEvent(std::move(event), confirm_enabled);
+    return choice == ConfirmChoice::kConfirmed ? choice
+                                               : ConfirmChoice::kPending;
+  }
+  if (event == ftxui::Event::ArrowLeft) {
+    cancel_selected_ = false;
+  } else if (event == ftxui::Event::ArrowRight) {
+    cancel_selected_ = true;
+  } else if (IsForward(event)) {
+    if (OnCancel(enabled)) {
+      return ConfirmChoice::kCancelled;
+    }
+    confirm_.Open();
+  }
+  return ConfirmChoice::kPending;
+}
+
+ftxui::Element ActionConfirm::RenderButtons(const std::string& label,
+                                            bool enabled) const {
+  const bool on_cancel = OnCancel(enabled);
+  return CenteredRow(ButtonRow(label, "Cancel", !on_cancel, on_cancel, enabled));
+}
+
+ftxui::Element ActionConfirm::RenderBelow() const {
+  if (confirm_.open()) {
+    return confirm_.RenderWindow();
+  }
+  return ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
+                                       ConfirmPrompt::kWindowHeight);
+}
+
 }  // namespace ms

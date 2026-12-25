@@ -4,8 +4,7 @@ package ms;
 
 import "src/protos/equip.proto";
 
-// The tier comes from the equipment's required_level:
-//   Tier 1: 0-74, Tier 2: 75-114, Tier 3: 115+
+// Derived from required_level: Tier 1 = 0-74, Tier 2 = 75-114, Tier 3 = 115+.
 enum ScrollTier {
   SCROLL_TIER_UNSPECIFIED = 0;
   SCROLL_TIER_1 = 1;
@@ -16,13 +15,12 @@ enum ScrollTier {
 enum ScrollCategory {
   SCROLL_CATEGORY_UNSPECIFIED = 0;
   SCROLL_CATEGORY_CLEAN_SLATE = 1;
-  // Undoes every scroll on the item: all slots open, scroll stats gone. Stars
-  // stay, unlike GMS's, by the user's choice.
+  // Clears scroll stats and restores all slots; preserves stars here.
   SCROLL_CATEGORY_INNOCENCE = 2;
 }
 
-// The stat the scroll raises. The values are in display order: the scroll list
-// sorts by ScrollType ascending, then by success_rate descending within a type.
+// Enum order is display sort order (ascending ScrollType, then descending
+// success_rate).
 enum ScrollType {
   SCROLL_TYPE_UNSPECIFIED = 0;
   SCROLL_TYPE_ATT = 1;
@@ -33,54 +31,32 @@ enum ScrollType {
   SCROLL_TYPE_LUK = 6;
   SCROLL_TYPE_HP = 7;
   SCROLL_TYPE_DEF = 8;
-  // Armour only, and only at low success rates. Raises all four stats at once,
-  // each by less than the matching single-stat scroll raises one.
   SCROLL_TYPE_ALL_STATS = 9;
 }
 
-// The kind of equipment a scroll can be used on. Job categories can't express
-// this: a universal hat has the same category every weapon scroll applies to,
-// so without a target every weapon scroll would be offered for it.
-// TargetForSlot gives the item's side.
+// Equipment group a scroll applies to; matched via TargetForSlot().
 enum ScrollTarget {
-  // Any item. Clean slates and the Innocence Scroll use this.
-  SCROLL_TARGET_UNSPECIFIED = 0;
+  SCROLL_TARGET_UNSPECIFIED = 0;  // any item (clean slates, innocence)
   SCROLL_TARGET_WEAPON = 1;
-  // Everything worn on the body except gloves; shoulderpads included.
-  SCROLL_TARGET_ARMOUR = 2;
-  // Accessories, with their own prices: face and eye pieces, earrings, rings,
-  // pendants and the belt.
+  SCROLL_TARGET_ARMOUR = 2;  // includes shoulders, excludes gloves
   SCROLL_TARGET_ACCESSORY = 3;
-  // Gloves. GMS gives them their own scrolls, which add attack where armour
-  // scrolls add a stat.
   SCROLL_TARGET_GLOVES = 4;
-  // Hearts. Their scrolls add only the attack type the wearer's job uses.
-  // Priced as accessories, which is how GMS prices them.
   SCROLL_TARGET_HEART = 5;
-  // Pets, which take only the Premium Scroll for Pet: a dropped item, not a
-  // spell-trace scroll.
   SCROLL_TARGET_PET = 6;
 }
 
-// One fully specified scroll, e.g. "Spell Trace 100% STR, Warrior, Tier 1".
 message Scroll {
   string name = 1;
   ScrollType scroll_type = 2;
   ScrollCategory scroll_category = 3;
-  // Unset only on a scroll paid with an item and the Innocence Scroll, which
-  // work at every level.
+  // Unset for level-independent scrolls (item-paid and Innocence).
   ScrollTier tier = 4;
-  // Success probability in [0, 100].
-  int32 success_rate = 5;
+  int32 success_rate = 5;  // [0, 100]
   EquipStats stats = 6;
   repeated EquipJobCategory applicable_job_categories = 7;
-  // Spell traces per copy, for clean slates and the Innocence Scroll only,
-  // which GMS doesn't sell for traces. Every other scroll's price comes from
-  // TraceCost in src/item/upgrade/spell_trace_cost.h.
+  // Explicit trace cost for clean slates/Innocence; others use TraceCost().
   int32 trace_cost = 8;
   ScrollTarget target = 9;
-  // The name of the Etc item one use spends, for a scroll that drops instead
-  // of being bought with traces. Such a scroll costs no traces, and the list
-  // shows how many the player holds instead of a price.
+  // Etc item display name spent per use (costs no spell traces).
   string paid_with = 10;
 }

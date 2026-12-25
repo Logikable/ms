@@ -36,6 +36,12 @@ class GainDistribution {
   // E[X; X >= reserve]: the mean gain of the rolls it stops on, times their
   // chance.
   double Stopped(double reserve) const;
+  // Reservation value r with E[max(X, r)] - toll = r, clamped to high() so the
+  // rule stops on some roll it can draw. Caller ensures !empty().
+  double Reserve(double toll) const;
+  // Reservation value with chance `rank_up` of moving to a higher rank worth
+  // `carried`: (1 - rank_up) E[max(X, r)] + rank_up * carried - toll = r.
+  double Reserve(double toll, double rank_up, double carried) const;
 
  private:
   // The first gain at or above `reserve`.

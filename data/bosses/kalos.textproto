@@ -90,14 +90,10 @@ difficulties {
 difficulties {
   name: "Normal"
   phases {
-    # Karote Summit (client map 410006020): the floor, a long platform over
-    # columns 1-7 and a short one over 3-5. Every spot sits on an even column,
-    # since an arrow with two spots equally near goes nowhere.
     bgm: "OccupiedFortress"
     spawns {
       mob: "kalos_phase_1"
       spots { x: 4 y: 0 }
-      # GMS's Kalos blinks to whoever he hunts; 4s is the user's beat.
       walk { interval_ms: 4000 range: RANGE_ABOVE_PLAYER }
     }
     player_spots { x: 4 y: 5 }
@@ -113,9 +109,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Battleworn Summit (client map 410006060): the floor, three platforms
-    # and two above them, made symmetric where GMS's sit up to 80px right, on
-    # even columns as phase 1's. Nothing is straight above the middle one.
     bgm: "FuryOfTheWatcher"
     sacred_power: 300
     spawns {
@@ -150,7 +143,6 @@ difficulties {
     item: "kalos_the_guardians_soul_shard"
     per_kill: 1.0
   }
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "kalos_residual_determination"
     per_kill: 0.05
@@ -162,7 +154,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -179,14 +170,10 @@ difficulties {
 difficulties {
   name: "Chaos"
   phases {
-    # Karote Summit (client map 410006020): the floor, a long platform over
-    # columns 1-7 and a short one over 3-5. Every spot sits on an even column,
-    # since an arrow with two spots equally near goes nowhere.
     bgm: "OccupiedFortress"
     spawns {
       mob: "chaos_kalos_phase_1"
       spots { x: 4 y: 0 }
-      # GMS's Kalos blinks to whoever he hunts; 4s is the user's beat.
       walk { interval_ms: 4000 range: RANGE_ABOVE_PLAYER }
     }
     player_spots { x: 4 y: 5 }
@@ -202,9 +189,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Battleworn Summit (client map 410006060): the floor, three platforms
-    # and two above them, made symmetric where GMS's sit up to 80px right, on
-    # even columns as phase 1's. Nothing is straight above the middle one.
     bgm: "FuryOfTheWatcher"
     spawns {
       mob: "chaos_kalos_phase_2"
@@ -234,7 +218,6 @@ difficulties {
   sol_erda_energy: 400
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "kalos_the_guardians_soul_shard"
     per_kill: 1.0
@@ -259,7 +242,6 @@ difficulties {
     per_kill: 0.0025
     pity: 20
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -276,14 +258,10 @@ difficulties {
 difficulties {
   name: "Extreme"
   phases {
-    # Karote Summit (client map 410006020): the floor, a long platform over
-    # columns 1-7 and a short one over 3-5. Every spot sits on an even column,
-    # since an arrow with two spots equally near goes nowhere.
     bgm: "OccupiedFortress"
     spawns {
       mob: "extreme_kalos_phase_1"
       spots { x: 4 y: 0 }
-      # GMS's Kalos blinks to whoever he hunts; 4s is the user's beat.
       walk { interval_ms: 4000 range: RANGE_ABOVE_PLAYER }
     }
     player_spots { x: 4 y: 5 }
@@ -299,9 +277,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Battleworn Summit (client map 410006060): the floor, three platforms
-    # and two above them, made symmetric where GMS's sit up to 80px right, on
-    # even columns as phase 1's. Nothing is straight above the middle one.
     bgm: "FuryOfTheWatcher"
     spawns {
       mob: "extreme_kalos_phase_2"
@@ -323,7 +298,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 265
-  # GMS asks the same of both phases.
   sacred_power: 440
   # Five Intense Power Crystals at GMS's price (1,040,000,000),
   # divided by seven and rounded to the nearest 50k.
@@ -331,7 +305,6 @@ difficulties {
   sol_erda_energy: 700
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "kalos_the_guardians_soul_shard"
     per_kill: 1.0
@@ -361,7 +334,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03

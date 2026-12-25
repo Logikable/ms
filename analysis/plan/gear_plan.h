@@ -33,14 +33,11 @@
 
 namespace ms {
 
+struct MapForce;
 struct SoulRolls;
 
 // How far the player intends to upgrade what they wear.
 struct GearPlan {
-  // A star limit the shopper won't pass regardless of value. It exists so runs
-  // can be compared at a fixed limit; the shopper doesn't need it, since star
-  // prices rise faster than their gains and it stops well before this.
-  int star_ceiling = kMaxStarForce;
   // Whether the shopper cubes at all. Off is for comparison: the same climb
   // with all cube meso left for stars.
   bool cubes = true;
@@ -335,27 +332,29 @@ class GearShopper {
   // needs, since meso alone can't level one.
   std::optional<Candidate> SymbolOffer(GameState& state, const Basis& basis,
                                        EquipSlot slot);
-  // The cheapest symbol levels that lift the target fight's Arcane Force
-  // factor a bracket or more, at whichever bracket pays most per meso. Force
-  // steps, so one level alone usually reads as nothing; this is the star run's
-  // answer to the same problem. Nothing when no fight asks for force, it is
-  // already met at 150%, or the duplicates can't reach the next bracket.
+  // The cheapest symbol levels that lift `force`'s damage factor (and, for a
+  // Sacred boss fight, finish that boss's own symbol for its Lv11 bonus) at the
+  // best gain per meso.
+  std::optional<Candidate> BestForceRun(const GameState& state,
+                                        const Basis& basis,
+                                        const MapForce& force,
+                                        const std::string& boss_key = "");
   std::optional<Candidate> ForceRunOffer(GameState& state, const Basis& basis);
   // Permanent unlock of boss-only consumables (Other Consumables), priced at
   // its permanent meso cost against the boss damage it adds.
   std::optional<Candidate> ConsumableOffer(GameState& state,
                                            const Basis& basis);
-  // The cheapest Sacred Symbol levels that lift the current farming map's
-  // Sacred Power factor, valued in farm income units.
   std::optional<Candidate> FarmForceRunOffer(GameState& state,
                                              const Basis& farm);
   // Cube offers for every slot that takes one, priced against `best`: the
   // combat power a meso buys elsewhere on the shelf. Income lines convert at
   // this rate.
-  std::vector<Candidate> CubeOffers(GameState& state, double best);
+  std::vector<Candidate> CubeOffers(GameState& state, double best,
+                                    const CubeBasis& basis);
   // Flame offers for every boss piece that takes one, priced against `best`
   // as cubes are.
-  std::vector<Candidate> FlameOffers(GameState& state, double best);
+  std::vector<Candidate> FlameOffers(GameState& state, double best,
+                                     const CubeBasis& basis);
   // Scroll and star offers for one piece in `basis.gear`; see ScrollOffer and
   // StarOffer.
   void PieceOffers(GameState& state, const Basis& basis, EquipSlot slot,

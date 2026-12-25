@@ -26,37 +26,49 @@ namespace {
 // lock buys nothing while what they are short of is a rank.
 constexpr AbilityRank kAbilityRankWanted = ABILITY_RANK_LEGENDARY;
 
+template <typename T, typename Measure>
+bool RefreshWorth(Session& run, WorthCache<T>& cache, bool force,
+                  Measure measure) {
+  const int64_t power = PowerNow(run.state);
+  std::pair<std::string, int> aim;
+  AimedFight(run.state, &aim);
+  if (cache.measured && !force && aim == cache.aim &&
+      power < cache.power * kRemeasureGrowth) {
+    return false;
+  }
+  // One basis for both presets: these allocations change damage, not what a
+  // kill drops.
+  const DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                                       run.shopper.yardstick());
+  cache.farming =
+      measure(run.state, StatPreset::kFirst, [&basis](GameState& state) {
+        return CrowdRateOver(state, basis, kBookSeconds);
+      });
+  cache.bossing =
+      measure(run.state, StatPreset::kSecond, [&basis](GameState& state) {
+        return BossRateOver(state, basis, kBookSeconds);
+      });
+  cache.measured = true;
+  cache.power = power;
+  cache.aim = std::move(aim);
+  return true;
+}
+
 }  // namespace
 
 void SpendHyperPoints(Session& run) {
   if (run.state.character.proto().level() < kHyperStatUnlockLevel) {
     return;
   }
-  int64_t power = PowerNow(run.state);
-  std::pair<std::string, int> aim;
-  AimedFight(run.state, &aim);
-  if (!run.hyper_measured || aim != run.hyper_aim ||
-      power >= run.hyper_power * kRemeasureGrowth) {
-    // One basis for the whole table: a Hyper Stat point changes the character's
-    // damage, not what a kill drops.
-    DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                   run.shopper.yardstick());
-    run.hyper_farming = MeasureHyperWorth(
-        run.state, StatPreset::kFirst, [&basis](GameState& state) {
-          return CrowdRateOver(state, basis, kBookSeconds);
-        });
-    run.hyper_bossing = MeasureHyperWorth(
-        run.state, StatPreset::kSecond, [&basis](GameState& state) {
-          return BossRateOver(state, basis, kBookSeconds);
-        });
-    run.hyper_measured = true;
-    run.hyper_power = power;
-    run.hyper_aim = aim;
-  }
+  RefreshWorth(
+      run, run.hyper, /*force=*/false,
+      [](GameState& state, StatPreset preset, const MeasuredHyperRate& rate) {
+        return MeasureHyperWorth(state, preset, rate);
+      });
   // Redone every look, not only when the table is re-measured: the pool grows a
   // level at a time, and a new point can make it worth moving an old one.
-  SpendHyperStats(run.state, StatPreset::kFirst, run.hyper_farming);
-  SpendHyperStats(run.state, StatPreset::kSecond, run.hyper_bossing);
+  SpendHyperStats(run.state, StatPreset::kFirst, run.hyper.farming);
+  SpendHyperStats(run.state, StatPreset::kSecond, run.hyper.bossing);
 }
 
 void SpendLegionPlan(Session& run) {
@@ -64,32 +76,16 @@ void SpendLegionPlan(Session& run) {
     return;
   }
   const LegionSummary summary = run.state.character.legion_summary();
-  int64_t power = PowerNow(run.state);
-  std::pair<std::string, int> aim;
-  AimedFight(run.state, &aim);
-  if (!run.legion_measured || aim != run.legion_aim ||
-      power >= run.legion_power * kRemeasureGrowth ||
-      summary.points != run.legion_points || summary.rank != run.legion_rank) {
-    DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                   run.shopper.yardstick());
-    run.legion_farming = MeasureLegionWorth(
-        run.state, StatPreset::kFirst, [&basis](GameState& state) {
-          return CrowdRateOver(state, basis, kBookSeconds);
-        });
-    run.legion_bossing = MeasureLegionWorth(
-        run.state, StatPreset::kSecond, [&basis](GameState& state) {
-          return BossRateOver(state, basis, kBookSeconds);
-        });
-    run.legion_measured = true;
-    run.legion_power = power;
-    run.legion_aim = aim;
+  const bool stale =
+      summary.points != run.legion_points || summary.rank != run.legion_rank;
+  if (RefreshWorth(run, run.legion, stale, MeasureLegionWorth)) {
     run.legion_points = summary.points;
     run.legion_rank = summary.rank;
   }
   SpendLegionByWorth(run.state.character, StatPreset::kFirst,
-                     run.legion_farming);
+                     run.legion.farming);
   SpendLegionByWorth(run.state.character, StatPreset::kSecond,
-                     run.legion_bossing);
+                     run.legion.bossing);
 }
 
 void SpendNoblessePoints(Session& run) {
@@ -108,29 +104,9 @@ void SpendHonor(Session& run) {
   if (!run.state.character.inner_ability_unlocked()) {
     return;
   }
-  int64_t power = PowerNow(run.state);
-  std::pair<std::string, int> aim;
-  AimedFight(run.state, &aim);
-  if (!run.ability_measured || aim != run.ability_aim ||
-      power >= run.ability_power * kRemeasureGrowth) {
-    DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
-                                   run.shopper.yardstick());
-    // Measured over a buff cycle rather than the ten seconds the book uses.
-    // Buff Duration is one of the lines being valued, and it's invisible in any
-    // window where no buff expires. See WindowFor.
-    run.farming_worth = MeasureAbilityWorth(
-        run.state, StatPreset::kFirst, [&basis](GameState& state) {
-          return CrowdRateOver(state, basis, kBookSeconds);
-        });
-    run.bossing_worth = MeasureAbilityWorth(
-        run.state, StatPreset::kSecond, [&basis](GameState& state) {
-          return BossRateOver(state, basis, kBookSeconds);
-        });
-    run.ability_measured = true;
-    run.ability_power = power;
-    run.ability_aim = aim;
-    run.climb.farming_worth = run.farming_worth;
-    run.climb.bossing_worth = run.bossing_worth;
+  if (RefreshWorth(run, run.ability, /*force=*/false, MeasureAbilityWorth)) {
+    run.climb.farming_worth = run.ability.farming;
+    run.climb.bossing_worth = run.ability.bossing;
   }
   // Roll Bossing Line 1 (Legendary) first, then immediately roll Farming
   // Line 1 (+20% Meso Obtained) before chasing expensive Unique sublines
@@ -138,23 +114,26 @@ void SpendHonor(Session& run) {
   // 80-150 days.
   const bool boss_basic =
       AbilityBasicSettled(run.state.character.ability(StatPreset::kSecond),
-                          kAbilityRankWanted, run.bossing_worth);
+                          kAbilityRankWanted, run.ability.bossing);
   const bool farm_basic =
       AbilityBasicSettled(run.state.character.ability(StatPreset::kFirst),
-                          kAbilityRankWanted, run.farming_worth);
+                          kAbilityRankWanted, run.ability.farming);
   if (!boss_basic) {
-    run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, kAbilityRankWanted, StatPreset::kSecond, run.bossing_worth);
+    run.climb.ability_honor_spent +=
+        SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kSecond,
+                            run.ability.bossing);
   } else if (!farm_basic) {
     run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, kAbilityRankWanted, StatPreset::kFirst, run.farming_worth);
+        run.state, kAbilityRankWanted, StatPreset::kFirst, run.ability.farming);
   } else {
-    run.climb.ability_honor_spent += SpendHonorOnAbility(
-        run.state, kAbilityRankWanted, StatPreset::kSecond, run.bossing_worth);
+    run.climb.ability_honor_spent +=
+        SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kSecond,
+                            run.ability.bossing);
     if (AbilitySettled(run.state.character.ability(StatPreset::kSecond),
-                       kAbilityRankWanted, run.bossing_worth)) {
-      run.climb.ability_honor_spent += SpendHonorOnAbility(
-          run.state, kAbilityRankWanted, StatPreset::kFirst, run.farming_worth);
+                       kAbilityRankWanted, run.ability.bossing)) {
+      run.climb.ability_honor_spent +=
+          SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kFirst,
+                              run.ability.farming);
     }
   }
 }

@@ -15,30 +15,6 @@ EXTERNAL = os.path.join(WORKSPACE, "bazel-external")
 TARGETS = ["//src/...", "//analysis/..."]
 
 
-def path_fragments(data):
-    """Build id -> path map from pathFragments."""
-    fragments = {f["id"]: f for f in data["pathFragments"]}
-    cache = {}
-
-    def resolve(fid):
-        if fid in cache:
-            return cache[fid]
-        f = fragments[fid]
-        label = f["label"]
-        parent = f.get("parentId")
-        path = (resolve(parent) + "/" + label) if parent else label
-        cache[fid] = path
-        return path
-
-    for fid in fragments:
-        resolve(fid)
-    return cache
-
-
-def artifact_paths(data, fragments):
-    return {a["id"]: fragments[a["pathFragmentId"]] for a in data["artifacts"]}
-
-
 def source_file(args):
     """Extract the .cc/.cpp source file from compiler arguments."""
     for a in reversed(args):
@@ -129,8 +105,6 @@ def main():
         sys.exit(1)
 
     data = json.loads(result.stdout)
-    fragments = path_fragments(data)
-    artifacts = artifact_paths(data, fragments)
 
     entries = []
     for action in data.get("actions", []):

@@ -40,12 +40,14 @@ TradeResult Trades::Request(const PlayerInfo& from, const PlayerInfo& to,
     return Refusal(Refused::REASON_BUSY, "You cannot trade with yourself.");
   }
   if (Record* mine = Find(from.account_id()); mine != nullptr) {
-    if (Other(*mine, from.account_id()) != to.account_id()) {
+    const Side& other =
+        IsOpener(*mine, from.account_id()) ? mine->partner : mine->opener;
+    if (other.account != to.account_id()) {
       return Refusal(Refused::REASON_BUSY, "You are already trading.");
     }
     // A request for the trade they are already in. This is how the invited
     // player accepts.
-    if (!mine->joined && mine->partner == from.account_id()) {
+    if (!mine->joined && mine->partner.account == from.account_id()) {
       mine->joined = true;
       NoteChanged(*mine);
     }
@@ -57,19 +59,19 @@ TradeResult Trades::Request(const PlayerInfo& from, const PlayerInfo& to,
 
   Record record;
   record.id = NewTradeId();
-  record.opener = from.account_id();
-  record.opener_name = from.name();
-  record.partner = to.account_id();
-  record.partner_name = to.name();
+  record.opener.account = from.account_id();
+  record.opener.name = from.name();
+  record.partner.account = to.account_id();
+  record.partner.name = to.name();
 
-  trade_of_[record.opener] = record.id;
-  trade_of_[record.partner] = record.id;
-  changed_.push_back(record.opener);
+  trade_of_[record.opener.account] = record.id;
+  trade_of_[record.partner.account] = record.id;
+  changed_.push_back(record.opener.account);
 
   TradeNotice notice;
-  notice.account_id = record.partner;
+  notice.account_id = record.partner.account;
   notice.notification.add_lines("Trade request from");
-  notice.notification.add_lines(record.opener_name);
+  notice.notification.add_lines(record.opener.name);
   notices_.push_back(std::move(notice));
 
   trades_[record.id] = std::move(record);
@@ -81,11 +83,7 @@ void Trades::SetOffer(const std::string& account_id, const TradeOffer& offer) {
   if (record == nullptr) {
     return;
   }
-  if (IsOpener(*record, account_id)) {
-    record->opener_offer = offer;
-  } else {
-    record->partner_offer = offer;
-  }
+  SideOf(*record, account_id).offer = offer;
   ClearAgreement(*record);
   NoteChanged(*record);
 }
@@ -95,11 +93,7 @@ void Trades::SetAccept(const std::string& account_id, bool accepted) {
   if (record == nullptr) {
     return;
   }
-  if (IsOpener(*record, account_id)) {
-    record->opener_accepted = accepted;
-  } else {
-    record->partner_accepted = accepted;
-  }
+  SideOf(*record, account_id).accepted = accepted;
   NoteChanged(*record);
 }
 
@@ -108,24 +102,24 @@ void Trades::SetConfirm(const std::string& account_id, bool confirmed) {
   if (record == nullptr) {
     return;
   }
-  const bool opener = IsOpener(*record, account_id);
+  Side& side = SideOf(*record, account_id);
   if (!confirmed) {
     // Cancelling clears this player's acceptance, which closes the dialog on
     // both sides. The other player stays accepted, so accepting again
     // reopens it.
-    (opener ? record->opener_accepted : record->partner_accepted) = false;
-    record->opener_confirmed = false;
-    record->partner_confirmed = false;
+    side.accepted = false;
+    record->opener.confirmed = false;
+    record->partner.confirmed = false;
     NoteChanged(*record);
     return;
   }
   // Ignore a confirm unless both sides have accepted. Otherwise it refers to
   // a dialog that has already closed.
-  if (!record->opener_accepted || !record->partner_accepted) {
+  if (!record->opener.accepted || !record->partner.accepted) {
     return;
   }
-  (opener ? record->opener_confirmed : record->partner_confirmed) = true;
-  if (record->opener_confirmed && record->partner_confirmed) {
+  side.confirmed = true;
+  if (record->opener.confirmed && record->partner.confirmed) {
     Complete(*record);
     return;
   }
@@ -139,10 +133,7 @@ void Trades::Leave(const std::string& account_id) {
   }
   // Note the change before removing the trade, so both players are updated.
   NoteChanged(*record);
-  std::string id = record->id;
-  trade_of_.erase(record->opener);
-  trade_of_.erase(record->partner);
-  trades_.erase(id);
+  Erase(*record);
 }
 
 bool Trades::Busy(const std::string& account_id) const {
@@ -155,23 +146,17 @@ TradeState Trades::StateFor(const std::string& account_id) const {
   if (record == nullptr) {
     return state;
   }
+  const bool opener = IsOpener(*record, account_id);
+  const Side& mine = opener ? record->opener : record->partner;
+  const Side& theirs = opener ? record->partner : record->opener;
   state.set_id(record->id);
   state.set_partner_joined(record->joined);
-  if (IsOpener(*record, account_id)) {
-    state.set_partner_name(record->partner_name);
-    *state.mutable_mine() = record->opener_offer;
-    *state.mutable_theirs() = record->partner_offer;
-    state.set_mine_accepted(record->opener_accepted);
-    state.set_theirs_accepted(record->partner_accepted);
-    state.set_mine_confirmed(record->opener_confirmed);
-  } else {
-    state.set_partner_name(record->opener_name);
-    *state.mutable_mine() = record->partner_offer;
-    *state.mutable_theirs() = record->opener_offer;
-    state.set_mine_accepted(record->partner_accepted);
-    state.set_theirs_accepted(record->opener_accepted);
-    state.set_mine_confirmed(record->partner_confirmed);
-  }
+  state.set_partner_name(theirs.name);
+  *state.mutable_mine() = mine.offer;
+  *state.mutable_theirs() = theirs.offer;
+  state.set_mine_accepted(mine.accepted);
+  state.set_theirs_accepted(theirs.accepted);
+  state.set_mine_confirmed(mine.confirmed);
   return state;
 }
 
@@ -194,27 +179,35 @@ std::vector<TradeCompletion> Trades::TakeCompletions() {
 }
 
 bool Trades::IsOpener(const Record& record, const std::string& account_id) {
-  return record.opener == account_id;
+  return record.opener.account == account_id;
+}
+
+Trades::Side& Trades::SideOf(Record& record, const std::string& account_id) {
+  return IsOpener(record, account_id) ? record.opener : record.partner;
 }
 
 void Trades::ClearAgreement(Record& record) {
-  record.opener_accepted = false;
-  record.partner_accepted = false;
-  record.opener_confirmed = false;
-  record.partner_confirmed = false;
+  record.opener.accepted = false;
+  record.partner.accepted = false;
+  record.opener.confirmed = false;
+  record.partner.confirmed = false;
 }
 
 void Trades::Complete(Record& record) {
   // Each side receives what the other offered.
-  completions_.push_back({record.opener, record.partner_offer});
-  completions_.push_back({record.partner, record.opener_offer});
+  completions_.push_back({record.opener.account, record.partner.offer});
+  completions_.push_back({record.partner.account, record.opener.offer});
   // Drop any update queued by the first confirm. It would send an empty
   // state, which the client reads as the partner leaving.
-  DropChanged(record.opener);
-  DropChanged(record.partner);
+  DropChanged(record.opener.account);
+  DropChanged(record.partner.account);
+  Erase(record);
+}
+
+void Trades::Erase(const Record& record) {
   std::string id = record.id;
-  trade_of_.erase(record.opener);
-  trade_of_.erase(record.partner);
+  trade_of_.erase(record.opener.account);
+  trade_of_.erase(record.partner.account);
   trades_.erase(id);
 }
 
@@ -235,20 +228,12 @@ const Trades::Record* Trades::Find(const std::string& account_id) const {
   return &trades_.at(in->second);
 }
 
-const std::string& Trades::Other(const Record& record,
-                                 const std::string& account_id) {
-  if (IsOpener(record, account_id)) {
-    return record.partner;
-  }
-  return record.opener;
-}
-
 void Trades::NoteChanged(const Record& record) {
-  changed_.push_back(record.opener);
+  changed_.push_back(record.opener.account);
   // Skip a partner who has not joined yet. A trade state opens the trade
   // screen, and theirs should open only when they request back.
   if (record.joined) {
-    changed_.push_back(record.partner);
+    changed_.push_back(record.partner.account);
   }
 }
 

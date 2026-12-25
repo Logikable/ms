@@ -256,10 +256,24 @@ void RespendMaxAllocations(GameState& state) {
   SpendMaxHyperStats(state.character, state.skills, state.bosses, state.mobs);
 }
 
-bool Conflicts(const EquipPrototype& a, const EquipPrototype& b) {
-  return a.name() == b.name() ||
-         (a.has_equipment_skill() && b.has_equipment_skill() &&
-          a.equipment_skill().skill() == b.equipment_skill().skill());
+const std::vector<EquipSlot>& GearSlots() {
+  static const std::vector<EquipSlot> kSlots = [] {
+    std::vector<EquipSlot> slots;
+    const google::protobuf::EnumDescriptor* descriptor = EquipSlot_descriptor();
+    for (int i = 0; i < descriptor->value_count(); ++i) {
+      const EquipSlot slot =
+          static_cast<EquipSlot>(descriptor->value(i)->number());
+      if (slot != EQUIP_SLOT_UNSPECIFIED && !FamilyTakesCopies(slot)) {
+        slots.push_back(slot);
+      }
+    }
+    // The weapon first: every other piece's worth is read through it.
+    std::stable_partition(slots.begin(), slots.end(), [](EquipSlot slot) {
+      return slot == EQUIP_SLOT_PRIMARY_WEAPON;
+    });
+    return slots;
+  }();
+  return kSlots;
 }
 
 class Search {
@@ -329,11 +343,6 @@ class Search {
     return chosen;
   }
 
-  // Wears `proto` in `slot` built as `built`, any displaced piece discarded.
-  void Wear(EquipSlot slot, const EquipPrototype& proto, const Equip& built) {
-    WearBuilt(c(), slot, proto, built);
-  }
-
   // `proto` built for `slot`, carrying over what `held` has: its potentials,
   // the flame lines `proto`'s pool allows, the weapon's soul.
   Equip Dressed(EquipSlot slot, const EquipPrototype& proto,
@@ -366,23 +375,6 @@ class Search {
     return built;
   }
 
-  std::vector<EquipSlot> GearSlots() const {
-    std::vector<EquipSlot> slots;
-    const google::protobuf::EnumDescriptor* descriptor = EquipSlot_descriptor();
-    for (int i = 0; i < descriptor->value_count(); ++i) {
-      const EquipSlot slot =
-          static_cast<EquipSlot>(descriptor->value(i)->number());
-      if (slot != EQUIP_SLOT_UNSPECIFIED && !FamilyTakesCopies(slot)) {
-        slots.push_back(slot);
-      }
-    }
-    // The weapon first: every other piece's worth is read through it.
-    std::stable_partition(slots.begin(), slots.end(), [](EquipSlot slot) {
-      return slot == EQUIP_SLOT_PRIMARY_WEAPON;
-    });
-    return slots;
-  }
-
   // What `slot` could hold besides `held`: anything the character can wear
   // there that isn't already worn elsewhere in its family. Symbols are set
   // apart, at their maximum, and pets keep max mode's.
@@ -402,7 +394,7 @@ class Search {
       for (EquipSlot other : family) {
         const EquipInstance* worn = c().WornAt(StatPreset::kFirst, other);
         clash = clash || (other != slot && worn != nullptr &&
-                          Conflicts(worn->prototype(), proto));
+                          CountsAsCopy(worn->prototype(), proto));
       }
       if (!clash) {
         found.push_back(&proto);
@@ -428,9 +420,10 @@ class Search {
           static_cast<int>(options.size()),
           [&](int k) {
             if (k >= 0) {
-              Wear(slot, *options[k], Dressed(slot, *options[k], held.get()));
+              WearBuilt(c(), slot, *options[k],
+                        Dressed(slot, *options[k], held.get()));
             } else if (held != nullptr) {
-              Wear(slot, held->prototype(), held->equip_state());
+              WearBuilt(c(), slot, held->prototype(), held->equip_state());
             } else {
               c().Unequip(slot);
               c().ClearEquipInventory();
@@ -471,7 +464,7 @@ class Search {
       }
       Pick(
           static_cast<int>(builds.size()),
-          [&](int k) { Wear(slot, proto, k >= 0 ? builds[k] : held); },
+          [&](int k) { WearBuilt(c(), slot, proto, k >= 0 ? builds[k] : held); },
           [](int) { return false; }, kLineShortlist);
     }
   }

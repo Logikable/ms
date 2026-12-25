@@ -149,10 +149,12 @@ StatFlags PrimaryStatFlags(const EquipPrototype& proto) {
   return flags;
 }
 
-// GMS's "Category A": the slots whose stars raise Max HP. No overall, because
-// this game splits top and bottom. No secondary either: GMS's list names the
-// shield, and ours holds a medallion or book.
+// GMS's "Category A": the slots whose stars raise Max HP. Excludes gloves/shoes
+// (gloves gain ATT instead; see kGloveAttackStars), hearts, earrings, face/eye,
+// secondaries, trophies, symbols, totems and pets.
 bool RaisesMaxHp(EquipSlot slot) {
+  static_assert(EquipSlot_ARRAYSIZE == 47,
+                "a new EquipSlot needs a Category A check here");
   switch (slot) {
     case EQUIP_SLOT_PRIMARY_WEAPON:
     case EQUIP_SLOT_HAT:
@@ -169,49 +171,9 @@ bool RaisesMaxHp(EquipSlot slot) {
     case EQUIP_SLOT_BELT:
     case EQUIP_SLOT_SHOULDER:
       return true;
-    case EQUIP_SLOT_UNSPECIFIED:
-    case EQUIP_SLOT_PROJECTILE:
-    case EQUIP_SLOT_SECONDARY:
-    case EQUIP_SLOT_FACE_ACCESSORY:
-    case EQUIP_SLOT_EYE_ACCESSORY:
-    case EQUIP_SLOT_POCKET:
-    // GMS's list includes neither, even though they look like armour. Gloves
-    // get attack from stars instead; see kGloveAttackStars.
-    case EQUIP_SLOT_GLOVES:
-    case EQUIP_SLOT_SHOES:
-    // Trophies take no stars at all, and hearts aren't Category A either; their
-    // stars give attack.
-    case EQUIP_SLOT_BADGE:
-    case EQUIP_SLOT_EMBLEM:
-    case EQUIP_SLOT_MEDAL:
-    case EQUIP_SLOT_HEART:
-    // Among accessories, GMS's list includes only the ring, pendant, belt and
-    // shoulder.
-    case EQUIP_SLOT_EARRINGS:
-    // Symbols take no stars at all, so no category applies.
-    case EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY:
-    case EQUIP_SLOT_SYMBOL_CHU_CHU_ISLAND:
-    case EQUIP_SLOT_SYMBOL_LACHELEIN:
-    case EQUIP_SLOT_SYMBOL_ARCANA:
-    case EQUIP_SLOT_SYMBOL_MORASS:
-    case EQUIP_SLOT_SYMBOL_ESFERA:
-    case EQUIP_SLOT_SYMBOL_CERNIUM:
-    case EQUIP_SLOT_SYMBOL_ARCUS:
-    case EQUIP_SLOT_SYMBOL_ODIUM:
-    case EQUIP_SLOT_SYMBOL_SHANGRI_LA:
-    case EQUIP_SLOT_SYMBOL_ARTERIA:
-    case EQUIP_SLOT_SYMBOL_CARCION:
-    case EQUIP_SLOT_SYMBOL_TALLAHART:
-    case EQUIP_SLOT_SYMBOL_GEARDOCK:
-    case EQUIP_SLOT_TOTEM:
-    case EQUIP_SLOT_TOTEM_2:
-    case EQUIP_SLOT_TOTEM_3:
-    case EQUIP_SLOT_PET:
-    case EQUIP_SLOT_PET_2:
-    case EQUIP_SLOT_PET_3:
+    default:
       return false;
   }
-  return false;
 }
 
 // The stats an item shows before stars, which GMS calls visible.

@@ -8,7 +8,6 @@
 #define MS_SRC_NET_SOCKET_H_
 
 #include <chrono>
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>

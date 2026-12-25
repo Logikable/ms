@@ -1143,7 +1143,10 @@ TEST_F(PartyControllerTest, AMemberInspectsAnother) {
   guest->state->character.Equip(guest->state->character.inventory().size() - 1);
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kPlayerItemInspect);
-  EXPECT_EQ(guest->controller->player_item_comparison(),
+  const InspectPanel::ComparisonSlots slots =
+      guest->controller->comparison_slots();
+  ASSERT_EQ(slots.worn.size(), 1u);
+  EXPECT_EQ(slots.worn[slots.active],
             guest->state->character.WornAt(StatPreset::kFirst,
                                            EQUIP_SLOT_PRIMARY_WEAPON));
   guest->Tick();

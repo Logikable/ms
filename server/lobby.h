@@ -17,6 +17,15 @@
 
 namespace ms {
 
+// Drops fields only the Inspect screen or the server's own checks need, for
+// party listings and the online roster.
+inline void StripPlayerSheet(PlayerInfo& player) {
+  player.clear_sheet();
+  player.clear_boss_locked_until();
+  player.clear_achievements();
+  player.clear_achievement_progress();
+}
+
 // The outcome of a request. A refusal carries a reason code for the client
 // and a message to show the player.
 struct LobbyResult {

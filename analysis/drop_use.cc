@@ -274,7 +274,6 @@ void DropUse::Look(const GameState& state,
       continue;
     }
     row.most_worn = std::max(row.most_worn, in_use);
-    row.seen_in_use = true;
     row.last_use = Snapshot(state, name, row, held_spares_used, day);
   }
 }
@@ -303,19 +302,7 @@ std::vector<DropLeftover> DropUse::Leftovers(const GameState& state) const {
       leftover.left =
           state.character.CountItem(name) + bank.CountCurrency(name);
     } else {
-      // A trace returns no EquipInstance: it is what a boom left, not a copy.
-      auto count = [&name](const InventoryInstance& held) {
-        int64_t copies = 0;
-        for (int i = 0; i < held.size(); ++i) {
-          const EquipInstance* item = held.equip_instance(i);
-          copies += item != nullptr && item->prototype().name() == name;
-        }
-        return copies;
-      };
-      leftover.left = count(state.character.inventory());
-      for (int page = 0; page < kBankPages; ++page) {
-        leftover.left += count(bank.page(page));
-      }
+      leftover.left = CountEquipsOwned(state, name);
     }
     leftovers.push_back(leftover);
   }

@@ -59,6 +59,11 @@ bool HoldsEnoughToMax(const CharacterInstance& character,
   return held >= 1 + SymbolExpRoom(proto, 1);
 }
 
+int DailySymbolCopies(const EquipPrototype& proto) {
+  return IsSacredSymbol(proto) ? proto.sacred_symbol().daily_copies()
+                               : kSymbolsPerDay;
+}
+
 }  // namespace
 
 Equip PackedSymbol(const EquipPrototype& proto, int copies) {
@@ -75,11 +80,6 @@ int SacredCopies(int daily_copies, double share) {
   // The epsilon keeps a share that lands on a whole copy, such as 0.8 of 15,
   // from flooring to one less through rounding error.
   return static_cast<int>(std::floor(daily_copies * share + 1e-9));
-}
-
-int DailySymbolCopies(const EquipPrototype& proto) {
-  return IsSacredSymbol(proto) ? proto.sacred_symbol().daily_copies()
-                               : kSymbolsPerDay;
 }
 
 std::vector<DailyReward> ClaimableSymbols(

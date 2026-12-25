@@ -46,9 +46,6 @@ std::string CharacterRankName(CharacterRank rank);
 // The points a character of `rank` gives: 1 for B up to 5 for SSS.
 int LegionPointsFor(CharacterRank rank);
 
-// The Legion's rank for a Legion level: 0 below Nameless Legion Rank I (500),
-// then 1 to kLegionRanks.
-int LegionRankFor(int legion_level);
 // How many characters give points at `rank`, from GMS: 9 at Nameless I up to 45
 // at Supreme V. Rank 0 counts as Nameless I, since the Legion opens before it.
 int LegionMemberSlots(int rank);
@@ -56,8 +53,6 @@ int LegionMemberSlots(int rank);
 // eight, and for the other eight GMS's outer grid caps: 0 until Nameless IV,
 // then 6, 13, 21, 30 and 40 at Heroic II.
 int LegionStatCap(LegionStat stat, int rank);
-// Whether `stat` is one of the eight the rank opens.
-bool IsExpandedLegionStat(LegionStat stat);
 // What one point in `stat` gives, in the stat's own units: flat for STR to
 // Magic ATT and Status Resistance, a fraction for the rest. GMS's per-square
 // grid values.

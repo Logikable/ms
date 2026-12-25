@@ -26,6 +26,21 @@ namespace ms {
 const TokenPrice* PayablePrice(const GameState& state,
                                const EquipPrototype& proto);
 
+// Non-trace copies of `name` in `inventory`.
+int CountEquipsIn(const InventoryInstance& inventory, const std::string& name);
+
+// Non-trace copies of `name` in the character's bag and the account bank.
+int CountEquipsOwned(const GameState& state, const std::string& name);
+
+// Non-shop copies of `proto` available without spending meso: bag, bank, boxes
+// that hold `proto`, and copies payable with held tokens.
+int AvailableCopies(const GameState& state, const EquipPrototype& proto);
+
+// Field-wise sum and difference of EquipStats (SubtractEquipStats covers the
+// flat fields added by stars, scrolls, and symbols).
+EquipStats AddEquipStats(const EquipStats& a, const EquipStats& b);
+EquipStats SubtractEquipStats(const EquipStats& a, const EquipStats& b);
+
 // The gear boss fights wear and the gear farming wears: the autoswap slots,
 // which the sims always run with. Boss fights read the second preset, whose own
 // pieces override the first; farming reads the first. Only accessories ever
@@ -34,9 +49,6 @@ inline constexpr StatPreset kBossGear = StatPreset::kSecond;
 inline constexpr StatPreset kFarmGear = StatPreset::kFirst;
 // The gear boss loot rolls at. With no pieces of its own it is the farm gear.
 inline constexpr StatPreset kDropGear = kDropPreset;
-
-// Whether `slot` holds a piece farming and boss fights wear separately.
-bool SplitsFarmGear(EquipSlot slot);
 
 // Name of the character's weapon, or "-" if empty-handed.
 std::string HeldWeaponName(const CharacterInstance& character);

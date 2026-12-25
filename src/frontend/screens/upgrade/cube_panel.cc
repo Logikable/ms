@@ -218,16 +218,16 @@ void CubePanel::MoveCursor(int delta) {
 }
 
 ftxui::Element CubePanel::Render(bool focused) const {
-  const ShelfWidths widths = Widths();
+  static const ShelfWidths kWidths = Widths();
   std::vector<ftxui::Element> rows = {
-      ftxui::text("  " + PadRight("Name", widths.name) + "  " +
-                  PadRight("Type", widths.type) + "  " +
-                  PadLeft("Cost", widths.cost) + " "),
+      ftxui::text("  " + PadRight("Name", kWidths.name) + "  " +
+                  PadRight("Type", kWidths.type) + "  " +
+                  PadLeft("Cost", kWidths.cost) + " "),
       ThemedSeparator(),
   };
   for (int i = 0; i < static_cast<int>(shelf_.size()); ++i) {
     const Cube& cube = CubeOf(shelf_[i].type);
-    rows.push_back(ShelfRow(cube, widths, i == selected_, meso_ >= cube.cost,
+    rows.push_back(ShelfRow(cube, kWidths, i == selected_, meso_ >= cube.cost,
                             shelf_[i].lead));
   }
   // The shelf keeps its full height with or without cubes to fill it.
@@ -304,18 +304,18 @@ ftxui::Element CubePanel::RenderConfirm() const {
                       accent);
 }
 
-CubeAction CubePanel::OnEvent(ftxui::Event event) {
+RerollAction CubePanel::OnEvent(ftxui::Event event) {
   const bool was_open = prompt_.open();
-  const CubeAction action =
+  const RerollAction action =
       prompt_.OnEvent(std::move(event), Affordable(), after_.has_value());
   if (!was_open && prompt_.open() && item_ != nullptr) {
     opened_with_ = SelectedPotential();
     rolled_ = false;
   }
-  if (action == CubeAction::kReroll && !Choosing()) {
+  if (action == RerollAction::kReroll && !Choosing()) {
     rolled_ = true;
   }
-  if (action == CubeAction::kKeepBefore || action == CubeAction::kClosed) {
+  if (action == RerollAction::kKeepBefore || action == RerollAction::kClosed) {
     after_.reset();
   }
   if (!prompt_.open()) {

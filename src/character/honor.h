@@ -21,13 +21,8 @@
 
 namespace ms {
 
-// Honor for one level-up: 700 up to level 60, plus 100 for every ten-level band
-// above that, so 800 in the sixties and 900 in the seventies. It pays for the
-// level reached, so reaching 60 pays 800.
-int64_t HonorForLevelUp(int level);
-
-// The same for going from `from_level` to `to_level`, which one offline period
-// can span several bands. Zero if no level was gained.
+// Honor for going from `from_level` to `to_level` (700 per level-up up to 59,
+// +100 per ten-level band from 60). Zero if no level was gained.
 int64_t HonorForLevels(int from_level, int to_level);
 
 // Honor for clearing a boss, whatever the boss or difficulty: the reward is for

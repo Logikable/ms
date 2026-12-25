@@ -45,7 +45,7 @@ class HexaStatEnhancePanel {
     return lit_;
   }
   bool confirm_open() const {
-    return confirm_.open();
+    return prompt_.open();
   }
 
   // Node `index` holding `fragments`, named for a job whose primary stat is
@@ -56,8 +56,7 @@ class HexaStatEnhancePanel {
   ftxui::Element RenderPrompt(const HexaStatNode& node) const;
 
  private:
-  ConfirmPrompt confirm_;
-  bool cancel_focused_ = false;
+  ActionConfirm prompt_;
   std::optional<HexaStatSlot> lit_;
   double lit_seconds_ = 0.0;
 };

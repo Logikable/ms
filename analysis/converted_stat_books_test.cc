@@ -3,6 +3,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
@@ -18,50 +19,72 @@ namespace {
 // The Genesis weapon's final damage, which max mode wears by 280.
 constexpr double kGenesis = 1.10;
 
-GameState MaxAt280(const Catalogs& catalogs, Job branch) {
-  return NewMaxState(catalogs, AdvancementForJobStage(branch, StageOf(branch)),
-                     280, 1);
-}
+struct MaxSnapshot {
+  Job job = JOB_UNSPECIFIED;
+  double final_dmg_pct = 0.0;
+  std::map<std::string, int> hexa_nodes;
+};
 
-TEST(ConvertedStatBooksTest, EveryJobsFinalDamageIsItsBooks) {
-  const Catalogs catalogs = LoadCatalogs();
+class ConvertedStatBooksTest : public ::testing::Test {
+ protected:
+  static void SetUpTestSuite() {
+    const Catalogs catalogs = LoadCatalogs();
+    for (Job branch : EveryBranch()) {
+      if (StageOf(branch) != 4 && !SixthJobWritten(branch)) {
+        continue;
+      }
+      GameState state = NewMaxState(
+          catalogs, AdvancementForJobStage(branch, StageOf(branch)), 280, 1);
+      MaxSnapshot snap;
+      snap.job = state.character.proto().job();
+      snap.final_dmg_pct =
+          CharacterOffense(state.character, state.skills, Activity::kBossing)
+              .final_dmg_pct;
+      if (SixthJobWritten(branch)) {
+        LearnHexaTo(state, 30);
+        for (const auto& [key, skill] : state.skills) {
+          if (skill.hexa_node() != 0 && !skill.farming_only() &&
+              state.character.skill_level(skill) > 0) {
+            snap.hexa_nodes[skill.name()] = state.character.skill_level(skill);
+          }
+        }
+      }
+      snapshots_.emplace(branch, std::move(snap));
+    }
+  }
+  static void TearDownTestSuite() {
+    snapshots_.clear();
+  }
+  static std::map<Job, MaxSnapshot> snapshots_;
+};
+
+std::map<Job, MaxSnapshot> ConvertedStatBooksTest::snapshots_;
+
+TEST_F(ConvertedStatBooksTest, EveryJobsFinalDamageIsItsBooks) {
   for (Job branch : EveryBranch()) {
     if (StageOf(branch) != 4) {
       continue;
     }
-    GameState state = MaxAt280(catalogs, branch);
-    const Job job = state.character.proto().job();
-    const OffenseStats offense =
-        CharacterOffense(state.character, state.skills, Activity::kBossing);
-    EXPECT_NEAR((1.0 + offense.final_dmg_pct) / kGenesis,
-                1.0 + BookFinalDamage(job), 0.002)
+    const MaxSnapshot& snap = snapshots_.at(branch);
+    EXPECT_NEAR((1.0 + snap.final_dmg_pct) / kGenesis,
+                1.0 + BookFinalDamage(snap.job), 0.002)
         << BranchName(branch);
   }
 }
 
 // A node renamed or left out of the table would drop out of the score.
-TEST(ConvertedStatBooksTest, EveryNodeCounts) {
-  const Catalogs catalogs = LoadCatalogs();
+TEST_F(ConvertedStatBooksTest, EveryNodeCounts) {
   for (Job branch : EveryBranch()) {
     if (!SixthJobWritten(branch)) {
       continue;
     }
-    GameState state = MaxAt280(catalogs, branch);
-    LearnHexaTo(state, 30);
-    const Job job = state.character.proto().job();
-    std::map<std::string, int> nodes;
-    for (const auto& [key, skill] : state.skills) {
-      if (skill.hexa_node() != 0 && !skill.farming_only() &&
-          state.character.skill_level(skill) > 0) {
-        nodes[skill.name()] = state.character.skill_level(skill);
-      }
-    }
-    EXPECT_NEAR(HexaDamageShare(job, 1.0, nodes), 1.0, 1e-9)
+    const MaxSnapshot& snap = snapshots_.at(branch);
+    EXPECT_NEAR(HexaDamageShare(snap.job, 1.0, snap.hexa_nodes), 1.0, 1e-9)
         << BranchName(branch);
-    for (const auto& [name, level] : nodes) {
-      std::map<std::string, int> without = nodes;
+    for (const auto& [name, level] : snap.hexa_nodes) {
+      std::map<std::string, int> without = snap.hexa_nodes;
       without.erase(name);
-      EXPECT_LT(HexaDamageShare(job, 1.0, without), 1.0 - 1e-6)
+      EXPECT_LT(HexaDamageShare(snap.job, 1.0, without), 1.0 - 1e-6)
           << BranchName(branch) << ": " << name;
     }
   }

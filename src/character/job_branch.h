@@ -10,6 +10,8 @@
 #ifndef MS_SRC_CHARACTER_JOB_BRANCH_H_
 #define MS_SRC_CHARACTER_JOB_BRANCH_H_
 
+#include <array>
+
 #include "src/protos/character.pb.h"
 
 namespace ms {
@@ -19,6 +21,82 @@ namespace ms {
 // about it: beginners swing on STR like a warrior, level like no other branch,
 // and wear gear only a beginner can.
 enum class JobBranch { kNone, kBeginner, kWarrior, kMagician, kArcher, kRogue };
+
+struct FirstJob {
+  JobBranch branch;
+  Job job;
+  JobAdvancement advancement;
+};
+
+struct JobLine {
+  JobBranch branch;
+  Job first;
+  Job second;
+  Job third;
+  Job fourth;
+  JobAdvancement adv2;
+  JobAdvancement adv3;
+  JobAdvancement adv4;
+  JobAdvancement adv5;
+  JobAdvancement adv6;
+};
+
+// The four Explorer 1st jobs in STR/DEX/INT/LUK display order.
+inline constexpr std::array<FirstJob, 4> kFirstJobs = {{
+    {JobBranch::kWarrior, JOB_SWORDMAN, JOB_ADVANCEMENT_SWORDMAN},
+    {JobBranch::kArcher, JOB_ARCHER, JOB_ADVANCEMENT_ARCHER},
+    {JobBranch::kMagician, JOB_MAGICIAN, JOB_ADVANCEMENT_MAGICIAN},
+    {JobBranch::kRogue, JOB_ROGUE, JOB_ADVANCEMENT_ROGUE},
+}};
+
+// The ten Explorer job lines in display order.
+inline constexpr std::array<JobLine, 10> kJobLines = {{
+    {JobBranch::kWarrior, JOB_SWORDMAN, JOB_FIGHTER, JOB_CRUSADER, JOB_HERO,
+     JOB_ADVANCEMENT_FIGHTER, JOB_ADVANCEMENT_CRUSADER, JOB_ADVANCEMENT_HERO,
+     JOB_ADVANCEMENT_HERO_V, JOB_ADVANCEMENT_HERO_VI},
+    {JobBranch::kWarrior, JOB_SWORDMAN, JOB_PAGE, JOB_WHITE_KNIGHT, JOB_PALADIN,
+     JOB_ADVANCEMENT_PAGE, JOB_ADVANCEMENT_WHITE_KNIGHT,
+     JOB_ADVANCEMENT_PALADIN, JOB_ADVANCEMENT_PALADIN_V,
+     JOB_ADVANCEMENT_PALADIN_VI},
+    {JobBranch::kWarrior, JOB_SWORDMAN, JOB_SPEARMAN, JOB_BERSERKER,
+     JOB_DARK_KNIGHT, JOB_ADVANCEMENT_SPEARMAN, JOB_ADVANCEMENT_BERSERKER,
+     JOB_ADVANCEMENT_DARK_KNIGHT, JOB_ADVANCEMENT_DARK_KNIGHT_V,
+     JOB_ADVANCEMENT_DARK_KNIGHT_VI},
+    {JobBranch::kArcher, JOB_ARCHER, JOB_HUNTER, JOB_RANGER, JOB_BOW_MASTER,
+     JOB_ADVANCEMENT_HUNTER, JOB_ADVANCEMENT_RANGER, JOB_ADVANCEMENT_BOW_MASTER,
+     JOB_ADVANCEMENT_BOW_MASTER_V, JOB_ADVANCEMENT_BOW_MASTER_VI},
+    {JobBranch::kArcher, JOB_ARCHER, JOB_CROSSBOWMAN, JOB_SNIPER, JOB_MARKSMAN,
+     JOB_ADVANCEMENT_CROSSBOWMAN, JOB_ADVANCEMENT_SNIPER,
+     JOB_ADVANCEMENT_MARKSMAN, JOB_ADVANCEMENT_MARKSMAN_V,
+     JOB_ADVANCEMENT_MARKSMAN_VI},
+    {JobBranch::kMagician, JOB_MAGICIAN, JOB_ICE_LIGHTNING_WIZARD,
+     JOB_ICE_LIGHTNING_MAGE, JOB_ICE_LIGHTNING_ARCH_MAGE,
+     JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD, JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE,
+     JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE,
+     JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V,
+     JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI},
+    {JobBranch::kMagician, JOB_MAGICIAN, JOB_FIRE_POISON_WIZARD,
+     JOB_FIRE_POISON_MAGE, JOB_FIRE_POISON_ARCH_MAGE,
+     JOB_ADVANCEMENT_FIRE_POISON_WIZARD, JOB_ADVANCEMENT_FIRE_POISON_MAGE,
+     JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE,
+     JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V,
+     JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI},
+    {JobBranch::kMagician, JOB_MAGICIAN, JOB_CLERIC, JOB_PRIEST, JOB_BISHOP,
+     JOB_ADVANCEMENT_CLERIC, JOB_ADVANCEMENT_PRIEST, JOB_ADVANCEMENT_BISHOP,
+     JOB_ADVANCEMENT_BISHOP_V, JOB_ADVANCEMENT_BISHOP_VI},
+    {JobBranch::kRogue, JOB_ROGUE, JOB_ASSASSIN, JOB_HERMIT, JOB_NIGHT_LORD,
+     JOB_ADVANCEMENT_ASSASSIN, JOB_ADVANCEMENT_HERMIT,
+     JOB_ADVANCEMENT_NIGHT_LORD, JOB_ADVANCEMENT_NIGHT_LORD_V,
+     JOB_ADVANCEMENT_NIGHT_LORD_VI},
+    {JobBranch::kRogue, JOB_ROGUE, JOB_BANDIT, JOB_CHIEF_BANDIT, JOB_SHADOWER,
+     JOB_ADVANCEMENT_BANDIT, JOB_ADVANCEMENT_CHIEF_BANDIT,
+     JOB_ADVANCEMENT_SHADOWER, JOB_ADVANCEMENT_SHADOWER_V,
+     JOB_ADVANCEMENT_SHADOWER_VI},
+}};
+
+static_assert(Job_ARRAYSIZE == 36, "a new job needs an entry in kJobLines");
+static_assert(JobAdvancement_ARRAYSIZE == 58,
+              "a new advancement needs an entry in kJobLines");
 
 // The branch `job` belongs to, at any stage of its line.
 JobBranch BranchOf(Job job);

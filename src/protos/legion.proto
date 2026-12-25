@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package ms;
 
-// A stat Legion points are spent on, in the order KMS's Overdrive screen lists
-// them: the eight base stats, then the eight the Legion's rank opens.
+// Saved on disk by tag number; values 1..8 are base stats, 9..16 are expanded
+// stats unlocked by Legion rank.
 enum LegionStat {
   LEGION_STAT_UNSPECIFIED = 0;
   LEGION_STAT_STR = 1;
@@ -24,20 +24,14 @@ enum LegionStat {
   LEGION_STAT_CRIT_DAMAGE = 16;
 }
 
-// One allocation of Legion points.
 message LegionPreset {
-  // Points in each stat, keyed by LegionStat. What was spent stays as spent
-  // when the Legion's points or caps fall; see //src/character/account:legion
-  // for what is read back.
+  // Keyed by LegionStat (int32); capped dynamically on read via
+  // EffectiveLegionPoints.
   map<int32, int32> points = 1;
 }
 
-// The account's Legion allocations. Everything else about the Legion (level,
-// rank, points, job effects) is read off the characters each time.
 message Legion {
-  // Three, as the other presets: Farm and Boss while autoswap is on, and a
-  // third the player swaps in.
   repeated LegionPreset presets = 1;
-  // The preset used while autoswap is off, a StatPreset index.
+  // StatPreset index used while autoswap is off.
   int32 slot_in_use = 2;
 }

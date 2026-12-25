@@ -11,16 +11,12 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "analysis/plan/ability_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/report_format.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_format.h"
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/exp_table.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/encounter.h"
@@ -128,12 +124,6 @@ int LevelReached(const Climb& climb) {
   return climb.stints.empty() ? 1 : climb.stints.back().level;
 }
 
-// The level the boss tables report clears past by playtime: 300, where every
-// branch climbs.
-int ReportCap() {
-  return kMaxLevel;
-}
-
 // Playtime when the climb first reached `level`, or -1 if it never did.
 double SecondsReaching(const Climb& climb, int level) {
   if (LevelReached(climb) < level) {
@@ -161,7 +151,7 @@ FightStanding StandingOn(const Climb& climb, const std::string& key) {
   standing.best_done = log->second.best_done;
   standing.level = log->second.first_clear_level;
   standing.seconds = log->second.first_clear_seconds;
-  const double cap = SecondsReaching(climb, ReportCap());
+  const double cap = SecondsReaching(climb, kMaxLevel);
   if (standing.level > 0 && cap >= 0.0 && standing.seconds > cap) {
     standing.after_cap = standing.seconds - cap;
   }
@@ -182,7 +172,7 @@ std::string ClearCell(const ClearPoint& point) {
   if (point.level == 0) {
     return "never";
   }
-  if (point.level < ReportCap()) {
+  if (point.level < kMaxLevel) {
     return absl::StrCat("Lv", point.level);
   }
   return absl::StrCat("+", Clock(std::max(point.after_cap, 0.0)));
@@ -345,7 +335,7 @@ void PrintBossTimeline(const Catalogs& catalogs,
       "level its first clear\ncame at. A cell reading +Nh is a clear at the "
       "cap, timed from Lv%d, since every branch\nthat waited that long would "
       "otherwise print the same level.\n\n",
-      ReportCap());
+      kMaxLevel);
   std::vector<FightRow> fights = LiveFights(catalogs);
   PrintClearMatrix(WithLiberation(fights), branches, climbs);
   PrintFinalDpm(catalogs, fights, branches, climbs);

@@ -10,10 +10,8 @@
 #include "absl/strings/str_cat.h"
 #include "analysis/drop_value.h"
 #include "analysis/exact.h"
-#include "analysis/plan/ability_plan.h"
 #include "analysis/plan/familiar_plan.h"
 #include "analysis/plan/gear_plan.h"
-#include "analysis/plan/hyper_plan.h"
 #include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
@@ -21,7 +19,6 @@
 #include "analysis/progression/session.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_gear.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/character.h"
 #include "src/character/job_advancement.h"
 #include "src/character/matrix/hyper_stats.h"
@@ -81,8 +78,6 @@ int64_t HexaTopUpFragments() {
   return Exact() ? 200 : 600;
 }
 
-}  // namespace
-
 PlanKey PlanKeyFor(const GameState& state) {
   PlanKey key;
   const Character& proto = state.character.proto();
@@ -105,8 +100,6 @@ PlanKey PlanKeyFor(const GameState& state) {
   return key;
 }
 
-namespace {
-
 // Takes the path's next advancement when the level allows, and wears the
 // starter gear it comes with.
 void AdvanceIfReady(GameState& state, const std::vector<Job>& path, int* taken,
@@ -127,37 +120,34 @@ void AdvanceIfReady(GameState& state, const std::vector<Job>& path, int* taken,
   }
 }
 
-}  // namespace
-
-void ReplanBook(GameState& state, GearShopper& shopper, ToggleChoice& toggles,
-                MatrixChoice& matrix) {
-  DropBasis basis =
-      DropBasisFor(state, shopper.power_per_meso(), shopper.yardstick());
+void ReplanBook(Session& run) {
+  DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
+                                 run.shopper.yardstick());
   SpendBookWithToggles(
-      state, [&basis](GameState& inner) { return BookRate(inner, basis); },
-      &toggles);
+      run.state, [&basis](GameState& inner) { return BookRate(inner, basis); },
+      &run.toggles);
   // Plan the matrix after the book, on the same rate. See MatrixChoice.
-  double defence = AimedDefence(state);
-  int64_t power = PowerNow(state);
-  bool replan = !matrix.planned || defence != matrix.defence ||
-                power >= matrix.power * kReplanGrowth;
-  if (replan && state.character.v_matrix_unlocked()) {
-    matrix = {true, defence, power};
+  double defence = AimedDefence(run.state);
+  int64_t power = PowerNow(run.state);
+  bool replan = !run.matrix.planned || defence != run.matrix.defence ||
+                power >= run.matrix.power * kReplanGrowth;
+  if (replan && run.state.character.v_matrix_unlocked()) {
+    run.matrix = {true, defence, power};
   }
   SpendVMatrix(
-      state, [&basis](GameState& inner) { return BookRate(inner, basis); },
-      replan, &matrix.memo);
+      run.state, [&basis](GameState& inner) { return BookRate(inner, basis); },
+      replan, &run.matrix.memo);
 }
 
-void SpendSolErda(GameState& state, GearShopper& shopper, MatrixChoice& matrix,
-                  Ledger& ledger) {
+void SpendSolErda(Session& run) {
+  GameState& state = run.state;
   const int64_t fragments = state.character.sol_erda_fragments();
   if (state.character.proto().job_stage() < kSixthJobStage ||
-      fragments < matrix.hexa_fragments + HexaTopUpFragments()) {
+      fragments < run.matrix.hexa_fragments + HexaTopUpFragments()) {
     return;
   }
-  DropBasis basis =
-      DropBasisFor(state, shopper.power_per_meso(), shopper.yardstick());
+  DropBasis basis = DropBasisFor(state, run.shopper.power_per_meso(),
+                                 run.shopper.yardstick());
   const int64_t energy = state.character.sol_erda_energy();
   // HEXA Stats score off bossing alone (the user's call): a stat is chosen
   // once and kept, and bossing is what it's chosen for.
@@ -175,93 +165,116 @@ void SpendSolErda(GameState& state, GearShopper& shopper, MatrixChoice& matrix,
       break;
     }
   }
-  SpendHexaMatrix(state, bossing, &matrix.hexa_memo, &bossing);
-  matrix.hexa_fragments = state.character.sol_erda_fragments();
-  ledger.hexa_energy_spent += energy - state.character.sol_erda_energy();
-  ledger.hexa_fragments_spent += fragments - matrix.hexa_fragments;
+  SpendHexaMatrix(state, bossing, &run.matrix.hexa_memo, &bossing);
+  run.matrix.hexa_fragments = state.character.sol_erda_fragments();
+  run.climb.ledger.hexa_energy_spent +=
+      energy - state.character.sol_erda_energy();
+  run.climb.ledger.hexa_fragments_spent +=
+      fragments - run.matrix.hexa_fragments;
 }
 
-void SpendOnFamiliars(GameState& state, GearShopper& shopper,
-                      const FamiliarPrices& prices, Ledger& ledger) {
+void SpendOnFamiliars(Session& run, const FamiliarPrices& prices) {
   FamiliarSpend spend = SpendFamiliars(
-      state, [&shopper](GameState& inner) { return shopper.Power(inner); },
+      run.state, [&run](GameState& inner) { return run.shopper.Power(inner); },
       prices);
-  ledger.familiars.levels += spend.levels;
-  ledger.familiars.cubes += spend.cubes;
-  ledger.familiars.meso += spend.meso;
+  run.climb.ledger.familiars.levels += spend.levels;
+  run.climb.ledger.familiars.cubes += spend.cubes;
+  run.climb.ledger.familiars.meso += spend.meso;
 }
 
-void Retool(GameState& state, const std::vector<Job>& path, int* taken,
-            const std::vector<std::string>& maps, Purse& purse,
-            GearShopper& shopper, WeaponScout& scout, PlanKey& planned,
-            ToggleChoice& toggles, MatrixChoice& matrix, MapChoice& mapped,
-            Ledger& ledger, std::string* ring_memo,
-            const FamiliarPrices& familiar_prices) {
-  AdvanceIfReady(state, path, taken, scout);
-  SpendPoints(state.character);
-  ledger.etc_sales += SellDrops(state.character);
-  purse.Note(state.character);
-  ledger.boxes_opened += OpenBoxes(state);
+}  // namespace
+
+GearSpend OpenAndWearDrops(Session& run) {
+  GameState& state = run.state;
+  run.climb.ledger.boxes_opened += OpenBoxes(state);
   PolishRings(state);
   UseExceptionalHammers(state);
   // Restore boomed pieces before WearBestFromBag or Outfit can equip a fresh
   // 0-star drop/box copy or spend a waiting trace's tokens on a new piece.
-  GearSpend recovered = shopper.RecoverWaiting(state);
+  GearSpend recovered = run.shopper.RecoverWaiting(state);
   // Wear dropped gear before buying, so the weapon measurement sees the rest of
   // the outfit. Spare symbols are absorbed at the same time to free bag rows.
   WearBestFromBag(state.character);
   CollectSymbols(state.character);
-  int level = state.character.proto().level();
-  if (scout.settled == EQUIP_TYPE_UNSPECIFIED ||
-      level - scout.settled_at >= kScoutEveryLevels) {
-    scout.settled = SettledWeaponType(state, /*budget=*/true);
-    scout.settled_at = level;
-  }
+  return recovered;
+}
+
+void OutfitAndPlanSkills(Session& run, EquipType weapon_type, bool learn_rest) {
+  GameState& state = run.state;
   // Measured around the shelf rather than inside it: Outfit buys the weapon,
   // off-hand and shop equipment, and the ledger wants all three under shop
   // spending.
-  int64_t before_shelf = state.character.meso();
-  Outfit(state, /*budget=*/true, scout.settled);
-  ledger.gear_bought +=
+  const int64_t before_shelf = state.character.meso();
+  Outfit(state, /*budget=*/true, weapon_type);
+  run.climb.ledger.gear_bought +=
       std::max<int64_t>(0, before_shelf - state.character.meso());
   WearSkillRings(
-      state, [&shopper](GameState& inner) { return shopper.Power(inner); },
-      ring_memo);
+      state, [&run](GameState& inner) { return run.shopper.Power(inner); },
+      &run.ring_memo);
   // Plan the book after the weapon, since a point's value depends on the weapon
   // in hand. Only replan when the PlanKey changed.
-  if (!(PlanKeyFor(state) == planned)) {
-    int64_t points = state.character.v_points();
-    ReplanBook(state, shopper, toggles, matrix);
-    ledger.v_points_spent += points - state.character.v_points();
+  if (!(PlanKeyFor(state) == run.planned)) {
+    const int64_t points = state.character.v_points();
+    ReplanBook(run);
+    run.climb.ledger.v_points_spent += points - state.character.v_points();
+    if (!learn_rest) {
+      run.planned = PlanKeyFor(state);
+    }
   }
-  SpendSolErda(state, shopper, matrix, ledger);
-  LearnTheRest(state);
-  // Record the key after the free skills, since the key reads their levels.
-  // Recorded before, every look would find a key the last look couldn't have
-  // stored and replan regardless.
-  planned = PlanKeyFor(state);
-  // After the weapon, because scrolling last tier's weapon wastes meso: the
-  // next weapon replaces it, slots and stars included. Dropped scrolls first,
-  // so a trace doesn't take a slot one of them would fill for free.
-  ledger.dropped_scrolls += UseDroppedScrolls(state);
-  SpendOnFamiliars(state, shopper, familiar_prices, ledger);
-  const GearSpend pass_spend = shopper.Spend(state);
+  SpendSolErda(run);
+  if (learn_rest) {
+    LearnTheRest(state);
+    // Record the key after the free skills, since the key reads their levels.
+    // Recorded before, every look would find a key the last look couldn't have
+    // stored and replan regardless.
+    run.planned = PlanKeyFor(state);
+  }
+}
+
+GearSpend SpendAndCountLook(Session& run, const FamiliarPrices& familiar_prices,
+                            const GearSpend& recovered) {
+  Ledger& ledger = run.climb.ledger;
+  // After the weapon, because scrolling last tier's weapon wastes meso. Dropped
+  // scrolls first, so a trace doesn't take a slot one of them would fill free.
+  ledger.dropped_scrolls += UseDroppedScrolls(run.state);
+  SpendOnFamiliars(run, familiar_prices);
+  const GearSpend pass_spend = run.shopper.Spend(run.state);
   ledger.buffs.bought += pass_spend.consumable_unlocks;
   ++ledger.looks;
   if (pass_spend.meso() == 0 && recovered.meso() == 0 &&
       pass_spend.consumable_unlocks == 0) {
     ++ledger.zero_spend_looks;
   }
-  purse.Note(state.character);
+  return pass_spend;
+}
+
+bool Retool(Session& run, const FamiliarPrices& familiar_prices) {
+  GameState& state = run.state;
+  AdvanceIfReady(state, run.path, &run.taken, run.scout);
+  SpendPoints(state.character);
+  run.climb.ledger.etc_sales += SellDrops(state.character);
+  run.purse.Note(state.character);
+  const GearSpend recovered = OpenAndWearDrops(run);
+  const int level = state.character.proto().level();
+  if (run.scout.settled == EQUIP_TYPE_UNSPECIFIED ||
+      level - run.scout.settled_at >= kScoutEveryLevels) {
+    run.scout.settled = SettledWeaponType(state, /*budget=*/true);
+    run.scout.settled_at = level;
+  }
+  OutfitAndPlanSkills(run, run.scout.settled, /*learn_rest=*/true);
+  const GearSpend pass_spend =
+      SpendAndCountLook(run, familiar_prices, recovered);
+  run.purse.Note(state.character);
   std::string worn = WornNames(state);
   const int now_level = state.character.proto().level();
-  if (mapped.level != now_level || mapped.worn != worn) {
-    const bool full = mapped.level != now_level;
-    mapped.level = now_level;
-    mapped.worn = std::move(worn);
-    PickMap(state, maps, shopper.power_per_meso(), shopper.yardstick(),
-            &mapped.ranked, full);
+  if (run.mapped.level != now_level || run.mapped.worn != worn) {
+    const bool full = run.mapped.level != now_level;
+    run.mapped.level = now_level;
+    run.mapped.worn = std::move(worn);
+    PickMap(state, run.maps, run.shopper.power_per_meso(),
+            run.shopper.yardstick(), &run.mapped.ranked, full);
   }
+  return pass_spend.consumable_unlocks > 0;
 }
 
 }  // namespace ms

@@ -1,4 +1,3 @@
-# GMS: 10+x% final damage, jumping 5 at 10, 5 at 20 and 10 at 30.
 # Uses 4+ceil(x/15) and cooldown 60-ceil(x/3) seconds; the uses are dashes in
 # the one press here.
 name: "Shadow Assault Boost"

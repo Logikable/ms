@@ -84,38 +84,33 @@ class Trades {
   }
 
  private:
+  struct Side {
+    std::string account;
+    std::string name;
+    TradeOffer offer;
+    bool accepted = false;
+    bool confirmed = false;
+  };
+
   // One trade. `opener` sent the request to `partner`. Until the partner
   // requests back (`joined`), only the opener has the trade screen open.
   struct Record {
     std::string id;
-    std::string opener;
-    std::string opener_name;
-    std::string partner;
-    std::string partner_name;
+    Side opener;
+    Side partner;
     bool joined = false;
-    TradeOffer opener_offer;
-    TradeOffer partner_offer;
-    bool opener_accepted = false;
-    bool partner_accepted = false;
-    bool opener_confirmed = false;
-    bool partner_confirmed = false;
   };
 
-  // Returns whether `account_id` opened `record`.
   static bool IsOpener(const Record& record, const std::string& account_id);
-  // Clears both sides' accept and confirm flags. Called whenever an offer
-  // changes.
+  static Side& SideOf(Record& record, const std::string& account_id);
   static void ClearAgreement(Record& record);
   // Records both sides' payouts and removes the trade. Both sides must have
   // confirmed.
   void Complete(Record& record);
+  void Erase(const Record& record);
 
-  // Returns `account_id`'s trade, or null.
   Record* Find(const std::string& account_id);
   const Record* Find(const std::string& account_id) const;
-  // Returns the other player in `record`.
-  static const std::string& Other(const Record& record,
-                                  const std::string& account_id);
   // Marks both sides of `record` for an update, or only the opener if the
   // partner has not joined.
   void NoteChanged(const Record& record);

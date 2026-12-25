@@ -2,7 +2,6 @@
 #ifndef MS_ANALYSIS_PROGRESSION_CLIMB_H_
 #define MS_ANALYSIS_PROGRESSION_CLIMB_H_
 
-#include <future>
 #include <string>
 #include <vector>
 
@@ -15,8 +14,7 @@ namespace ms {
 
 Climb Play(const Catalogs& catalogs, Job branch,
            const std::vector<std::string>& maps, unsigned int seed,
-           const Checkpointing& saves,
-           const std::shared_future<AltLadders>* ladders);
+           const Checkpointing& saves, const AltLadders* ladders);
 
 // Climbs one line's alt to the last link rung, burning against a main already
 // there. No bosses and no cubes: an alt is leveled, not geared.

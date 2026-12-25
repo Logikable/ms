@@ -133,35 +133,6 @@ bool Act(ms::MultiplayerClient& client, const std::string& action) {
   return false;
 }
 
-// Waits for the connection to settle and reports whether the server accepts
-// this build. Use it to spot a stamp mismatch after a deploy, since the
-// server refuses every client then. Returns 0 if accepted, 1 otherwise.
-int CheckServer(ms::MultiplayerClient& client, int seconds) {
-  std::chrono::steady_clock::time_point deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
-  while (std::chrono::steady_clock::now() < deadline) {
-    ms::MultiplayerSnapshot snapshot = client.Snapshot();
-    if (snapshot.state == ms::ConnectionState::kConnected) {
-      std::printf("ok: the server took a client with stamp %d\n",
-                  ms::kMultiplayerVersion);
-      return 0;
-    }
-    if (snapshot.state == ms::ConnectionState::kRefused) {
-      std::printf("REFUSED: %s\n", snapshot.message.c_str());
-      std::printf("  this build's stamp is %d", ms::kMultiplayerVersion);
-      if (snapshot.server_protocol_version != 0) {
-        std::printf(", the server's %d", snapshot.server_protocol_version);
-      }
-      std::printf("\n");
-      return 1;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
-  std::printf("UNREACHABLE: no answer in %ds (state %s)\n", seconds,
-              StateName(client.Snapshot().state));
-  return 1;
-}
-
 // Waits up to `seconds` for `done` to hold on a snapshot. Returns the last one.
 template <typename Done>
 ms::MultiplayerSnapshot WaitFor(ms::MultiplayerClient& client, int seconds,
@@ -174,6 +145,33 @@ ms::MultiplayerSnapshot WaitFor(ms::MultiplayerClient& client, int seconds,
     snapshot = client.Snapshot();
   }
   return snapshot;
+}
+
+// Waits for the connection to settle and reports whether the server accepts
+// this build. Returns 0 if accepted, 1 otherwise.
+int CheckServer(ms::MultiplayerClient& client, int seconds) {
+  ms::MultiplayerSnapshot snapshot =
+      WaitFor(client, seconds, [](const ms::MultiplayerSnapshot& s) {
+        return s.state == ms::ConnectionState::kConnected ||
+               s.state == ms::ConnectionState::kRefused;
+      });
+  if (snapshot.state == ms::ConnectionState::kConnected) {
+    std::printf("ok: the server took a client with stamp %d\n",
+                ms::kMultiplayerVersion);
+    return 0;
+  }
+  if (snapshot.state == ms::ConnectionState::kRefused) {
+    std::printf("REFUSED: %s\n", snapshot.message.c_str());
+    std::printf("  this build's stamp is %d", ms::kMultiplayerVersion);
+    if (snapshot.server_protocol_version != 0) {
+      std::printf(", the server's %d", snapshot.server_protocol_version);
+    }
+    std::printf("\n");
+    return 1;
+  }
+  std::printf("UNREACHABLE: no answer in %ds (state %s)\n", seconds,
+              StateName(snapshot.state));
+  return 1;
 }
 
 // Writes every other online player's full sheet to `dir`, as the Inspect

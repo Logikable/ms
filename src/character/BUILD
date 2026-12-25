@@ -24,7 +24,11 @@ cc_test(
 
 cc_library(
     name = "character",
-    srcs = ["character.cc"],
+    srcs = [
+        "character.cc",
+        "character_economy.cc",
+        "character_gear.cc",
+    ],
     hdrs = ["character.h"],
     deps = [
         ":consumables",

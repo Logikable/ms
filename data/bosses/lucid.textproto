@@ -78,7 +78,6 @@ difficulties {
     spawns {
       mob: "hard_lucid_phase_2"
       spots { x: 4 y: 3 }
-      # Twice Chaos Papulatus's pace: she flits about the clocktower.
       walk { interval_ms: 250 range: RANGE_STEP }
     }
     player_spots { x: 4 y: 5 }
@@ -119,7 +118,6 @@ difficulties {
   sol_erda_energy: 50
   # GMS lists no EXP on any of the three bodies.
   exp: 0
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "phantasma_coin"
     per_kill: 0.05

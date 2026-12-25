@@ -18,7 +18,6 @@ import gzip
 import json
 import os
 import re
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -223,7 +222,7 @@ def has_field(text, field):
     return re.search(r'(?:^|[{\s])%s:' % re.escape(field), text, re.M) is not None
 
 
-def audit(verbose):
+def audit():
     cache = load_cache()
     ours, theirs = our_skills(), gms_skills(cache)
     findings = collections.defaultdict(list)
@@ -255,7 +254,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--verbose', action='store_true')
     args = ap.parse_args()
-    matched, total, findings = audit(args.verbose)
+    matched, total, findings = audit()
     print('matched %d/%d shipped skills against GMS %s\n' % (
         matched, total, load_cache()['_version']))
     titles = {

@@ -335,7 +335,12 @@ class ServerTest : public ::testing::Test {
     asker.Send(TradeMessage(asked.account_id()));
     AwaitKind(asker, ServerMessage::kTradeState);
     asked.Send(TradeMessage(asker.account_id()));
-    AwaitKind(asker, ServerMessage::kTradeState);
+    EXPECT_TRUE(AwaitKind(asked, ServerMessage::kTradeState)
+                    .trade_state()
+                    .partner_joined());
+    EXPECT_TRUE(AwaitKind(asker, ServerMessage::kTradeState)
+                    .trade_state()
+                    .partner_joined());
   }
 
   // Returns a welcomed client that has already read its initial party list,
@@ -358,10 +363,18 @@ class ServerTest : public ::testing::Test {
 };
 
 TEST_F(ServerTest, WelcomesANewPlayer) {
-  std::unique_ptr<TestClient> client = Greeted("Dagger");
+  TestClient client;
+  ASSERT_TRUE(client.Open(port_));
+  client.SayHello("Dagger");
 
-  EXPECT_FALSE(client->account_id().empty());
-  EXPECT_FALSE(client->welcome.token().empty());
+  Welcome welcome = AwaitKind(client, ServerMessage::kWelcome).welcome();
+  EXPECT_FALSE(welcome.account_id().empty());
+  EXPECT_FALSE(welcome.token().empty());
+  // The party list follows the welcome, so a new player sees the lobby
+  // without asking.
+  EXPECT_EQ(
+      AwaitKind(client, ServerMessage::kPartyList).party_list().parties_size(),
+      0);
   EXPECT_EQ(server_->player_count(), 1);
 }
 
@@ -433,15 +446,20 @@ TEST_F(ServerTest, AdoptsAnAccountItHasNeverSeen) {
 
 TEST_F(ServerTest, RefusesTheWrongTokenForAKnownAccount) {
   std::unique_ptr<TestClient> first = Greeted("Dagger");
+  const std::string account = first->account_id();
+  // Disconnect first so rejection comes from the token check, not an active
+  // session.
+  first.reset();
+  ASSERT_TRUE(StepUntil([&]() { return server_->player_count() == 0; }));
 
   TestClient impostor;
   ASSERT_TRUE(impostor.Open(port_));
-  impostor.SayHello("Dagger", first->account_id(), "not-the-token");
+  impostor.SayHello("Dagger", account, "not-the-token");
 
   ServerMessage message = Await(impostor);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
   EXPECT_EQ(message.rejected().reason(), Rejected::REASON_BAD_CREDENTIALS);
-  EXPECT_EQ(server_->player_count(), 1);
+  EXPECT_EQ(server_->player_count(), 0);
 }
 
 TEST_F(ServerTest, TurnsAwayASecondSessionOnTheSameAccount) {
@@ -487,28 +505,17 @@ TEST_F(ServerTest, WantsHelloFirst) {
   EXPECT_EQ(message.rejected().reason(), Rejected::REASON_MALFORMED);
 }
 
-TEST_F(ServerTest, AnswersAHeartbeat) {
-  std::unique_ptr<TestClient> client = Greeted("Dagger");
-
-  client->Send(PingMessage());
-  EXPECT_EQ(AwaitKind(*client, ServerMessage::kPong).kind_case(),
+TEST_F(ServerTest, DropsQuietAndSilentConnections) {
+  std::unique_ptr<TestClient> greeted = Greeted("Dagger");
+  greeted->Send(PingMessage());
+  EXPECT_EQ(AwaitKind(*greeted, ServerMessage::kPong).kind_case(),
             ServerMessage::kPong);
-}
-
-TEST_F(ServerTest, DropsASessionThatGoesQuiet) {
-  std::unique_ptr<TestClient> client = Greeted("Dagger");
-  ASSERT_EQ(server_->session_count(), 1);
-
-  now_ += kSessionTimeout + seconds(1);
-  EXPECT_TRUE(StepUntil([&]() { return server_->session_count() == 0; }));
-}
-
-TEST_F(ServerTest, DropsAConnectionThatNeverSpoke) {
-  TestClient client;
-  ASSERT_TRUE(client.Open(port_));
-  ASSERT_TRUE(StepUntil([&]() { return server_->session_count() == 1; }));
 
   // Only the timeout can end a connection that never sends anything.
+  TestClient silent;
+  ASSERT_TRUE(silent.Open(port_));
+  ASSERT_TRUE(StepUntil([&]() { return server_->session_count() == 2; }));
+
   now_ += kSessionTimeout + seconds(1);
   EXPECT_TRUE(StepUntil([&]() { return server_->session_count() == 0; }));
 }
@@ -524,18 +531,6 @@ TEST_F(ServerTest, SendsEveryoneAwayWhenDraining) {
   // New connections are refused while draining.
   TestClient late;
   EXPECT_FALSE(late.Open(port_));
-}
-
-TEST_F(ServerTest, ShowsTheListToAPlayerArriving) {
-  TestClient client;
-  ASSERT_TRUE(client.Open(port_));
-  client.SayHello("Dagger");
-
-  // The party list follows the welcome, so a new player sees the lobby
-  // without asking.
-  AwaitKind(client, ServerMessage::kWelcome);
-  ServerMessage listing = AwaitKind(client, ServerMessage::kPartyList);
-  EXPECT_EQ(listing.party_list().parties_size(), 0);
 }
 
 TEST_F(ServerTest, ListsEveryoneOnlineWithoutTheirSheets) {
@@ -554,14 +549,14 @@ TEST_F(ServerTest, ListsEveryoneOnlineWithoutTheirSheets) {
   // small.
   EXPECT_FALSE(listed.has_sheet());
   EXPECT_EQ(message.online_players().players(1).name(), "Wand");
-}
 
-TEST_F(ServerTest, TakesAPlayerOffTheRosterWhenTheyGo) {
-  std::unique_ptr<TestClient> first = Greeted("Dagger");
-  std::unique_ptr<TestClient> second = Greeted("Wand");
+  // Drain first's arrival rosters so the 1-player check waits for leaving.
+  ASSERT_TRUE(StepUntil([&]() {
+    return first->Take(message) &&
+           message.kind_case() == ServerMessage::kOnlinePlayers &&
+           message.online_players().players_size() == 2;
+  }));
   second.reset();
-  // Skip the rosters sent on arrival and wait for the one sent on leaving.
-  ServerMessage message;
   ASSERT_TRUE(StepUntil([&]() {
     return first->Take(message) &&
            message.kind_case() == ServerMessage::kOnlinePlayers &&
@@ -706,34 +701,6 @@ TEST_F(ServerTest, AsksAPlayerToTrade) {
   EXPECT_EQ(box.lines(1), "Dagger");
 }
 
-TEST_F(ServerTest, OpensTheTradeWhenBothAsk) {
-  std::unique_ptr<TestClient> asker = Greeted("Dagger");
-  std::unique_ptr<TestClient> asked = Greeted("Wand");
-
-  asker->Send(TradeMessage(asked->account_id()));
-  AwaitKind(*asker, ServerMessage::kTradeState);
-  asked->Send(TradeMessage(asker->account_id()));
-
-  EXPECT_TRUE(AwaitKind(*asked, ServerMessage::kTradeState)
-                  .trade_state()
-                  .partner_joined());
-  EXPECT_TRUE(AwaitKind(*asker, ServerMessage::kTradeState)
-                  .trade_state()
-                  .partner_joined());
-
-  // An offer shows up on the other side as theirs.
-  ClientMessage offer;
-  offer.mutable_set_trade_offer()->mutable_offer()->set_meso(5000);
-  offer.mutable_set_trade_offer()->mutable_offer()->set_spell_traces(30);
-  asker->Send(offer);
-
-  TradeState state =
-      AwaitKind(*asked, ServerMessage::kTradeState).trade_state();
-  EXPECT_EQ(state.theirs().meso(), 5000);
-  EXPECT_EQ(state.theirs().spell_traces(), 30);
-  EXPECT_EQ(state.mine().meso(), 0);
-}
-
 TEST_F(ServerTest, PaysOutATradeBothSidesConfirm) {
   std::unique_ptr<TestClient> asker = Greeted("Dagger");
   std::unique_ptr<TestClient> asked = Greeted("Wand");
@@ -742,9 +709,14 @@ TEST_F(ServerTest, PaysOutATradeBothSidesConfirm) {
   ClientMessage offer;
   TradeOffer* put_up = offer.mutable_set_trade_offer()->mutable_offer();
   put_up->set_meso(5000);
+  put_up->set_spell_traces(30);
   put_up->add_equips()->set_equip_name("Fafnir Mace");
   asker->Send(offer);
-  AwaitKind(*asked, ServerMessage::kTradeState);
+  TradeState state =
+      AwaitKind(*asked, ServerMessage::kTradeState).trade_state();
+  EXPECT_EQ(state.theirs().meso(), 5000);
+  EXPECT_EQ(state.theirs().spell_traces(), 30);
+  EXPECT_EQ(state.mine().meso(), 0);
 
   ClientMessage accept;
   accept.mutable_accept_trade()->set_accepted(true);

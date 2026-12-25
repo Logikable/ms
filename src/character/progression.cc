@@ -113,61 +113,51 @@ constexpr StageUnlock kStageUnlocks[] = {
     {Feature::kAdvancedStats, 3},
 };
 
-// The upgrades levels unlock, in unlock order. One list, instead of one
-// condition in the card and another in the menus, so a new upgrade is added to
-// both at once.
-constexpr Feature kUpgrades[] = {
-    Feature::kScrolling, Feature::kStarForce, Feature::kSoul,
-    Feature::kPotential, Feature::kFlame,     Feature::kBonusPotential,
-    Feature::kBlackCube, Feature::kWhiteCube,
-};
-
-// The upgrades with a gold trail, and the name their record keys are built
-// from. The names are written into saves, so changing one forgets that anyone
-// was led anywhere and restarts every player's trail.
-struct Led {
+// The upgrades levels unlock, in unlock order, with the slugs their gold-trail
+// record keys are built from. The slugs are written into saves, so changing one
+// forgets that anyone was led anywhere and restarts every player's trail.
+struct UpgradeInfo {
   Feature feature;
   const char* slug;
   // Whether the trail starts at the equipped weapon's name. Scrolling unlocks
   // before the player may ever have opened the item menu, so it needs the
-  // marker; star force unlocks at 80, by which point the marker would only
-  // distract.
+  // marker; later upgrades don't.
   bool from_weapon;
 };
 
-constexpr Led kLedUpgrades[] = {
+constexpr UpgradeInfo kUpgrades[] = {
     {Feature::kScrolling, "scrolling", true},
     {Feature::kStarForce, "star_force", false},
+    {Feature::kSoul, "soul", false},
     {Feature::kPotential, "potential", false},
+    {Feature::kFlame, "flame", false},
     {Feature::kBonusPotential, "bonus_potential", false},
     {Feature::kBlackCube, "black_cube", false},
     {Feature::kWhiteCube, "white_cube", false},
-    {Feature::kFlame, "flame", false},
-    {Feature::kSoul, "soul", false},
 };
 
-// The features that put a cube on the shelf, one per cube.
-constexpr Feature kCubeFeatures[] = {
-    Feature::kPotential,
-    Feature::kBlackCube,
-    Feature::kBonusPotential,
-    Feature::kWhiteCube,
+// Each cube's unlock feature and shelf-row gold-trail key (null for none).
+// Keys are written into saves.
+struct CubeInfo {
+  CubeType cube;
+  Feature feature;
+  const char* lead_key;
 };
 
-// A shelf row's record key, or null for a cube with no row trail. Written into
-// saves, like the slugs above.
-const char* CubeLeadKey(CubeType cube) {
-  switch (cube) {
-    case CubeType::kRed:
-      return nullptr;
-    case CubeType::kBlack:
-      return "lead_cube:black";
-    case CubeType::kGreen:
-      return "lead_cube:green";
-    case CubeType::kWhite:
-      return "lead_cube:white";
+constexpr CubeInfo kCubeInfo[] = {
+    {CubeType::kRed, Feature::kPotential, nullptr},
+    {CubeType::kBlack, Feature::kBlackCube, "lead_cube:black"},
+    {CubeType::kGreen, Feature::kBonusPotential, "lead_cube:green"},
+    {CubeType::kWhite, Feature::kWhiteCube, "lead_cube:white"},
+};
+
+const CubeInfo& InfoForCube(CubeType cube) {
+  for (const CubeInfo& info : kCubeInfo) {
+    if (info.cube == cube) {
+      return info;
+    }
   }
-  return nullptr;
+  LOG(FATAL) << "Cube " << static_cast<int>(cube) << " has no feature";
 }
 
 std::string WeaponLeadKey(const char* slug) {
@@ -308,10 +298,10 @@ std::vector<Feature> UpgradesUnlockedBetween(int from_level, int to_level,
                                              int account_level) {
   std::vector<Feature> opened;
   int from = std::max(from_level, account_level);
-  for (Feature feature : kUpgrades) {
-    int level = UnlockLevel(feature);
+  for (const UpgradeInfo& upgrade : kUpgrades) {
+    int level = UnlockLevel(upgrade.feature);
     if (from < level && level <= to_level) {
-      opened.push_back(feature);
+      opened.push_back(upgrade.feature);
     }
   }
   return opened;
@@ -319,7 +309,7 @@ std::vector<Feature> UpgradesUnlockedBetween(int from_level, int to_level,
 
 bool LeadToWeapon(const CharacterInstance& character,
                   const AccountInstance& account) {
-  for (const Led& led : kLedUpgrades) {
+  for (const UpgradeInfo& led : kUpgrades) {
     if (led.from_weapon && Unlocked(led.feature, character, account) &&
         !account.Seen(WeaponLeadKey(led.slug))) {
       return true;
@@ -330,7 +320,7 @@ bool LeadToWeapon(const CharacterInstance& character,
 
 void FollowedToWeapon(const CharacterInstance& character,
                       AccountInstance& account) {
-  for (const Led& led : kLedUpgrades) {
+  for (const UpgradeInfo& led : kUpgrades) {
     if (led.from_weapon && Unlocked(led.feature, character, account)) {
       account.MarkSeen(WeaponLeadKey(led.slug));
     }
@@ -339,7 +329,7 @@ void FollowedToWeapon(const CharacterInstance& character,
 
 bool LeadToAction(Feature feature, const CharacterInstance& character,
                   const AccountInstance& account) {
-  for (const Led& led : kLedUpgrades) {
+  for (const UpgradeInfo& led : kUpgrades) {
     if (led.feature == feature) {
       return Unlocked(feature, character, account) &&
              !account.Seen(ActionLeadKey(led.slug));
@@ -349,7 +339,7 @@ bool LeadToAction(Feature feature, const CharacterInstance& character,
 }
 
 void FollowedToAction(Feature feature, AccountInstance& account) {
-  for (const Led& led : kLedUpgrades) {
+  for (const UpgradeInfo& led : kUpgrades) {
     if (led.feature == feature) {
       account.MarkSeen(ActionLeadKey(led.slug));
     }
@@ -358,8 +348,8 @@ void FollowedToAction(Feature feature, AccountInstance& account) {
 
 bool LeadToCubeMenu(const CharacterInstance& character,
                     const AccountInstance& account) {
-  for (Feature feature : kCubeFeatures) {
-    if (LeadToAction(feature, character, account)) {
+  for (const CubeInfo& info : kCubeInfo) {
+    if (LeadToAction(info.feature, character, account)) {
       return true;
     }
   }
@@ -368,25 +358,15 @@ bool LeadToCubeMenu(const CharacterInstance& character,
 
 void FollowedToCubeMenu(const CharacterInstance& character,
                         AccountInstance& account) {
-  for (Feature feature : kCubeFeatures) {
-    if (Unlocked(feature, character, account)) {
-      FollowedToAction(feature, account);
+  for (const CubeInfo& info : kCubeInfo) {
+    if (Unlocked(info.feature, character, account)) {
+      FollowedToAction(info.feature, account);
     }
   }
 }
 
 Feature CubeFeature(CubeType cube) {
-  switch (cube) {
-    case CubeType::kRed:
-      return Feature::kPotential;
-    case CubeType::kBlack:
-      return Feature::kBlackCube;
-    case CubeType::kGreen:
-      return Feature::kBonusPotential;
-    case CubeType::kWhite:
-      return Feature::kWhiteCube;
-  }
-  LOG(FATAL) << "Cube " << static_cast<int>(cube) << " has no feature";
+  return InfoForCube(cube).feature;
 }
 
 bool CubeUnlocked(CubeType cube, const CharacterInstance& character,
@@ -396,13 +376,13 @@ bool CubeUnlocked(CubeType cube, const CharacterInstance& character,
 
 bool LeadToCube(CubeType cube, const CharacterInstance& character,
                 const AccountInstance& account) {
-  const char* key = CubeLeadKey(cube);
+  const char* key = InfoForCube(cube).lead_key;
   return key != nullptr && CubeUnlocked(cube, character, account) &&
          !account.Seen(key);
 }
 
 void FollowedToCube(CubeType cube, AccountInstance& account) {
-  if (const char* key = CubeLeadKey(cube)) {
+  if (const char* key = InfoForCube(cube).lead_key) {
     account.MarkSeen(key);
   }
 }

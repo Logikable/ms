@@ -1,11 +1,9 @@
 #include "src/character/character.h"
 
 #include <algorithm>
-#include <climits>
-#include <cmath>
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -19,31 +17,17 @@
 #include "absl/log/log.h"
 #include "absl/strings/str_cat.h"
 #include "absl/types/span.h"
-#include "src/character/consumables.h"
 #include "src/character/equip_presets.h"
 #include "src/character/exp_table.h"
-#include "src/character/force/symbol.h"
 #include "src/character/job_branch.h"
-#include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/matrix/v_matrix.h"
-#include "src/item/currency.h"
 #include "src/item/equip_instance.h"
-#include "src/item/equip_stats.h"
 #include "src/item/inventory.h"
-#include "src/item/inventory_sort.h"
 #include "src/item/item.h"
-#include "src/item/projectile.h"
-#include "src/item/ring_box.h"
-#include "src/item/shop.h"
-#include "src/item/upgrade/exceptional.h"
-#include "src/item/upgrade/flame.h"
-#include "src/item/upgrade/soul.h"
-#include "src/item/upgrade/star_force_cost.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
-#include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 
 namespace ms {
@@ -212,33 +196,33 @@ struct LevelUpGain {
   int mp;
 };
 
-LevelUpGain LevelUpGainFor(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return {48, 12};
-    case JobBranch::kMagician:
-      return {12, 48};
-    default:
-      return {36, 24};
-  }
+struct BranchTraits {
+  JobBranch branch;
+  StatField primary;
+  StatField secondary;
+  LevelUpGain level_gain;
+};
+
+constexpr BranchTraits kBranchTraits[] = {
+    {JobBranch::kNone, STAT_FIELD_UNSPECIFIED, STAT_FIELD_UNSPECIFIED,
+     {36, 24}},
+    {JobBranch::kBeginner, STAT_FIELD_STR, STAT_FIELD_DEX, {36, 24}},
+    {JobBranch::kWarrior, STAT_FIELD_STR, STAT_FIELD_DEX, {48, 12}},
+    {JobBranch::kMagician, STAT_FIELD_INT, STAT_FIELD_LUK, {12, 48}},
+    {JobBranch::kArcher, STAT_FIELD_DEX, STAT_FIELD_STR, {36, 24}},
+    {JobBranch::kRogue, STAT_FIELD_LUK, STAT_FIELD_DEX, {36, 24}},
+};
+
+static_assert(kBranchTraits[static_cast<int>(JobBranch::kRogue)].branch ==
+                  JobBranch::kRogue,
+              "kBranchTraits must stay in JobBranch order");
+
+const BranchTraits& TraitsFor(Job job) {
+  return kBranchTraits[static_cast<int>(BranchOf(job))];
 }
 
-EquipJobCategory JobToCategory(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kBeginner:
-      return EQUIP_JOB_CATEGORY_BEGINNER;
-    case JobBranch::kWarrior:
-      return EQUIP_JOB_CATEGORY_WARRIOR;
-    case JobBranch::kArcher:
-      return EQUIP_JOB_CATEGORY_BOWMAN;
-    case JobBranch::kMagician:
-      return EQUIP_JOB_CATEGORY_MAGICIAN;
-    case JobBranch::kRogue:
-      return EQUIP_JOB_CATEGORY_THIEF;
-    case JobBranch::kNone:
-      return EQUIP_JOB_CATEGORY_UNSPECIFIED;
-  }
-  return EQUIP_JOB_CATEGORY_UNSPECIFIED;
+LevelUpGain LevelUpGainFor(Job job) {
+  return TraitsFor(job).level_gain;
 }
 
 // Rebuilds one equip-tab entry from its saved state, or returns null if the
@@ -254,310 +238,79 @@ std::unique_ptr<EquipTabItem> RestoreEquipItem(
   return EquipItemFromState(*proto->second, state);
 }
 
-// The four beginner books. Every job in a line maps to the 1st job it came
-// from, however far along the line it is.
-JobAdvancement FirstAdvancement(Job job) {
-  switch (BranchOf(job)) {
-    case JobBranch::kWarrior:
-      return JOB_ADVANCEMENT_SWORDMAN;
-    case JobBranch::kArcher:
-      return JOB_ADVANCEMENT_ARCHER;
-    case JobBranch::kMagician:
-      return JOB_ADVANCEMENT_MAGICIAN;
-    case JobBranch::kRogue:
-      return JOB_ADVANCEMENT_ROGUE;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+struct AdvancementEntry {
+  Job job = JOB_UNSPECIFIED;
+  int stage = 0;
+};
+
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+BuildAdvancementTable() {
+  std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE> table{};
+  for (const FirstJob& first : kFirstJobs) {
+    table[first.advancement] = {first.job, 1};
   }
+  for (const JobLine& line : kJobLines) {
+    table[line.adv2] = {line.second, 2};
+    table[line.adv3] = {line.third, 3};
+    table[line.adv4] = {line.fourth, 4};
+    table[line.adv5] = {line.fourth, 5};
+    table[line.adv6] = {line.fourth, 6};
+  }
+  return table;
 }
 
-// The ten 2nd job books. Later jobs still hold the one below them.
-JobAdvancement SecondAdvancement(Job job) {
-  switch (job) {
-    case JOB_FIGHTER:
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_FIGHTER;
-    case JOB_PAGE:
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PAGE;
-    case JOB_SPEARMAN:
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_SPEARMAN;
-    case JOB_HUNTER:
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_HUNTER;
-    case JOB_CROSSBOWMAN:
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_CROSSBOWMAN;
-    case JOB_ICE_LIGHTNING_WIZARD:
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD;
-    case JOB_FIRE_POISON_WIZARD:
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_WIZARD;
-    case JOB_CLERIC:
-    case JOB_PRIEST:
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_CLERIC;
-    case JOB_ASSASSIN:
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_ASSASSIN;
-    case JOB_BANDIT:
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_BANDIT;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
+                     Job_ARRAYSIZE>
+BuildJobStageTable() {
+  std::array<std::array<JobAdvancement, kMaxJobStage + 1>, Job_ARRAYSIZE>
+      table{};
+  for (const FirstJob& first : kFirstJobs) {
+    table[first.job][1] = first.advancement;
   }
+  for (const JobLine& line : kJobLines) {
+    JobAdvancement adv1 = JOB_ADVANCEMENT_UNSPECIFIED;
+    for (const FirstJob& first : kFirstJobs) {
+      if (first.job == line.first) {
+        adv1 = first.advancement;
+      }
+    }
+    table[line.second] = {JOB_ADVANCEMENT_UNSPECIFIED, adv1, line.adv2};
+    table[line.third] = {JOB_ADVANCEMENT_UNSPECIFIED, adv1, line.adv2,
+                         line.adv3};
+    table[line.fourth] = {JOB_ADVANCEMENT_UNSPECIFIED,
+                          adv1,
+                          line.adv2,
+                          line.adv3,
+                          line.adv4,
+                          line.adv5,
+                          line.adv6};
+  }
+  return table;
 }
 
-// The ten 3rd job books, one per job.
-JobAdvancement ThirdAdvancement(Job job) {
-  switch (job) {
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_BERSERKER;
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_CRUSADER;
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_WHITE_KNIGHT;
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_RANGER;
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_SNIPER;
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE;
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_MAGE;
-    case JOB_PRIEST:
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_PRIEST;
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_HERMIT;
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_CHIEF_BANDIT;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 4th job books, one per 3rd job.
-JobAdvancement FourthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 5th advancement. It isn't a job change: a Dark Knight stays a Dark Knight
-// and just opens another book, so every 4th job maps to its own name again.
-JobAdvancement FifthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT_V;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN_V;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO_V;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER_V;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN_V;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP_V;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD_V;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER_V;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
-
-// The 6th advancement, like the 5th, opens a matrix and keeps the job.
-JobAdvancement SixthAdvancement(Job job) {
-  switch (job) {
-    case JOB_DARK_KNIGHT:
-      return JOB_ADVANCEMENT_DARK_KNIGHT_VI;
-    case JOB_PALADIN:
-      return JOB_ADVANCEMENT_PALADIN_VI;
-    case JOB_HERO:
-      return JOB_ADVANCEMENT_HERO_VI;
-    case JOB_BOW_MASTER:
-      return JOB_ADVANCEMENT_BOW_MASTER_VI;
-    case JOB_MARKSMAN:
-      return JOB_ADVANCEMENT_MARKSMAN_VI;
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-      return JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI;
-    case JOB_FIRE_POISON_ARCH_MAGE:
-      return JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI;
-    case JOB_BISHOP:
-      return JOB_ADVANCEMENT_BISHOP_VI;
-    case JOB_NIGHT_LORD:
-      return JOB_ADVANCEMENT_NIGHT_LORD_VI;
-    case JOB_SHADOWER:
-      return JOB_ADVANCEMENT_SHADOWER_VI;
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
-  }
-}
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+    kAdvancementTable = BuildAdvancementTable();
+constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
+                     Job_ARRAYSIZE>
+    kJobStageTable = BuildJobStageTable();
 
 }  // namespace
 
 JobAdvancement AdvancementForJobStage(Job job, int stage) {
-  // A character keeps every book below their current one, so each stage covers
-  // the whole line: a Berserker still has their Swordman and Spearman skills.
-  switch (stage) {
-    case 1:
-      return FirstAdvancement(job);
-    case 2:
-      return SecondAdvancement(job);
-    case 3:
-      return ThirdAdvancement(job);
-    case 4:
-      return FourthAdvancement(job);
-    case 5:
-      return FifthAdvancement(job);
-    case 6:
-      return SixthAdvancement(job);
-    default:
-      return JOB_ADVANCEMENT_UNSPECIFIED;
+  const int index = static_cast<int>(job);
+  if (index < 0 || index >= Job_ARRAYSIZE || stage < 1 ||
+      stage > kMaxJobStage) {
+    return JOB_ADVANCEMENT_UNSPECIFIED;
   }
+  return kJobStageTable[index][stage];
 }
 
 Job JobForAdvancement(JobAdvancement advancement) {
-  switch (advancement) {
-    case JOB_ADVANCEMENT_SWORDMAN:
-      return JOB_SWORDMAN;
-    case JOB_ADVANCEMENT_ARCHER:
-      return JOB_ARCHER;
-    case JOB_ADVANCEMENT_MAGICIAN:
-      return JOB_MAGICIAN;
-    case JOB_ADVANCEMENT_ROGUE:
-      return JOB_ROGUE;
-    case JOB_ADVANCEMENT_FIGHTER:
-      return JOB_FIGHTER;
-    case JOB_ADVANCEMENT_PAGE:
-      return JOB_PAGE;
-    case JOB_ADVANCEMENT_SPEARMAN:
-      return JOB_SPEARMAN;
-    case JOB_ADVANCEMENT_HUNTER:
-      return JOB_HUNTER;
-    case JOB_ADVANCEMENT_CROSSBOWMAN:
-      return JOB_CROSSBOWMAN;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD:
-      return JOB_ICE_LIGHTNING_WIZARD;
-    case JOB_ADVANCEMENT_FIRE_POISON_WIZARD:
-      return JOB_FIRE_POISON_WIZARD;
-    case JOB_ADVANCEMENT_CLERIC:
-      return JOB_CLERIC;
-    case JOB_ADVANCEMENT_ASSASSIN:
-      return JOB_ASSASSIN;
-    case JOB_ADVANCEMENT_BANDIT:
-      return JOB_BANDIT;
-    case JOB_ADVANCEMENT_BERSERKER:
-      return JOB_BERSERKER;
-    case JOB_ADVANCEMENT_CRUSADER:
-      return JOB_CRUSADER;
-    case JOB_ADVANCEMENT_WHITE_KNIGHT:
-      return JOB_WHITE_KNIGHT;
-    case JOB_ADVANCEMENT_RANGER:
-      return JOB_RANGER;
-    case JOB_ADVANCEMENT_SNIPER:
-      return JOB_SNIPER;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE:
-      return JOB_ICE_LIGHTNING_MAGE;
-    case JOB_ADVANCEMENT_FIRE_POISON_MAGE:
-      return JOB_FIRE_POISON_MAGE;
-    case JOB_ADVANCEMENT_PRIEST:
-      return JOB_PRIEST;
-    case JOB_ADVANCEMENT_HERMIT:
-      return JOB_HERMIT;
-    case JOB_ADVANCEMENT_CHIEF_BANDIT:
-      return JOB_CHIEF_BANDIT;
-    case JOB_ADVANCEMENT_DARK_KNIGHT:
-    case JOB_ADVANCEMENT_DARK_KNIGHT_V:
-    case JOB_ADVANCEMENT_DARK_KNIGHT_VI:
-      return JOB_DARK_KNIGHT;
-    case JOB_ADVANCEMENT_PALADIN:
-    case JOB_ADVANCEMENT_PALADIN_V:
-    case JOB_ADVANCEMENT_PALADIN_VI:
-      return JOB_PALADIN;
-    case JOB_ADVANCEMENT_HERO:
-    case JOB_ADVANCEMENT_HERO_V:
-    case JOB_ADVANCEMENT_HERO_VI:
-      return JOB_HERO;
-    case JOB_ADVANCEMENT_BOW_MASTER:
-    case JOB_ADVANCEMENT_BOW_MASTER_V:
-    case JOB_ADVANCEMENT_BOW_MASTER_VI:
-      return JOB_BOW_MASTER;
-    case JOB_ADVANCEMENT_MARKSMAN:
-    case JOB_ADVANCEMENT_MARKSMAN_V:
-    case JOB_ADVANCEMENT_MARKSMAN_VI:
-      return JOB_MARKSMAN;
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI:
-      return JOB_ICE_LIGHTNING_ARCH_MAGE;
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI:
-      return JOB_FIRE_POISON_ARCH_MAGE;
-    case JOB_ADVANCEMENT_BISHOP:
-    case JOB_ADVANCEMENT_BISHOP_V:
-    case JOB_ADVANCEMENT_BISHOP_VI:
-      return JOB_BISHOP;
-    case JOB_ADVANCEMENT_NIGHT_LORD:
-    case JOB_ADVANCEMENT_NIGHT_LORD_V:
-    case JOB_ADVANCEMENT_NIGHT_LORD_VI:
-      return JOB_NIGHT_LORD;
-    case JOB_ADVANCEMENT_SHADOWER:
-    case JOB_ADVANCEMENT_SHADOWER_V:
-    case JOB_ADVANCEMENT_SHADOWER_VI:
-      return JOB_SHADOWER;
-    default:
-      return JOB_UNSPECIFIED;
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return JOB_UNSPECIFIED;
   }
+  return kAdvancementTable[index].job;
 }
 
 int NextAdvancementLevel(int stage) {
@@ -580,13 +333,8 @@ int ExpectedTotalAp(int level, int job_stage) {
 }
 
 std::vector<std::string> StarterEquipsFor(Job job) {
-  // Each 1st job gets one weapon so it is playable right away, plus anything
-  // the weapon needs. The Rogue gets three items, and holding a dagger or a
-  // claw decides which skills they can use. The Archer gets arrows for the bow.
-  //
-  // A 2nd job gets its secondary and no weapon. It can afford a weapon of its
-  // tier, so a free one would undercut that choice, but nothing else fills the
-  // new secondary slot.
+  // Each 1st job gets a weapon (plus ammo for Archer/Rogue); each 2nd job gets
+  // its secondary, since nothing else fills the new slot.
   switch (job) {
     case JOB_SWORDMAN:
       return {"long_sword"};
@@ -623,8 +371,6 @@ std::vector<std::string> StarterEquipsFor(Job job) {
 
 std::vector<EquipType> ExpectedWeapons(Job job) {
   switch (job) {
-    // The 1st jobs, each listing what StarterEquipsFor gives it. The Rogue gets
-    // both weapons, and which one they hold decides what they can use.
     case JOB_SWORDMAN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD};
     case JOB_MAGICIAN:
@@ -633,51 +379,30 @@ std::vector<EquipType> ExpectedWeapons(Job job) {
       return {EQUIP_TYPE_BOW};
     case JOB_ROGUE:
       return {EQUIP_TYPE_DAGGER, EQUIP_TYPE_CLAW};
-    // The warrior branches, each with the pair of weapon types its skills name.
+    default:
+      break;
+  }
+  switch (LineOf(job)) {
     case JOB_FIGHTER:
-    case JOB_CRUSADER:
-    case JOB_HERO:
-      // Both one- and two-handed versions, which displays as "Sword / Axe".
-      // There are no one-handed axes in the game yet, but the skill books name
-      // the type, so this does too.
+      // Includes 1H axes (none in data yet) to match skill books.
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
               EQUIP_TYPE_ONE_HANDED_AXE, EQUIP_TYPE_TWO_HANDED_AXE};
     case JOB_PAGE:
-    case JOB_WHITE_KNIGHT:
-    case JOB_PALADIN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
               EQUIP_TYPE_ONE_HANDED_BLUNT, EQUIP_TYPE_TWO_HANDED_BLUNT};
     case JOB_SPEARMAN:
-    case JOB_BERSERKER:
-    case JOB_DARK_KNIGHT:
       return {EQUIP_TYPE_SPEAR, EQUIP_TYPE_POLEARM};
     case JOB_HUNTER:
-    case JOB_RANGER:
-    case JOB_BOW_MASTER:
       return {EQUIP_TYPE_BOW};
     case JOB_CROSSBOWMAN:
-    case JOB_SNIPER:
-    case JOB_MARKSMAN:
       return {EQUIP_TYPE_CROSSBOW};
-    // Every mage line, however it casts: the staff is the magician's weapon and
-    // no branch has a second one.
     case JOB_FIRE_POISON_WIZARD:
     case JOB_ICE_LIGHTNING_WIZARD:
     case JOB_CLERIC:
-    case JOB_FIRE_POISON_MAGE:
-    case JOB_ICE_LIGHTNING_MAGE:
-    case JOB_PRIEST:
-    case JOB_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_FIRE_POISON_ARCH_MAGE:
-    case JOB_BISHOP:
       return {EQUIP_TYPE_STAFF};
     case JOB_ASSASSIN:
-    case JOB_HERMIT:
-    case JOB_NIGHT_LORD:
       return {EQUIP_TYPE_CLAW};
     case JOB_BANDIT:
-    case JOB_CHIEF_BANDIT:
-    case JOB_SHADOWER:
       return {EQUIP_TYPE_DAGGER};
     default:
       return {};
@@ -712,125 +437,43 @@ JobAdvancement AdvancementForSecondary(EquipType type) {
 }
 
 StatField PrimaryStatField(Job job) {
-  switch (BranchOf(job)) {
-    // The beginner uses STR, the warrior's stat, which their starting gear has.
-    case JobBranch::kBeginner:
-    case JobBranch::kWarrior:
-      return STAT_FIELD_STR;
-    case JobBranch::kArcher:
-      return STAT_FIELD_DEX;
-    case JobBranch::kMagician:
-      return STAT_FIELD_INT;
-    case JobBranch::kRogue:
-      return STAT_FIELD_LUK;
-    case JobBranch::kNone:
-      return STAT_FIELD_UNSPECIFIED;
-  }
-  return STAT_FIELD_UNSPECIFIED;
+  return TraitsFor(job).primary;
 }
 
 StatField SecondaryStatField(Job job) {
-  switch (BranchOf(job)) {
-    // Each branch's pair, swapped: warriors and archers share STR and DEX, and
-    // magicians and thieves share LUK and DEX.
-    case JobBranch::kBeginner:
-    case JobBranch::kWarrior:
-    case JobBranch::kRogue:
-      return STAT_FIELD_DEX;
-    case JobBranch::kArcher:
-      return STAT_FIELD_STR;
-    case JobBranch::kMagician:
-      return STAT_FIELD_LUK;
-    case JobBranch::kNone:
-      return STAT_FIELD_UNSPECIFIED;
-  }
-  return STAT_FIELD_UNSPECIFIED;
-}
-
-// One job leading to the next, for the advancements that offer one choice
-// instead of several.
-struct Successor {
-  Job from;
-  Job to;
-};
-
-// The 3rd advancement: one branch per 2nd job, so the picker offers a single
-// choice.
-constexpr Successor kThirdJobs[] = {
-    {JOB_SPEARMAN, JOB_BERSERKER},
-    {JOB_FIGHTER, JOB_CRUSADER},
-    {JOB_PAGE, JOB_WHITE_KNIGHT},
-    {JOB_HUNTER, JOB_RANGER},
-    {JOB_CROSSBOWMAN, JOB_SNIPER},
-    {JOB_ICE_LIGHTNING_WIZARD, JOB_ICE_LIGHTNING_MAGE},
-    {JOB_FIRE_POISON_WIZARD, JOB_FIRE_POISON_MAGE},
-    {JOB_CLERIC, JOB_PRIEST},
-    {JOB_ASSASSIN, JOB_HERMIT},
-    {JOB_BANDIT, JOB_CHIEF_BANDIT},
-};
-
-// The 4th advancement: one per 3rd job.
-constexpr Successor kFourthJobs[] = {
-    {JOB_BERSERKER, JOB_DARK_KNIGHT},
-    {JOB_WHITE_KNIGHT, JOB_PALADIN},
-    {JOB_CRUSADER, JOB_HERO},
-    {JOB_RANGER, JOB_BOW_MASTER},
-    {JOB_SNIPER, JOB_MARKSMAN},
-    {JOB_ICE_LIGHTNING_MAGE, JOB_ICE_LIGHTNING_ARCH_MAGE},
-    {JOB_FIRE_POISON_MAGE, JOB_FIRE_POISON_ARCH_MAGE},
-    {JOB_PRIEST, JOB_BISHOP},
-    {JOB_HERMIT, JOB_NIGHT_LORD},
-    {JOB_CHIEF_BANDIT, JOB_SHADOWER},
-};
-
-// The single job `job` advances to in `table`, or nothing.
-std::vector<Job> Successors(const Successor* table, int count, Job job) {
-  for (int i = 0; i < count; ++i) {
-    if (table[i].from == job) {
-      return {table[i].to};
-    }
-  }
-  return {};
+  return TraitsFor(job).secondary;
 }
 
 std::vector<Job> JobChoicesForStage(Job job, int stage) {
-  // The four explorer branches, ordered by main stat so the list reads
-  // STR/DEX/INT/LUK like the stat panel.
   if (stage == 1) {
-    return {JOB_SWORDMAN, JOB_ARCHER, JOB_MAGICIAN, JOB_ROGUE};
+    std::vector<Job> choices;
+    for (const FirstJob& first : kFirstJobs) {
+      choices.push_back(first.job);
+    }
+    return choices;
   }
-  // From here on the choices depend on the current job.
-  if (stage == 2 && job == JOB_SWORDMAN) {
-    return {JOB_FIGHTER, JOB_PAGE, JOB_SPEARMAN};
+  if (stage == 2) {
+    std::vector<Job> choices;
+    for (const JobLine& line : kJobLines) {
+      if (line.first == job) {
+        choices.push_back(line.second);
+      }
+    }
+    return choices;
   }
-  if (stage == 2 && job == JOB_ARCHER) {
-    return {JOB_HUNTER, JOB_CROSSBOWMAN};
-  }
-  if (stage == 2 && job == JOB_MAGICIAN) {
-    return {JOB_ICE_LIGHTNING_WIZARD, JOB_FIRE_POISON_WIZARD, JOB_CLERIC};
-  }
-  if (stage == 2 && job == JOB_ROGUE) {
-    return {JOB_ASSASSIN, JOB_BANDIT};
-  }
-  if (stage == 3) {
-    return Successors(kThirdJobs,
-                      static_cast<int>(sizeof(kThirdJobs) / sizeof(Successor)),
-                      job);
-  }
-  if (stage == 4) {
-    return Successors(kFourthJobs,
-                      static_cast<int>(sizeof(kFourthJobs) / sizeof(Successor)),
-                      job);
-  }
-  // The 5th advancement offers the job the character already has. It opens a
-  // book rather than changing the job, so there is nothing to choose.
-  if (stage == 5 && FifthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
-    return {job};
-  }
-  // Only a job whose 6th job book is written is offered it.
-  if (stage == 6 && SixthJobWritten(job) &&
-      SixthAdvancement(job) != JOB_ADVANCEMENT_UNSPECIFIED) {
-    return {job};
+  for (const JobLine& line : kJobLines) {
+    if (stage == 3 && line.second == job) {
+      return {line.third};
+    }
+    if (stage == 4 && line.third == job) {
+      return {line.fourth};
+    }
+    if (stage == 5 && line.fourth == job) {
+      return {job};
+    }
+    if (stage == 6 && line.fourth == job && SixthJobWritten(job)) {
+      return {job};
+    }
   }
   return {};
 }
@@ -850,78 +493,11 @@ int BuffWindowsFor(const Buff& buff) {
 }
 
 int StageForAdvancement(JobAdvancement advancement) {
-  static_assert(JobAdvancement_ARRAYSIZE == 58,
-                "a new advancement needs its stage here");
-  switch (advancement) {
-    case JOB_ADVANCEMENT_SWORDMAN:
-    case JOB_ADVANCEMENT_ARCHER:
-    case JOB_ADVANCEMENT_MAGICIAN:
-    case JOB_ADVANCEMENT_ROGUE:
-      return 1;
-    case JOB_ADVANCEMENT_FIGHTER:
-    case JOB_ADVANCEMENT_PAGE:
-    case JOB_ADVANCEMENT_SPEARMAN:
-    case JOB_ADVANCEMENT_HUNTER:
-    case JOB_ADVANCEMENT_CROSSBOWMAN:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_WIZARD:
-    case JOB_ADVANCEMENT_FIRE_POISON_WIZARD:
-    case JOB_ADVANCEMENT_CLERIC:
-    case JOB_ADVANCEMENT_ASSASSIN:
-    case JOB_ADVANCEMENT_BANDIT:
-      return 2;
-    case JOB_ADVANCEMENT_BERSERKER:
-    case JOB_ADVANCEMENT_CRUSADER:
-    case JOB_ADVANCEMENT_WHITE_KNIGHT:
-    case JOB_ADVANCEMENT_RANGER:
-    case JOB_ADVANCEMENT_SNIPER:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_MAGE:
-    case JOB_ADVANCEMENT_PRIEST:
-    case JOB_ADVANCEMENT_HERMIT:
-    case JOB_ADVANCEMENT_CHIEF_BANDIT:
-      return 3;
-    case JOB_ADVANCEMENT_DARK_KNIGHT:
-    case JOB_ADVANCEMENT_PALADIN:
-    case JOB_ADVANCEMENT_HERO:
-    case JOB_ADVANCEMENT_BOW_MASTER:
-    case JOB_ADVANCEMENT_MARKSMAN:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE:
-    case JOB_ADVANCEMENT_BISHOP:
-    case JOB_ADVANCEMENT_NIGHT_LORD:
-    case JOB_ADVANCEMENT_SHADOWER:
-      return 4;
-    case JOB_ADVANCEMENT_DARK_KNIGHT_V:
-    case JOB_ADVANCEMENT_PALADIN_V:
-    case JOB_ADVANCEMENT_HERO_V:
-    case JOB_ADVANCEMENT_BOW_MASTER_V:
-    case JOB_ADVANCEMENT_MARKSMAN_V:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V:
-    case JOB_ADVANCEMENT_BISHOP_V:
-    case JOB_ADVANCEMENT_NIGHT_LORD_V:
-    case JOB_ADVANCEMENT_SHADOWER_V:
-      return 5;
-    case JOB_ADVANCEMENT_DARK_KNIGHT_VI:
-    case JOB_ADVANCEMENT_PALADIN_VI:
-    case JOB_ADVANCEMENT_HERO_VI:
-    case JOB_ADVANCEMENT_BOW_MASTER_VI:
-    case JOB_ADVANCEMENT_MARKSMAN_VI:
-    case JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_VI:
-    case JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_VI:
-    case JOB_ADVANCEMENT_BISHOP_VI:
-    case JOB_ADVANCEMENT_NIGHT_LORD_VI:
-    case JOB_ADVANCEMENT_SHADOWER_VI:
-      return 6;
-    // No one advances into any of these, so none has a stage. Nothing keyed by
-    // stage (SP pools, the skills tab's numbered pages) applies to a common
-    // node, the beginner book or a link skill.
-    case JOB_ADVANCEMENT_COMMON:
-    case JOB_ADVANCEMENT_BEGINNER:
-    case JOB_ADVANCEMENT_LINK:
-    default:
-      return 0;
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return 0;
   }
+  return kAdvancementTable[index].stage;
 }
 
 // One Burning tier: how many characters must be above this one, and how many
@@ -1020,9 +596,7 @@ void CharacterInstance::RecordBossClear(const std::string& boss,
 }
 
 bool CharacterInstance::HasDefeated(const std::string& boss) const {
-  const google::protobuf::RepeatedPtrField<std::string>& defeated =
-      character_.bosses_defeated();
-  return std::find(defeated.begin(), defeated.end(), boss) != defeated.end();
+  return absl::c_linear_search(character_.bosses_defeated(), boss);
 }
 
 bool CharacterInstance::RecordDefeat(const std::string& boss) {
@@ -1034,16 +608,12 @@ bool CharacterInstance::RecordDefeat(const std::string& boss) {
 }
 
 bool CharacterInstance::ScrollPinned(const std::string& key) const {
-  const google::protobuf::RepeatedPtrField<std::string>& pinned =
-      character_.pinned_scrolls();
-  return std::find(pinned.begin(), pinned.end(), key) != pinned.end();
+  return absl::c_linear_search(character_.pinned_scrolls(), key);
 }
 
 void CharacterInstance::ToggleScrollPin(const std::string& key) {
-  google::protobuf::RepeatedPtrField<std::string>* pinned =
-      character_.mutable_pinned_scrolls();
-  google::protobuf::RepeatedPtrField<std::string>::iterator it =
-      std::find(pinned->begin(), pinned->end(), key);
+  auto* pinned = character_.mutable_pinned_scrolls();
+  auto it = absl::c_find(*pinned, key);
   if (it == pinned->end()) {
     pinned->Add(std::string(key));
     return;
@@ -1657,25 +1227,18 @@ bool CharacterInstance::MeetsSkillRequirement(const Skill& skill) const {
 }
 
 bool CharacterInstance::SkillToggledOn(const std::string& name) const {
-  for (const std::string& active : character_.active_skill()) {
-    if (active == name) {
-      return true;
-    }
-  }
-  return false;
+  return absl::c_linear_search(character_.active_skill(), name);
 }
 
 bool CharacterInstance::ToggleSkill(const Skill& skill) {
   if (!skill.toggle() || skill_level(skill) <= 0) {
     return false;
   }
-  google::protobuf::RepeatedPtrField<std::string>& active =
-      *character_.mutable_active_skill();
-  for (int i = 0; i < active.size(); ++i) {
-    if (active.Get(i) == skill.name()) {
-      active.DeleteSubrange(i, 1);
-      return false;
-    }
+  auto& active = *character_.mutable_active_skill();
+  auto it = absl::c_find(active, skill.name());
+  if (it != active.end()) {
+    active.erase(it);
+    return false;
   }
   active.Add(std::string(skill.name()));
   return true;
@@ -2042,1470 +1605,6 @@ bool CharacterInstance::LearnVNode(const Skill& skill, int amount) {
   character_.set_v_points(character_.v_points() - cost);
   (*character_.mutable_skill_levels())[skill.name()] += amount;
   return true;
-}
-
-EquipType CharacterInstance::weapon_type(StatPreset preset) const {
-  const EquipInstance* weapon = WornAt(preset, EQUIP_SLOT_PRIMARY_WEAPON);
-  return weapon != nullptr ? weapon->prototype().equip_type()
-                           : EQUIP_TYPE_UNSPECIFIED;
-}
-
-bool CharacterInstance::has_secondary(StatPreset preset) const {
-  return WornAt(preset, EQUIP_SLOT_SECONDARY) != nullptr;
-}
-
-bool CharacterInstance::AttackCounts(const EquipPrototype& proto,
-                                     StatPreset preset) const {
-  EquipType drawn_by = WeaponDrawing(proto.equip_type());
-  if (drawn_by == EQUIP_TYPE_UNSPECIFIED) {
-    return true;  // not ammunition, so it always counts
-  }
-  return weapon_type(preset) == drawn_by;
-}
-
-void CharacterInstance::UseEquipSets(std::map<std::string, EquipSet> sets) {
-  equip_sets_ = std::move(sets);
-  for (int i = 0; i < kNumStatPresets; ++i) {
-    RecomputeSetBonuses(StatPresetAt(i));
-  }
-}
-
-bool CharacterInstance::IsWearing(const std::string& item_name,
-                                  StatPreset preset) const {
-  // Matched by display name, as a save names items: the character holds
-  // prototypes, not the catalog keys they were loaded under.
-  for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
-       equipped(preset)) {
-    if (kv.second->prototype().name() == item_name) {
-      return true;
-    }
-  }
-  return false;
-}
-
-std::string CharacterInstance::WornOfFamily(const std::string& family,
-                                            StatPreset preset) const {
-  if (family.empty()) {
-    return "";  // an ordinary item has no family, and "" would match every one
-  }
-  for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
-       equipped(preset)) {
-    if (kv.second->prototype().set_family() == family) {
-      return kv.second->prototype().name();
-    }
-  }
-  return "";
-}
-
-std::string CharacterInstance::WornOfMember(const EquipSetMember& member,
-                                            StatPreset preset) const {
-  // A member lists the items that fill its slot, a family of items, or both.
-  // One slot counts once however many of them are worn, so the first match
-  // decides.
-  for (const std::string& name : member.items().name()) {
-    if (IsWearing(name, preset)) {
-      return name;
-    }
-  }
-  return member.has_family() ? WornOfFamily(member.family(), preset) : "";
-}
-
-int CharacterInstance::PiecesWornOf(const EquipSet& set,
-                                    StatPreset preset) const {
-  int worn = 0;
-  bool lucky_counted = false;
-  for (const EquipSetMember& member : set.members()) {
-    const std::string name = WornOfMember(member, preset);
-    if (name.empty()) {
-      continue;
-    }
-    ++worn;
-    for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
-         equipped(preset)) {
-      if (kv.second->prototype().name() == name &&
-          kv.second->prototype().lucky_item()) {
-        lucky_counted = true;
-      }
-    }
-  }
-  // GMS's Lucky Item rule: three pieces of a set, and a Lucky Item worn
-  // elsewhere fills one more of its gaps.
-  const int size =
-      set.complete_pieces() > 0 ? set.complete_pieces() : set.members_size();
-  if (worn >= 3 && worn < size && !lucky_counted &&
-      absl::c_any_of(
-          equipped(preset),
-          [](const std::pair<const EquipSlot, const EquipInstance*>& kv) {
-            return kv.second->prototype().lucky_item();
-          })) {
-    ++worn;
-  }
-  return worn;
-}
-
-void CharacterInstance::RecomputeSetBonuses(StatPreset preset) {
-  std::vector<SkillEffect>& bonuses = set_bonuses_[IndexOf(preset)];
-  bonuses.clear();
-  for (const std::pair<const std::string, EquipSet>& entry : equip_sets_) {
-    const EquipSet& set = entry.second;
-    int worn = PiecesWornOf(set, preset);
-    for (const EquipSetTier& tier : set.tiers()) {
-      if (worn >= tier.pieces()) {
-        bonuses.push_back(tier.effect());
-      }
-    }
-  }
-}
-
-const EquipInstance* CharacterInstance::WornAt(StatPreset preset,
-                                               EquipSlot slot) const {
-  const WornGear& gear = resolved_[IndexOf(preset)];
-  WornGear::const_iterator it = gear.find(slot);
-  return it == gear.end() ? nullptr : it->second;
-}
-
-EquipInstance* CharacterInstance::WornIn(StatPreset preset, EquipSlot slot) {
-  std::map<EquipSlot, EquipInstance>& own = worn_[IndexOf(preset)];
-  std::map<EquipSlot, EquipInstance>::iterator it = own.find(slot);
-  if (it != own.end()) {
-    return &it->second;
-  }
-  if (preset == StatPreset::kFirst) {
-    return nullptr;  // the first preset inherits from nothing
-  }
-  std::map<EquipSlot, EquipInstance>& base = worn_[IndexOf(StatPreset::kFirst)];
-  it = base.find(slot);
-  return it == base.end() ? nullptr : &it->second;
-}
-
-bool CharacterInstance::InheritsSlot(StatPreset preset, EquipSlot slot) const {
-  return preset != StatPreset::kFirst &&
-         worn_[IndexOf(preset)].count(slot) == 0 &&
-         WornAt(preset, slot) != nullptr;
-}
-
-std::optional<EquipInstance> CharacterInstance::TakeWorn(StatPreset preset,
-                                                         EquipSlot slot) {
-  std::map<EquipSlot, EquipInstance>& own = worn_[IndexOf(preset)];
-  std::map<EquipSlot, EquipInstance>::iterator it = own.find(slot);
-  if (it == own.end()) {
-    return std::nullopt;  // inherited or empty
-  }
-  EquipInstance taken = std::move(it->second);
-  own.erase(it);
-  return taken;
-}
-
-// One preset's worn totals. An attack that doesn't count is dropped here, where
-// equipment becomes stats, so the damage formula, combat power and the stat
-// panel always agree.
-void CharacterInstance::RecomputePotentialTotals(StatPreset preset) {
-  const int index = IndexOf(preset);
-  PotentialTotals& totals = potential_totals_[index];
-  totals = PotentialTotals();
-  for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
-       resolved_[index]) {
-    const EquipInstance& item = *kv.second;
-    AddPotential(item.potential(), item.prototype().required_level(), totals);
-    AddPotential(item.bonus_potential(), item.prototype().required_level(),
-                 totals);
-    AddSoul(item.equip_state().soul(), totals);
-    // A flame's percent lines scale what a potential's do, so they join its
-    // totals. Its flat lines are in item.stats().
-    const FlamePercents flame =
-        FlamePercentsOf(item.equip_state().flame(), item.prototype());
-    for (double* pct :
-         {&totals.str_pct, &totals.dex_pct, &totals.int_pct, &totals.luk_pct}) {
-      *pct += flame.all_stat / 100.0;
-    }
-    totals.damage_pct += flame.damage / 100.0;
-  }
-}
-
-void CharacterInstance::RecomputeTotals(StatPreset preset) {
-  const int index = IndexOf(preset);
-  std::vector<EquipStats> list;
-  std::vector<EquipStats> symbols;
-  arcane_force_[index] = 0;
-  sacred_power_[index] = 0;
-  RecomputePotentialTotals(preset);
-  for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
-       resolved_[index]) {
-    const EquipInstance& item = *kv.second;
-    // A symbol's stats aren't on its prototype: it grants its level in the
-    // wearer's primary stat. Its force is added in the same pass.
-    if (IsSymbol(item.prototype())) {
-      int level = SymbolLevel(item.equip_state());
-      int force = SymbolForce(item.prototype(), level);
-      if (IsSacredSymbol(item.prototype())) {
-        sacred_power_[index] += force;
-      } else {
-        arcane_force_[index] += force;
-      }
-      EquipStats granted = SymbolStatsFor(
-          item.prototype(), PrimaryStatField(character_.job()), level);
-      symbols.push_back(granted);
-      list.push_back(std::move(granted));
-      continue;
-    }
-    EquipStats stats = item.stats();
-    if (!AttackCounts(item.prototype(), preset)) {
-      stats.set_attack(0);
-    }
-    list.push_back(std::move(stats));
-  }
-  equip_stats_[index] = SumEquipStats(absl::MakeSpan(list));
-  symbol_stats_[index] = SumEquipStats(absl::MakeSpan(symbols));
-}
-
-namespace {
-
-// Whether `own` has the same item as `inherited` in another slot of `slot`'s
-// family. If so, the preset leaves the inherited slot empty: no preset may show
-// the same ring twice, and the preset keeps its own copy.
-bool OwnCopyElsewhere(const std::map<EquipSlot, EquipInstance>& own,
-                      EquipSlot slot, const EquipInstance& inherited) {
-  if (FamilyTakesCopies(slot)) {
-    return false;
-  }
-  for (EquipSlot other : SlotFamily(slot)) {
-    if (other == slot) {
-      continue;
-    }
-    std::map<EquipSlot, EquipInstance>::const_iterator it = own.find(other);
-    if (it != own.end() &&
-        CountsAsCopy(it->second.prototype(), inherited.prototype())) {
-      return true;
-    }
-  }
-  return false;
-}
-
-}  // namespace
-
-void CharacterInstance::RecomputeEquipStats() {
-  const std::map<EquipSlot, EquipInstance>& base =
-      worn_[IndexOf(StatPreset::kFirst)];
-  for (int i = 0; i < kNumStatPresets; ++i) {
-    WornGear& gear = resolved_[i];
-    gear.clear();
-    for (const std::pair<const EquipSlot, EquipInstance>& kv : base) {
-      if (i != IndexOf(StatPreset::kFirst) &&
-          OwnCopyElsewhere(worn_[i], kv.first, kv.second)) {
-        continue;
-      }
-      gear[kv.first] = &kv.second;
-    }
-    for (const std::pair<const EquipSlot, EquipInstance>& kv : worn_[i]) {
-      gear[kv.first] = &kv.second;
-    }
-    RecomputeTotals(StatPresetAt(i));
-    RecomputeSetBonuses(StatPresetAt(i));
-  }
-}
-
-void CharacterInstance::RecomputePotentials() {
-  for (int i = 0; i < kNumStatPresets; ++i) {
-    RecomputePotentialTotals(StatPresetAt(i));
-  }
-}
-
-void CharacterInstance::RecomputeWornTotals() {
-  for (int i = 0; i < kNumStatPresets; ++i) {
-    RecomputeTotals(StatPresetAt(i));
-  }
-}
-
-int CharacterInstance::SpareSymbols(EquipSlot slot) const {
-  return static_cast<int>(SpareSymbolWorths(slot).size());
-}
-
-std::vector<int> CharacterInstance::SpareSymbolWorths(EquipSlot slot) const {
-  std::vector<int> worths;
-  // Backwards, which is the order CombineSymbols uses them in.
-  for (int i = inventory_.size() - 1; i >= 0; --i) {
-    const EquipInstance* spare = inventory_.equip_instance(i);
-    if (spare != nullptr && IsSymbol(spare->prototype()) &&
-        spare->prototype().equip_slot() == slot) {
-      worths.push_back(SymbolWorth(spare->prototype(), spare->equip_state()));
-    }
-  }
-  return worths;
-}
-
-int CharacterInstance::CombineSymbols(EquipSlot slot, int count,
-                                      StatPreset preset) {
-  EquipInstance* symbol = WornIn(preset, slot);
-  if (count <= 0 || symbol == nullptr || !IsSymbol(symbol->prototype())) {
-    return 0;
-  }
-  ms::Equip state = symbol->equip_state();
-  const int room = SymbolExpRoom(symbol->prototype(), SymbolLevel(state));
-  int taken = 0;
-  // Backwards, so removing one doesn't shift the ones not yet checked.
-  for (int i = inventory_.size() - 1;
-       i >= 0 && taken < count && state.symbol_exp() < room; --i) {
-    const EquipInstance* spare = inventory_.equip_instance(i);
-    if (spare == nullptr || !IsSymbol(spare->prototype()) ||
-        spare->prototype().equip_slot() != slot) {
-      continue;
-    }
-    // A consumed symbol's EXP is added, not lost: its levels are converted back
-    // into EXP, and every duplicate absorbed into them counts.
-    state.set_symbol_exp(state.symbol_exp() +
-                         SymbolWorth(spare->prototype(), spare->equip_state()));
-    inventory_.remove_equip(i);
-    ++taken;
-  }
-  state.set_symbol_exp(std::min(state.symbol_exp(), room));
-  if (taken > 0) {
-    *symbol = EquipInstance(symbol->prototype(), state);
-  }
-  return taken;
-}
-
-bool CharacterInstance::CubeWorn(EquipSlot slot, CubeType cube,
-                                 StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr || !item->Cube(cube, rng_)) {
-    return false;
-  }
-  // The lines are worn stats, so the totals have changed.
-  RecomputePotentials();
-  return true;
-}
-
-bool CharacterInstance::CubeWornUpTo(EquipSlot slot, CubeType cube,
-                                     PotentialRank want, int rolls,
-                                     StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr) {
-    return false;
-  }
-  const PotentialTrack track = CubeOf(cube).track;
-  auto rank = [&] { return PotentialOf(item->equip_state(), track).rank(); };
-  for (int roll = 0; roll < rolls && rank() < want; ++roll) {
-    if (!item->Cube(cube, rng_)) {
-      break;
-    }
-  }
-  RecomputePotentials();
-  return rank() >= want;
-}
-
-// Pays for a cube, or returns false and spends nothing. It also checks the
-// item, so a cube that can't be used isn't charged.
-bool CharacterInstance::PayForCube(const EquipInstance& item, CubeType cube) {
-  const int64_t cost = CubeOf(cube).cost;
-  if (!item.CanCube() || cost > character_.meso()) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  return true;
-}
-
-bool CharacterInstance::CubeEquipped(EquipSlot slot, CubeType cube,
-                                     StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr || !PayForCube(*item, cube)) {
-    return false;
-  }
-  return CubeWorn(slot, cube, preset);
-}
-
-bool CharacterInstance::CubeInventory(int index, CubeType cube) {
-  EquipInstance* item = inventory_.equip_instance(index);
-  return item != nullptr && PayForCube(*item, cube) && item->Cube(cube, rng_);
-}
-
-std::optional<Potential> CharacterInstance::BuyRoll(const EquipInstance* item,
-                                                    CubeType cube,
-                                                    const Potential& from) {
-  if (item == nullptr || !PayForCube(*item, cube)) {
-    return std::nullopt;
-  }
-  return CubePotential(from, cube,
-                       PotentialGroupOf(item->prototype().equip_slot()), rng_);
-}
-
-std::optional<Potential> CharacterInstance::BuyCube(EquipSlot slot,
-                                                    CubeType cube,
-                                                    StatPreset preset) {
-  const EquipInstance* item = WornAt(preset, slot);
-  if (item == nullptr) {
-    return std::nullopt;
-  }
-  return BuyRoll(item, cube,
-                 PotentialOf(item->equip_state(), CubeOf(cube).track));
-}
-
-std::optional<Potential> CharacterInstance::BuyCubeFrom(EquipSlot slot,
-                                                        CubeType cube,
-                                                        const Potential& from,
-                                                        StatPreset preset) {
-  return BuyRoll(WornAt(preset, slot), cube, from);
-}
-
-std::optional<Potential> CharacterInstance::BuyInventoryCubeFrom(
-    int index, CubeType cube, const Potential& from) {
-  return BuyRoll(inventory_.equip_instance(index), cube, from);
-}
-
-bool CharacterInstance::TakeInventoryPotential(int index, PotentialTrack track,
-                                               const Potential& potential) {
-  EquipInstance* item = inventory_.equip_instance(index);
-  if (item == nullptr) {
-    return false;
-  }
-  item->SetPotential(track, potential);
-  return true;
-}
-
-bool CharacterInstance::TakePotential(EquipSlot slot, PotentialTrack track,
-                                      const Potential& potential,
-                                      StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr) {
-    return false;
-  }
-  item->SetPotential(track, potential);
-  // The lines are worn stats, so the totals have changed.
-  RecomputePotentials();
-  return true;
-}
-
-std::optional<FlameLines> CharacterInstance::BuyFlameRoll(
-    const EquipInstance* item, FlameType flame, const FlameLines& from) {
-  const int64_t cost = FlameOf(flame).cost;
-  if (item == nullptr || !item->CanFlame() || cost > character_.meso()) {
-    return std::nullopt;
-  }
-  character_.set_meso(character_.meso() - cost);
-  return RollFlame(flame, item->prototype(), from, rng_);
-}
-
-std::optional<FlameLines> CharacterInstance::BuyFlame(EquipSlot slot,
-                                                      FlameType flame,
-                                                      const FlameLines& from,
-                                                      StatPreset preset) {
-  return BuyFlameRoll(WornAt(preset, slot), flame, from);
-}
-
-std::optional<FlameLines> CharacterInstance::BuyInventoryFlame(
-    int index, FlameType flame, const FlameLines& from) {
-  return BuyFlameRoll(inventory_.equip_instance(index), flame, from);
-}
-
-bool CharacterInstance::TakeFlame(EquipSlot slot, const FlameLines& lines,
-                                  StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr) {
-    return false;
-  }
-  item->SetFlame(lines);
-  // The lines are worn stats, so the totals have changed.
-  RecomputeWornTotals();
-  return true;
-}
-
-bool CharacterInstance::TakeInventoryFlame(int index, const FlameLines& lines) {
-  EquipInstance* item = inventory_.equip_instance(index);
-  if (item == nullptr) {
-    return false;
-  }
-  item->SetFlame(lines);
-  return true;
-}
-
-bool CharacterInstance::TakeSoul(EquipSlot slot, const Soul& soul,
-                                 StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr || !item->CanTakeSoul()) {
-    return false;
-  }
-  item->SetSoul(soul);
-  RecomputeWornTotals();
-  return true;
-}
-
-bool CharacterInstance::SpendOnSoul(EquipInstance* item,
-                                    const ItemPrototype& shard) {
-  if (item == nullptr || !item->CanTakeSoul() ||
-      shard.soul_tier() == SOUL_TIER_UNSPECIFIED ||
-      !currencies_.Spend(shard.name(), kShardsPerSoul)) {
-    return false;
-  }
-  item->SetSoul(RollSoul(shard, rng_));
-  return true;
-}
-
-bool CharacterInstance::ApplySoul(EquipSlot slot, const ItemPrototype& shard,
-                                  StatPreset preset) {
-  if (!SpendOnSoul(WornIn(preset, slot), shard)) {
-    return false;
-  }
-  RecomputeWornTotals();
-  return true;
-}
-
-bool CharacterInstance::ApplyInventorySoul(int index,
-                                           const ItemPrototype& shard) {
-  return SpendOnSoul(inventory_.equip_instance(index), shard);
-}
-
-bool CharacterInstance::LevelUpSymbol(EquipSlot slot, StatPreset preset) {
-  EquipInstance* symbol = WornIn(preset, slot);
-  if (symbol == nullptr || !IsSymbol(symbol->prototype())) {
-    return false;
-  }
-  ms::Equip state = symbol->equip_state();
-  if (!SymbolCanLevelUp(symbol->prototype(), state)) {
-    return false;
-  }
-  int64_t cost = SymbolLevelUpCost(symbol->prototype(), SymbolLevel(state));
-  if (character_.meso() < cost) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  ms::LevelUpSymbol(symbol->prototype(), state);
-  // Rebuilt rather than edited in place: an item's state is its own, and a
-  // symbol's level is the one outside thing that changes.
-  *symbol = EquipInstance(symbol->prototype(), state);
-  // A symbol's force and stats come from its level, so both have changed.
-  RecomputeWornTotals();
-  return true;
-}
-
-bool CharacterInstance::PickUp(std::unique_ptr<EquipTabItem> item) {
-  if (inventory_.full()) {
-    return false;
-  }
-  inventory_.add(std::move(item));
-  return true;
-}
-
-void CharacterInstance::ClearEquipInventory() {
-  // Backwards, so removing one doesn't shift the ones not yet checked.
-  for (int i = inventory_.size() - 1; i >= 0; --i) {
-    inventory_.remove_equip(i);
-  }
-}
-
-int CharacterInstance::RoomFor(const EquipPrototype& proto) const {
-  // The item doesn't matter: every copy takes one slot.
-  (void)proto;
-  return inventory_.room();
-}
-
-int64_t CharacterInstance::CountItem(const ItemPrototype& proto) const {
-  return IsCurrency(proto) ? currencies_.Count(proto.name())
-                           : CountItem(proto.name());
-}
-
-int64_t CharacterInstance::CountItem(const std::string& name) const {
-  // Check the purse first, and the bag only for names not in the purse. Nothing
-  // is in both, and a currency the character has none of returns zero from
-  // either.
-  if (currencies_.Holds(name)) {
-    return currencies_.Count(name);
-  }
-  return etc_items_.Count(name);
-}
-
-bool CharacterInstance::SpendItem(const std::string& name, int64_t count) {
-  if (currencies_.Holds(name)) {
-    return currencies_.Spend(name, count);
-  }
-  return etc_items_.Spend(name, count);
-}
-
-int CharacterInstance::CountOwned(const EquipPrototype& proto) const {
-  // Matched by name, which identifies an equip everywhere. Every preset's own
-  // items count: a copy kept for bossing is owned as much as the one used for
-  // farming.
-  int owned = 0;
-  for (const std::map<EquipSlot, EquipInstance>& gear : worn_) {
-    for (const std::pair<const EquipSlot, EquipInstance>& item : gear) {
-      if (item.second.name() == proto.name()) {
-        ++owned;
-      }
-    }
-  }
-  for (int i = 0; i < inventory_.size(); ++i) {
-    // Traces are excluded two ways: equip_instance() returns nullptr, and the
-    // name has a suffix that wouldn't match. The check is explicit rather than
-    // relying on the suffix, which is only for display.
-    const EquipInstance* item = inventory_.equip_instance(i);
-    if (item != nullptr && item->name() == proto.name()) {
-      ++owned;
-    }
-  }
-  return owned;
-}
-
-int CharacterInstance::RoomFor(const ItemPrototype& proto) const {
-  // A currency has no limit: it is a number in the save, not a row in a bag.
-  if (IsCurrency(proto)) {
-    return INT_MAX;
-  }
-  return etc_items_.RoomFor(proto);
-}
-
-int CharacterInstance::AddItem(const ItemPrototype& proto, int count) {
-  if (count <= 0) {
-    return 0;
-  }
-  if (IsCurrency(proto)) {
-    currencies_.Add(proto, count);
-    return count;
-  }
-  return etc_items_.Add(proto, count);
-}
-
-int CharacterInstance::TakeStack(int index, int count) {
-  return etc_items_.Take(index, count);
-}
-
-std::unique_ptr<EquipTabItem> CharacterInstance::TakeEquip(int index) {
-  if (index < 0 || index >= inventory_.size()) {
-    return nullptr;
-  }
-  return inventory_.remove_equip(index);
-}
-
-bool CharacterInstance::SpendMeso(int64_t amount) {
-  if (amount <= 0 || character_.meso() < amount) {
-    return amount <= 0;
-  }
-  character_.set_meso(character_.meso() - amount);
-  return true;
-}
-
-void CharacterInstance::AddMeso(int64_t amount) {
-  if (amount <= 0) {
-    return;
-  }
-  character_.set_meso(character_.meso() + amount);
-}
-
-namespace {
-
-// The index of `type` in `list`, or -1 if it isn't there.
-int IndexOfConsumable(const google::protobuf::RepeatedField<int>& list,
-                      ConsumableType type) {
-  for (int i = 0; i < list.size(); ++i) {
-    if (list.Get(i) == type) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-}  // namespace
-
-bool CharacterInstance::ConsumableOwned(ConsumableType type) const {
-  return IndexOfConsumable(character_.consumables().owned(), type) >= 0;
-}
-
-bool CharacterInstance::ConsumableActive(ConsumableType type) const {
-  return IndexOfConsumable(character_.consumables().active(), type) >= 0;
-}
-
-bool CharacterInstance::ConsumableInEffect(ConsumableType type) const {
-  const ConsumableInfo* info = ConsumableInfoFor(type);
-  if (info == nullptr || character_.level() < info->unlock_level ||
-      !ConsumableActive(type)) {
-    return false;
-  }
-  if (info->respawn_seconds <= 0.0) {
-    return true;
-  }
-  for (const ConsumableInfo& other : AllConsumables()) {
-    if (other.respawn_seconds > 0.0 &&
-        other.respawn_seconds < info->respawn_seconds &&
-        character_.level() >= other.unlock_level &&
-        ConsumableActive(other.type)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool CharacterInstance::ToggleConsumable(ConsumableType type) {
-  const ConsumableInfo* info = ConsumableInfoFor(type);
-  if (info == nullptr || character_.level() < info->unlock_level) {
-    return false;
-  }
-  google::protobuf::RepeatedField<int>& active =
-      *character_.mutable_consumables()->mutable_active();
-  int at = IndexOfConsumable(active, type);
-  if (at >= 0) {
-    active.erase(active.begin() + at);
-    return false;
-  }
-  if (info->respawn_seconds > 0.0) {
-    for (const ConsumableInfo& other : AllConsumables()) {
-      int other_at = IndexOfConsumable(active, other.type);
-      if (other.respawn_seconds > 0.0 && other_at >= 0) {
-        active.erase(active.begin() + other_at);
-      }
-    }
-  }
-  active.Add(type);
-  return true;
-}
-
-bool CharacterInstance::BuyConsumable(ConsumableType type) {
-  const ConsumableInfo* info = ConsumableInfoFor(type);
-  if (info == nullptr || character_.level() < info->unlock_level ||
-      ConsumableOwned(type) || character_.meso() < info->permanent_price) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - info->permanent_price);
-  character_.mutable_consumables()->add_owned(type);
-  return true;
-}
-
-int64_t CharacterInstance::ChargeConsumable(ConsumableType type, double procs) {
-  const ConsumableInfo* info = ConsumableInfoFor(type);
-  if (info == nullptr || procs <= 0.0 || ConsumableOwned(type) ||
-      !ConsumableInEffect(type)) {
-    return 0;
-  }
-  consumable_debt_ += info->price * procs;
-  // A nudge before the floor: three ticks at a thousand a second add up to
-  // 999.999... in binary, and a debt just under a whole meso should count as
-  // one.
-  constexpr double kMesoEpsilon = 1e-6;
-  int64_t owed =
-      static_cast<int64_t>(std::floor(consumable_debt_ + kMesoEpsilon));
-  consumable_debt_ -= owed;
-  int64_t taken = std::min(owed, character_.meso());
-  character_.set_meso(character_.meso() - taken);
-  return taken;
-}
-
-int64_t CharacterInstance::ChargeFarmingConsumables(double seconds) {
-  int64_t taken = 0;
-  for (const ConsumableInfo& info : AllConsumables()) {
-    if (info.per_second) {
-      taken += ChargeConsumable(info.type, seconds);
-    }
-  }
-  return taken;
-}
-
-void CharacterInstance::AddHonor(int64_t amount) {
-  if (amount <= 0) {
-    return;
-  }
-  character_.set_honor(character_.honor() + amount);
-}
-
-void CharacterInstance::AddVPoints(int64_t amount) {
-  if (amount <= 0) {
-    return;
-  }
-  // A refund can leave the pool past the cap; a gain never takes that away.
-  character_.set_v_points(
-      std::min(character_.v_points() + amount,
-               std::max(kMaxVPoints, character_.v_points())));
-}
-
-void CharacterInstance::AddSolErdaEnergy(int64_t amount) {
-  if (amount > 0) {
-    character_.set_sol_erda_energy(character_.sol_erda_energy() + amount);
-  }
-}
-
-void CharacterInstance::AddSolErdaFragments(int64_t amount) {
-  if (amount > 0) {
-    character_.set_sol_erda_fragments(character_.sol_erda_fragments() + amount);
-  }
-}
-
-bool CharacterInstance::SpendSolErda(int64_t energy, int64_t fragments) {
-  if (energy < 0 || fragments < 0 || character_.sol_erda_energy() < energy ||
-      character_.sol_erda_fragments() < fragments) {
-    return false;
-  }
-  character_.set_sol_erda_energy(character_.sol_erda_energy() - energy);
-  character_.set_sol_erda_fragments(character_.sol_erda_fragments() -
-                                    fragments);
-  return true;
-}
-
-bool CharacterInstance::OpenHexaStatNode(HexaStat primary, HexaStat first,
-                                         HexaStat second) {
-  HexaStats stats = character_.hexa_stats();
-  if (!HexaStatNextNodeOpens(stats, character_.level(),
-                             character_.job_stage())) {
-    return false;
-  }
-  HexaStatNode& node = *stats.add_nodes();
-  node.set_primary(primary);
-  node.set_first(first);
-  node.set_second(second);
-  const HexaStatPrice price = HexaStatOpenPrice(stats.nodes_size() - 1);
-  if (!HexaStatsAllowed(stats) ||
-      !SpendSolErda(price.energy, price.fragments)) {
-    return false;
-  }
-  *character_.mutable_hexa_stats() = std::move(stats);
-  return true;
-}
-
-bool CharacterInstance::SetHexaStats(const HexaStats& stats) {
-  if (!HexaStatsAllowed(stats) ||
-      stats.nodes_size() > HexaStatNodesOpen(character_.level())) {
-    return false;
-  }
-  *character_.mutable_hexa_stats() = stats;
-  return true;
-}
-
-bool CharacterInstance::EnhanceHexaStatNode(int index) {
-  if (index < 0 || index >= character_.hexa_stats().nodes_size()) {
-    return false;
-  }
-  HexaStatNode& node = *character_.mutable_hexa_stats()->mutable_nodes(index);
-  const int64_t price = HexaStatEnhancePrice(node);
-  if (price <= 0 || !SpendSolErda(0, price)) {
-    return false;
-  }
-  return RollHexaStatLevel(node, rng_);
-}
-
-bool CharacterInstance::ResetHexaStatNode(int index) {
-  if (index < 0 || index >= character_.hexa_stats().nodes_size()) {
-    return false;
-  }
-  HexaStatNode& node = *character_.mutable_hexa_stats()->mutable_nodes(index);
-  if (HexaStatNodeLevels(node) < kHexaStatResetLevel) {
-    return false;
-  }
-  node.set_primary_level(0);
-  node.set_first_level(0);
-  node.set_second_level(0);
-  return true;
-}
-
-bool CharacterInstance::ReselectHexaStatNode(int index, HexaStat primary,
-                                             HexaStat first, HexaStat second) {
-  if (index < 0 || index >= character_.hexa_stats().nodes_size()) {
-    return false;
-  }
-  HexaStats stats = character_.hexa_stats();
-  HexaStatNode& node = *stats.mutable_nodes(index);
-  node.set_primary(primary);
-  node.set_first(first);
-  node.set_second(second);
-  if (!HexaStatsAllowed(stats)) {
-    return false;
-  }
-  *character_.mutable_hexa_stats() = std::move(stats);
-  return true;
-}
-
-bool CharacterInstance::SpendVPoints(int64_t amount) {
-  if (amount <= 0 || character_.v_points() < amount) {
-    return amount <= 0;
-  }
-  character_.set_v_points(character_.v_points() - amount);
-  return true;
-}
-
-int64_t CharacterInstance::SellStackable(int index, int count) {
-  if (index < 0 || index >= etc_items_.size()) {
-    return 0;
-  }
-  const StackableItem& stack = etc_items_[index];
-  int price = stack.prototype().sell_price();
-  BuyBackEntry entry;
-  entry.mutable_stack()->set_name(stack.name());
-  entry.set_unit_price(price);
-  count = etc_items_.Take(index, count);
-  if (count <= 0) {
-    return 0;
-  }
-  entry.mutable_stack()->set_count(count);
-  int64_t earned = static_cast<int64_t>(count) * price;
-  AddMeso(earned);
-  RecordSale(std::move(entry));
-  return earned;
-}
-
-int64_t CharacterInstance::SellEquip(int index) {
-  if (index < 0 || index >= inventory_.size()) {
-    return 0;
-  }
-  // A trace records a destroyed item and isn't a copy of it, so it sells for
-  // what the record is worth. Selling one is how the player gets rid of it
-  // after giving up on recovering it.
-  bool is_trace = inventory_.equip_instance(index) == nullptr;
-  int64_t earned = is_trace ? 0 : SellPrice(inventory_[index].prototype());
-  // SavedState rather than equip_state, so the shelf can tell a trace from a
-  // live item when it gives the row back.
-  BuyBackEntry entry;
-  *entry.mutable_equip() = inventory_[index].SavedState();
-  entry.set_unit_price(earned);
-  inventory_.remove_equip(index);
-  AddMeso(earned);
-  RecordSale(std::move(entry));
-  return earned;
-}
-
-void CharacterInstance::RecordSale(BuyBackEntry entry) {
-  // Newest first, so the row the player wants is the first one. The shelf has
-  // only kBuyBackSlots rows, so moving the new entry to the front is cheap
-  // enough without a deque.
-  *character_.add_buy_backs() = std::move(entry);
-  for (int i = character_.buy_backs_size() - 1; i > 0; --i) {
-    character_.mutable_buy_backs()->SwapElements(i, i - 1);
-  }
-  if (character_.buy_backs_size() > kBuyBackSlots) {
-    character_.mutable_buy_backs()->DeleteSubrange(
-        kBuyBackSlots, character_.buy_backs_size() - kBuyBackSlots);
-  }
-}
-
-bool CharacterInstance::BuyBack(
-    int index, int count, const std::map<std::string, EquipPrototype>& equips,
-    const std::map<std::string, ItemPrototype>& items) {
-  if (index < 0 || index >= character_.buy_backs_size()) {
-    return false;
-  }
-  // Copied before anything is removed: `entry` would be a reference into the
-  // shelf, and removing the row would leave it pointing at the next one.
-  const BuyBackEntry entry = character_.buy_backs(index);
-  if (entry.has_equip()) {
-    return BuyBackEquip(index, entry, equips);
-  }
-  return BuyBackStack(index, entry, count, items);
-}
-
-bool CharacterInstance::BuyBackEquip(
-    int index, const BuyBackEntry& entry,
-    const std::map<std::string, EquipPrototype>& equips) {
-  std::unique_ptr<EquipTabItem> item =
-      RestoreEquipItem(entry.equip(), IndexByDisplayName(equips));
-  // Can't return an item that has since been removed from data/, just as
-  // loading a save naming it would drop it.
-  if (item == nullptr || entry.unit_price() > character_.meso() ||
-      inventory_.full()) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - entry.unit_price());
-  PickUp(std::move(item));
-  character_.mutable_buy_backs()->DeleteSubrange(index, 1);
-  return true;
-}
-
-bool CharacterInstance::BuyBackStack(
-    int index, const BuyBackEntry& entry, int count,
-    const std::map<std::string, ItemPrototype>& items) {
-  count = std::clamp(count, 0, entry.stack().count());
-  std::map<std::string, const ItemPrototype*> by_name =
-      IndexByDisplayName(items);
-  std::map<std::string, const ItemPrototype*>::const_iterator proto =
-      by_name.find(entry.stack().name());
-  if (count <= 0 || proto == by_name.end()) {
-    return false;
-  }
-  int64_t cost = static_cast<int64_t>(count) * entry.unit_price();
-  if (cost > character_.meso() || count > RoomFor(*proto->second)) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  AddItem(*proto->second, count);
-  // Buying back part of a row leaves the rest in its place on the shelf. The
-  // shelf is a history, and buying some back doesn't make it a newer sale.
-  int left = entry.stack().count() - count;
-  if (left > 0) {
-    character_.mutable_buy_backs(index)->mutable_stack()->set_count(left);
-  } else {
-    character_.mutable_buy_backs()->DeleteSubrange(index, 1);
-  }
-  return true;
-}
-
-bool CharacterInstance::Buy(const EquipPrototype& proto, int count) {
-  // Checks whether a price exists, not its size: a price of zero means the item
-  // is free, not that it isn't sold.
-  if (count <= 0 || !proto.has_shop_price()) {
-    return false;
-  }
-  // The whole cost is checked at once rather than per copy, so a purchase the
-  // character can't finish never charges for part of it.
-  int64_t cost = static_cast<int64_t>(count) * proto.shop_price();
-  if (cost > character_.meso()) {
-    return false;
-  }
-  // Space is checked first for the same reason: a purchase the bag can't hold
-  // must not charge for the part that would fit.
-  if (count > RoomFor(proto)) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  for (int i = 0; i < count; ++i) {
-    PickUp(std::make_unique<EquipInstance>(proto));
-  }
-  return true;
-}
-
-bool CharacterInstance::BuyWithToken(const EquipPrototype& proto,
-                                     const std::string& token_key,
-                                     const ItemPrototype& token, int count) {
-  int price = TokenPriceIn(proto, token_key);
-  // A mark is what makes an item a currency, so a token without one buys
-  // nothing.
-  if (count <= 0 || price <= 0 || token.currency_mark().empty()) {
-    return false;
-  }
-  // Space first, then the whole price at once. SpendItem is all or nothing, so
-  // a purchase the character can't finish never spends tokens on part of it.
-  if (count > RoomFor(proto)) {
-    return false;
-  }
-  if (!SpendItem(token.name(), static_cast<int64_t>(count) * price)) {
-    return false;
-  }
-  for (int i = 0; i < count; ++i) {
-    PickUp(std::make_unique<EquipInstance>(proto));
-  }
-  return true;
-}
-
-bool CharacterInstance::OpenBox(const ItemPrototype& box,
-                                const EquipPrototype& pick) {
-  if (!(BoxHolds(box, pick) || RingBoxHolds(box, pick)) || !MeetsJob(pick) ||
-      RoomFor(pick) < 1 || !SpendItem(box.name(), 1)) {
-    return false;
-  }
-  PickUp(std::make_unique<EquipInstance>(pick));
-  return true;
-}
-
-const EquipPrototype* CharacterInstance::OpenRingBox(
-    const ItemPrototype& box, const std::string& skill,
-    const std::map<std::string, EquipPrototype>& equips) {
-  if (!box.has_ring_box()) {
-    return nullptr;
-  }
-  const EquipPrototype* ring =
-      RingAt(skill, RollRingLevel(box.ring_box(), rng_), equips);
-  if (ring == nullptr || !OpenBox(box, *ring)) {
-    return nullptr;
-  }
-  return ring;
-}
-
-RollOutcome CharacterInstance::EnhanceFound(EquipInstance* item, int hammers) {
-  if (item == nullptr || !item->prototype().has_exceptional()) {
-    return RollOutcome::kRefused;
-  }
-  const ExceptionalEnhancement& rule = item->prototype().exceptional();
-  const int stage = item->equip_state().exceptional_stages();
-  const std::optional<ExceptionalTry> attempt =
-      ExceptionalTryAt(stage, hammers);
-  if (stage >= rule.limit() || !attempt.has_value() ||
-      CountItem(rule.hammer()) < hammers || character_.meso() < attempt->meso) {
-    return RollOutcome::kRefused;
-  }
-  SpendItem(rule.hammer(), hammers);
-  character_.set_meso(character_.meso() - attempt->meso);
-  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
-      attempt->chance) {
-    return RollOutcome::kFailed;
-  }
-  ms::Equip state = item->equip_state();
-  state.set_exceptional_stages(stage + 1);
-  *item = EquipInstance(item->prototype(), state);
-  return RollOutcome::kSucceeded;
-}
-
-RollOutcome CharacterInstance::EnhanceExceptional(EquipSlot slot, int hammers,
-                                                  StatPreset preset) {
-  const RollOutcome outcome = EnhanceFound(WornIn(preset, slot), hammers);
-  if (outcome == RollOutcome::kSucceeded) {
-    RecomputeWornTotals();
-  }
-  return outcome;
-}
-
-RollOutcome CharacterInstance::EnhanceInventoryExceptional(int index,
-                                                           int hammers) {
-  return EnhanceFound(inventory_.equip_instance(index), hammers);
-}
-
-RollOutcome CharacterInstance::PolishFound(
-    EquipInstance* ring, const ItemPrototype& stone, int stones,
-    const std::map<std::string, EquipPrototype>& equips) {
-  if (ring == nullptr || !GrindstonePolishes(stone, ring->prototype()) ||
-      stones < 1 || stones > stone.grindstone().max_stones()) {
-    return RollOutcome::kRefused;
-  }
-  const EquipmentSkill& granted = ring->prototype().equipment_skill();
-  const EquipPrototype* next =
-      RingAt(granted.skill(), granted.level() + 1, equips);
-  const int64_t cost = PolishCost(stone.grindstone(), stones);
-  if (next == nullptr || CountItem(stone.name()) < stones ||
-      character_.meso() < cost) {
-    return RollOutcome::kRefused;
-  }
-  SpendItem(stone.name(), stones);
-  character_.set_meso(character_.meso() - cost);
-  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
-      PolishChance(stone.grindstone(), stones)) {
-    return RollOutcome::kFailed;
-  }
-  ms::Equip state = ring->equip_state();
-  state.set_equip_name(next->name());
-  *ring = EquipInstance(*next, state);
-  return RollOutcome::kSucceeded;
-}
-
-RollOutcome CharacterInstance::PolishRing(
-    EquipSlot slot, const ItemPrototype& stone, int stones,
-    const std::map<std::string, EquipPrototype>& equips, StatPreset preset) {
-  const RollOutcome outcome =
-      PolishFound(WornIn(preset, slot), stone, stones, equips);
-  if (outcome == RollOutcome::kSucceeded) {
-    RecomputeEquipStats();
-  }
-  return outcome;
-}
-
-RollOutcome CharacterInstance::PolishInventoryRing(
-    int index, const ItemPrototype& stone, int stones,
-    const std::map<std::string, EquipPrototype>& equips) {
-  return PolishFound(inventory_.equip_instance(index), stone, stones, equips);
-}
-
-bool CharacterInstance::OpenBox(const ItemPrototype& box,
-                                const std::string& item_key,
-                                const ItemPrototype& item) {
-  if (!RingBoxHolds(box, item_key) || RoomFor(item) < 1 ||
-      !SpendItem(box.name(), 1)) {
-    return false;
-  }
-  AddItem(item, 1);
-  return true;
-}
-
-bool CharacterInstance::Buy(const ItemPrototype& proto, int count) {
-  if (count <= 0 || proto.shop_price() <= 0) {
-    return false;
-  }
-  int64_t cost = static_cast<int64_t>(count) * proto.shop_price();
-  if (cost > character_.meso() || count > RoomFor(proto)) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  AddItem(proto, count);
-  return true;
-}
-
-std::vector<const EquipTrace*> CharacterInstance::traces() const {
-  return inventory_.traces();
-}
-
-EquipSlot CharacterInstance::SlotToFill(const EquipPrototype& proto,
-                                        StatPreset preset) const {
-  if (proto.equip_slot() == EQUIP_SLOT_UNSPECIFIED) {
-    return EQUIP_SLOT_UNSPECIFIED;
-  }
-  std::vector<EquipSlot> family = SlotFamily(proto.equip_slot());
-  if (family.size() == 1) {
-    return family.front();
-  }
-  // A copy of the same item already worn takes precedence over any free slot.
-  // No two of the four rings may be the same ring, so the second copy replaces
-  // the first instead of becoming a fifth ring. This checks what the preset
-  // shows, not what it owns, since an inherited ring is worn just as much as
-  // its own. Pets are the exception: a second copy joins the first.
-  for (EquipSlot slot : family) {
-    const EquipInstance* worn = WornAt(preset, slot);
-    if (!FamilyTakesCopies(slot) && worn != nullptr &&
-        CountsAsCopy(worn->prototype(), proto)) {
-      return slot;
-    }
-  }
-  for (EquipSlot slot : family) {
-    if (WornAt(preset, slot) == nullptr) {
-      return slot;
-    }
-  }
-  // Every slot is full. The first slot's item goes back to the bag; a player
-  // who wants a different one replaced can empty that slot themselves.
-  return family.front();
-}
-
-bool CharacterInstance::Equip(int inventory_index, StatPreset preset,
-                              std::optional<EquipSlot> slot_override) {
-  EquipInstance* raw = inventory_.equip_instance(inventory_index);
-  if (raw == nullptr) {
-    return false;
-  }
-  EquipSlot slot = SlotToFill(raw->prototype(), preset);
-  if (slot_override.has_value()) {
-    std::vector<EquipSlot> family = SlotFamily(raw->prototype().equip_slot());
-    if (std::find(family.begin(), family.end(), *slot_override) ==
-        family.end()) {
-      return false;
-    }
-    slot = *slot_override;
-  }
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return false;
-  }
-  // Remove the item from inventory; move it out before the unique_ptr drops.
-  std::unique_ptr<EquipTabItem> ptr = inventory_.remove_equip(inventory_index);
-  EquipInstance item = std::move(static_cast<EquipInstance&>(*ptr));
-
-  // If the preset had its own item in that slot, put it where the new one was.
-  // An inherited item isn't displaced: it belongs to another preset, which
-  // keeps wearing it.
-  std::optional<EquipInstance> displaced = TakeWorn(preset, slot);
-  if (displaced.has_value()) {
-    inventory_.add(std::make_unique<EquipInstance>(*std::move(displaced)),
-                   inventory_index);
-  }
-
-  worn_[IndexOf(preset)].emplace(slot, std::move(item));
-  RecomputeEquipStats();
-  return true;
-}
-
-CharacterInstance CharacterInstance::WithFamiliars(
-    const FamiliarBook& book) const {
-  CharacterInstance probe = Snapshot();
-  probe.set_familiars(book);
-  return probe;
-}
-
-CharacterInstance CharacterInstance::Snapshot() const {
-  CharacterInstance copy(*this);
-  copy.RecomputeEquipStats();
-  return copy;
-}
-
-CharacterInstance CharacterInstance::Without(absl::Span<const EquipSlot> slots,
-                                             StatPreset preset) const {
-  CharacterInstance probe = Snapshot();
-  for (EquipSlot slot : slots) {
-    // An inherited item belongs to the first preset.
-    if (!probe.Unequip(slot, preset)) {
-      probe.Unequip(slot, StatPreset::kFirst);
-    }
-  }
-  return probe;
-}
-
-void CharacterInstance::SwapWornGear(PresetGear& gear) {
-  std::swap(worn_, gear);
-  RecomputeEquipStats();
-}
-
-CharacterInstance CharacterInstance::Wearing(
-    const EquipTabItem& item, StatPreset preset,
-    std::optional<EquipSlot> slot_override) const {
-  EquipSlot slot = slot_override.value_or(SlotToFill(item.prototype(), preset));
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return Snapshot();
-  }
-  CharacterInstance probe(*this);
-  // Rebuilt from the state rather than copied, so a trace is priced as the item
-  // it came from.
-  probe.worn_[IndexOf(preset)].insert_or_assign(
-      slot, EquipInstance(item.prototype(), item.equip_state()));
-  probe.RecomputeEquipStats();
-  return probe;
-}
-
-bool CharacterInstance::Unequip(EquipSlot slot, StatPreset preset) {
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return false;
-  }
-  std::optional<EquipInstance> taken = TakeWorn(preset, slot);
-  if (!taken.has_value()) {
-    return false;
-  }
-  inventory_.add(std::make_unique<EquipInstance>(*std::move(taken)));
-  RecomputeEquipStats();
-  return true;
-}
-
-ScrollOutcome CharacterInstance::ScrollEquipped(EquipSlot slot,
-                                                const Scroll& scroll,
-                                                StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr) {
-    return kScrollFail;
-  }
-  ScrollOutcome result = item->Scroll(scroll, rng_);
-  if (result == kScrollSuccess) {
-    RecomputeEquipStats();
-  }
-  return result;
-}
-
-ScrollOutcome CharacterInstance::ScrollInventory(int index,
-                                                 const Scroll& scroll) {
-  EquipInstance* item = inventory_.equip_instance(index);
-  if (item == nullptr) {
-    return kScrollFail;
-  }
-  return item->Scroll(scroll, rng_);
-}
-
-// Pays for one attempt, or returns false and spends nothing. GMS charges for
-// the attempt, not the star, so a failure or destroy costs the same as a
-// success. That is why the top of the ladder is expensive.
-bool CharacterInstance::PayForStarForce(const EquipInstance& item) {
-  int64_t cost = StarForceCost(item.prototype().required_level(), item.stars());
-  if (cost > character_.meso()) {
-    return false;
-  }
-  character_.set_meso(character_.meso() - cost);
-  return true;
-}
-
-StarForceOutcome CharacterInstance::StarForceEquipped(EquipSlot slot,
-                                                      StatPreset preset) {
-  EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr) {
-    return kStarForceFail;
-  }
-  if (!PayForStarForce(*item)) {
-    return kStarForceNoMeso;
-  }
-  StarForceOutcome outcome = item->StarForce(rng_);
-  if (outcome == kStarForceDestroy) {
-    // equip_state() captures the item before the destroy attempt, with stars at
-    // the level it was destroyed at, not stars+1. The trace goes in the bag,
-    // even for an inherited item, since there was only ever one item.
-    inventory_.add(
-        std::make_unique<EquipTrace>(item->prototype(), item->equip_state()));
-    if (!TakeWorn(preset, slot).has_value()) {
-      TakeWorn(StatPreset::kFirst, slot);
-    }
-  }
-  RecomputeEquipStats();
-  return outcome;
-}
-
-StarForceOutcome CharacterInstance::StarForceInventory(int index) {
-  EquipInstance* item = inventory_.equip_instance(index);
-  if (item == nullptr) {
-    return kStarForceFail;
-  }
-  if (!PayForStarForce(*item)) {
-    return kStarForceNoMeso;
-  }
-  StarForceOutcome outcome = item->StarForce(rng_);
-  if (outcome == kStarForceDestroy) {
-    // Arguments to make_unique are evaluated before set() destructs the old
-    // item, so item->prototype() and item->equip_state() are safe to call here.
-    inventory_.set(index, std::make_unique<EquipTrace>(item->prototype(),
-                                                       item->equip_state()));
-  }
-  return outcome;
-}
-
-int CharacterInstance::RecoverTrace(int trace_index, int base_item_index) {
-  int recovery_stars =
-      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
-  EquipPrototype proto = inventory_[trace_index].prototype();
-  ::ms::Equip new_state = inventory_[trace_index].equip_state();
-  new_state.set_equip_name(proto.name());
-  new_state.set_stars(recovery_stars);
-
-  // Remove the higher index first to keep the lower index valid.
-  int lo = std::min(trace_index, base_item_index);
-  int hi = std::max(trace_index, base_item_index);
-  inventory_.remove_equip(hi);
-  inventory_.remove_equip(lo);
-  inventory_.add(std::make_unique<EquipInstance>(proto, new_state));
-  return recovery_stars;
-}
-
-int CharacterInstance::RecoverTraceInPlace(int trace_index) {
-  int recovery_stars =
-      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
-  EquipPrototype proto = inventory_[trace_index].prototype();
-  ::ms::Equip new_state = inventory_[trace_index].equip_state();
-  new_state.set_equip_name(proto.name());
-  new_state.set_stars(recovery_stars);
-  inventory_.set(trace_index,
-                 std::make_unique<EquipInstance>(proto, new_state));
-  return recovery_stars;
-}
-
-int CharacterInstance::RecoverTraceFree(int trace_index) {
-  int recovery_stars =
-      EquipInstance::RecoveryStars(inventory_[trace_index].stars());
-  EquipPrototype proto = inventory_[trace_index].prototype();
-  ::ms::Equip new_state = inventory_[trace_index].equip_state();
-  new_state.set_equip_name(proto.name());
-  new_state.set_stars(recovery_stars);
-  inventory_.remove_equip(trace_index);
-  inventory_.add(std::make_unique<EquipInstance>(proto, new_state));
-  return recovery_stars;
-}
-
-void CharacterInstance::SortEquipTab() {
-  inventory_.Sort(
-      [this](const EquipPrototype& proto) { return CanEquip(proto); });
-}
-
-void CharacterInstance::SortStackTab() {
-  etc_items_.Sort();
-}
-
-bool CharacterInstance::CanEquip(const EquipPrototype& proto) const {
-  if (proto.required_level() > 0 &&
-      character_.level() < proto.required_level()) {
-    return false;
-  }
-  EquipJobCategory char_cat = JobToCategory(character_.job());
-  if (char_cat == EQUIP_JOB_CATEGORY_UNSPECIFIED) {
-    return false;
-  }
-  for (int cat : proto.equip_job_categories()) {
-    if (cat == EQUIP_JOB_CATEGORY_UNIVERSAL || cat == char_cat) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool CharacterInstance::MeetsLevel(const EquipPrototype& proto) const {
-  return proto.required_level() == 0 ||
-         character_.level() >= proto.required_level();
-}
-
-bool CharacterInstance::MeetsJob(const EquipPrototype& proto) const {
-  // A secondary belongs to one branch of one job category, so that is checked
-  // first. The category check alone would let every warrior use every warrior
-  // secondary, and the three aren't interchangeable.
-  JobAdvancement owner = AdvancementForSecondary(proto.equip_type());
-  if (owner != JOB_ADVANCEMENT_UNSPECIFIED) {
-    return HasAdvancement(owner);
-  }
-  if (proto.equip_job_categories_size() == 0) {
-    return true;
-  }
-  EquipJobCategory char_cat = JobToCategory(character_.job());
-  if (char_cat == EQUIP_JOB_CATEGORY_UNSPECIFIED) {
-    return false;
-  }
-  for (int cat : proto.equip_job_categories()) {
-    if (cat == EQUIP_JOB_CATEGORY_UNIVERSAL || cat == char_cat) {
-      return true;
-    }
-  }
-  return false;
 }
 
 Character CharacterInstance::ToProto() const {

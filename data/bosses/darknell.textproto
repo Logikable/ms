@@ -1,7 +1,7 @@
 name: "Darknell"
 page: 2
 difficulties {
-  # GMS's own level (265) is kept, past the level cap.
+  # GMS's own level (265) is kept, twenty-five over the gate.
   name: "Normal"
   phases {
     bgm: "SubterminalPoint"
@@ -85,7 +85,6 @@ difficulties {
     item: "darknells_soul_shard"
     per_kill: 1.0
   }
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     equip: "estella_earrings"
     per_kill: 0.03

@@ -98,6 +98,8 @@ ScrollTier TierForLevel(int required_level) {
 }
 
 ScrollTarget TargetForSlot(EquipSlot slot) {
+  static_assert(EquipSlot_ARRAYSIZE == 47,
+                "a new EquipSlot needs a scroll target check here");
   switch (slot) {
     case EQUIP_SLOT_PRIMARY_WEAPON:
       return SCROLL_TARGET_WEAPON;
@@ -105,8 +107,8 @@ ScrollTarget TargetForSlot(EquipSlot slot) {
     case EQUIP_SLOT_TOP:
     case EQUIP_SLOT_BOTTOM:
     case EQUIP_SLOT_CAPE:
-    // GMS's spell traces treat shoulders as armour, not as the accessories
-    // they're worn with.
+    case EQUIP_SLOT_SHOES:
+    // GMS's spell traces treat shoulders as armour, not accessories.
     case EQUIP_SLOT_SHOULDER:
       return SCROLL_TARGET_ARMOUR;
     case EQUIP_SLOT_FACE_ACCESSORY:
@@ -121,45 +123,18 @@ ScrollTarget TargetForSlot(EquipSlot slot) {
     case EQUIP_SLOT_BELT:
     case EQUIP_SLOT_EARRINGS:
       return SCROLL_TARGET_ACCESSORY;
-    // Shoes are armour; gloves are the one armour piece GMS scrolls separately.
-    case EQUIP_SLOT_SHOES:
-      return SCROLL_TARGET_ARMOUR;
+    // Gloves are the one armour piece GMS scrolls separately.
     case EQUIP_SLOT_GLOVES:
       return SCROLL_TARGET_GLOVES;
     case EQUIP_SLOT_HEART:
       return SCROLL_TARGET_HEART;
-    case EQUIP_SLOT_UNSPECIFIED:
-    case EQUIP_SLOT_PROJECTILE:
-    case EQUIP_SLOT_SECONDARY:
-    case EQUIP_SLOT_POCKET:
-    // The trophies. GMS doesn't allow any scrolls on them.
-    case EQUIP_SLOT_BADGE:
-    case EQUIP_SLOT_EMBLEM:
-    case EQUIP_SLOT_MEDAL:
-    case EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY:
-    case EQUIP_SLOT_SYMBOL_CHU_CHU_ISLAND:
-    case EQUIP_SLOT_SYMBOL_LACHELEIN:
-    case EQUIP_SLOT_SYMBOL_ARCANA:
-    case EQUIP_SLOT_SYMBOL_MORASS:
-    case EQUIP_SLOT_SYMBOL_ESFERA:
-    case EQUIP_SLOT_SYMBOL_CERNIUM:
-    case EQUIP_SLOT_SYMBOL_ARCUS:
-    case EQUIP_SLOT_SYMBOL_ODIUM:
-    case EQUIP_SLOT_SYMBOL_SHANGRI_LA:
-    case EQUIP_SLOT_SYMBOL_ARTERIA:
-    case EQUIP_SLOT_SYMBOL_CARCION:
-    case EQUIP_SLOT_SYMBOL_TALLAHART:
-    case EQUIP_SLOT_SYMBOL_GEARDOCK:
-    case EQUIP_SLOT_TOTEM:
-    case EQUIP_SLOT_TOTEM_2:
-    case EQUIP_SLOT_TOTEM_3:
-      return SCROLL_TARGET_UNSPECIFIED;
     case EQUIP_SLOT_PET:
     case EQUIP_SLOT_PET_2:
     case EQUIP_SLOT_PET_3:
       return SCROLL_TARGET_PET;
+    default:
+      return SCROLL_TARGET_UNSPECIFIED;
   }
-  return SCROLL_TARGET_UNSPECIFIED;
 }
 
 std::unique_ptr<EquipTabItem> EquipInstance::Clone() const {

@@ -15,8 +15,8 @@ namespace ms {
 // Token odds from the kills, a steadier reading than whether this seed dropped
 // them. Tokens only drop within a level band, so a climb that hurries through
 // it gets fewer chances.
-void PrintTokenOdds(const Job* branches, const std::vector<Climb>& climbs,
-                    int count);
+void PrintTokenOdds(const std::vector<Job>& branches,
+                    const std::vector<Climb>& climbs);
 
 // Playtime to each milestone, one row per branch.
 void PrintPlaytime(const Catalogs& catalogs, const std::vector<Job>& branches,

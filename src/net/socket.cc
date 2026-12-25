@@ -14,7 +14,6 @@
 #include <functional>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "absl/log/log.h"
@@ -292,11 +291,9 @@ IoStatus Write(const Socket& socket, std::string& buffer) {
   if (buffer.empty()) {
     return IoStatus::kOk;
   }
-  // Without this, writing to a socket the other end has closed kills the
-  // process with SIGPIPE.
-  int flags = MSG_NOSIGNAL;
-  int written = static_cast<int>(send(socket.handle(), buffer.data(),
-                                      static_cast<int>(buffer.size()), flags));
+  // MSG_NOSIGNAL prevents SIGPIPE when the other end has closed.
+  int written = static_cast<int>(
+      send(socket.handle(), buffer.data(), buffer.size(), MSG_NOSIGNAL));
   if (written > 0) {
     buffer.erase(0, static_cast<size_t>(written));
     return IoStatus::kOk;
