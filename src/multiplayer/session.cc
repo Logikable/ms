@@ -6,14 +6,13 @@
 #include <string>
 #include <utility>
 
-#include "google/protobuf/descriptor.h"
-#include "google/protobuf/util/message_differencer.h"
 #include "src/achievement.h"
 #include "src/character/account/link.h"
 #include "src/character/boss_reset.h"
 #include "src/character/character.h"
 #include "src/game_state.h"
 #include "src/multiplayer/client.h"
+#include "src/multiplayer/player_bytes.h"
 #include "src/protos/multiplayer.pb.h"
 
 namespace ms {
@@ -80,13 +79,26 @@ MultiplayerSession::MultiplayerSession(std::string host, int port)
     : client_(std::move(host), port) {
 }
 
+MultiplayerSession::Told MultiplayerSession::ToldOf(PlayerInfo player) {
+  Told told;
+  told.exp = player.sheet().exp();
+  player.mutable_sheet()->clear_exp();
+  // The account is identity, not something the lobby draws, and the server
+  // takes it from the session instead of from the message. Learning ours on the
+  // first tick isn't worth an update.
+  player.clear_account_id();
+  told.bytes = PlayerBytes(player);
+  return told;
+}
+
 void MultiplayerSession::Start(GameState& state) {
   if (started_) {
     return;
   }
   started_ = true;
-  told_ = PlayerFor(state);
-  client_.Start(told_, state.account.multiplayer_token());
+  PlayerInfo player = PlayerFor(state);
+  told_ = ToldOf(player);
+  client_.Start(player, state.account.multiplayer_token());
 }
 
 void MultiplayerSession::Stop() {
@@ -107,17 +119,11 @@ void MultiplayerSession::Advance(GameState& state) {
 
   // Compared as a whole, not field by field: a re-scrolled weapon changes what
   // the Inspect screen draws, and a check on only name, level and job would
-  // never send it. Uses MessageDifferencer instead of comparing bytes, since
-  // the sheet has maps whose entries may encode in any order.
+  // never send it.
   PlayerInfo player = PlayerFor(state);
-  // The account is identity, not something the lobby draws, and the server
-  // takes it from the session instead of from the message. Learning ours on the
-  // first tick isn't worth an update.
-  told_.set_account_id(player.account_id());
-  google::protobuf::util::MessageDifferencer differencer;
-  differencer.IgnoreField(Character::descriptor()->FindFieldByName("exp"));
-  bool only_exp = differencer.Compare(player, told_);
-  if (only_exp && player.sheet().exp() == told_.sheet().exp()) {
+  Told now_told = ToldOf(player);
+  bool only_exp = now_told.bytes == told_.bytes;
+  if (only_exp && now_told.exp == told_.exp) {
     return;
   }
   std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
@@ -129,7 +135,7 @@ void MultiplayerSession::Advance(GameState& state) {
     return;
   }
   sent_ = now;
-  told_ = player;
+  told_ = std::move(now_told);
   client_.SetPlayer(player);
 }
 

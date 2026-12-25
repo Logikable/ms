@@ -1,14 +1,15 @@
 #include "src/frontend/screens/inspect/player_inspect_panel.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 
 #include "ftxui/dom/elements.hpp"
-#include "google/protobuf/util/message_differencer.h"
 #include "src/character/account/link.h"
 #include "src/frontend/main_layout.h"
 #include "src/frontend/widgets/exp_bar.h"
 #include "src/frontend/widgets/text/keys.h"
+#include "src/multiplayer/player_bytes.h"
 
 namespace ms {
 
@@ -52,11 +53,13 @@ void PlayerInspectPanel::BuildPanels() {
 }
 
 void PlayerInspectPanel::SetPlayer(const PlayerInfo& player) {
-  if (google::protobuf::util::MessageDifferencer::Equals(player, shown_)) {
+  std::string bytes = PlayerBytes(player);
+  if (bytes == shown_bytes_) {
     return;
   }
-  bool same_member = player.account_id() == shown_.account_id();
-  shown_ = player;
+  bool same_member = player.account_id() == shown_account_;
+  shown_bytes_ = std::move(bytes);
+  shown_account_ = player.account_id();
   character_.RestoreFrom(player.sheet(), state_.equips, state_.items);
   character_.set_autoswap_presets(player.autoswap_presets());
   LinkTally tally;

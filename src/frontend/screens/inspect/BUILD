@@ -329,12 +329,12 @@ cc_library(
         "//src/frontend/widgets:exp_bar",
         "//src/frontend/widgets/text:keys",
         "//src/item:equip_instance",
+        "//src/multiplayer:player_bytes",
         "//src/protos:familiar_proto_cc",
         "//src/protos:multiplayer_proto_cc",
         "//src/protos:skill_proto_cc",
         "@ftxui//:component",
         "@ftxui//:dom",
-        "@protobuf",
     ],
 )
 
