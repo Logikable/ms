@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "absl/log/log.h"
 #include "src/build_config.h"
 #include "src/multiplayer/protocol.h"
 #include "src/net/socket.h"

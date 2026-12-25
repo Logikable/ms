@@ -22,10 +22,10 @@ void SpendLegionPlan(Session& run);
 // nothing would cost a measured fight per skill per point at every clear.
 void SpendNoblessePoints(Session& run);
 
-// Spends collected honor on the bossing Inner Ability preset, and once that has
-// settled, on the farming one: there's one pool, and splitting it early would
-// finish neither. Farming was once never rolled, and kept the Rare preset a
-// character starts with to the cap.
+// Spends collected honor in order: bossing preset to Legendary goal line +
+// positive fillers, then farming preset to the same basic bar (so chasing
+// Unique sublines does not starve farming %meso), then bossing Unique sublines,
+// and finally farming Unique sublines.
 //
 // New gear doesn't force a re-measure here: a fresh table can name a different
 // target line and restart a chase that a dry pool leaves half done. Forcing it

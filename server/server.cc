@@ -7,7 +7,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -171,19 +170,8 @@ std::string AskedFor(const ClientMessage& message) {
     case ClientMessage::kRequestTrade:
       return absl::StrCat("asks to trade with ",
                           message.request_trade().account_id());
-    case ClientMessage::kSetTradeOffer:
-      return absl::StrCat(
-          "offers ", message.set_trade_offer().offer().meso(), " meso, ",
-          message.set_trade_offer().offer().spell_traces(), " spell traces, ",
-          message.set_trade_offer().offer().v_points(), " V Points and ",
-          message.set_trade_offer().offer().equips_size() +
-              message.set_trade_offer().offer().stacks_size(),
-          " items");
     case ClientMessage::kLeaveTrade:
       return "leaves the trade";
-    case ClientMessage::kAcceptTrade:
-      return message.accept_trade().accepted() ? "accepts the trade"
-                                               : "unaccepts the trade";
     case ClientMessage::kConfirmTrade:
       return message.confirm_trade().confirmed() ? "confirms the trade"
                                                  : "cancels the trade";
@@ -540,11 +528,7 @@ void Server::PublishLobby() {
   }
   ServerMessage listing;
   *listing.mutable_party_list() = lobby_.Listed();
-  for (const std::unique_ptr<Session>& session : sessions_) {
-    if (session->greeted && !session->closing && session->socket.valid()) {
-      Send(*session, listing);
-    }
-  }
+  Broadcast(listing);
 }
 
 void Server::PublishOnline() {
@@ -554,11 +538,7 @@ void Server::PublishOnline() {
   online_changed_ = false;
   ServerMessage message;
   *message.mutable_online_players() = Roster();
-  for (const std::unique_ptr<Session>& session : sessions_) {
-    if (session->greeted && !session->closing && session->socket.valid()) {
-      Send(*session, message);
-    }
-  }
+  Broadcast(message);
 }
 
 OnlinePlayers Server::Roster() const {
@@ -569,12 +549,7 @@ OnlinePlayers Server::Roster() const {
     }
     PlayerInfo* player = roster.add_players();
     *player = session->player;
-    // The roster only shows name and level. Clients ask for a full sheet
-    // with WatchPlayer.
-    player->clear_sheet();
-    player->clear_boss_locked_until();
-    player->clear_achievements();
-    player->clear_achievement_progress();
+    StripPlayerSheet(*player);
   }
   return roster;
 }
@@ -1001,14 +976,9 @@ void Server::HandleHello(Session& session, const Hello& hello) {
   }
   std::string token;
   std::string account = ResolveAccount(hello, token);
-  if (account.empty()) {
-    Reject(session, Rejected::REASON_BAD_CREDENTIALS,
-           "This account is being played somewhere else.");
-    return;
-  }
   // One live session per account: the lobby, parties, trades and Inspect all
   // find a player by account. A dropped session times out and frees it.
-  if (FindSession(account) != nullptr) {
+  if (account.empty() || FindSession(account) != nullptr) {
     Reject(session, Rejected::REASON_BAD_CREDENTIALS,
            "This account is being played somewhere else.");
     return;
@@ -1040,6 +1010,14 @@ void Server::SendListing(Session& session) {
 void Server::Send(Session& session, const ServerMessage& message) {
   if (!Encode(message, session.outgoing)) {
     LOG(ERROR) << "Could not encode a message for session " << session.id;
+  }
+}
+
+void Server::Broadcast(const ServerMessage& message) {
+  for (const std::unique_ptr<Session>& session : sessions_) {
+    if (session->greeted && !session->closing && session->socket.valid()) {
+      Send(*session, message);
+    }
   }
 }
 

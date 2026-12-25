@@ -621,11 +621,11 @@
       save() {
         game._ms_request_save();
       },
-      // What the terminal shows, for the smoke test (tools/web_smoke.js).
       // The grid's size and font, for tests.
       grid() {
         return { cols: term.cols, rows: term.rows, font: term.options.fontSize };
       },
+      // What the terminal shows, for the smoke test (tools/web_smoke.js).
       screenText() {
         const buffer = term.buffer.active;
         const lines = [];

@@ -7,13 +7,9 @@
 #include <utility>
 #include <vector>
 
-#include "analysis/plan/ability_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
 #include "analysis/progression/gear_reached.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/honor.h"
 #include "src/combat/encounter.h"
 #include "src/combat/loot.h"

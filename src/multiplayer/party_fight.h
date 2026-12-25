@@ -12,7 +12,6 @@
 #define MS_SRC_MULTIPLAYER_PARTY_FIGHT_H_
 
 #include <string>
-#include <vector>
 
 #include "src/combat/fight_authority.h"
 #include "src/multiplayer/client.h"

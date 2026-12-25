@@ -1,4 +1,4 @@
-# Cast instead of a swing when HP drops below kHealBelowFraction (fight.cc),
+# Cast instead of a swing when HP drops below kHealBelowFraction (fight.h),
 # like the Cleric's Heal.
 #
 # The penalty for recasting it soon after is dropped, as the user asked.

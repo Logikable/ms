@@ -1,5 +1,5 @@
 # The fight casts this, using a swing, when the Cleric drops below
-# kHealBelowFraction of their HP (fight.cc).
+# kHealBelowFraction of their HP (fight.h).
 #
 # GMS's 15% a level to 300% is meant for a party; alone it is a full heal from
 # level 4. Here it is 10% a level over 10, ending at a full heal.

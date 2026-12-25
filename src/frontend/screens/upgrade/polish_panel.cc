@@ -10,6 +10,7 @@
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 #include "src/combat/damage.h"
+#include "src/frontend/screens/upgrade/star_force_panel.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/prompts/confirm_prompt.h"
 #include "src/frontend/widgets/text/colors.h"
@@ -90,10 +91,6 @@ bool PolishPanel::Affordable() const {
   return stone_ != nullptr && stones_ >= 1 && meso_ >= Cost();
 }
 
-bool PolishPanel::OnCancel() const {
-  return cancel_selected_ || !Affordable();
-}
-
 ftxui::Element PolishPanel::Render() const {
   if (ring_ == nullptr || stone_ == nullptr || skill_ == nullptr) {
     return ThemedWindow(kTitle, EmptyState("nothing to polish"));
@@ -103,16 +100,8 @@ ftxui::Element PolishPanel::Render() const {
   rows.push_back(CenteredRow(ring_->prototype().name()));
   rows.push_back(CenteredRow(LevelText(level) + " → " + LevelText(level + 1)));
   rows.push_back(ThemedSeparator());
-  const auto gains = RingSkillGains(*skill_, level);
-  int label_width = 0;
-  int value_width = 0;
-  for (const auto& [label, value] : gains) {
-    label_width = std::max(label_width, static_cast<int>(label.size()));
-    value_width = std::max(value_width, static_cast<int>(value.size()));
-  }
-  for (const auto& [label, value] : gains) {
-    rows.push_back(CenteredRow(PadRight(label, label_width) + "  " +
-                               PadLeft(value, value_width)));
+  for (ftxui::Element& row : AlignedPairs(RingSkillGains(*skill_, level))) {
+    rows.push_back(std::move(row));
   }
   rows.push_back(ThemedSeparator());
   rows.push_back(CenteredRow("Success  " +
@@ -124,69 +113,20 @@ ftxui::Element PolishPanel::Render() const {
       RedUnless(ftxui::text(std::to_string(stones_)), stones_ >= 1),
   })));
   rows.push_back(PriceBlock(meso_, Cost(), meso_ >= Cost()));
-  rows.push_back(ThemedSeparator());
-  rows.push_back(CenteredRow(ButtonRow("Enhance", "Cancel",
-                                       /*go_focused=*/!OnCancel(),
-                                       /*leave_focused=*/OnCancel(),
-                                       /*go_enabled=*/Affordable())));
-  ftxui::Element content =
-      ftxui::vbox(std::move(rows)) |
-      ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, kConfirmButtonsWidth);
-  ftxui::Element main = ThemedWindow(kTitle, std::move(content));
-  ftxui::Element below =
-      confirm_.open()
-          ? confirm_.RenderWindow()
-          : (ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
-                                           ConfirmPrompt::kWindowHeight));
-  return ftxui::vbox({std::move(main), std::move(below)});
+  return EnhanceWindow(kTitle, std::move(rows), prompt_, Affordable());
 }
 
 ConfirmChoice PolishPanel::OnEvent(ftxui::Event event) {
-  if (confirm_.open()) {
-    ConfirmChoice choice = confirm_.OnEvent(std::move(event));
-    return choice == ConfirmChoice::kConfirmed ? choice
-                                               : ConfirmChoice::kPending;
-  }
-  if (event == ftxui::Event::ArrowLeft) {
-    cancel_selected_ = false;
-  } else if (event == ftxui::Event::ArrowRight) {
-    cancel_selected_ = true;
-  } else if (IsForward(event)) {
-    if (OnCancel()) {
-      return ConfirmChoice::kCancelled;
-    }
-    confirm_.Open();
-  }
-  return ConfirmChoice::kPending;
+  return prompt_.OnEvent(std::move(event), Affordable());
 }
 
 void PolishPanel::ResetConfirm() {
-  confirm_.Close();
-  cancel_selected_ = false;
+  prompt_.Reset();
 }
 
 ftxui::Element PolishPanel::RenderResult(const PolishResult& r) const {
-  std::string outcome_text = " FAILED ";
-  ftxui::Color outcome_color = kMutedYellow;
-  ftxui::Color accent = kTheme;
-  std::string level_text = LevelText(r.level_before);
-  if (r.outcome == RollOutcome::kSucceeded) {
-    outcome_text = " SUCCESS ";
-    outcome_color = kYellow;
-    accent = kYellow;
-    level_text += " → " + LevelText(r.level_before + 1);
-  } else if (r.outcome == RollOutcome::kRefused) {
-    // A backstop: the button is greyed while the attempt can't be paid for.
-    outcome_text = " CAN'T PAY ";
-    outcome_color = kRed;
-  }
-  return ResultWindow(
-      " Result ", r.equip_name,
-      {
-          CenteredRow(outcome_text) | ftxui::color(outcome_color),
-          CenteredRow(level_text),
-      },
-      accent);
+  return RollResultWindow(r.equip_name, r.outcome, LevelText(r.level_before),
+                          LevelText(r.level_before + 1));
 }
 
 }  // namespace ms

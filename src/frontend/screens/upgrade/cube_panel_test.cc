@@ -144,9 +144,9 @@ TEST_F(CubePanelTest, AnItemWithNoPotentialIsAskedToBeGrantedOne) {
 TEST_F(CubePanelTest, ConfirmDoesNotCloseTheQuestion) {
   EquipInstance item = Cubed();
   CubePanel panel = Open(item, 5 * kCubeCost);
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll);
   EXPECT_TRUE(panel.IsConfirming());
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Escape), CubeAction::kClosed);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Escape), RerollAction::kClosed);
   EXPECT_FALSE(panel.IsConfirming());
 }
 
@@ -155,14 +155,14 @@ TEST_F(CubePanelTest, ConfirmDoesNotCloseTheQuestion) {
 TEST_F(CubePanelTest, AnEmptiedPurseStopsTheReroll) {
   EquipInstance item = Cubed();
   CubePanel panel = Open(item, kCubeCost);
-  ASSERT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll);
+  ASSERT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll);
 
   panel.SetItem(&item, 0);
   EXPECT_EQ(LabelColor(panel.RenderConfirm(), "12,000,000"), kRed);
   EXPECT_NE(LabelColor(panel.RenderConfirm(), "Held"), kRed);
   // The cursor is on Cancel, so Enter closes the window instead of doing
   // nothing.
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kClosed);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kClosed);
 }
 
 // A cube the purse can't cover can still be selected and still opens its
@@ -171,7 +171,7 @@ TEST_F(CubePanelTest, AnUnaffordableCubeStillOpensItsQuestion) {
   EquipInstance item = Cubed();
   CubePanel panel = Open(item, 0);
   ASSERT_TRUE(panel.IsConfirming());
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kClosed);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kClosed);
 }
 
 // A reroll that raises the potential's rank turns the whole window gold,
@@ -379,17 +379,17 @@ TEST_F(ChoosingCubeTest, UpFromConfirmKeepsBefore) {
   EquipInstance item = Cubed();
   CubePanel panel = OpenBlack(item, 5 * kBlackCubeCost);
   panel.OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll)
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll)
       << "nothing to keep yet, so up stays on Confirm";
   panel.SetAfter(Roll());
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll);
   EXPECT_NE(RenderElement(panel.RenderConfirm()).find("DEX"),
             std::string::npos);
   panel.OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kKeepBefore);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kKeepBefore);
   EXPECT_FALSE(panel.after().has_value());
   EXPECT_TRUE(panel.IsConfirming());
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll)
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll)
       << "back on Confirm";
 }
 
@@ -402,7 +402,7 @@ TEST_F(ChoosingCubeTest, TheArrowsWalkTheSquare) {
   panel.OnEvent(ftxui::Event::ArrowUp);
   panel.OnEvent(ftxui::Event::ArrowLeft);
   panel.OnEvent(ftxui::Event::ArrowRight);
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kKeepAfter);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kKeepAfter);
   EXPECT_EQ(panel.TakeAfter().rank(), POTENTIAL_RANK_EPIC);
   EXPECT_FALSE(panel.after().has_value());
 
@@ -410,7 +410,7 @@ TEST_F(ChoosingCubeTest, TheArrowsWalkTheSquare) {
   panel.OnEvent(ftxui::Event::ArrowUp);
   panel.OnEvent(ftxui::Event::ArrowRight);
   panel.OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kClosed)
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kClosed)
       << "down from Keep ↓ is Cancel";
 }
 
@@ -419,7 +419,7 @@ TEST_F(ChoosingCubeTest, EscapeDropsTheRoll) {
   EquipInstance item = Cubed();
   CubePanel panel = OpenBlack(item, 5 * kBlackCubeCost);
   panel.SetAfter(Roll());
-  EXPECT_EQ(panel.OnEvent(ftxui::Event::Escape), CubeAction::kClosed);
+  EXPECT_EQ(panel.OnEvent(ftxui::Event::Escape), RerollAction::kClosed);
   EXPECT_FALSE(panel.IsConfirming());
   EXPECT_FALSE(panel.after().has_value());
   EXPECT_EQ(panel.selected_cube(), CubeType::kBlack);
@@ -440,7 +440,7 @@ TEST_F(CubePanelTest, ARedCubeShowsStartCPAndTheChangeSince) {
   EXPECT_LT(rendered.find("CP \u0394"), rendered.find("Held"));
   EXPECT_EQ(rendered.find("Before"), std::string::npos);
 
-  ASSERT_EQ(panel.OnEvent(ftxui::Event::Return), CubeAction::kReroll);
+  ASSERT_EQ(panel.OnEvent(ftxui::Event::Return), RerollAction::kReroll);
   item.SetPotential(PotentialTrack::kMain, Potential());
   EXPECT_TRUE(panel.rolled());
   EXPECT_EQ(panel.opened_with()->lines(0).type(), POTENTIAL_LINE_TYPE_STR)

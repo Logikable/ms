@@ -121,6 +121,32 @@ std::vector<ftxui::Element> CenteredRows(const std::string& text) {
   return rows;
 }
 
+std::vector<ftxui::Element> CenteredRows(
+    const std::vector<std::string>& lines) {
+  std::vector<ftxui::Element> rows;
+  rows.reserve(lines.size());
+  for (const std::string& line : lines) {
+    rows.push_back(CenteredRow(line));
+  }
+  return rows;
+}
+
+ftxui::Element ClampedMenu(const ItemMenu& menu, int row, int col,
+                           int panel_width) {
+  int clamped = std::max(0, std::min(col, panel_width - menu.Width()));
+  return menu.Render(std::max(0, row), clamped);
+}
+
+ftxui::Element SideBySideWithConfirm(ftxui::Element left, ftxui::Element right,
+                                     ftxui::Element confirm) {
+  ftxui::Element columns =
+      SideBySide({std::move(left), ftxui::text(" "), std::move(right)});
+  if (confirm == nullptr) {
+    return columns;
+  }
+  return Overlay(std::move(columns), std::move(confirm));
+}
+
 // What the player holds above what they have offered, one line each, aligned in
 // one column. The same layout as PriceBlock, but neither line is a price, since
 // an offer can't be unaffordable.
@@ -435,19 +461,22 @@ ftxui::Element Tui::BankAmountDialog() {
       }));
 }
 
+ftxui::Element Tui::InspectEquip(const EquipTabItem* item,
+                                 std::optional<int64_t> delta) {
+  panels_.inspect.SetItem(item);
+  panels_.inspect.SetComparison(controller_.comparison_slots());
+  panels_.inspect.SetCombatPowerDelta(delta);
+  return Centred(panels_.inspect.Render());
+}
+
 ftxui::Element Tui::RenderBankInspect() {
-  const EquipTabItem* item = panels_.bank.selected_equip();
-  // SetItem has two overloads, so this can't be one ternary.
-  if (item == nullptr) {
-    const StackableItem* stack = panels_.bank.selected_stack();
-    panels_.inspect.SetItem(stack == nullptr ? nullptr : &stack->prototype());
-  } else {
-    panels_.inspect.SetItem(item);
-    panels_.inspect.SetComparison(controller_.comparison_slots());
-    panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(item));
-  }
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
   panels_.inspect.SetMaxColumns(ftxui::Terminal::Size().dimx);
+  if (const EquipTabItem* item = panels_.bank.selected_equip()) {
+    return InspectEquip(item, controller_.CombatPowerDelta(item));
+  }
+  const StackableItem* stack = panels_.bank.selected_stack();
+  panels_.inspect.SetItem(stack == nullptr ? nullptr : &stack->prototype());
   return Centred(panels_.inspect.Render());
 }
 
@@ -483,19 +512,12 @@ ftxui::Element Tui::TradeConfirmDialog() {
 }
 
 ftxui::Element Tui::RenderTradeInspect() {
-  const EquipTabItem* item = view_.trade_inspect_equip.get();
-  // SetItem has two overloads, so this can't be one ternary.
-  if (item == nullptr) {
-    panels_.inspect.SetItem(view_.trade_inspect_stack);
-  } else {
-    panels_.inspect.SetItem(item);
-    // Compared against what the viewer is wearing, since that is the first
-    // thing either side wants to know about an offered item.
-    panels_.inspect.SetComparison(controller_.comparison_slots());
-    panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(item));
-  }
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
   panels_.inspect.SetMaxColumns(ftxui::Terminal::Size().dimx);
+  if (const EquipTabItem* item = view_.trade_inspect_equip.get()) {
+    return InspectEquip(item, controller_.CombatPowerDelta(item));
+  }
+  panels_.inspect.SetItem(view_.trade_inspect_stack);
   return Centred(panels_.inspect.Render());
 }
 
@@ -649,12 +671,10 @@ ftxui::Element Tui::RenderPlayerInspect() {
 }
 
 ftxui::Element Tui::HexaMenuAt(int cursor_row, int panel_width) {
-  // Past the widest price, "🔆 15.00  🔹 350", so the menu covers the blank
-  // after it rather than the row it is about. It stays inside the panel.
+  // Past the widest price ("🔆 15.00  🔹 350") so it covers trailing space.
   constexpr int kHexaMenuCol = 24;
-  const ItemMenu& menu = view_.hexa_menu;
-  int col = std::max(0, std::min(kHexaMenuCol, panel_width - menu.Width()));
-  return menu.Render(std::max(0, cursor_row - 1), col);
+  return ClampedMenu(view_.hexa_menu, cursor_row - 1, kHexaMenuCol,
+                     panel_width);
 }
 
 ftxui::Element Tui::RenderPlayerInspectHexaMenu() {
@@ -687,11 +707,7 @@ ftxui::Element Tui::NoticeDialog() {
   if (controller_.screen() == kBoxResult) {
     accent = kGold;
   }
-  ftxui::Elements rows;
-  for (const std::string& line : view_.notice_lines) {
-    rows.push_back(CenteredRow(line));
-  }
-  return DialogWindow("", std::move(rows),
+  return DialogWindow("", CenteredRows(view_.notice_lines),
                       view_.notice_prompt.Render(view_.notice_button), accent);
 }
 
@@ -740,17 +756,12 @@ ftxui::Element Tui::BossFightOverlay() {
                     /*go_enabled=*/true),
           HonorVisible(state_.character.proto().level(),
                        state_.account.max_level()));
-    case kBossTimeout: {
-      ftxui::Elements rows;
-      for (const std::string& line : view_.boss_timeout_lines) {
-        rows.push_back(CenteredRow(line));
-      }
+    case kBossTimeout:
       return DialogWindow(
-          "", std::move(rows),
+          "", CenteredRows(view_.boss_timeout_lines),
           ButtonRow("Continue", "Analysis", !view_.boss_result_on_analysis,
                     view_.boss_result_on_analysis,
                     /*go_enabled=*/true));
-    }
     default:
       return nullptr;
   }
@@ -789,20 +800,12 @@ ftxui::Element Tui::RenderBuyBackInspect(const BuyBackEntry& entry) {
   if (proto == nullptr) {
     return Centred(panels_.shop.Render());
   }
-  // Rebuilt from the state saved with the sale, which is what buying it back
-  // would give. A trace is shown as a trace for the same reason.
   if (entry.equip().trace()) {
     EquipTrace trace(*proto, entry.equip());
-    panels_.inspect.SetItem(&trace);
-    panels_.inspect.SetComparison(controller_.comparison_slots());
-    panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(&trace));
-    return Centred(panels_.inspect.Render());
+    return InspectEquip(&trace, controller_.CombatPowerDelta(&trace));
   }
   EquipInstance item(*proto, entry.equip());
-  panels_.inspect.SetItem(&item);
-  panels_.inspect.SetComparison(controller_.comparison_slots());
-  panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(&item));
-  return Centred(panels_.inspect.Render());
+  return InspectEquip(&item, controller_.CombatPowerDelta(&item));
 }
 
 // The shop's card: nothing owns the piece until the box is opened, so a clean
@@ -819,10 +822,7 @@ ftxui::Element Tui::RenderBoxInspect() {
     return Centred(box.Render());
   }
   EquipInstance preview(*proto);
-  panels_.inspect.SetItem(&preview);
-  panels_.inspect.SetComparison(controller_.comparison_slots());
-  panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(&preview));
-  return Centred(panels_.inspect.Render());
+  return InspectEquip(&preview, controller_.CombatPowerDelta(&preview));
 }
 
 ftxui::Element Tui::RenderShopInspect() {
@@ -845,13 +845,8 @@ ftxui::Element Tui::RenderShopInspect() {
   if (proto == nullptr) {
     return Centred(panels_.shop.Render());
   }
-  // A clean copy of what the shop would give, with no scrolls or stars. Built
-  // here because nothing owns a shop item until it is bought.
   EquipInstance preview(*proto);
-  panels_.inspect.SetItem(&preview);
-  panels_.inspect.SetComparison(controller_.comparison_slots());
-  panels_.inspect.SetCombatPowerDelta(controller_.CombatPowerDelta(&preview));
-  return Centred(panels_.inspect.Render());
+  return InspectEquip(&preview, controller_.CombatPowerDelta(&preview));
 }
 
 // The job's book on the left and the selected skill on the right, shown at its
@@ -1020,9 +1015,6 @@ ftxui::Element Tui::RenderHammerResult() {
   return Overlay(Centred(panels_.hammer.Render()), std::move(result));
 }
 
-// The cube shelf and the item's card side by side, in two columns of similar
-// width. An open confirmation is centred over both, since it is about the cube
-// on the left and the lines on the right.
 ftxui::Element Tui::RenderCubing() {
   const EquipInstance* item = controller_.upgrade_item();
   panels_.cube.SetItem(item, state_.character.meso());
@@ -1031,20 +1023,12 @@ ftxui::Element Tui::RenderCubing() {
   panels_.cube.SetRunningCombatPower(controller_.cube_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = view_.right_card_focused;
-  ftxui::Element columns = SideBySide({
-      panels_.cube.Render(!right),
-      ftxui::text(" "),
-      panels_.inspect.RenderItemOnly(right),
-  });
-  if (!panels_.cube.IsConfirming()) {
-    return columns;
-  }
-  return Overlay(std::move(columns), panels_.cube.RenderConfirm());
+  const bool right = view_.right_card_focused;
+  return SideBySideWithConfirm(
+      panels_.cube.Render(!right), panels_.inspect.RenderItemOnly(right),
+      panels_.cube.IsConfirming() ? panels_.cube.RenderConfirm() : nullptr);
 }
 
-// Laid out like cubing. The card fixes its stats under the name, since they
-// are all a flame changes.
 ftxui::Element Tui::RenderFlaming() {
   const EquipInstance* item = controller_.upgrade_item();
   panels_.flame.SetItem(item, state_.character.meso());
@@ -1052,36 +1036,24 @@ ftxui::Element Tui::RenderFlaming() {
   panels_.flame.SetRunningCombatPower(controller_.flame_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = view_.right_card_focused;
-  ftxui::Element columns = SideBySide({
+  const bool right = view_.right_card_focused;
+  return SideBySideWithConfirm(
       panels_.flame.Render(!right),
-      ftxui::text(" "),
       panels_.inspect.RenderItemOnly(right, " Inspect ",
                                      /*stats_in_head=*/true),
-  });
-  if (!panels_.flame.IsConfirming()) {
-    return columns;
-  }
-  return Overlay(std::move(columns), panels_.flame.RenderConfirm());
+      panels_.flame.IsConfirming() ? panels_.flame.RenderConfirm() : nullptr);
 }
 
-// Laid out like flaming, with the soul's rows on the card.
 ftxui::Element Tui::RenderSouling() {
   const EquipInstance* item = controller_.upgrade_item();
   panels_.soul.SetItem(item, state_.character.currencies());
   panels_.soul.SetRunningCombatPower(controller_.soul_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = view_.right_card_focused;
-  ftxui::Element columns = SideBySide({
-      panels_.soul.Render(!right),
-      ftxui::text(" "),
-      panels_.inspect.RenderItemOnly(right),
-  });
-  if (!panels_.soul.IsConfirming()) {
-    return columns;
-  }
-  return Overlay(std::move(columns), panels_.soul.RenderConfirm());
+  const bool right = view_.right_card_focused;
+  return SideBySideWithConfirm(
+      panels_.soul.Render(!right), panels_.inspect.RenderItemOnly(right),
+      panels_.soul.IsConfirming() ? panels_.soul.RenderConfirm() : nullptr);
 }
 
 // The familiar's card alone, or beside the roster or the card shelf, laid out
@@ -1107,30 +1079,18 @@ ftxui::Element Tui::RenderFamiliarScreen() {
     const std::string shown =
         panel.selected().empty() ? view_.familiar_species : panel.selected();
     card.SetFamiliar(&book, shown);
-    ftxui::Element columns = SideBySide({
-        panel.Render(!right),
-        ftxui::text(" "),
-        card.Render(right),
-    });
-    if (!panel.IsConfirming()) {
-      return columns;
-    }
-    return Overlay(std::move(columns), panel.RenderConfirm());
+    return SideBySideWithConfirm(
+        panel.Render(!right), card.Render(right),
+        panel.IsConfirming() ? panel.RenderConfirm() : nullptr);
   }
   FamiliarCubePanel& cube = panels_.familiar_cube;
   cube.SetFamiliar(FindFamiliar(book, view_.familiar_species),
                    state_.character.meso());
   cube.SetRunningCombatPower(controller_.familiar_cube_running());
   card.SetFamiliar(&book, view_.familiar_species);
-  ftxui::Element columns = SideBySide({
-      cube.Render(!right),
-      ftxui::text(" "),
-      card.Render(right),
-  });
-  if (!cube.IsConfirming()) {
-    return columns;
-  }
-  return Overlay(std::move(columns), cube.RenderConfirm());
+  return SideBySideWithConfirm(
+      cube.Render(!right), card.Render(right),
+      cube.IsConfirming() ? cube.RenderConfirm() : nullptr);
 }
 
 // The list beside the card, for the player's own account or for whoever the
@@ -1162,21 +1122,13 @@ ftxui::Element Tui::RenderAchievements() {
 }
 
 ftxui::Element Tui::RenderInspect() {
-  // One screen for two kinds of item: the panel shows whichever the cursor was
-  // on and frames both the same way. SetItem has two overloads, so this can't
-  // be one ternary.
-  if (controller_.screen() == kItemInspect) {
-    panels_.inspect.SetItem(controller_.item_inspect_item());
-  } else {
-    panels_.inspect.SetItem(controller_.inspect_item());
-    // Stackables are never worn, so only an equip is compared against what the
-    // player has on.
-    panels_.inspect.SetComparison(controller_.comparison_slots());
-    panels_.inspect.SetCombatPowerDelta(controller_.inspect_delta());
-  }
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
   panels_.inspect.SetMaxColumns(ftxui::Terminal::Size().dimx);
-  return Centred(panels_.inspect.Render());
+  if (controller_.screen() == kItemInspect) {
+    panels_.inspect.SetItem(controller_.item_inspect_item());
+    return Centred(panels_.inspect.Render());
+  }
+  return InspectEquip(controller_.inspect_item(), controller_.inspect_delta());
 }
 
 ftxui::Element Tui::RenderScroll() {
@@ -1292,15 +1244,11 @@ ftxui::Element Tui::RenderScreen() {
                                   {CenteredRow("Delete this character?"),
                                    CenteredRow("This is irreversible.")},
                                   view_.character_delete_prompt.Render()));
-    case kCharacterOffline: {
-      std::vector<ftxui::Element> question;
-      for (const std::string& line : view_.character_offline_question) {
-        question.push_back(CenteredRow(line));
-      }
+    case kCharacterOffline:
       return Overlay(Centred(panels_.character_select.Render()),
-                     DialogWindow("", std::move(question),
+                     DialogWindow("",
+                                  CenteredRows(view_.character_offline_question),
                                   view_.character_offline_prompt.Render()));
-    }
     case kOptions:
       if (panels_.options.dropdown_open()) {
         return ftxui::dbox({Centred(panels_.options.Render()),
@@ -1501,24 +1449,16 @@ ftxui::Element Tui::RenderScreen() {
 // on; a menu must never cover what it is about.
 ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
   if (controller_.screen() == kSkillMenu) {
-    // Past the widest skill name, so it covers the level column the way the
-    // bag's menu covers an item's stats. It stays inside the character panel,
-    // whose column narrows with the terminal; a narrow panel covers the end of
-    // a name instead of spilling over the bag.
     constexpr int kSkillMenuCol = 38;
-    const ItemMenu& menu = view_.skill_menu;
-    int col = std::max(0, std::min(kSkillMenuCol, widths.left - menu.Width()));
-    return Floating(menu.Render(
-        std::max(0, panels_.character.skill_cursor_row() - 1), col));
+    return Floating(ClampedMenu(view_.skill_menu,
+                                panels_.character.skill_cursor_row() - 1,
+                                kSkillMenuCol, widths.left));
   }
   if (controller_.screen() == kPresetMenu) {
-    // Past the last tab rather than over them, so the row the menu is about
-    // stays readable behind it. It stays inside the panel, like the others.
     constexpr int kPresetMenuCol = 14;
-    const ItemMenu& menu = view_.preset_menu;
-    int col = std::max(0, std::min(kPresetMenuCol, widths.left - menu.Width()));
-    return Floating(
-        menu.Render(std::max(0, panels_.character.preset_row()), col));
+    return Floating(ClampedMenu(view_.preset_menu,
+                                panels_.character.preset_row(), kPresetMenuCol,
+                                widths.left));
   }
   if (controller_.screen() == kJobMenu) {
     constexpr int kJobMenuCol = 14;
@@ -1530,13 +1470,10 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
         HexaMenuAt(panels_.character.hexa_cursor_row(), widths.left));
   }
   if (controller_.screen() == kBuffMenu) {
-    // Past the widest buff name, so the menu covers the columns after it rather
-    // than the name. It stays inside the panel, like the skill menu.
     constexpr int kBuffMenuCol = 26;
-    const ItemMenu& menu = view_.buff_menu;
-    int col = std::max(0, std::min(kBuffMenuCol, widths.left - menu.Width()));
-    return Floating(
-        menu.Render(std::max(0, panels_.character.buff_cursor_row() - 1), col));
+    return Floating(ClampedMenu(view_.buff_menu,
+                                panels_.character.buff_cursor_row() - 1,
+                                kBuffMenuCol, widths.left));
   }
   if (controller_.screen() != kItemMenu) {
     return nullptr;
@@ -1788,19 +1725,6 @@ bool Tui::OnEvent(ftxui::Event event) {
   // keystroke, and the key meant for the screen under it would land unseen.
   // Custom is the ticker's redraw event, not the player.
   if (event != ftxui::Event::Custom && celebration_.Dismiss()) {
-    return true;
-  }
-  // The All Stats screen's Farm/Boss row belongs to the panel, which lives here
-  // rather than on the controller. Keys it doesn't handle, such as the ones
-  // that close the screen, work as usual.
-  if (controller_.screen() == kAllStats && panels_.all_stats.OnEvent(event)) {
-    return true;
-  }
-  if (controller_.screen() == kAllStats && IsForward(event) &&
-      panels_.all_stats.selected_stat()) {
-    controller_.OpenStatInspect(*panels_.all_stats.selected_stat(),
-                                panels_.all_stats.preset(),
-                                panels_.all_stats.gear(), kAllStats);
     return true;
   }
   bool handled = controller_.OnEvent(event);

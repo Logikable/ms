@@ -8,9 +8,11 @@ namespace ms {
 namespace {
 
 TEST(FrameTest, RoundTripsInOrder) {
+  const std::string binary("\x00\xff\x0a\x00", 4);
   std::string wire;
   ASSERT_TRUE(AppendFrame("first", wire));
   ASSERT_TRUE(AppendFrame("", wire));
+  ASSERT_TRUE(AppendFrame(binary, wire));
   ASSERT_TRUE(AppendFrame("third", wire));
 
   std::string payload;
@@ -18,6 +20,8 @@ TEST(FrameTest, RoundTripsInOrder) {
   EXPECT_EQ(payload, "first");
   EXPECT_EQ(TakeFrame(wire, payload), FrameStatus::kOk);
   EXPECT_EQ(payload, "");
+  EXPECT_EQ(TakeFrame(wire, payload), FrameStatus::kOk);
+  EXPECT_EQ(payload, binary);
   EXPECT_EQ(TakeFrame(wire, payload), FrameStatus::kOk);
   EXPECT_EQ(payload, "third");
   EXPECT_EQ(TakeFrame(wire, payload), FrameStatus::kIncomplete);
@@ -37,16 +41,6 @@ TEST(FrameTest, HoldsAPartialFrame) {
   }
   EXPECT_EQ(TakeFrame(whole, payload), FrameStatus::kOk);
   EXPECT_EQ(payload, "payload");
-}
-
-TEST(FrameTest, CarriesBytesThatAreNotText) {
-  std::string binary("\x00\xff\x0a\x00", 4);
-  std::string wire;
-  ASSERT_TRUE(AppendFrame(binary, wire));
-
-  std::string payload;
-  ASSERT_EQ(TakeFrame(wire, payload), FrameStatus::kOk);
-  EXPECT_EQ(payload, binary);
 }
 
 TEST(FrameTest, RefusesAnOversizedFrame) {

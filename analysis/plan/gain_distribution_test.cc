@@ -27,6 +27,14 @@ TEST(GainDistributionTest, QueriesWeighTheirChances) {
   EXPECT_DOUBLE_EQ(gains.Below(10.5), 0.75);
   EXPECT_DOUBLE_EQ(gains.Stopped(10.0), 0.5 * 10.0 + 0.25 * 20.0);
   EXPECT_DOUBLE_EQ(gains.Stopped(25.0), 0.0);
+
+  // A rare gain keeps its own small chance rather than a sample's share.
+  GainDistribution rare;
+  rare.Add(0.0, 999.0);
+  rare.Add(1000.0, 1.0);
+  rare.Finish();
+  EXPECT_DOUBLE_EQ(rare.Below(1000.0), 0.999);
+  EXPECT_NEAR(rare.MeanMax(0.0), 1.0, 1e-12);
 }
 
 TEST(GainDistributionTest, ScalingMovesEveryGain) {
@@ -35,16 +43,6 @@ TEST(GainDistributionTest, ScalingMovesEveryGain) {
   EXPECT_DOUBLE_EQ(gains.high(), 10.0);
   EXPECT_DOUBLE_EQ(gains.MeanMax(-1.0), 5.0);
   EXPECT_DOUBLE_EQ(gains.Stopped(5.0), 0.5 * 5.0 + 0.25 * 10.0);
-}
-
-// A rare gain keeps its own small chance rather than a sample's share.
-TEST(GainDistributionTest, ARareGainKeepsItsChance) {
-  GainDistribution gains;
-  gains.Add(0.0, 999.0);
-  gains.Add(1000.0, 1.0);
-  gains.Finish();
-  EXPECT_DOUBLE_EQ(gains.Below(1000.0), 0.999);
-  EXPECT_NEAR(gains.MeanMax(0.0), 1.0, 1e-12);
 }
 
 }  // namespace

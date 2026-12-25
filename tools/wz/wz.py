@@ -9,11 +9,6 @@ def version_hash(version):
     return h
 
 
-def version_check(h):
-    b = struct.pack('<I', h)
-    return 0xFF ^ b[0] ^ b[1] ^ b[2] ^ b[3]
-
-
 def rotl32(v, n):
     n &= 31
     return ((v << n) | (v >> (32 - n))) & 0xFFFFFFFF

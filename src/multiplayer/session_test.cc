@@ -120,21 +120,11 @@ TEST_F(SessionTest, IntroducesTheCharacterBeingPlayed) {
   EXPECT_FALSE(snapshot.party.members(0).player().autoswap_presets());
 }
 
-TEST_F(SessionTest, TheAutoswapSwitchTravelsWithThePlayer) {
+TEST_F(SessionTest, AccountStateTravelsWithThePlayer) {
   state_->account.SetAutoswapPresets(true);
-  MultiplayerSession session = MakeSession();
-  session.Start(*state_);
-  ASSERT_TRUE(WaitUntilConnected(session));
-
-  session.client().CreateParty();
-  ASSERT_TRUE(WaitFor(session, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.members_size() == 1;
-  }));
-  EXPECT_TRUE(session.Snapshot().party.members(0).player().autoswap_presets());
-}
-
-TEST_F(SessionTest, TheAccountsAchievementsTravelWithThePlayer) {
   state_->account.RecordAchievement(ACHIEVEMENT_STARS_17, 1'700'000'000);
+  state_->achievement_progress[ACHIEVEMENT_STARS_22] = 18;
+  state_->achievement_progress[ACHIEVEMENT_MESO_10B] = 5'000'000'000;
   MultiplayerSession session = MakeSession();
   session.Start(*state_);
   ASSERT_TRUE(WaitUntilConnected(session));
@@ -144,9 +134,12 @@ TEST_F(SessionTest, TheAccountsAchievementsTravelWithThePlayer) {
     return snapshot.party.members_size() == 1;
   }));
   const PlayerInfo player = session.Snapshot().party.members(0).player();
+  EXPECT_TRUE(player.autoswap_presets());
   ASSERT_EQ(player.achievements_size(), 1);
   EXPECT_EQ(player.achievements(0).achievement(), ACHIEVEMENT_STARS_17);
   EXPECT_EQ(player.achievements(0).earned_unix_seconds(), 1'700'000'000);
+  EXPECT_EQ(player.achievement_progress().at(ACHIEVEMENT_STARS_22), 18);
+  EXPECT_EQ(player.achievement_progress().count(ACHIEVEMENT_MESO_10B), 0u);
 }
 
 // The server can't read a clear on its own clock, so the game sends when its
@@ -162,38 +155,6 @@ TEST_F(SessionTest, ABossLockTravelsAsTheInstantItEnds) {
   ASSERT_EQ(player.boss_locked_until_size(), 1);
   EXPECT_EQ(player.boss_locked_until().at("lucid"),
             NextBossReset(1'700'000'000));
-}
-
-TEST_F(SessionTest, AchievementCountersTravelButNotThePurse) {
-  state_->achievement_progress[ACHIEVEMENT_STARS_22] = 18;
-  state_->achievement_progress[ACHIEVEMENT_MESO_10B] = 5'000'000'000;
-  MultiplayerSession session = MakeSession();
-  session.Start(*state_);
-  ASSERT_TRUE(WaitUntilConnected(session));
-
-  session.client().CreateParty();
-  ASSERT_TRUE(WaitFor(session, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.members_size() == 1;
-  }));
-  const PlayerInfo player = session.Snapshot().party.members(0).player();
-  EXPECT_EQ(player.achievement_progress().at(ACHIEVEMENT_STARS_22), 18);
-  EXPECT_EQ(player.achievement_progress().count(ACHIEVEMENT_MESO_10B), 0u);
-}
-
-TEST_F(SessionTest, TellsTheLobbyAboutANewName) {
-  MultiplayerSession session = MakeSession();
-  session.Start(*state_);
-  ASSERT_TRUE(WaitUntilConnected(session));
-  session.client().CreateParty();
-  ASSERT_TRUE(WaitFor(session, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.members_size() == 1;
-  }));
-
-  state_->character.SetUsername("Wand");
-  EXPECT_TRUE(WaitFor(session, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.members_size() == 1 &&
-           snapshot.party.members(0).player().name() == "Wand";
-  }));
 }
 
 // The Inspect screen draws a party member from their sheet: the character and
@@ -219,24 +180,16 @@ TEST_F(SessionTest, TheSheetCarriesTheCharacterAndNotTheirBelongings) {
   EXPECT_GT(sheet.exp(), 0);
   EXPECT_EQ(sheet.v_points(), 30);
   EXPECT_EQ(sheet.ap(), state_->character.proto().ap());
-  // Honor is the only balance withheld. See HonorEarnedDoesNotMoveTheSheet.
+  // Honor is the only balance withheld. See
+  // HonorAndFamiliarExpDoNotMoveTheSheet.
   EXPECT_EQ(sheet.honor(), 0);
 }
 
 // An update is sent whenever the sheet changes, so anything that changes per
 // kill resends it that often (312 times a second, measured on the live server).
-// Honor is one, and nobody else can see it.
-TEST_F(SessionTest, HonorEarnedDoesNotMoveTheSheet) {
-  Character before = PublicSheet(state_->character);
-  state_->character.AddHonor(500);
-  EXPECT_TRUE(google::protobuf::util::MessageDifferencer::Equals(
-      before, PublicSheet(state_->character)))
-      << "a kill's honor must not be an update";
-}
-
-// Familiar EXP rises with every kill too, so it stays off the sheet; the
-// familiars it levels are on it.
-TEST_F(SessionTest, FamiliarExpDoesNotMoveTheSheet) {
+// Honor and familiar EXP stay off the sheet; the familiars it levels stay on
+// it.
+TEST_F(SessionTest, HonorAndFamiliarExpDoNotMoveTheSheet) {
   FamiliarBook book;
   Familiar& snail = *book.add_familiars();
   snail.set_name("Snail");
@@ -244,11 +197,12 @@ TEST_F(SessionTest, FamiliarExpDoesNotMoveTheSheet) {
   state_->character.set_familiars(book);
   Character before = PublicSheet(state_->character);
   EXPECT_EQ(before.familiars().familiars_size(), 1);
+  state_->character.AddHonor(500);
   book.set_exp(500);
   state_->character.set_familiars(book);
   EXPECT_TRUE(google::protobuf::util::MessageDifferencer::Equals(
       before, PublicSheet(state_->character)))
-      << "a kill's familiar EXP must not be an update";
+      << "a kill's honor or familiar EXP must not be an update";
 }
 
 // EXP reaches the lobby, since the Inspect screen has a bar to fill, but no

@@ -167,15 +167,15 @@ void FlamePanel::MoveCursor(int delta) {
 }
 
 ftxui::Element FlamePanel::Render(bool focused) const {
-  const ShelfWidths widths = Widths();
+  static const ShelfWidths kWidths = Widths();
   std::vector<ftxui::Element> rows = {
-      ftxui::text("  " + PadRight("Name", widths.name) + "  " +
-                  PadLeft("Cost", widths.cost) + " "),
+      ftxui::text("  " + PadRight("Name", kWidths.name) + "  " +
+                  PadLeft("Cost", kWidths.cost) + " "),
       ThemedSeparator(),
   };
   for (int i = 0; i < static_cast<int>(std::size(kFlames)); ++i) {
     rows.push_back(
-        ShelfRow(kFlames[i], widths, i == selected_, meso_ >= kFlames[i].cost));
+        ShelfRow(kFlames[i], kWidths, i == selected_, meso_ >= kFlames[i].cost));
   }
   return ThemedWindow(" Flame Selection ", ftxui::vbox(std::move(rows)),
                       focused);

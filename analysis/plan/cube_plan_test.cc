@@ -113,21 +113,14 @@ Potential Rolled(PotentialRank rank, PotentialLineType type) {
 // Cubing gear the character will outgrow is discounted to a quarter, so getting
 // this wrong misprices every cube on that slot.
 
-TEST(ReplaceableTest, ABetterPieceTheCharacterCanAlreadyWear) {
+TEST(ReplaceableTest, HigherLevelWithinReach) {
   std::unique_ptr<GameState> state =
       Shopper({{"cap", Hat("Cap", 30)}, {"helm", Hat("Helm", 60)}});
   LevelTo(*state, 70);
   WearNew(*state, Hat("Cap", 30));
-
   EXPECT_TRUE(Replaceable(*state, EQUIP_SLOT_HAT));
-}
 
-TEST(ReplaceableTest, NotOneTheirLevelHasNotReached) {
-  std::unique_ptr<GameState> state =
-      Shopper({{"cap", Hat("Cap", 30)}, {"helm", Hat("Helm", 150)}});
-  LevelTo(*state, 70);
-  WearNew(*state, Hat("Cap", 30));
-
+  state->equips["helm"] = Hat("Helm", 150);
   EXPECT_FALSE(Replaceable(*state, EQUIP_SLOT_HAT));
 }
 
@@ -203,20 +196,15 @@ class CubePlanTest : public ::testing::Test {
 
 // Both sides stay at the same rank, so this tests keep-better and not the rank
 // rule. A percent line, since a flat line at Epic is worth nothing.
-TEST_F(CubePlanTest, ARollWorthMoreIsTaken) {
+TEST_F(CubePlanTest, TakesBetterRollAndDeclinesWorse) {
   Potential bare;
   bare.set_rank(POTENTIAL_RANK_EPIC);
+  const Potential str =
+      Rolled(POTENTIAL_RANK_EPIC, POTENTIAL_LINE_TYPE_STR_PCT);
   Wearing(bare);
+  EXPECT_TRUE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain, str));
 
-  EXPECT_TRUE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain,
-                    Rolled(POTENTIAL_RANK_EPIC, POTENTIAL_LINE_TYPE_STR_PCT)));
-}
-
-TEST_F(CubePlanTest, ARollWorthLessIsDeclined) {
-  Wearing(Rolled(POTENTIAL_RANK_EPIC, POTENTIAL_LINE_TYPE_STR_PCT));
-
-  Potential bare;
-  bare.set_rank(POTENTIAL_RANK_EPIC);
+  Wearing(str);
   EXPECT_FALSE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain, bare));
 }
 
@@ -240,6 +228,11 @@ TEST_F(CubePlanTest, ARankIsTakenOnItsFuture) {
   down.set_rank(POTENTIAL_RANK_RARE);
   EXPECT_FALSE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain, down))
       << "a lower rank worth the same is not a reason to keep it";
+
+  // Even with far worse lines, a rank-up is taken when its reserve wins.
+  Wearing(Rolled(POTENTIAL_RANK_EPIC, POTENTIAL_LINE_TYPE_STR_PCT));
+  program_.reserve[POTENTIAL_RANK_UNIQUE] = 1e12;
+  EXPECT_TRUE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain, up));
 }
 
 // A bonus roll adds to the main lines rather than competing with them, so a
@@ -287,17 +280,6 @@ TEST_F(CubePlanTest, FarmAndBossPiecesAreEachJudgedOnTheirOwnWork) {
   EXPECT_TRUE(
       Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain,
             Rolled(POTENTIAL_RANK_LEGENDARY, POTENTIAL_LINE_TYPE_STR_PCT)));
-}
-
-// A rank-up whose lines are far worse is still taken, since what the run goes
-// on to roll from is the rank.
-TEST_F(CubePlanTest, WorseLinesAtAHigherRankAreTaken) {
-  Wearing(Rolled(POTENTIAL_RANK_EPIC, POTENTIAL_LINE_TYPE_STR_PCT));
-  Potential up;
-  up.set_rank(POTENTIAL_RANK_UNIQUE);
-  program_.reserve[POTENTIAL_RANK_EPIC] = 1.0;
-  program_.reserve[POTENTIAL_RANK_UNIQUE] = 1e12;
-  EXPECT_TRUE(Takes(kBossGear, EQUIP_SLOT_HAT, PotentialTrack::kMain, up));
 }
 
 // The rule rolls on while the piece is worth less than its rank's reservation

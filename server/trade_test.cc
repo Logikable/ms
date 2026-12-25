@@ -124,7 +124,14 @@ TEST_F(TradeTest, RefusesAnAskerAlreadyTrading) {
 TEST_F(TradeTest, AnOfferHasASide) {
   Open("one", "two");
 
-  trades_.SetOffer("one", Offer(5000, 30));
+  TradeOffer offer = Offer(5000, 30);
+  Equip* equip = offer.add_equips();
+  equip->set_equip_name("Fafnir Mace");
+  equip->set_stars(17);
+  TradeStack* stack = offer.add_stacks();
+  stack->set_name("Chaos Scroll");
+  stack->set_count(3);
+  trades_.SetOffer("one", offer);
   trades_.SetOffer("two", Offer(0, 12));
 
   TradeState mine = trades_.StateFor("one");
@@ -135,28 +142,13 @@ TEST_F(TradeTest, AnOfferHasASide) {
   TradeState theirs = trades_.StateFor("two");
   EXPECT_EQ(theirs.mine().spell_traces(), 12);
   EXPECT_EQ(theirs.theirs().meso(), 5000);
-  EXPECT_TRUE(Told("two"));
-}
-
-TEST_F(TradeTest, ItemsCrossWhole) {
-  Open("one", "two");
-
-  TradeOffer offer = Offer(0, 0);
-  Equip* equip = offer.add_equips();
-  equip->set_equip_name("Fafnir Mace");
-  equip->set_stars(17);
-  TradeStack* stack = offer.add_stacks();
-  stack->set_name("Chaos Scroll");
-  stack->set_count(3);
-  trades_.SetOffer("one", offer);
-
-  TradeState theirs = trades_.StateFor("two");
   ASSERT_EQ(theirs.theirs().equips_size(), 1);
   EXPECT_EQ(theirs.theirs().equips(0).equip_name(), "Fafnir Mace");
   EXPECT_EQ(theirs.theirs().equips(0).stars(), 17);
   ASSERT_EQ(theirs.theirs().stacks_size(), 1);
   EXPECT_EQ(theirs.theirs().stacks(0).name(), "Chaos Scroll");
   EXPECT_EQ(theirs.theirs().stacks(0).count(), 3);
+  EXPECT_TRUE(Told("two"));
 }
 
 TEST_F(TradeTest, AnOfferClearsBothAcceptances) {

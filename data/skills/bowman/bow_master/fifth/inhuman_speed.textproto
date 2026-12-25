@@ -1,7 +1,7 @@
 # subTime 180 is the afterimage's tick, and the passive afterimage's 1s life
-# holds five: a KMS battle analysis (5:41 from burst, 835 volleys; 1:55, 284)
-# matches this and not the one-a-second rate once watched. GMS's 3s ramp is
-# dropped: a Bow Master never stops attacking, so the window is the buff.
+# holds five: KMS battle analyses (5:41 from burst, 835 volleys; 1:55, 284)
+# confirm it. GMS's 3s ramp is dropped: a Bow Master never stops attacking, so
+# the window is the buff.
 #
 # One enemy per volley: GMS states no mobCount, and the reach rule only lowers a
 # stated cap, it doesn't create one.

@@ -165,6 +165,8 @@ class Tui {
   ftxui::Element RenderSouling();
   ftxui::Element RenderAchievements();
   ftxui::Element RenderInspect();
+  ftxui::Element InspectEquip(const EquipTabItem* item,
+                              std::optional<int64_t> delta);
   ftxui::Element RenderScroll();
   // Advances the game by the time since the previous call: combat, and the
   // session's playtime. Both use one reading of a monotonic clock, so they

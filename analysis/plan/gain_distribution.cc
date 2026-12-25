@@ -71,4 +71,41 @@ double GainDistribution::Stopped(double reserve) const {
   return mass_before_.back() - mass_before_[FirstAtOrAbove(reserve)];
 }
 
+namespace {
+
+template <typename Excess>
+double BisectReserve(double lo, double hi, Excess excess) {
+  for (int step = 0; step < 100 && lo < hi; ++step) {
+    const double mid = lo + (hi - lo) / 2;
+    if (mid <= lo || mid >= hi) {
+      break;
+    }
+    (excess(mid) > 0.0 ? lo : hi) = mid;
+  }
+  return hi;
+}
+
+}  // namespace
+
+double GainDistribution::Reserve(double toll) const {
+  const double hi = BisectReserve(low() - toll - 1.0, high(), [&](double r) {
+    return MeanMax(r) - toll - r;
+  });
+  return std::min(hi, high());
+}
+
+double GainDistribution::Reserve(double toll, double rank_up,
+                                 double carried) const {
+  const double low_gain = empty() ? carried : low();
+  const double high_gain = empty() ? carried : high();
+  const double hi = BisectReserve(
+      std::min(low_gain, carried) - toll - 1.0, std::max(high_gain, carried),
+      [&](double r) {
+        const double stay = empty() ? 0.0 : MeanMax(r);
+        return (1.0 - rank_up) * stay + rank_up * carried - toll - r;
+      });
+  // With no rank above, the rule must stop on some roll it can draw.
+  return rank_up == 0.0 ? std::min(hi, high_gain) : hi;
+}
+
 }  // namespace ms

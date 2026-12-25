@@ -2,7 +2,6 @@
 
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "src/combat/damage_breakdown.h"
 #include "src/combat/fight_authority.h"

@@ -11,6 +11,7 @@
 #include "src/character/account/familiar.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
+#include "src/frontend/panels/upgrade_menu.h"
 #include "src/frontend/screens/upgrade/scroll_panel.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/lists/equipped_list.h"
@@ -34,6 +35,10 @@ namespace ms {
 namespace {
 
 const char* const kTabLabels[] = {"Gear", "Symbols", "Familiar"};
+constexpr UpgradeMenuEntries kGearUpgrades = {
+    kGearMenuScroll, kGearMenuStarForce, kGearMenuCube,  kGearMenuFlame,
+    kGearMenuHammer, kGearMenuSoul,      kGearMenuPolish,
+};
 std::string SymbolKindLabel(SymbolKind kind) {
   switch (kind) {
     case SymbolKind::kArcane:
@@ -245,106 +250,6 @@ int EquippedPanel::menu_column() const {
          columns.Width(ItemColumn::kSlot) + kItemCellGap;
 }
 
-// Entries the player hasn't reached yet are hidden before anything is checked
-// about the item under the cursor. A character who just got this panel has no
-// bag to unequip into, and scrolls mean nothing to them for a long while after.
-void EquippedPanel::HideLockedEntries() {
-  if (!Unlocked(Feature::kUnequip, character_, account_)) {
-    menu_.Hide(kGearMenuUnequip);
-  }
-  if (!Unlocked(Feature::kScrolling, character_, account_)) {
-    menu_.Hide(kGearMenuScroll);
-  }
-  if (!Unlocked(Feature::kStarForce, character_, account_)) {
-    menu_.Hide(kGearMenuStarForce);
-  }
-  if (!Unlocked(Feature::kPotential, character_, account_)) {
-    menu_.Hide(kGearMenuCube);
-  }
-  if (!Unlocked(Feature::kFlame, character_, account_)) {
-    menu_.Hide(kGearMenuFlame);
-  }
-  if (!Unlocked(Feature::kSoul, character_, account_)) {
-    menu_.Hide(kGearMenuSoul);
-  }
-}
-
-// Hides what the worn item can never take. All of these check the prototype: an
-// upgrade the item refuses outright gets no row, and everything else keeps one.
-// So a weapon and an armour piece show the same entries however far either has
-// been upgraded.
-void EquippedPanel::HideRefusedEntries(EquipSlot slot) {
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    menu_.Hide(kGearMenuSoul);
-    menu_.Hide(kGearMenuHammer);
-    menu_.Hide(kGearMenuPolish);
-    return;
-  }
-  // A preset can only unequip its own items. An inherited item belongs to the
-  // Farm preset and is removed there. The entry is dimmed rather than hidden,
-  // so the row shows why instead of quietly losing an entry.
-  if (character_.InheritsSlot(gear_preset_, slot)) {
-    menu_.Disable(kGearMenuUnequip);
-  }
-  const EquipInstance& item = *character_.WornAt(gear_preset_, slot);
-  if (!Supports(item.prototype(), UPGRADE_SCROLL)) {
-    menu_.Hide(kGearMenuScroll);
-  }
-  // Where an item is worn decides whether it can be cubed, and the slots that
-  // refuse cubes (medal, badge, pocket) always refuse them.
-  if (!item.CanCube()) {
-    menu_.Hide(kGearMenuCube);
-  }
-  if (!item.CanFlame()) {
-    menu_.Hide(kGearMenuFlame);
-  }
-  if (!item.CanTakeSoul()) {
-    menu_.Hide(kGearMenuSoul);
-  }
-  // Grey while no stone of the ring's grindstone is held.
-  const ItemPrototype* stone =
-      items_ == nullptr ? nullptr : GrindstoneFor(item.prototype(), *items_);
-  if (stone == nullptr) {
-    menu_.Hide(kGearMenuPolish);
-  } else if (character_.CountItem(*stone) < 1) {
-    menu_.Disable(kGearMenuPolish);
-  }
-  // Grey once every stage is won, as Star Force is at max stars.
-  if (!item.prototype().has_exceptional()) {
-    menu_.Hide(kGearMenuHammer);
-  } else if (item.equip_state().exceptional_stages() >=
-             item.prototype().exceptional().limit()) {
-    menu_.Disable(kGearMenuHammer);
-  }
-  if (!Supports(item.prototype(), UPGRADE_STAR_FORCE)) {
-    menu_.Hide(kGearMenuStarForce);
-  } else if (!item.CanStarForce()) {
-    // Grey, not hidden: stars come after the scroll slots are used, and a dim
-    // entry is how the player learns the order.
-    menu_.Disable(kGearMenuStarForce);
-  }
-}
-
-// Gold on an upgrade the player has unlocked but never used, which is where the
-// trail from the level-up card ends.
-void EquippedPanel::HighlightTrail() {
-  if (LeadToAction(Feature::kScrolling, character_, account_)) {
-    menu_.Highlight(kGearMenuScroll);
-  }
-  if (LeadToAction(Feature::kStarForce, character_, account_)) {
-    menu_.Highlight(kGearMenuStarForce);
-  }
-  if (LeadToCubeMenu(character_, account_)) {
-    menu_.Highlight(kGearMenuCube);
-  }
-  if (LeadToAction(Feature::kFlame, character_, account_)) {
-    menu_.Highlight(kGearMenuFlame);
-  }
-  if (LeadToAction(Feature::kSoul, character_, account_)) {
-    menu_.Highlight(kGearMenuSoul);
-  }
-}
-
 void EquippedPanel::OpenFamiliarMenu() {
   familiar_menu_.Reset();
   const FamiliarBook& book = character_.familiars();
@@ -380,15 +285,30 @@ void EquippedPanel::OpenMenu() {
     }
     return;
   }
-  // Opening the menu on the worn weapon completes the trail's first step: the
-  // player looked, and what they were sent to see is on screen.
-  if (selected_slot() == EQUIP_SLOT_PRIMARY_WEAPON) {
+  const EquipSlot slot = selected_slot();
+  if (slot == EQUIP_SLOT_PRIMARY_WEAPON) {
     FollowedToWeapon(character_, account_);
   }
   menu_.Reset();
-  HideLockedEntries();
-  HideRefusedEntries(selected_slot());
-  HighlightTrail();
+  if (!Unlocked(Feature::kUnequip, character_, account_)) {
+    menu_.Hide(kGearMenuUnequip);
+  }
+  HideLockedUpgrades(menu_, kGearUpgrades, character_, account_);
+  if (slot == EQUIP_SLOT_UNSPECIFIED) {
+    menu_.Hide(kGearMenuSoul);
+    menu_.Hide(kGearMenuHammer);
+    menu_.Hide(kGearMenuPolish);
+  } else {
+    // An inherited item belongs to the Farm preset and can only be unequipped
+    // there.
+    if (character_.InheritsSlot(gear_preset_, slot)) {
+      menu_.Disable(kGearMenuUnequip);
+    }
+    ApplyItemUpgradeAvailability(menu_, kGearUpgrades, character_,
+                                 *character_.WornAt(gear_preset_, slot),
+                                 items_);
+  }
+  HighlightUpgradeTrail(menu_, kGearUpgrades, character_, account_);
 }
 
 Screen EquippedPanel::OnMenuEvent(ftxui::Event event,
@@ -427,38 +347,13 @@ Screen EquippedPanel::OnMenuEvent(ftxui::Event event,
   if (active_tab_ == kSymbolTab) {
     return open.selected() == kSymbolMenuLevelUp ? kSymbolLevel : kMain;
   }
-  if (open.selected() == kGearMenuScroll) {
-    // Recorded whether or not there is a scroll to show: they pressed the
-    // entry, which is what the gold asked.
-    FollowedToAction(Feature::kScrolling, account_);
-    if (scroll_panel.SetFilterForPrototype(
-            character_.WornAt(gear_preset_, selected_slot())->prototype())) {
-      return kScrollSelect;
-    }
+  const EquipInstance* worn = character_.WornAt(gear_preset_, selected_slot());
+  if (worn == nullptr) {
+    return kMain;
   }
-  if (open.selected() == kGearMenuStarForce) {
-    FollowedToAction(Feature::kStarForce, account_);
-    return kStarForce;
-  }
-  if (open.selected() == kGearMenuCube) {
-    FollowedToCubeMenu(character_, account_);
-    return kCubing;
-  }
-  if (open.selected() == kGearMenuFlame) {
-    FollowedToAction(Feature::kFlame, account_);
-    return kFlaming;
-  }
-  if (open.selected() == kGearMenuPolish) {
-    return kPolish;
-  }
-  if (open.selected() == kGearMenuHammer) {
-    return kHammer;
-  }
-  if (open.selected() == kGearMenuSoul) {
-    FollowedToAction(Feature::kSoul, account_);
-    return kSouling;
-  }
-  return kMain;
+  return ChooseUpgradeMenuEntry(open.selected(), kGearUpgrades,
+                                worn->prototype(), character_, account_,
+                                scroll_panel);
 }
 
 std::string EquippedPanel::selected_familiar() const {

@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
-#include <future>
 #include <memory>
 #include <string>
 #include <utility>
@@ -17,12 +16,10 @@
 #include "absl/strings/str_join.h"
 #include "analysis/drop_use.h"
 #include "analysis/exact.h"
-#include "analysis/plan/ability_plan.h"
 #include "analysis/plan/alt_plan.h"
 #include "analysis/plan/buff_plan.h"
 #include "analysis/plan/gear_plan.h"
 #include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/alts.h"
 #include "analysis/progression/bossing.h"
 #include "analysis/progression/climb_checkpoint.h"
@@ -50,7 +47,6 @@
 #include "src/character/exp_table.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/stat_preset.h"
-#include "src/combat/boss/liberation.h"
 #include "src/combat/combat.h"
 #include "src/combat/encounter.h"
 #include "src/game_state.h"
@@ -100,29 +96,21 @@ void NoteBuffsBought(Session& run) {
   }
 }
 
-// What every look does after shopping for drops: buy the gear the character can
-// now afford, then spend waiting points.
-void Restock(Session& run) {
-  // Absorb dropped mob symbols first so they don't fill the bag and block
-  // the daily symbol claim.
-  CollectSymbols(run.state.character);
-  ClaimDailySymbols(run);
-  const int64_t buff_unlocks_before = run.climb.ledger.buffs.bought;
-  Retool(run.state, run.path, &run.taken, run.maps, run.purse, run.shopper,
-         run.scout, run.planned, run.toggles, run.matrix, run.mapped,
-         run.climb.ledger, &run.ring_memo, FamiliarPricesFor(run));
-  if (run.climb.ledger.buffs.bought > buff_unlocks_before) {
-    NoteBuffsBought(run);
-    for (std::pair<const std::string, BossRetry>& entry : run.fights) {
-      entry.second.lost = false;
-    }
+void NoteConsumableUnlock(Session& run) {
+  NoteBuffsBought(run);
+  for (std::pair<const std::string, BossRetry>& entry : run.fights) {
+    entry.second.lost = false;
   }
+}
+
+void FinishRestock(Session& run) {
   if (DailiesAvailable(run.state.character.DailiesClaimedAt(),
                        kSimEpoch + static_cast<int64_t>(run.seconds))) {
     ClaimDailySymbols(run);
     WearBestFromBag(run.state.character);
     CollectSymbols(run.state.character);
   }
+  run.purse.Note(run.state.character);
   if (run.climb.drop_tracker != nullptr) {
     run.climb.drop_tracker->Look(run.state, run.shopper.life().held_spares_used,
                                  run.seconds / kDaySeconds);
@@ -131,6 +119,19 @@ void Restock(Session& run) {
   SpendLegionPlan(run);
   SpendHyperPoints(run);
   SpendHonor(run);
+}
+
+// What every look does after shopping for drops: buy the gear the character can
+// now afford, then spend waiting points.
+void Restock(Session& run) {
+  // Absorb dropped mob symbols first so they don't fill the bag and block
+  // the daily symbol claim.
+  CollectSymbols(run.state.character);
+  ClaimDailySymbols(run);
+  if (Retool(run, FamiliarPricesFor(run))) {
+    NoteConsumableUnlock(run);
+  }
+  FinishRestock(run);
 }
 
 void NoteFarmed(Session& run, double farmed) {
@@ -176,11 +177,13 @@ void BeginClimb(Session& run, ClimbCursor& cursor) {
 }
 
 void EarnOver(Session& run, const CombatParams& params, const Yield& yield,
-              double horizon, ClimbCursor& cursor) {
+              double horizon, std::vector<double>& carry, bool note_tokens) {
   double farmed = PayAltDebt(run, horizon);
-  std::vector<int64_t> kills = KillsOver(yield, farmed, &cursor.carry);
+  std::vector<int64_t> kills = KillsOver(yield, farmed, &carry);
   AwardCombatRewards(run.state, params, kills);
-  NoteTokenChances(params, kills, run.climb);
+  if (note_tokens) {
+    NoteTokenChances(params, kills, run.climb);
+  }
   // The stretch is skipped rather than ticked, so potions are charged for it
   // here; AdvanceCombat, which does it in the game, never runs.
   DrinkBuffs(run.state, farmed, &run.climb.ledger.buffs);
@@ -250,7 +253,7 @@ void ClimbToCap(Session& run) {
     double horizon = std::min(std::max(to_level, kStep),
                               std::max(run.next_look - run.seconds, kStep));
     horizon = std::min(horizon, give_up - run.seconds);
-    EarnOver(run, params, yield, horizon, cursor);
+    EarnOver(run, params, yield, horizon, cursor.carry, /*note_tokens=*/true);
 
     int reached = run.state.character.proto().level();
     bool levelled = reached != cursor.level;
@@ -287,69 +290,18 @@ void RestockAtCap(Session& run, const CombatParams& params,
   run.climb.ledger.etc_sales += SellDrops(run.state.character);
   CollectSymbols(run.state.character);
   ClaimDailySymbols(run);
-  // The boxes, rings and dropped scrolls come from fights cleared at the cap,
-  // so the endgame must spend them as the climb's Retool does.
-  run.climb.ledger.boxes_opened += OpenBoxes(run.state);
-  PolishRings(run.state);
-  UseExceptionalHammers(run.state);
-  // Restore boomed pieces before WearBestFromBag or Outfit can equip a fresh
-  // 0-star drop/box copy or spend a waiting trace's tokens on a new piece.
-  GearSpend recovered = run.shopper.RecoverWaiting(run.state);
-  WearBestFromBag(run.state.character);
-  CollectSymbols(run.state.character);
+  const GearSpend recovered = OpenAndWearDrops(run);
   // Before the shelf, for the same reason the climb does it before Retool.
   PlanBuffsFor(run, params, yield);
   NoteBuffsBought(run);
   SetShopperIncome(run, params, yield);
   run.purse.Note(run.state.character);
-  int64_t before_shelf = run.state.character.meso();
-  Outfit(run.state, /*budget=*/true);
-  run.climb.ledger.gear_bought +=
-      std::max<int64_t>(0, before_shelf - run.state.character.meso());
-  WearSkillRings(
-      run.state, [&run](GameState& inner) { return run.shopper.Power(inner); },
-      &run.ring_memo);
-  if (!(PlanKeyFor(run.state) == run.planned)) {
-    int64_t points = run.state.character.v_points();
-    ReplanBook(run.state, run.shopper, run.toggles, run.matrix);
-    run.climb.ledger.v_points_spent += points - run.state.character.v_points();
-    run.planned = PlanKeyFor(run.state);
+  OutfitAndPlanSkills(run, EQUIP_TYPE_UNSPECIFIED, /*learn_rest=*/false);
+  if (SpendAndCountLook(run, FamiliarPricesFor(run), recovered)
+          .consumable_unlocks > 0) {
+    NoteConsumableUnlock(run);
   }
-  SpendSolErda(run.state, run.shopper, run.matrix, run.climb.ledger);
-  // Before the shopper, so a trace doesn't take a slot one of them would fill.
-  run.climb.ledger.dropped_scrolls += UseDroppedScrolls(run.state);
-  SpendOnFamiliars(run.state, run.shopper, FamiliarPricesFor(run),
-                   run.climb.ledger);
-  const GearSpend pass_spend = run.shopper.Spend(run.state);
-  ++run.climb.ledger.looks;
-  if (pass_spend.meso() == 0 && recovered.meso() == 0 &&
-      pass_spend.consumable_unlocks == 0) {
-    ++run.climb.ledger.zero_spend_looks;
-  }
-  if (pass_spend.consumable_unlocks > 0) {
-    run.climb.ledger.buffs.bought += pass_spend.consumable_unlocks;
-    NoteBuffsBought(run);
-    for (std::pair<const std::string, BossRetry>& entry : run.fights) {
-      entry.second.lost = false;
-    }
-  }
-  if (DailiesAvailable(run.state.character.DailiesClaimedAt(),
-                       kSimEpoch + static_cast<int64_t>(run.seconds))) {
-    ClaimDailySymbols(run);
-    WearBestFromBag(run.state.character);
-    CollectSymbols(run.state.character);
-  }
-  run.purse.Note(run.state.character);
-  // As the climb's Restock does: without it every drop's window closed on the
-  // day the character reached the cap.
-  if (run.climb.drop_tracker != nullptr) {
-    run.climb.drop_tracker->Look(run.state, run.shopper.life().held_spares_used,
-                                 run.seconds / kDaySeconds);
-  }
-  SpendNoblessePoints(run);
-  SpendLegionPlan(run);
-  SpendHyperPoints(run);
-  SpendHonor(run);
+  FinishRestock(run);
   ConsiderAlts(run);
   // Only re-picked once the character has outgrown the last answer. Probing
   // the maps plays a fight on each, and would otherwise be most of the
@@ -418,13 +370,7 @@ void FarmAtCap(Session& run) {
     // since the clock is the only thing that moves here.
     double jump = std::min(run.next_look, horizon) - run.seconds;
     jump = std::max(jump, kStep);
-    double farmed = PayAltDebt(run, jump);
-    std::vector<int64_t> kills = KillsOver(yield, farmed, &carry);
-    AwardCombatRewards(run.state, params, kills);
-    DrinkBuffs(run.state, farmed, &run.climb.ledger.buffs);
-    run.purse.Note(run.state.character);
-    run.seconds += jump;
-    NoteFarmed(run, farmed);
+    EarnOver(run, params, yield, jump, carry, /*note_tokens=*/false);
     bool fought = false;
     if (run.seconds >= run.next_look) {
       run.next_look = NextLook(run.seconds, level, &run.looks_left, run.rng);
@@ -467,8 +413,7 @@ std::string ClimbKey(Job branch, unsigned int seed) {
 
 Climb Play(const Catalogs& catalogs, Job branch,
            const std::vector<std::string>& maps, unsigned int seed,
-           const Checkpointing& saves,
-           const std::shared_future<AltLadders>* ladders) {
+           const Checkpointing& saves, const AltLadders* ladders) {
   GameState state = NewState(catalogs, seed);
   // A plain field rather than a constructor argument, so a sim that fights
   // bosses must opt in. This one runs the dailies.

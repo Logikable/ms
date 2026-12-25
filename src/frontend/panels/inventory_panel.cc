@@ -12,6 +12,7 @@
 #include "src/character/character.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
+#include "src/frontend/panels/upgrade_menu.h"
 #include "src/frontend/screens/upgrade/scroll_panel.h"
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/chrome.h"
@@ -27,6 +28,11 @@
 
 namespace ms {
 namespace {
+
+constexpr UpgradeMenuEntries kBagUpgrades = {
+    kMenuScroll, kMenuStarForce, kMenuCube,  kMenuFlame,
+    kMenuHammer, kMenuSoul,      kMenuPolish,
+};
 
 // The seen-key for `tab`'s gold, or "" for a tab with nothing to announce. The
 // Equip tab has a key for each advancement that gives the job starter gear, so
@@ -233,13 +239,7 @@ void InventoryPanel::OpenStackMenu() {
 // and Combine replaces Equip: only one symbol per area is ever worn, so a
 // second copy can only go into the first.
 void InventoryPanel::OpenSymbolMenu(const EquipInstance& symbol) {
-  menu_.Hide(kMenuScroll);
-  menu_.Hide(kMenuStarForce);
-  menu_.Hide(kMenuCube);
-  menu_.Hide(kMenuFlame);
-  menu_.Hide(kMenuHammer);
-  menu_.Hide(kMenuSoul);
-  menu_.Hide(kMenuPolish);
+  HideAllUpgrades(menu_, kBagUpgrades);
   auto worn = character_.equipped().find(symbol.prototype().equip_slot());
   if (worn != character_.equipped().end()) {
     menu_.Hide(kMenuAction);
@@ -257,115 +257,19 @@ void InventoryPanel::OpenSymbolMenu(const EquipInstance& symbol) {
   }
 }
 
-// The Equip tab's menu, for the item or trace under the cursor.
-void InventoryPanel::HideLockedFeatures() {
-  if (!Unlocked(Feature::kScrolling, character_, account_)) {
-    menu_.Hide(kMenuScroll);
-  }
-  if (!Unlocked(Feature::kStarForce, character_, account_)) {
-    menu_.Hide(kMenuStarForce);
-  }
-  if (!Unlocked(Feature::kPotential, character_, account_)) {
-    menu_.Hide(kMenuCube);
-  }
-  if (!Unlocked(Feature::kFlame, character_, account_)) {
-    menu_.Hide(kMenuFlame);
-  }
-  if (!Unlocked(Feature::kSoul, character_, account_)) {
-    menu_.Hide(kMenuSoul);
-  }
-  // Recovery has no level gate of its own: owning a trace already means an item
-  // was destroyed at the 16th star, so the item is the gate. Selling arrives
-  // with the shop and gets no gold, since the Shop tab lighting up already says
-  // so.
+void InventoryPanel::OpenEquipMenu() {
+  menu_.Reset();
+  HideLockedUpgrades(menu_, kBagUpgrades, character_, account_);
   if (!Unlocked(Feature::kShop, character_, account_)) {
     menu_.Hide(kMenuSell);
     menu_.Hide(kMenuMultiSell);
   }
-}
-
-// The prototype decides what an item can never take, so armour and weapons show
-// the same entries however far a particular drop has been upgraded.
-void InventoryPanel::HideRefusedUpgrades(const EquipInstance& equip) {
-  // Having no slot to go in is as good a reason to grey Equip as a level too
-  // low, and an item naming no slot at all is the only case with nowhere to go.
-  if (!character_.CanEquip(equip.prototype()) ||
-      character_.SlotToFill(equip.prototype()) == EQUIP_SLOT_UNSPECIFIED) {
-    menu_.Disable(kMenuAction);
-  }
-  if (!Supports(equip.prototype(), UPGRADE_SCROLL)) {
-    menu_.Hide(kMenuScroll);
-  }
-  // Where an item is worn decides whether it can be cubed, and the slots that
-  // refuse cubes (medal, badge, pocket) always refuse them.
-  if (!equip.CanCube()) {
-    menu_.Hide(kMenuCube);
-  }
-  if (!equip.CanFlame()) {
-    menu_.Hide(kMenuFlame);
-  }
-  if (!equip.CanTakeSoul()) {
-    menu_.Hide(kMenuSoul);
-  }
-  // Grey while no stone of the ring's grindstone is held.
-  const ItemPrototype* stone =
-      items_ == nullptr ? nullptr : GrindstoneFor(equip.prototype(), *items_);
-  if (stone == nullptr) {
-    menu_.Hide(kMenuPolish);
-  } else if (character_.CountItem(*stone) < 1) {
-    menu_.Disable(kMenuPolish);
-  }
-  // Grey once every stage is won, as Star Force is at max stars.
-  if (!equip.prototype().has_exceptional()) {
-    menu_.Hide(kMenuHammer);
-  } else if (equip.equip_state().exceptional_stages() >=
-             equip.prototype().exceptional().limit()) {
-    menu_.Disable(kMenuHammer);
-  }
-  if (!Supports(equip.prototype(), UPGRADE_STAR_FORCE)) {
-    menu_.Hide(kMenuStarForce);
-  } else if (!equip.CanStarForce()) {
-    // Grey, not hidden: stars come after the scroll slots are used, and a dim
-    // entry is how the player learns the order.
-    menu_.Disable(kMenuStarForce);
-  }
-}
-
-// Gold on an upgrade the player has unlocked but never used, which is where the
-// trail from the level-up card ends.
-void InventoryPanel::HighlightUnusedUpgrades() {
-  if (LeadToAction(Feature::kScrolling, character_, account_)) {
-    menu_.Highlight(kMenuScroll);
-  }
-  if (LeadToAction(Feature::kStarForce, character_, account_)) {
-    menu_.Highlight(kMenuStarForce);
-  }
-  if (LeadToCubeMenu(character_, account_)) {
-    menu_.Highlight(kMenuCube);
-  }
-  if (LeadToAction(Feature::kFlame, character_, account_)) {
-    menu_.Highlight(kMenuFlame);
-  }
-  if (LeadToAction(Feature::kSoul, character_, account_)) {
-    menu_.Highlight(kMenuSoul);
-  }
-}
-
-void InventoryPanel::OpenEquipMenu() {
-  menu_.Reset();
-  HideLockedFeatures();
   const EquipInstance* eq = character_.inventory().equip_instance(selected_);
   if (eq == nullptr) {
     // Traces can only be inspected or recovered.
     menu_.Disable(kMenuAction);
     menu_.Hide(kMenuCombine);
-    menu_.Hide(kMenuScroll);
-    menu_.Hide(kMenuStarForce);
-    menu_.Hide(kMenuCube);
-    menu_.Hide(kMenuFlame);
-    menu_.Hide(kMenuHammer);
-    menu_.Hide(kMenuSoul);
-    menu_.Hide(kMenuPolish);
+    HideAllUpgrades(menu_, kBagUpgrades);
     return;
   }
   menu_.Hide(kMenuRecover);  // only traces can be recovered
@@ -374,8 +278,12 @@ void InventoryPanel::OpenEquipMenu() {
     return;
   }
   menu_.Hide(kMenuCombine);
-  HideRefusedUpgrades(*eq);
-  HighlightUnusedUpgrades();
+  if (!character_.CanEquip(eq->prototype()) ||
+      character_.SlotToFill(eq->prototype()) == EQUIP_SLOT_UNSPECIFIED) {
+    menu_.Disable(kMenuAction);
+  }
+  ApplyItemUpgradeAvailability(menu_, kBagUpgrades, character_, *eq, items_);
+  HighlightUpgradeTrail(menu_, kBagUpgrades, character_, account_);
 }
 
 void InventoryPanel::OpenTabMenu() {
@@ -447,37 +355,6 @@ Screen InventoryPanel::OnEquipMenuEvent(ftxui::Event event,
   if (menu_.selected() == kMenuCombine) {
     return kSymbolCombine;
   }
-  if (menu_.selected() == kMenuScroll) {
-    // Recorded whether or not there is a scroll to show: they pressed the
-    // entry, which is what the gold asked.
-    FollowedToAction(Feature::kScrolling, account_);
-    if (scroll_panel.SetFilterForPrototype(
-            character_.inventory()[selected_].prototype())) {
-      return kScrollSelect;
-    }
-  }
-  if (menu_.selected() == kMenuStarForce) {
-    FollowedToAction(Feature::kStarForce, account_);
-    return kStarForce;
-  }
-  if (menu_.selected() == kMenuCube) {
-    FollowedToCubeMenu(character_, account_);
-    return kCubing;
-  }
-  if (menu_.selected() == kMenuFlame) {
-    FollowedToAction(Feature::kFlame, account_);
-    return kFlaming;
-  }
-  if (menu_.selected() == kMenuPolish) {
-    return kPolish;
-  }
-  if (menu_.selected() == kMenuHammer) {
-    return kHammer;
-  }
-  if (menu_.selected() == kMenuSoul) {
-    FollowedToAction(Feature::kSoul, account_);
-    return kSouling;
-  }
   if (menu_.selected() == kMenuRecover) {
     return kTraceRecover;
   }
@@ -487,7 +364,9 @@ Screen InventoryPanel::OnEquipMenuEvent(ftxui::Event event,
   if (menu_.selected() == kMenuMultiSell) {
     return kMultiSell;
   }
-  return kMain;
+  return ChooseUpgradeMenuEntry(menu_.selected(), kBagUpgrades,
+                                character_.inventory()[selected_].prototype(),
+                                character_, account_, scroll_panel);
 }
 
 Screen InventoryPanel::OnMenuEvent(ftxui::Event event,

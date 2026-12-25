@@ -74,8 +74,8 @@ ABSL_FLAG(bool, hexa, false,
           "Spend the save's Sol Erda and Fragments as the sims do, against "
           "the fight --goals would rank against, and list each purchase.");
 ABSL_FLAG(int, goal_samples, 4096,
-          "Rolls --goals solves each stopping rule from. The sims' 64 sets "
-          "the goal near the best of a few and prices the run far too short.");
+          "Rolls --goals solves each stopping rule from (0 counts every roll "
+          "exactly, matching the sims; small counts price runs too short).");
 ABSL_FLAG(int64_t, purse, 0,
           "If set, --goals spends this much meso instead of what the save "
           "holds.");
@@ -376,9 +376,7 @@ GoalRuns SimulateCubes(GameState& state, GearShopper& shopper,
   const Cube& shelf = CubeOf(offer.cube_type);
   const EquipInstance* item = state.character.WornAt(offer.gear, offer.slot);
   const int level = item->prototype().required_level();
-  const Potential start = shelf.track == PotentialTrack::kMain
-                              ? item->equip_state().main_potential()
-                              : item->equip_state().bonus_potential();
+  const Potential start = PotentialOf(item->equip_state(), shelf.track);
   const int64_t purse = state.character.meso();
   const double power = shopper.Power(state);
   out.least_gain = std::numeric_limits<double>::infinity();
@@ -404,9 +402,7 @@ GoalRuns SimulateCubes(GameState& state, GearShopper& shopper,
     out.capped += rolls >= kGoalRollCap;
     out.costs.push_back(cost);
     const EquipInstance* now = state.character.WornAt(offer.gear, offer.slot);
-    const Potential& held = shelf.track == PotentialTrack::kMain
-                                ? now->equip_state().main_potential()
-                                : now->equip_state().bonus_potential();
+    const Potential& held = PotentialOf(now->equip_state(), shelf.track);
     const double gain = shopper.Power(state) / power - 1.0;
     out.gain_sum += gain;
     // A run cut off stopped on whatever it last rolled, not on the goal.
@@ -423,7 +419,7 @@ GoalRuns SimulateCubes(GameState& state, GearShopper& shopper,
 }
 
 // The same for a flame run, with each stop scored as the flat DEX worth the
-// same boss damage (see PrintFlameScores).
+// same boss damage.
 GoalRuns SimulateFlames(GameState& state, GearShopper& shopper,
                         const GearShopper::Candidate& offer, int runs) {
   GoalRuns out;
@@ -660,6 +656,104 @@ std::string FightName(const GameState& state, const Fight& fight) {
 // character is working on (see WorkingOn), with a later step on a piece never
 // ahead of an earlier one. DPM is the shopper's damage rate, which unlike
 // Combat Power counts ignored defence.
+GoalRow DescribeGoalStep(GameState& state, GearShopper& shopper,
+                         const GearShopper::Candidate& offer, double power,
+                         int runs, bool by_p90) {
+  const EquipInstance* item = state.character.WornAt(offer.gear, offer.slot);
+  const std::string piece =
+      item == nullptr ? FormatSlot(offer.slot) : item->name();
+  std::string goal = OfferName(state, offer);
+  std::vector<std::string> detail;
+  int64_t mean = offer.cost;
+  double gain = offer.gain / power;
+  std::string p90 = "-";
+  int64_t p90_meso = offer.cost;
+  if (offer.star && item != nullptr) {
+    // The planner prices the run's mean and each boom at a spare; the spare's
+    // price is what is left of the mean once the attempts are.
+    const int level = item->prototype().required_level();
+    const int from = item->equip_state().stars();
+    const StarForceRun expected = StarForceRunTo(level, from, offer.star_to);
+    const double spare =
+        expected.booms > 0.0
+            ? std::max(0.0, (offer.cost - expected.meso) / expected.booms)
+            : 0.0;
+    const std::vector<int64_t> costs =
+        SimulateStars(level, from, offer.star_to, spare, runs);
+    p90_meso = costs[costs.size() * 9 / 10];
+    p90 = FormatWithCommas(p90_meso);
+    goal =
+        absl::StrFormat("%s: Star Force %d to %d", piece, from, offer.star_to);
+    detail.push_back(absl::StrFormat(
+        "%.2f booms on average, each priced at %s", expected.booms,
+        FormatWithCommas(static_cast<int64_t>(spare))));
+  }
+  if (offer.cube || offer.flame) {
+    const GoalRuns sim = offer.cube
+                             ? SimulateCubes(state, shopper, offer, runs)
+                             : SimulateFlames(state, shopper, offer, runs);
+    mean = sim.Mean();
+    gain = sim.MeanGain();
+    p90_meso = sim.P90();
+    p90 = FormatWithCommas(p90_meso);
+    if (offer.flame) {
+      goal = absl::StrFormat("%s: %ss until score %.0f+ (now %.0f)", piece,
+                             FlameName(offer.flame_type), sim.least_score,
+                             sim.start_score);
+    } else {
+      goal = absl::StrFormat("%s: %ss until +%.2f%% DPM", piece,
+                             CubeName(offer.cube_type), 100.0 * sim.least_gain);
+      std::vector<std::pair<int, std::string>> common;
+      for (const auto& [lines, count] : sim.outcomes) {
+        common.push_back({count, lines});
+      }
+      std::sort(common.rbegin(), common.rend());
+      for (size_t i = 0; i < common.size() && i < 3; ++i) {
+        detail.push_back(absl::StrFormat("%3.0f%% of runs stop on %s",
+                                         100.0 * common[i].first / runs,
+                                         common[i].second));
+      }
+    }
+    if (sim.capped > 0) {
+      detail.push_back(absl::StrFormat("%d runs gave up at %d rolls",
+                                       sim.capped, kGoalRollCap));
+    }
+  }
+  GoalRow row{goal, detail, mean, p90, p90_meso, kDpmPerPower * power * gain,
+              piece};
+  row.rank = row.dpm > 0.0 ? (by_p90 ? p90_meso : mean) / row.dpm
+                           : std::numeric_limits<double>::infinity();
+  return row;
+}
+
+void PrintGoalTable(const std::vector<GoalRow>& rows, int64_t purse,
+                    bool by_p90) {
+  std::printf("%3s  %-71s %14s %14s %17s %11s %14s\n", "#", "Goal", "Exp. meso",
+              "90% within", "+DPM", "Meso/1M DPM",
+              by_p90 ? "Total 90%" : "Total exp.");
+  // By the P90, the purse is budgeted at what nine in ten runs come within.
+  int64_t total = 0;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const GoalRow& row = rows[i];
+    const int64_t price = by_p90 ? row.p90_meso : row.mean;
+    if (total <= purse && total + price > purse) {
+      std::printf("     --- the purse's %s runs out here, %s ---\n",
+                  FormatWithCommas(purse).c_str(),
+                  by_p90 ? "at the 90th percentile" : "on average");
+    }
+    total += price;
+    std::printf("%3zu  %-71s %14s %14s %17s %11s %14s\n", i + 1,
+                row.goal.substr(0, 71).c_str(),
+                FormatWithCommas(row.mean).c_str(), row.p90.c_str(),
+                FormatWithCommas(static_cast<int64_t>(row.dpm)).c_str(),
+                FormatWithCommas(static_cast<int64_t>(row.rank * 1e6)).c_str(),
+                FormatWithCommas(total).c_str());
+    for (const std::string& line : row.detail) {
+      std::printf("     %s\n", line.c_str());
+    }
+  }
+}
+
 bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
                 int steps, int samples) {
   GameState state = NewState(catalogs, 1);
@@ -706,81 +800,15 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
               state.character.meso()) {
         continue;
       }
-      const EquipInstance* item =
-          state.character.WornAt(offer.gear, offer.slot);
-      const std::string piece =
-          item == nullptr ? FormatSlot(offer.slot) : item->name();
-      std::string goal = OfferName(state, offer);
-      std::vector<std::string> detail;
-      int64_t mean = offer.cost;
-      double gain = offer.gain / power;
-      std::string p90 = "-";
-      int64_t p90_meso = offer.cost;
-      if (offer.star && item != nullptr) {
-        // The planner prices the run's mean and each boom at a spare; the
-        // spare's price is what is left of the mean once the attempts are.
-        const int level = item->prototype().required_level();
-        const int from = item->equip_state().stars();
-        const StarForceRun expected =
-            StarForceRunTo(level, from, offer.star_to);
-        const double spare =
-            expected.booms > 0.0
-                ? std::max(0.0, (offer.cost - expected.meso) / expected.booms)
-                : 0.0;
-        const std::vector<int64_t> costs =
-            SimulateStars(level, from, offer.star_to, spare, runs);
-        p90_meso = costs[costs.size() * 9 / 10];
-        p90 = FormatWithCommas(p90_meso);
-        goal = absl::StrFormat("%s: Star Force %d to %d", piece, from,
-                               offer.star_to);
-        detail.push_back(absl::StrFormat(
-            "%.2f booms on average, each priced at %s", expected.booms,
-            FormatWithCommas(static_cast<int64_t>(spare))));
-      }
-      if (offer.cube || offer.flame) {
-        const GoalRuns sim = offer.cube
-                                 ? SimulateCubes(state, shopper, offer, runs)
-                                 : SimulateFlames(state, shopper, offer, runs);
-        mean = sim.Mean();
-        gain = sim.MeanGain();
-        p90_meso = sim.P90();
-        p90 = FormatWithCommas(p90_meso);
-        if (offer.flame) {
-          goal = absl::StrFormat("%s: %ss until score %.0f+ (now %.0f)", piece,
-                                 FlameName(offer.flame_type), sim.least_score,
-                                 sim.start_score);
-        } else {
-          goal = absl::StrFormat("%s: %ss until +%.2f%% DPM", piece,
-                                 CubeName(offer.cube_type),
-                                 100.0 * sim.least_gain);
-          std::vector<std::pair<int, std::string>> common;
-          for (const auto& [lines, count] : sim.outcomes) {
-            common.push_back({count, lines});
-          }
-          std::sort(common.rbegin(), common.rend());
-          for (size_t i = 0; i < common.size() && i < 3; ++i) {
-            detail.push_back(absl::StrFormat("%3.0f%% of runs stop on %s",
-                                             100.0 * common[i].first / runs,
-                                             common[i].second));
-          }
-        }
-        if (sim.capped > 0) {
-          detail.push_back(absl::StrFormat("%d runs gave up at %d rolls",
-                                           sim.capped, kGoalRollCap));
-        }
-      }
+      GoalRow row =
+          DescribeGoalStep(state, shopper, offer, power, runs, by_p90);
       GearSpend spend;
       if (!shopper.Buy(state, offer, spend)) {
         continue;  // refused by the bag; the next offer is tried
       }
       bought = true;
-      GoalRow row{goal, detail,   mean,
-                  p90,  p90_meso, kDpmPerPower * power * gain,
-                  piece};
-      row.rank = row.dpm > 0.0 ? (by_p90 ? p90_meso : mean) / row.dpm
-                               : std::numeric_limits<double>::infinity();
       for (const GoalRow& earlier : rows) {
-        if (earlier.piece == piece) {
+        if (earlier.piece == row.piece) {
           row.rank = std::max(row.rank, earlier.rank);
         }
       }
@@ -794,30 +822,7 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
   std::stable_sort(
       rows.begin(), rows.end(),
       [](const GoalRow& a, const GoalRow& b) { return a.rank < b.rank; });
-  std::printf("%3s  %-71s %14s %14s %17s %11s %14s\n", "#", "Goal", "Exp. meso",
-              "90% within", "+DPM", "Meso/1M DPM",
-              by_p90 ? "Total 90%" : "Total exp.");
-  // By the P90, the purse is budgeted at what nine in ten runs come within.
-  int64_t total = 0;
-  for (size_t i = 0; i < rows.size(); ++i) {
-    const GoalRow& row = rows[i];
-    const int64_t price = by_p90 ? row.p90_meso : row.mean;
-    if (total <= purse && total + price > purse) {
-      std::printf("     --- the purse's %s runs out here, %s ---\n",
-                  FormatWithCommas(purse).c_str(),
-                  by_p90 ? "at the 90th percentile" : "on average");
-    }
-    total += price;
-    std::printf("%3zu  %-71s %14s %14s %17s %11s %14s\n", i + 1,
-                row.goal.substr(0, 71).c_str(),
-                FormatWithCommas(row.mean).c_str(), row.p90.c_str(),
-                FormatWithCommas(static_cast<int64_t>(row.dpm)).c_str(),
-                FormatWithCommas(static_cast<int64_t>(row.rank * 1e6)).c_str(),
-                FormatWithCommas(total).c_str());
-    for (const std::string& line : row.detail) {
-      std::printf("     %s\n", line.c_str());
-    }
-  }
+  PrintGoalTable(rows, purse, by_p90);
   const double end_dpm = kDpmPerPower * shopper.Power(state);
   std::printf(
       "\nAfter one play-through of the plan with the purse: DPM against %s %s "
@@ -843,8 +848,9 @@ std::string HexaStatsText(const HexaStats& stats) {
 }
 
 // Sol Erda and Fragments spent as progression_sim spends them (SpendHexaMatrix,
-// HEXA Stats first), priced by the shopper's damage rate against WorkingOn's
-// fight rather than the sim's book rate: a save has one fight in view.
+// competing HEXA Stats against skill nodes by ROI), priced by the shopper's
+// damage rate against WorkingOn's fight rather than the sim's book rate: a save
+// has one fight in view.
 bool PrintHexa(const Catalogs& catalogs, const std::string& path) {
   GameState state = NewState(catalogs, 1);
   if (!Load(catalogs, path, state)) {
@@ -898,7 +904,7 @@ bool PrintHexa(const Catalogs& catalogs, const std::string& path) {
         FormatWithCommas(price.fragments), 100.0 * (step.rate / before - 1.0)));
     before = step.rate;
   }
-  // HEXA Stats are bought first; what the nodes didn't spend went on them.
+  // What the skill nodes didn't spend went on HEXA Stats.
   std::printf(
       "HEXA Stats after: %s (%.2f Sol Erda, %s Fragments, %+.2f%% DPM)\n\n",
       HexaStatsText(c.hexa_stats()).c_str(),

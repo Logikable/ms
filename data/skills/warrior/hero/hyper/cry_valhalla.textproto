@@ -1,9 +1,7 @@
 # A Hero at this level only uses Swordsmanship swings, so GMS's condition is
 # always met and only the clock is left.
 #
-# Two seconds is an estimate: GMS says only "periodically". The twelve ticks
-# were cut 16% for not fitting in thirty seconds; at two they finish with six to
-# spare.
+# Two seconds is an estimate: GMS says only "periodically".
 #
 # Buff Duration is worth nothing here: twelve ticks are twelve ticks.
 name: "Cry Valhalla"

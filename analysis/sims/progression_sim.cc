@@ -16,8 +16,10 @@
  *   - the whole Etc tab sold at each level;
  *   - the daily symbol claim;
  *   - the best weapon they can use and afford, its type measured;
- *   - remaining meso spent on scrolls and stars, weapon first;
- *   - and the map that pays the most among those they survive.
+ *   - remaining meso spent through GearShopper (scrolls, stars, symbols, cubes,
+ *     flames, and consumables ranked by damage per meso);
+ *   - and the map that pays the most EXP among those they survive (detouring
+ *     for a missing Arcane Symbol when one drops within a day).
  *
  * The player opens the game a handful of times a day, less often as the climb
  * slows (see LooksPerDay), and the character farms the whole time.
@@ -36,9 +38,10 @@
  * The sweep climbs the branches that take a 4th advancement; --branch picks any
  * one. A run far slower than usual is a bug to chase.
  *
- * --checkpoint_at saves each climb at a level and resumes the next run there,
- * identical to a full climb. Files are stamped with the binary and named for
- * the flags that shaped the climb.
+ * --checkpoint_at saves each climb at a level and resumes the next run there.
+ * Files are stamped with the binary and named for the flags that shaped the
+ * climb. Resumes past ~180 can differ from a full climb because GearShopper's
+ * state is not saved, and --checkpoint_at cannot be combined with --stats_out.
  *
  *   bazelisk run //analysis/sims:progression_sim
  *   bazelisk run //analysis/sims:progression_sim -- --detail
@@ -50,7 +53,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
-#include <future>
 #include <map>
 #include <numeric>
 #include <string>
@@ -192,6 +194,52 @@ Checkpointing PrepareCheckpoints() {
   return saves;
 }
 
+void PrintReports(const Catalogs& catalogs, const std::vector<Job>& branches,
+                  const std::vector<std::vector<Climb>>& runs,
+                  const AltLadders& first_ladders) {
+  std::vector<Climb> typical;
+  typical.reserve(branches.size());
+  for (std::size_t i = 0; i < branches.size(); ++i) {
+    typical.push_back(runs[i][TypicalRun(runs[i])]);
+  }
+  if (absl::GetFlag(FLAGS_playtime)) {
+    PrintPlaytime(catalogs, branches, typical);
+    PrintMeso(branches, typical);
+    PrintHonor(branches, typical);
+    PrintAbility(branches, typical);
+  }
+  if (absl::GetFlag(FLAGS_ledger)) {
+    PrintLedger(branches, typical);
+  }
+  // The Frozen table skips branches that stop at their 2nd job (only reachable
+  // through --branch): a 2nd job stays off the top maps, and the cape only
+  // drops up there.
+  PrintFrozenDrops(branches, typical);
+  PrintTokenOdds(branches, typical);
+  PrintTargets(branches, runs);
+  if (absl::GetFlag(FLAGS_boss_report)) {
+    PrintBossTimeline(catalogs, branches, typical);
+    PrintMesoLedger(branches, typical);
+    PrintRunQuotes(branches, typical);
+    PrintAlts(first_ladders, branches, typical);
+    PrintCubing(branches, typical);
+    PrintFlaming(branches, typical);
+    PrintPotentialLevels(branches, typical);
+    PrintDefence(catalogs, branches, typical);
+    int weakest = WeakestBranch(catalogs, typical);
+    PrintCharacterSheet(catalogs, branches[weakest], typical[weakest]);
+  }
+  PrintBossReadiness(catalogs, branches, typical);
+  if (absl::GetFlag(FLAGS_drop_use)) {
+    PrintDropUse(catalogs, runs);
+    PrintLeftovers(runs);
+    PrintScrollWaits(runs);
+  }
+  if (!absl::GetFlag(FLAGS_potential_dump).empty()) {
+    DumpPotentials(absl::GetFlag(FLAGS_potential_dump), branches, typical);
+  }
+}
+
 void Run() {
   Catalogs catalogs = LoadCatalogs();
   std::vector<std::string> maps = HuntingGrounds(catalogs);
@@ -212,17 +260,8 @@ void Run() {
   // at the Link Skills level.
   const unsigned int base_seed =
       static_cast<unsigned int>(absl::GetFlag(FLAGS_seed));
-  std::vector<std::promise<AltLadders>> climbed(per_branch);
-  std::vector<std::shared_future<AltLadders>> ladders;
-  ladders.reserve(per_branch);
-  for (int r = 0; r < per_branch; ++r) {
-    ladders.push_back(climbed[r].get_future().share());
-  }
-  std::vector<AltLadders> by_run =
+  const std::vector<AltLadders> ladders =
       ClimbAlts(catalogs, maps, base_seed, per_branch);
-  for (int r = 0; r < per_branch; ++r) {
-    climbed[r].set_value(std::move(by_run[r]));
-  }
   std::vector<std::vector<Climb>> runs(count, std::vector<Climb>(per_branch));
   // Longest first, so the last climbs to finish aren't the slow ones: a job
   // with its 6th written climbs past 260 and plays its HEXA Matrix, about
@@ -251,48 +290,7 @@ void Run() {
     std::ofstream(stats_out) << rows;
   }
 
-  std::vector<Climb> typical;
-  for (int i = 0; i < count; ++i) {
-    typical.push_back(runs[i][TypicalRun(runs[i])]);
-  }
-
-  if (absl::GetFlag(FLAGS_playtime)) {
-    PrintPlaytime(catalogs, branches, typical);
-    PrintMeso(branches, typical);
-    PrintHonor(branches, typical);
-    PrintAbility(branches, typical);
-  }
-  if (absl::GetFlag(FLAGS_ledger)) {
-    PrintLedger(branches, typical);
-  }
-
-  // The Frozen table skips branches that stop at their 2nd job (only reachable
-  // through --branch): a 2nd job stays off the top maps, and the cape only
-  // drops up there.
-  PrintFrozenDrops(branches, typical);
-  PrintTokenOdds(branches.data(), typical, count);
-  PrintTargets(branches, runs);
-  if (absl::GetFlag(FLAGS_boss_report)) {
-    PrintBossTimeline(catalogs, branches, typical);
-    PrintMesoLedger(branches, typical);
-    PrintRunQuotes(branches, typical);
-    PrintAlts(ladders[0].get(), branches, typical);
-    PrintCubing(branches, typical);
-    PrintFlaming(branches, typical);
-    PrintPotentialLevels(branches, typical);
-    PrintDefence(catalogs, branches, typical);
-    int weakest = WeakestBranch(catalogs, typical);
-    PrintCharacterSheet(catalogs, branches[weakest], typical[weakest]);
-  }
-  PrintBossReadiness(catalogs, branches, typical);
-  if (absl::GetFlag(FLAGS_drop_use)) {
-    PrintDropUse(catalogs, runs);
-    PrintLeftovers(runs);
-    PrintScrollWaits(runs);
-  }
-  if (!absl::GetFlag(FLAGS_potential_dump).empty()) {
-    DumpPotentials(absl::GetFlag(FLAGS_potential_dump), branches, typical);
-  }
+  PrintReports(catalogs, branches, runs, ladders[0]);
 }
 
 }  // namespace

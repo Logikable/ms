@@ -47,12 +47,6 @@ def build(client, out):
     print('wrote %s (%.1f MB)' % (out, os.path.getsize(out) / 1e6))
 
 
-def load(path=CACHE):
-    """The cache as a dict, for anything that wants to query it."""
-    with gzip.open(path, 'rt') as f:
-        return json.load(f)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--client', default=CLIENT)

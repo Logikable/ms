@@ -52,9 +52,6 @@ struct ShelfEntry {
   bool lead = false;
 };
 
-// What a key did in the question; see RerollAction.
-using CubeAction = RerollAction;
-
 class CubePanel {
  public:
   // The item the cubes would go into, together with the purse that pays for
@@ -94,10 +91,9 @@ class CubePanel {
   bool rank_up() const;
   // Moves along the shelf, wrapping. Ignored while the question is open.
   void MoveCursor(int delta);
-  // Enter opens the question; inside it, see CubeAction. Confirm leaves it
-  // open. Escape outside the question is the caller's, so it is checked
-  // before this.
-  CubeAction OnEvent(ftxui::Event event);
+  // Enter opens the question; Confirm leaves it open. Escape outside the
+  // question is the caller's, so it is checked before this.
+  RerollAction OnEvent(ftxui::Event event);
   CubeType selected_cube() const;
   // A choosing cube's roll, waiting for Keep. Rerolls start from it.
   const std::optional<Potential>& after() const {

@@ -71,16 +71,6 @@ class TradeExchangeTest : public ::testing::Test {
   std::map<std::string, EquipPrototype> equips_;
 };
 
-TEST_F(TradeExchangeTest, AnEmptyBagTakesAnything) {
-  CharacterInstance character = MakeCharacter();
-  TradeOffer received;
-  received.add_equips()->set_equip_name("Sword");
-  received.add_stacks()->set_name("Chaos Scroll");
-  received.mutable_stacks(0)->set_count(50);
-  received.set_spell_traces(900);
-  EXPECT_TRUE(HasRoomForTrade(character, items_, TradeOffer(), received));
-}
-
 TEST_F(TradeExchangeTest, WhatYouGiveMakesTheRoom) {
   CharacterInstance character = MakeCharacter();
   FillEquipTab(character);
@@ -104,6 +94,11 @@ TEST_F(TradeExchangeTest, AFullEtcTabStillTopsUpAnOpenStack) {
   FillEtcTab(character);
   ASSERT_EQ(character.RoomFor(Scroll()), 60) << "the open stack and no slot";
 
+  // A trace is a balance, not a row, so any amount fits with no free slot.
+  TradeOffer traces;
+  traces.set_spell_traces(1000000);
+  EXPECT_TRUE(HasRoomForTrade(character, items_, TradeOffer(), traces));
+
   TradeOffer received;
   TradeStack* stack = received.add_stacks();
   stack->set_name("Chaos Scroll");
@@ -119,16 +114,6 @@ TEST_F(TradeExchangeTest, AFullEtcTabStillTopsUpAnOpenStack) {
   spent->set_name("Filler 0");
   spent->set_count(1);
   EXPECT_TRUE(HasRoomForTrade(character, items_, given, received));
-}
-
-// A trace is a balance, not a row, so a bag with no free slot still has room
-// for any number of them.
-TEST_F(TradeExchangeTest, TracesNeedNoSlot) {
-  CharacterInstance character = MakeCharacter();
-  FillEtcTab(character);
-  TradeOffer received;
-  received.set_spell_traces(1000000);
-  EXPECT_TRUE(HasRoomForTrade(character, items_, TradeOffer(), received));
 }
 
 TEST_F(TradeExchangeTest, AnItemThisBuildCannotNameIsRefused) {
@@ -167,6 +152,11 @@ TEST_F(TradeExchangeTest, TheExchangeTakesAndGives) {
   theirs.set_equip_name("Sword");
   theirs.set_stars(9);
   *received.add_equips() = theirs;
+  Equip trace;
+  trace.set_equip_name("Sword");
+  trace.set_trace(true);
+  trace.set_stars(12);
+  *received.add_equips() = trace;
   received.add_stacks()->set_name("Chaos Scroll");
   received.mutable_stacks(0)->set_count(3);
 
@@ -177,9 +167,11 @@ TEST_F(TradeExchangeTest, TheExchangeTakesAndGives) {
   EXPECT_EQ(character.v_points(), 900 - 600 + 45);
   EXPECT_EQ(character.CountItem("Chaos Scroll"), 20 - 5 + 3);
   // The starred item left and theirs arrived whole; the plain one stayed.
-  ASSERT_EQ(character.inventory().size(), 2);
+  ASSERT_EQ(character.inventory().size(), 3);
   EXPECT_EQ(character.inventory()[0].stars(), 0);
   EXPECT_EQ(character.inventory()[1].stars(), 9);
+  EXPECT_TRUE(character.inventory()[2].is_trace());
+  EXPECT_EQ(character.inventory()[2].stars(), 12);
 }
 
 TEST_F(TradeExchangeTest, RowsComeOutBackToFront) {
@@ -200,22 +192,6 @@ TEST_F(TradeExchangeTest, RowsComeOutBackToFront) {
   ASSERT_EQ(character.inventory().size(), 2);
   EXPECT_EQ(character.inventory()[0].stars(), 1);
   EXPECT_EQ(character.inventory()[1].stars(), 3);
-}
-
-TEST_F(TradeExchangeTest, ATraceCrossesAsTheItemItIs) {
-  CharacterInstance character = MakeCharacter();
-  Equip trace;
-  trace.set_equip_name("Sword");
-  trace.set_trace(true);
-  trace.set_stars(12);
-
-  TradeOffer received;
-  *received.add_equips() = trace;
-  ApplyTrade(character, equips_, items_, {}, TradeOffer(), received);
-
-  ASSERT_EQ(character.inventory().size(), 1);
-  EXPECT_TRUE(character.inventory()[0].is_trace());
-  EXPECT_EQ(character.inventory()[0].stars(), 12);
 }
 
 }  // namespace

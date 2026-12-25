@@ -9,13 +9,10 @@
 #include "analysis/checkpoint.h"
 #include "analysis/plan/ability_plan.h"
 #include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/alts.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/session.h"
 #include "analysis/sim_checkpoint.pb.h"
-#include "src/character/account/noblesse_plan.h"
-#include "src/game_state.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/legion.pb.h"
@@ -24,7 +21,7 @@ namespace ms {
 namespace {
 
 // Saving and loading a climb. Each of these copies a struct field by field, so
-// a field added above without a line here is lost on resume.
+// a Climb or Session field added without a line here is lost on resume.
 template <typename Field, typename T>
 void SaveArray(const T* from, int count, Field* to) {
   for (int i = 0; i < count; ++i) {
@@ -251,24 +248,24 @@ SimCheckpoint SaveRun(const Session& run, const ClimbCursor& cursor) {
     fight->set_retry_at(entry.second.retry_at);
     fight->set_power_at_last_try(entry.second.power_at_last_try);
   }
-  saved.set_ability_measured(run.ability_measured);
-  saved.set_ability_power(run.ability_power);
-  SaveAim(run.ability_aim, saved.mutable_ability_aim());
-  saved.set_hyper_measured(run.hyper_measured);
-  saved.set_hyper_power(run.hyper_power);
-  SaveAim(run.hyper_aim, saved.mutable_hyper_aim());
-  SaveHyperWorth(run.hyper_farming, saved.mutable_hyper_farming());
-  SaveHyperWorth(run.hyper_bossing, saved.mutable_hyper_bossing());
+  saved.set_ability_measured(run.ability.measured);
+  saved.set_ability_power(run.ability.power);
+  SaveAim(run.ability.aim, saved.mutable_ability_aim());
+  saved.set_hyper_measured(run.hyper.measured);
+  saved.set_hyper_power(run.hyper.power);
+  SaveAim(run.hyper.aim, saved.mutable_hyper_aim());
+  SaveHyperWorth(run.hyper.farming, saved.mutable_hyper_farming());
+  SaveHyperWorth(run.hyper.bossing, saved.mutable_hyper_bossing());
   CheckpointLegion& legion = *saved.mutable_legion();
-  legion.set_measured(run.legion_measured);
-  legion.set_power(run.legion_power);
-  SaveAim(run.legion_aim, legion.mutable_aim());
+  legion.set_measured(run.legion.measured);
+  legion.set_power(run.legion.power);
+  SaveAim(run.legion.aim, legion.mutable_aim());
   legion.set_points(run.legion_points);
   legion.set_rank(run.legion_rank);
-  for (double rate : run.legion_farming.per_point) {
+  for (double rate : run.legion.farming.per_point) {
     legion.add_farming(rate);
   }
-  for (double rate : run.legion_bossing.per_point) {
+  for (double rate : run.legion.bossing.per_point) {
     legion.add_bossing(rate);
   }
   *legion.mutable_allocation() = run.state.character.legion();
@@ -320,24 +317,24 @@ void LoadRun(const SimCheckpoint& saved, Session& run, ClimbCursor* cursor) {
     fight.retry_at = saved_fight.retry_at();
     fight.power_at_last_try = saved_fight.power_at_last_try();
   }
-  run.ability_measured = saved.ability_measured();
-  run.ability_power = saved.ability_power();
-  run.ability_aim = LoadAim(saved.ability_aim());
-  run.hyper_measured = saved.hyper_measured();
-  run.hyper_power = saved.hyper_power();
-  run.hyper_aim = LoadAim(saved.hyper_aim());
-  LoadHyperWorth(saved.hyper_farming(), &run.hyper_farming);
-  LoadHyperWorth(saved.hyper_bossing(), &run.hyper_bossing);
+  run.ability.measured = saved.ability_measured();
+  run.ability.power = saved.ability_power();
+  run.ability.aim = LoadAim(saved.ability_aim());
+  run.hyper.measured = saved.hyper_measured();
+  run.hyper.power = saved.hyper_power();
+  run.hyper.aim = LoadAim(saved.hyper_aim());
+  LoadHyperWorth(saved.hyper_farming(), &run.hyper.farming);
+  LoadHyperWorth(saved.hyper_bossing(), &run.hyper.bossing);
   const CheckpointLegion& legion = saved.legion();
-  run.legion_measured = legion.measured();
-  run.legion_power = legion.power();
-  run.legion_aim = LoadAim(legion.aim());
+  run.legion.measured = legion.measured();
+  run.legion.power = legion.power();
+  run.legion.aim = LoadAim(legion.aim());
   run.legion_points = legion.points();
   run.legion_rank = legion.rank();
   for (int i = 0; i < LegionStat_ARRAYSIZE; ++i) {
-    run.legion_farming.per_point[i] =
+    run.legion.farming.per_point[i] =
         i < legion.farming_size() ? legion.farming(i) : 0.0;
-    run.legion_bossing.per_point[i] =
+    run.legion.bossing.per_point[i] =
         i < legion.bossing_size() ? legion.bossing(i) : 0.0;
   }
   run.state.character.set_legion(legion.allocation());
@@ -348,8 +345,8 @@ void LoadRun(const SimCheckpoint& saved, Session& run, ClimbCursor* cursor) {
   LoadRng(saved.world_rng(), &run.state.rng);
   LoadRng(saved.run_rng(), &run.rng);
   LoadClimb(saved.climb(), &run.climb);
-  run.farming_worth = run.climb.farming_worth;
-  run.bossing_worth = run.climb.bossing_worth;
+  run.ability.farming = run.climb.farming_worth;
+  run.ability.bossing = run.climb.bossing_worth;
   for (const CheckpointAlt& alt : saved.alts()) {
     const Job line = static_cast<Job>(alt.line());
     run.climb.alts.push_back({line, alt.level(), alt.at(), alt.seconds()});

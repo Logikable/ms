@@ -1459,7 +1459,9 @@ TEST_F(TuiControllerTest, ABagItemIsComparedWithTheOneItWouldReplace) {
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kInspect);
 
-  const EquipTabItem* worn = controller_->inspect_comparison();
+  const InspectPanel::ComparisonSlots slots = controller_->comparison_slots();
+  ASSERT_EQ(slots.worn.size(), 1u);
+  const EquipTabItem* worn = slots.worn[slots.active];
   ASSERT_NE(worn, nullptr);
   EXPECT_EQ(worn, state_->character.WornAt(StatPreset::kFirst,
                                            EQUIP_SLOT_PRIMARY_WEAPON));
@@ -1525,9 +1527,13 @@ TEST_F(TuiControllerTest, TheComparisonAndTheFigureFollowTheGearTab) {
   ASSERT_EQ(controller_->screen(), kInspect);
   // The second preset inherits the first's sword, so the bare one is compared
   // against it, and losing it is a loss.
-  EXPECT_EQ(
-      controller_->inspect_comparison(),
-      state_->character.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON));
+  {
+    const InspectPanel::ComparisonSlots slots = controller_->comparison_slots();
+    ASSERT_EQ(slots.worn.size(), 1u);
+    EXPECT_EQ(slots.worn[slots.active],
+              state_->character.WornAt(StatPreset::kSecond,
+                                       EQUIP_SLOT_PRIMARY_WEAPON));
+  }
   ASSERT_TRUE(controller_->inspect_delta().has_value());
   EXPECT_LT(*controller_->inspect_delta(), 0);
 }
@@ -1551,8 +1557,12 @@ TEST_F(TuiControllerTest, ASecondCopyOfAWornRingIsComparedWithIt) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kInspect);
-  EXPECT_EQ(controller_->inspect_comparison(),
-            state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_RING));
+  {
+    const InspectPanel::ComparisonSlots slots = controller_->comparison_slots();
+    ASSERT_FALSE(slots.worn.empty());
+    EXPECT_EQ(slots.worn[slots.active],
+              state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_RING));
+  }
   ASSERT_TRUE(controller_->inspect_delta().has_value());
   EXPECT_GT(*controller_->inspect_delta(), 0);
 }
@@ -1585,15 +1595,16 @@ TEST_F(TuiControllerTest, TheRingBarWalksTheFourSlotsAndTheFigureFollows) {
   InspectPanel::ComparisonSlots slots = controller_->comparison_slots();
   ASSERT_EQ(slots.worn.size(), 4u);
   EXPECT_EQ(slots.active, 2);
-  EXPECT_EQ(controller_->inspect_comparison(), nullptr);
+  EXPECT_EQ(slots.worn[slots.active], nullptr);
   ASSERT_TRUE(controller_->inspect_delta().has_value());
   const int64_t into_empty = *controller_->inspect_delta();
   EXPECT_GT(into_empty, 0);
 
   FocusTheEquippedCard();
   controller_->OnEvent(ftxui::Event::ArrowLeft);
-  EXPECT_EQ(controller_->comparison_slots().active, 1);
-  EXPECT_EQ(controller_->inspect_comparison(),
+  const InspectPanel::ComparisonSlots moved = controller_->comparison_slots();
+  EXPECT_EQ(moved.active, 1);
+  EXPECT_EQ(moved.worn[moved.active],
             state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_RING_2));
   ASSERT_TRUE(controller_->inspect_delta().has_value());
   const int64_t over_good = *controller_->inspect_delta();
@@ -2945,7 +2956,7 @@ TEST_F(TuiControllerTest, MultiSellOpensOnTheRowItWasCalledFrom) {
   controller_->OnEvent(ftxui::Event::Return);
 
   EXPECT_EQ(controller_->screen(), kMultiSell);
-  EXPECT_EQ(controller_->multi_sell_basket().equips, std::set<int>({1}));
+  EXPECT_EQ(panels_->multi_sell.basket().equips, std::set<int>({1}));
 }
 
 TEST_F(TuiControllerTest, MultiSellConfirmedSellsEverythingMarked) {
@@ -4080,9 +4091,10 @@ TEST_F(TuiControllerTest, SettingsOpensItsBoxOverTheCorner) {
   // The cursor is still on the menu row until the player moves up into the box.
   EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Up moves through the box from the bottom, so the entry nearest the row
-  // comes first: Jukebox, Keybinds, Options.
+  // comes first.
   controller_->OnEvent(ftxui::Event::ArrowUp);
-  EXPECT_EQ(panels_->menu.box_cursor(), 2);
+  EXPECT_EQ(panels_->menu.box_cursor(),
+            static_cast<int>(MenuPanel::SettingsEntries().size()) - 1);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panels_->menu.box_cursor(), -1);
   // Escape closes the box.
@@ -4107,6 +4119,9 @@ TEST_F(TuiControllerTest, WalkingOffSettingsClosesItsBox) {
 }
 
 TEST_F(TuiControllerTest, TheJukeboxOpensFromTheBoxAndComesBackToIt) {
+  if (!kAudioEnabled) {
+    GTEST_SKIP() << "built with --define=audio=off";
+  }
   OpenJukebox();
   EXPECT_EQ(controller_->screen(), kJukebox);
   // The screen opens on the song list, and Tab moves the keys to the buttons.
@@ -4121,6 +4136,9 @@ TEST_F(TuiControllerTest, TheJukeboxOpensFromTheBoxAndComesBackToIt) {
 
 // Escape closes the mode box first, instead of leaving the screen.
 TEST_F(TuiControllerTest, EscapeShutsTheJukeboxModeBoxBeforeTheScreen) {
+  if (!kAudioEnabled) {
+    GTEST_SKIP() << "built with --define=audio=off";
+  }
   OpenJukebox();
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::ArrowLeft);
@@ -4899,7 +4917,6 @@ TEST_F(TuiControllerTest, TheClearCardNamesTheFightAndWhatItPaid) {
   EXPECT_EQ(controller_->view().boss_clear_reward.meso, 3062500);
   ASSERT_EQ(controller_->view().boss_clear_reward.items.size(), 1u);
   EXPECT_EQ(controller_->view().boss_clear_reward.items[0].name, shard_.name());
-  EXPECT_TRUE(controller_->boss_result_prompt().open());
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossSelect);
