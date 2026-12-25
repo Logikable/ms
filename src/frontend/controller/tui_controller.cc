@@ -1159,9 +1159,11 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kSkillMenu:
       return OnSkillMenuEvent(event);
     case kSkillInspect:
-    case kAllStats:
     case kHyperStatInspect:
       return OnSkillInspectEvent(event);
+    case kAllStats:
+      return OnAllStatsEvent(event, panels_.all_stats.OnEvent(event),
+                             panels_.all_stats, kMain, /*from_inspect=*/false);
     case kStatInspect:
       if (IsBack(event) || IsForward(event)) {
         screen_ = stat_inspect_return_;
@@ -1354,7 +1356,9 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kPlayerItemInspect:
       return OnPlayerItemInspectEvent(event);
     case kPlayerAllStats:
-      return OnPlayerAllStatsEvent(event);
+      return OnAllStatsEvent(event, panels_.player_inspect.OnAllStatsEvent(event),
+                             panels_.player_inspect.all_stats(), kPlayerInspect,
+                             /*from_inspect=*/true);
     case kPartyConfirm:
       return OnPartyConfirmEvent(event);
     case kBossSelect:
@@ -3381,24 +3385,21 @@ void TuiController::OnPlayerInspectEvent(ftxui::Event event) {
   panels_.player_inspect.OnEvent(event);
 }
 
-void TuiController::OnPlayerAllStatsEvent(ftxui::Event event) {
-  // Left and Right belong to the member's Farm/Boss row, if they have one; the
-  // panel decides.
-  if (panels_.player_inspect.OnAllStatsEvent(event)) {
+void TuiController::OnAllStatsEvent(const ftxui::Event& event,
+                                    bool panel_handled,
+                                    const AllStatsPanel& sheet, Screen back,
+                                    bool from_inspect) {
+  if (panel_handled) {
     return;
   }
-  const AllStatsPanel& sheet = panels_.player_inspect.all_stats();
   if (IsForward(event) && sheet.selected_stat()) {
     OpenStatInspect(*sheet.selected_stat(), sheet.preset(), sheet.gear(),
-                    kPlayerAllStats);
-    card_from_inspect_ = true;
+                    screen_);
+    card_from_inspect_ = from_inspect;
     return;
   }
-  // Only a key that means leaving closes it. Everything else is swallowed: the
-  // ticker's redraw also arrives as an event, and a screen that closed on any
-  // unrecognised event was gone by the next frame.
   if (IsBack(event) || IsForward(event)) {
-    screen_ = kPlayerInspect;
+    screen_ = back;
   }
 }
 

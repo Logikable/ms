@@ -476,7 +476,9 @@ class TuiController {
   void OnPartySelectEvent(ftxui::Event event);
   void OnPartyMenuEvent(ftxui::Event event);
   void OnPlayerInspectEvent(ftxui::Event event);
-  void OnPlayerAllStatsEvent(ftxui::Event event);
+  void OnAllStatsEvent(const ftxui::Event& event, bool panel_handled,
+                       const AllStatsPanel& sheet, Screen back,
+                       bool from_inspect);
   // The character the open skill or Hyper Stat card is about; see
   // card_from_inspect_.
   const CharacterInstance& card_character() const;
