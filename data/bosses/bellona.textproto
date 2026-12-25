@@ -35,17 +35,11 @@ difficulties {
   phases {
     # The cursed sanctum (client map 410041300): the same floor.
     bgm: "Bellona-Phase2"
-    # Insane Mode (namu): the gauge fills in about 30s and empties in about
-    # 31; the user's 30s and 30s. She takes 30% more while it lasts. Her
-    # self-damage and the sigils are left out: no source gives a number.
     forms { seconds: 30 hp_bar: HP_BAR_COLOR_RED }
     forms { name: "Insane" seconds: 30 hp_bar: HP_BAR_COLOR_BLACK bgm: "Bellona-Phase2-Insane" }
     spawns {
       mob: "easy_berserk_bellona"
       spots { x: 4 y: 4 }
-      # She runs whenever she isn't attacking, on her 3s pattern cooldown
-      # (namu). The teleport behind a player and Merciless Charge's dash
-      # have no beat in any source: 8s is Lotus's, 20s the First Adversary's.
       walk {
         interval_ms: 3000
         range: RANGE_ROW_STEP
@@ -112,17 +106,11 @@ difficulties {
   phases {
     # Solatum's sanctum (client map 410042100): one flat floor.
     bgm: "Bellona-Phase1"
-    # Insane Mode (namu): the gauge fills in about 30s and empties in about
-    # 31; the user's 30s and 30s. She takes 30% more while it lasts. Her
-    # self-damage and the sigils are left out: no source gives a number.
     forms { seconds: 30 hp_bar: HP_BAR_COLOR_RED }
     forms { name: "Insane" seconds: 30 hp_bar: HP_BAR_COLOR_BLACK bgm: "Bellona-Phase1-Insane" }
     spawns {
       mob: "bellona"
       spots { x: 4 y: 4 }
-      # She runs whenever she isn't attacking, on her 3s pattern cooldown
-      # (namu). The teleport behind a player and Merciless Charge's dash
-      # have no beat in any source: 8s is Lotus's, 20s the First Adversary's.
       walk {
         interval_ms: 3000
         range: RANGE_ROW_STEP
@@ -142,17 +130,11 @@ difficulties {
   phases {
     # The cursed sanctum (client map 410042300): the same floor.
     bgm: "Bellona-Phase2"
-    # Insane Mode (namu): the gauge fills in about 30s and empties in about
-    # 31; the user's 30s and 30s. She takes 30% more while it lasts. Her
-    # self-damage and the sigils are left out: no source gives a number.
     forms { seconds: 30 hp_bar: HP_BAR_COLOR_RED }
     forms { name: "Insane" seconds: 30 hp_bar: HP_BAR_COLOR_BLACK bgm: "Bellona-Phase2-Insane" }
     spawns {
       mob: "berserk_bellona"
       spots { x: 4 y: 4 }
-      # She runs whenever she isn't attacking, on her 3s pattern cooldown
-      # (namu). The teleport behind a player and Merciless Charge's dash
-      # have no beat in any source: 8s is Lotus's, 20s the First Adversary's.
       walk {
         interval_ms: 3000
         range: RANGE_ROW_STEP
@@ -160,8 +142,6 @@ difficulties {
         teleport { interval_ms: 8000 }
         bounce { step_ms: 150 }
       }
-      # Rampage Pendulum: unhittable while she bounces about the dome. GMS
-      # gives no beat or length; 4s every minute is the user's.
       invulnerable { interval_ms: 60000 open_ms: 4000 }
       guard { damage_pct: 100 open_damage_pct: 130 form: "Insane" }
     }
@@ -175,7 +155,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 280
-  # GMS asks the same of both phases.
   sacred_power: 450
   # Five Intense Power Crystals at GMS's price (346,080,000), divided by seven
   # and rounded to the nearest 50k.
@@ -187,8 +166,6 @@ difficulties {
     item: "bellonas_soul_shard"
     per_kill: 1.0
   }
-  # Rate and pity are the user's (2026-12-19), as the other Eternal
-  # currencies'. GMS drops it on Normal and Hard only; Easy is the user's.
   drops {
     item: "enduring_vengeance"
     per_kill: 0.05
@@ -205,7 +182,6 @@ difficulties {
     per_kill: 0.0025
     pity: 20
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -222,19 +198,12 @@ difficulties {
 difficulties {
   name: "Hard"
   phases {
-    # Solatum's sanctum (client map 410042100): one flat floor.
     bgm: "Bellona-Phase1"
-    # Insane Mode (namu): the gauge fills in about 30s and empties in about
-    # 31; the user's 30s and 30s. She takes 30% more while it lasts. Her
-    # self-damage and the sigils are left out: no source gives a number.
     forms { seconds: 30 hp_bar: HP_BAR_COLOR_RED }
     forms { name: "Insane" seconds: 30 hp_bar: HP_BAR_COLOR_BLACK bgm: "Bellona-Phase1-Insane" }
     spawns {
       mob: "hard_bellona"
       spots { x: 4 y: 4 }
-      # She runs whenever she isn't attacking, on her 3s pattern cooldown
-      # (namu). The teleport behind a player and Merciless Charge's dash
-      # have no beat in any source: 8s is Lotus's, 20s the First Adversary's.
       walk {
         interval_ms: 3000
         range: RANGE_ROW_STEP
@@ -252,19 +221,12 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # The cursed sanctum (client map 410042300): the same floor.
     bgm: "Bellona-Phase2"
-    # Insane Mode (namu): the gauge fills in about 30s and empties in about
-    # 31; the user's 30s and 30s. She takes 30% more while it lasts. Her
-    # self-damage and the sigils are left out: no source gives a number.
     forms { seconds: 30 hp_bar: HP_BAR_COLOR_RED }
     forms { name: "Insane" seconds: 30 hp_bar: HP_BAR_COLOR_BLACK bgm: "Bellona-Phase2-Insane" }
     spawns {
       mob: "hard_berserk_bellona"
       spots { x: 4 y: 4 }
-      # She runs whenever she isn't attacking, on her 3s pattern cooldown
-      # (namu). The teleport behind a player and Merciless Charge's dash
-      # have no beat in any source: 8s is Lotus's, 20s the First Adversary's.
       walk {
         interval_ms: 3000
         range: RANGE_ROW_STEP
@@ -272,8 +234,6 @@ difficulties {
         teleport { interval_ms: 8000 }
         bounce { step_ms: 150 }
       }
-      # Rampage Pendulum: unhittable while she bounces about the dome. GMS
-      # gives no beat or length; 4s every minute is the user's.
       invulnerable { interval_ms: 60000 open_ms: 4000 }
       guard { damage_pct: 100 open_damage_pct: 130 form: "Insane" }
     }
@@ -287,7 +247,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 280
-  # GMS asks the same of both phases.
   sacred_power: 550
   # Five Intense Power Crystals at GMS's price (827,000,000),
   # divided by seven and rounded to the nearest 50k.
@@ -295,7 +254,6 @@ difficulties {
   sol_erda_energy: 620
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "bellonas_soul_shard"
     per_kill: 1.0
@@ -325,7 +283,6 @@ difficulties {
     per_kill: 0.0025
     pity: 20
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03

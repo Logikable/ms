@@ -114,11 +114,6 @@ difficulties {
 difficulties {
   name: "Normal"
   phases {
-    # Bountiful Bravery (client map 410020100): one flat floor, 1900px. His
-    # dashes (namu: 700px, or three of 500px, each pattern every 12s) are 3
-    # cells; the 8s teleport is the user's beat, since GMS's is set off by
-    # distance. Power Cycle (namu): 2.88s unhittable every 138s, from the
-    # phase's start.
     bgm: "Courage Unbreakable"
     spawns {
       mob: "adversarys_valor"
@@ -140,8 +135,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Truth in Wisdom (client map 410020300): the floor, and a ledge 350px up
-    # over each outer third with nothing over the middle, where he stands.
     bgm: "Wisdom Beyond Aspirations"
     spawns {
       mob: "adversarys_conviction"
@@ -161,8 +154,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Fated to be Legend (client map 410020500): phase 1's floor again. One
-    # triple dash every 20s and 3.80s of each Power Cycle unhittable (namu).
     bgm: "Voice of Verdict"
     spawns {
       mob: "first_adversary_phase_3"
@@ -196,7 +187,6 @@ difficulties {
     item: "first_adversarys_soul_shard"
     per_kill: 1.0
   }
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "echo_of_ancient_resolve"
     per_kill: 0.05
@@ -208,7 +198,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -225,11 +214,6 @@ difficulties {
 difficulties {
   name: "Hard"
   phases {
-    # Bountiful Bravery (client map 410020100): one flat floor, 1900px. His
-    # dashes (namu: 700px, or three of 500px, each pattern every 12s) are 3
-    # cells; the 8s teleport is the user's beat, since GMS's is set off by
-    # distance. Power Cycle (namu): 2.88s unhittable every 138s, from the
-    # phase's start.
     bgm: "Courage Unbreakable"
     spawns {
       mob: "hard_adversarys_valor"
@@ -251,8 +235,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Truth in Wisdom (client map 410020300): the floor, and a ledge 350px up
-    # over each outer third with nothing over the middle, where he stands.
     bgm: "Wisdom Beyond Aspirations"
     spawns {
       mob: "hard_adversarys_conviction"
@@ -272,8 +254,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Fated to be Legend (client map 410020500): phase 1's floor again. One
-    # triple dash every 20s and 3.80s of each Power Cycle unhittable (namu).
     bgm: "Voice of Verdict"
     spawns {
       mob: "hard_first_adversary_phase_3"
@@ -303,7 +283,6 @@ difficulties {
   sol_erda_energy: 450
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "first_adversarys_soul_shard"
     per_kill: 1.0
@@ -333,7 +312,6 @@ difficulties {
     per_kill: 0.0025
     pity: 20
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -350,11 +328,6 @@ difficulties {
 difficulties {
   name: "Extreme"
   phases {
-    # Bountiful Bravery (client map 410020100): one flat floor, 1900px. His
-    # dashes (namu: 700px, or three of 500px, each pattern every 12s) are 3
-    # cells; the 8s teleport is the user's beat, since GMS's is set off by
-    # distance. Power Cycle (namu): 2.88s unhittable every 138s, from the
-    # phase's start.
     bgm: "Courage Unbreakable"
     spawns {
       mob: "extreme_adversarys_valor"
@@ -376,8 +349,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Truth in Wisdom (client map 410020300): the floor, and a ledge 350px up
-    # over each outer third with nothing over the middle, where he stands.
     bgm: "Wisdom Beyond Aspirations"
     spawns {
       mob: "extreme_adversarys_conviction"
@@ -397,8 +368,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Fated to be Legend (client map 410020500): phase 1's floor again. One
-    # triple dash every 20s and 3.80s of each Power Cycle unhittable (namu).
     bgm: "Voice of Verdict"
     spawns {
       mob: "extreme_first_adversary_phase_3"
@@ -428,7 +397,6 @@ difficulties {
   sol_erda_energy: 750
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "first_adversarys_soul_shard"
     per_kill: 1.0
@@ -463,7 +431,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03

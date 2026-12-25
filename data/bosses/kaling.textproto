@@ -209,28 +209,19 @@ difficulties {
 difficulties {
   name: "Normal"
   phases {
-    # Three rooms side by side, nine columns each, one Peril alone in each:
-    # Summer of Lost Light (Taowu), Autumn of Lost Color (Hundun) and Spring
-    # of Lost Vitality (Qiongqi), client maps 410007180, 410007220 and 410007140.
-    # Taowu's room fills first: his shields cover the other two while he
-    # lives.
+    # Client maps 410007180, 410007220 and 410007140.
     bgm: "DestroyedFourSeasons"
     placement: ZONE_PLACEMENT_SPREAD
-    # GMS gives no number for crowding a Peril; half is the user's call.
     crowding { players: 3 damage_pct: 50 }
     spawns {
       mob: "taowu"
       zone: 1
       spots { x: 4 y: 4 }
-      # Teleports to a player (the beat is Kalos's 4s), and dashes on its 25s
-      # cooldown in the client.
       walk {
         interval_ms: 4000
         range: RANGE_ABOVE_PLAYER
         dash { interval_ms: 25000 cells: 4 step_ms: 120 }
       }
-      # GMS: every 45s while Taowu lives, Hundun and Qiongqi gain a white
-      # shield of 1% of their HP.
       shield {
         interval_ms: 45000
         percent: 1
@@ -242,20 +233,16 @@ difficulties {
       mob: "hundun"
       zone: 2
       spots { x: 13 y: 4 }
-      # His dash's 5.4s cooldown in the client; GMS dashes only from his dark
-      # cloud, which the user dropped.
       walk {
         interval_ms: 10000
         range: RANGE_ROW_STEP
         dash { interval_ms: 5400 cells: 4 step_ms: 120 }
       }
-      # Black Flame Amplification: invincible for 12s every minute.
       invulnerable { interval_ms: 60000 open_ms: 12000 }
     }
     spawns {
       mob: "qiongqi"
       zone: 3
-      # He flies; GMS's flights to another spot are left out.
       spots { x: 22 y: 1 }
     }
     player_spots { x: 4 y: 5 }
@@ -283,17 +270,14 @@ difficulties {
     player_spots { x: 20 y: 3 }
     player_spots { x: 24 y: 3 }
     player_spots { x: 26 y: 3 }
-    # Summer of Lost Light.
     zones {
       spots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
       room { x: 0 width: 9 }
     }
-    # Autumn of Lost Color.
     zones {
       spots: [11, 12, 13, 14, 15]
       room { x: 9 width: 9 }
     }
-    # Spring of Lost Vitality.
     zones {
       spots: [16, 17, 18, 19, 20, 21, 22, 23, 24]
       room { x: 18 width: 9 }
@@ -302,8 +286,7 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Winter of Lost Faith (client map 410007260): the floor, three low
-    # platforms and two high ones over their gaps, on even columns.
+    # Client map 410007260.
     bgm: "FadedWinter"
     spawns {
       mob: "kaling_phase_2"
@@ -326,11 +309,7 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Four Seasons of Death (client map 410007300): one floor in three zones, each
-    # Peril still over its own (GMS: Qiongqi left, Hundun centre, Taowu
-    # right), and Kaling on the top row over whoever she hunts. Only a zone's
-    # players reach its Peril; anyone reaches Kaling, who holds at each
-    # quarter until another Peril falls.
+    # Client map 410007300.
     bgm: "RuinationOfFourSeasons"
     placement: ZONE_PLACEMENT_PAIRS
     spawns {
@@ -358,14 +337,12 @@ difficulties {
       spots { x: 1 y: 3 }
       hp_bars: HP_BAR_COLOR_AMBER
     }
-    # Two spots to a zone, so a Peril never has more than a pair on it.
     player_spots { x: 3 y: 5 }
     player_spots { x: 5 y: 5 }
     player_spots { x: 6 y: 5 }
     player_spots { x: 8 y: 5 }
     player_spots { x: 0 y: 5 }
     player_spots { x: 2 y: 5 }
-    # Taowu's zone, then Hundun's, then Qiongqi's.
     zones { spots: [2, 3] }
     zones { spots: [0, 1] }
     zones { spots: [4, 5] }
@@ -374,7 +351,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 275
-  # GMS asks the same of every phase.
   sacred_power: 330
   # Five Intense Power Crystals at GMS's price (301,300,000), divided by seven
   # and rounded to the nearest 50k.
@@ -386,7 +362,6 @@ difficulties {
     item: "kalings_soul_shard"
     per_kill: 1.0
   }
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "ferocious_beast_entanglement_ring"
     per_kill: 0.05
@@ -398,7 +373,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -415,28 +389,18 @@ difficulties {
 difficulties {
   name: "Hard"
   phases {
-    # Three rooms side by side, nine columns each, one Peril alone in each:
-    # Summer of Lost Light (Taowu), Autumn of Lost Color (Hundun) and Spring
-    # of Lost Vitality (Qiongqi), client maps 410007180, 410007220 and 410007140.
-    # Taowu's room fills first: his shields cover the other two while he
-    # lives.
     bgm: "DestroyedFourSeasons"
     placement: ZONE_PLACEMENT_SPREAD
-    # GMS gives no number for crowding a Peril; half is the user's call.
     crowding { players: 3 damage_pct: 50 }
     spawns {
       mob: "hard_taowu"
       zone: 1
       spots { x: 4 y: 4 }
-      # Teleports to a player (the beat is Kalos's 4s), and dashes on its 25s
-      # cooldown in the client.
       walk {
         interval_ms: 4000
         range: RANGE_ABOVE_PLAYER
         dash { interval_ms: 25000 cells: 4 step_ms: 120 }
       }
-      # GMS: every 45s while Taowu lives, Hundun and Qiongqi gain a white
-      # shield of 1% of their HP.
       shield {
         interval_ms: 45000
         percent: 1
@@ -448,20 +412,16 @@ difficulties {
       mob: "hard_hundun"
       zone: 2
       spots { x: 13 y: 4 }
-      # His dash's 5.4s cooldown in the client; GMS dashes only from his dark
-      # cloud, which the user dropped.
       walk {
         interval_ms: 10000
         range: RANGE_ROW_STEP
         dash { interval_ms: 5400 cells: 4 step_ms: 120 }
       }
-      # Black Flame Amplification: invincible for 12s every minute.
       invulnerable { interval_ms: 60000 open_ms: 12000 }
     }
     spawns {
       mob: "hard_qiongqi"
       zone: 3
-      # He flies; GMS's flights to another spot are left out.
       spots { x: 22 y: 1 }
     }
     player_spots { x: 4 y: 5 }
@@ -489,17 +449,14 @@ difficulties {
     player_spots { x: 20 y: 3 }
     player_spots { x: 24 y: 3 }
     player_spots { x: 26 y: 3 }
-    # Summer of Lost Light.
     zones {
       spots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
       room { x: 0 width: 9 }
     }
-    # Autumn of Lost Color.
     zones {
       spots: [11, 12, 13, 14, 15]
       room { x: 9 width: 9 }
     }
-    # Spring of Lost Vitality.
     zones {
       spots: [16, 17, 18, 19, 20, 21, 22, 23, 24]
       room { x: 18 width: 9 }
@@ -508,8 +465,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Winter of Lost Faith (client map 410007260): the floor, three low
-    # platforms and two high ones over their gaps, on even columns.
     bgm: "FadedWinter"
     spawns {
       mob: "hard_kaling_phase_2"
@@ -532,11 +487,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Four Seasons of Death (client map 410007300): one floor in three zones, each
-    # Peril still over its own (GMS: Qiongqi left, Hundun centre, Taowu
-    # right), and Kaling on the top row over whoever she hunts. Only a zone's
-    # players reach its Peril; anyone reaches Kaling, who holds at each
-    # quarter until another Peril falls.
     bgm: "RuinationOfFourSeasons"
     placement: ZONE_PLACEMENT_PAIRS
     spawns {
@@ -564,14 +514,12 @@ difficulties {
       spots { x: 1 y: 3 }
       hp_bars: HP_BAR_COLOR_AMBER
     }
-    # Two spots to a zone, so a Peril never has more than a pair on it.
     player_spots { x: 3 y: 5 }
     player_spots { x: 5 y: 5 }
     player_spots { x: 6 y: 5 }
     player_spots { x: 8 y: 5 }
     player_spots { x: 0 y: 5 }
     player_spots { x: 2 y: 5 }
-    # Taowu's zone, then Hundun's, then Qiongqi's.
     zones { spots: [2, 3] }
     zones { spots: [0, 1] }
     zones { spots: [4, 5] }
@@ -580,7 +528,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 275
-  # GMS asks the same of every phase.
   sacred_power: 350
   # Five Intense Power Crystals at GMS's price (598,000,000),
   # divided by seven and rounded to the nearest 50k.
@@ -588,7 +535,6 @@ difficulties {
   sol_erda_energy: 500
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "kalings_soul_shard"
     per_kill: 1.0
@@ -613,7 +559,6 @@ difficulties {
     per_kill: 0.0025
     pity: 20
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03
@@ -630,28 +575,18 @@ difficulties {
 difficulties {
   name: "Extreme"
   phases {
-    # Three rooms side by side, nine columns each, one Peril alone in each:
-    # Summer of Lost Light (Taowu), Autumn of Lost Color (Hundun) and Spring
-    # of Lost Vitality (Qiongqi), client maps 410007180, 410007220 and 410007140.
-    # Taowu's room fills first: his shields cover the other two while he
-    # lives.
     bgm: "DestroyedFourSeasons"
     placement: ZONE_PLACEMENT_SPREAD
-    # GMS gives no number for crowding a Peril; half is the user's call.
     crowding { players: 3 damage_pct: 50 }
     spawns {
       mob: "extreme_taowu"
       zone: 1
       spots { x: 4 y: 4 }
-      # Teleports to a player (the beat is Kalos's 4s), and dashes on its 25s
-      # cooldown in the client.
       walk {
         interval_ms: 4000
         range: RANGE_ABOVE_PLAYER
         dash { interval_ms: 25000 cells: 4 step_ms: 120 }
       }
-      # GMS: every 45s while Taowu lives, Hundun and Qiongqi gain a white
-      # shield of 1% of their HP.
       shield {
         interval_ms: 45000
         percent: 1
@@ -663,20 +598,16 @@ difficulties {
       mob: "extreme_hundun"
       zone: 2
       spots { x: 13 y: 4 }
-      # His dash's 5.4s cooldown in the client; GMS dashes only from his dark
-      # cloud, which the user dropped.
       walk {
         interval_ms: 10000
         range: RANGE_ROW_STEP
         dash { interval_ms: 5400 cells: 4 step_ms: 120 }
       }
-      # Black Flame Amplification: invincible for 12s every minute.
       invulnerable { interval_ms: 60000 open_ms: 12000 }
     }
     spawns {
       mob: "extreme_qiongqi"
       zone: 3
-      # He flies; GMS's flights to another spot are left out.
       spots { x: 22 y: 1 }
     }
     player_spots { x: 4 y: 5 }
@@ -704,17 +635,14 @@ difficulties {
     player_spots { x: 20 y: 3 }
     player_spots { x: 24 y: 3 }
     player_spots { x: 26 y: 3 }
-    # Summer of Lost Light.
     zones {
       spots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
       room { x: 0 width: 9 }
     }
-    # Autumn of Lost Color.
     zones {
       spots: [11, 12, 13, 14, 15]
       room { x: 9 width: 9 }
     }
-    # Spring of Lost Vitality.
     zones {
       spots: [16, 17, 18, 19, 20, 21, 22, 23, 24]
       room { x: 18 width: 9 }
@@ -723,8 +651,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Winter of Lost Faith (client map 410007260): the floor, three low
-    # platforms and two high ones over their gaps, on even columns.
     bgm: "FadedWinter"
     spawns {
       mob: "extreme_kaling_phase_2"
@@ -747,11 +673,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Four Seasons of Death (client map 410007300): one floor in three zones, each
-    # Peril still over its own (GMS: Qiongqi left, Hundun centre, Taowu
-    # right), and Kaling on the top row over whoever she hunts. Only a zone's
-    # players reach its Peril; anyone reaches Kaling, who holds at each
-    # quarter until another Peril falls.
     bgm: "RuinationOfFourSeasons"
     placement: ZONE_PLACEMENT_PAIRS
     spawns {
@@ -779,14 +700,12 @@ difficulties {
       spots { x: 1 y: 3 }
       hp_bars: HP_BAR_COLOR_AMBER
     }
-    # Two spots to a zone, so a Peril never has more than a pair on it.
     player_spots { x: 3 y: 5 }
     player_spots { x: 5 y: 5 }
     player_spots { x: 6 y: 5 }
     player_spots { x: 8 y: 5 }
     player_spots { x: 0 y: 5 }
     player_spots { x: 2 y: 5 }
-    # Taowu's zone, then Hundun's, then Qiongqi's.
     zones { spots: [2, 3] }
     zones { spots: [0, 1] }
     zones { spots: [4, 5] }
@@ -795,7 +714,6 @@ difficulties {
   }
   time_limit_seconds: 1200
   unlock_level: 275
-  # GMS asks the same of every phase.
   sacred_power: 480
   # Five Intense Power Crystals at GMS's price (1,205,200,000),
   # divided by seven and rounded to the nearest 50k.
@@ -803,7 +721,6 @@ difficulties {
   sol_erda_energy: 800
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     item: "kalings_soul_shard"
     per_kill: 1.0
@@ -833,7 +750,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03

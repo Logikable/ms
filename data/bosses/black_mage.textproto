@@ -173,12 +173,6 @@ difficulties {
   # Its shields are namu's 42T, 42T,
   # 60T and 52T.
   phases {
-    # Temple of Darkness (client map 450013100): one flat floor, 4520px, so a
-    # column is ~500px. The knights start 700px either side of the player
-    # (namu); 2 and 6 is the user's spacing. Neither the rush nor the dive has
-    # a published interval, nor a cooldown in the client (Mob 8880500/1): 30s
-    # each is the user's. A Shrieking Wall every 40s sends both home and
-    # shields them for 15s (namu).
     bgm: "TempleOfDarkness"
     spawns {
       mob: "extreme_aeonian_rise"
@@ -224,9 +218,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Throne of Darkness (client map 450013300): one flat floor, 2000px. He
-    # stands at his throne; Red Lightning every 70s shields him for 30s
-    # (namu).
     bgm: "ThroneOfDarkness"
     spawns {
       mob: "extreme_black_mage_phase_2"
@@ -248,10 +239,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # The In-Between (client map 450013500): the floor and six ledges, put on
-    # the nearest even column; the one 175px up under him is left out, as it
-    # would sit on his row. He walks slowly after his target; the Power of
-    # Creation and Destruction every 65s shields him until broken (namu).
     bgm: "WorldHorizon"
     spawns {
       mob: "extreme_black_mage_phase_3"
@@ -273,9 +260,6 @@ difficulties {
     arena_height: 6
   }
   phases {
-    # Beyond Existence (client map 450013700): one flat floor, 1640px, all
-    # black and white. He holds the centre; the pillars every 30s shield him
-    # until broken (namu).
     bgm: "LostSpace"
     white_arena: true
     spawns {
@@ -302,7 +286,6 @@ difficulties {
   sol_erda_energy: 600
   # GMS lists no EXP on the body.
   exp: 0
-  # Rate and pity are the user's, the same at every difficulty.
   drops {
     equip: "genesis_badge"
     per_kill: 0.005
@@ -326,7 +309,6 @@ difficulties {
     per_kill: 0.005
     pity: 15
   }
-  # The scroll rates are the user's (2026-11-25); GMS publishes none.
   drops {
     item: "premium_scroll_for_accessory"
     per_kill: 0.03

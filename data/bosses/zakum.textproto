@@ -54,8 +54,6 @@ difficulties {
 }
 difficulties {
   name: "Chaos"
-  # GMS's arms are optional since 2015: the body takes hits from the start,
-  # beside the arms, which leave at 20%.
   phases {
     bgm: "WelcomeToTheHell"
     spawns {
@@ -89,7 +87,6 @@ difficulties {
   meso: 11550000
   # GMS pays no EXP for Chaos Zakum, for the arms or the body.
   exp: 0
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     equip: "aquatic_letter_eye_accessory"
     per_kill: 0.01

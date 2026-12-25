@@ -149,7 +149,6 @@ difficulties {
   sol_erda_energy: 50
   # GMS lists no EXP on any of the three bodies.
   exp: 0
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "absolab_coin"
     per_kill: 0.05
@@ -251,7 +250,6 @@ difficulties {
   sol_erda_energy: 280
   # GMS lists no EXP on any of the three bodies.
   exp: 0
-  # Rate and pity are the user's (2026-11-24), the same at every difficulty.
   drops {
     item: "absolab_coin"
     per_kill: 0.05
