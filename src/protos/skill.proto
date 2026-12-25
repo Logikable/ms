@@ -1662,14 +1662,9 @@ enum GuildSkill {
 // because skills are only shared between jobs at the same advancement stage.
 message SkillPlacement {
   JobAdvancement job_advancement = 1;
-  // The skill's position on the book's page, counting from 1. This is GMS's
-  // order, taken from the wiki's skill list for the job, so a player who knows
-  // the class finds skills where they expect. Unique within a book; never
-  // compared across books.
-  //
-  // This is the only ordering. What a skill does has no effect on where it is
-  // listed (attacks aren't grouped above passives), because GMS doesn't sort
-  // that way and a second rule would only conflict with this one.
+  // The skill's position on the book's page, counting from 1, in the order the
+  // user listed the book's skills. Unique within a book, never compared across
+  // books, and the only ordering there is.
   int32 skill_order = 2;
 }
 

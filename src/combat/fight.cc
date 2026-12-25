@@ -410,7 +410,9 @@ void CombatSim::Hurt(QueuedMob& mob, double damage) {
   }
   view_.damage_this_step += damage;
   damage_dealt_ += damage;
-  if (attributing_ >= 0) {
+  // A burn outlives the attack that lit it: a skill reset can shorten the list
+  // while it ticks.
+  if (attributing_ >= 0 && attributing_ < static_cast<int>(by_attack_.size())) {
     AttackTally& tally = by_attack_[attributing_];
     tally.damage += damage;
     // Part of the attack's total, not separate from it: the reader wants the

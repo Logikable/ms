@@ -854,8 +854,7 @@ TEST_F(BossDataTest, EveryJumpLandsInsideItsArenaBeforeTheNextIsDue) {
                          "only one that jumps";
 }
 
-// Every boss names a page, and every page fits the grid. Page 2 keeps its last
-// row for the Black Mage, who isn't built yet.
+// Every boss names a page, and every page fits the grid.
 TEST_F(BossDataTest, EveryPageFitsTheGrid) {
   std::map<int, int> fights;
   for (const std::pair<const std::string, Boss>& entry : LoadBosses()) {

@@ -211,7 +211,7 @@ TEST(PhaseRulesTest, AGuardOwesOneStrikePerHpMark) {
 // What the fight is told so a burst can wait: before the first opening, while
 // open, and after.
 TEST(PhaseRulesTest, AGuardSaysWhenItNextOpens) {
-  const SpawnGuard& guard = GuardedPhase().spawns(0).guard();
+  const SpawnGuard guard = GuardedPhase().spawns(0).guard();
   GuardTimes before = GuardTimesAt(guard, GuardState(), 40.0);
   EXPECT_DOUBLE_EQ(before.cut, 0.1);
   EXPECT_DOUBLE_EQ(before.open_left, 0.0);

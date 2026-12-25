@@ -409,3 +409,17 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "loadout_swap_test",
+    size = "small",
+    srcs = ["loadout_swap_test.cc"],
+    deps = [
+        ":sim_jobs",
+        ":sim_world",
+        "//src:game_state",
+        "//src/combat:encounter",
+        "//src/combat:fight",
+        "@googletest//:gtest_main",
+    ],
+)
