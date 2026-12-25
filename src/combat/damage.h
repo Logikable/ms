@@ -115,9 +115,9 @@ double BaseMastery(Job job);
 bool DealsDamage(SkillKind kind);
 
 // Every field at `level`: base + per_level * (level - 1), over the whole
-// message. Use this rather than computing fields one by one; it covers every
-// field, so new ones need no changes here. Bools have no per-level value, so
-// one set on either side stays set.
+// message. Bools have no per-level value, so one set on either side stays set.
+// EffectAtTest.CoversEverySkillEffectField checks every field in SkillEffect's
+// descriptor so a new field cannot be missed silently.
 SkillEffect EffectAt(const SkillEffect& base, const SkillEffect& per_level,
                      int level);
 

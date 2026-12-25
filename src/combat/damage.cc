@@ -5,7 +5,6 @@
 #include <limits>
 #include <map>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "src/character/job_branch.h"
@@ -264,47 +263,135 @@ int WholeValue(double value) {
   return static_cast<int>(std::floor(value + kLadderEpsilon));
 }
 
+namespace {
+
+// Adds `delta * steps` into `at` for every field of SkillEffect, split into two
+// helpers to keep functions short and walk fields in Impl_ memory order.
+// EffectAtTest.CoversEverySkillEffectField checks every descriptor field.
+#define MS_ADD_SKILL_EFFECT_FIELD(field)            \
+  if (const double step = delta.field(); step != 0.0) { \
+    at.set_##field(at.field() + step * steps);      \
+  }
+
+void AddEffectScaledCore(const SkillEffect& delta, double steps,
+                         SkillEffect& at) {
+  MS_ADD_SKILL_EFFECT_FIELD(str);
+  MS_ADD_SKILL_EFFECT_FIELD(dex);
+  MS_ADD_SKILL_EFFECT_FIELD(int_);
+  MS_ADD_SKILL_EFFECT_FIELD(luk);
+  MS_ADD_SKILL_EFFECT_FIELD(max_hp_per_level);
+  MS_ADD_SKILL_EFFECT_FIELD(max_hp_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(max_mp_per_level);
+  MS_ADD_SKILL_EFFECT_FIELD(max_mp_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(attack);
+  MS_ADD_SKILL_EFFECT_FIELD(magic_attack);
+  MS_ADD_SKILL_EFFECT_FIELD(skill_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(crit_rate);
+  MS_ADD_SKILL_EFFECT_FIELD(crit_dmg);
+  MS_ADD_SKILL_EFFECT_FIELD(attack_speed);
+  MS_ADD_SKILL_EFFECT_FIELD(mastery);
+  MS_ADD_SKILL_EFFECT_FIELD(damage_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_attack_chance);
+  MS_ADD_SKILL_EFFECT_FIELD(final_attack_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(def);
+  MS_ADD_SKILL_EFFECT_FIELD(damage_taken_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(dodge_chance);
+  MS_ADD_SKILL_EFFECT_FIELD(ied_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(attack_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(max_hp);
+  MS_ADD_SKILL_EFFECT_FIELD(max_mp);
+  MS_ADD_SKILL_EFFECT_FIELD(boss_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(normal_skill_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(ap_stat_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(normal_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(crit_dmg_per_crit_rate);
+  MS_ADD_SKILL_EFFECT_FIELD(final_attack_lines);
+  MS_ADD_SKILL_EFFECT_FIELD(bonus_attack_lines);
+  MS_ADD_SKILL_EFFECT_FIELD(hp_recover_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(heal_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(lead_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(mirror_line_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(skill_level_bonus);
+  MS_ADD_SKILL_EFFECT_FIELD(buff_duration_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(regen_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(regen_interval_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(regen_int_step);
+  MS_ADD_SKILL_EFFECT_FIELD(exp_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(meso_pct);
+}
+
+void AddEffectScaledExtra(const SkillEffect& delta, double steps,
+                          SkillEffect& at) {
+  MS_ADD_SKILL_EFFECT_FIELD(item_drop_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(def_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(status_resistance);
+  MS_ADD_SKILL_EFFECT_FIELD(elemental_resistance);
+  MS_ADD_SKILL_EFFECT_FIELD(regen_hp);
+  MS_ADD_SKILL_EFFECT_FIELD(enemy_attack_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_when_afflicted);
+  MS_ADD_SKILL_EFFECT_FIELD(uncapped_attack_speed);
+  MS_ADD_SKILL_EFFECT_FIELD(ap_stat_bonus_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_attack_chance_cut);
+  MS_ADD_SKILL_EFFECT_FIELD(ier_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(emergency_heal_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(emergency_heal_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(emergency_heal_hp_threshold);
+  MS_ADD_SKILL_EFFECT_FIELD(emergency_heal_cooldown_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(arcane_force);
+  MS_ADD_SKILL_EFFECT_FIELD(attack_per_combo_orb);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_per_combo_orb);
+  MS_ADD_SKILL_EFFECT_FIELD(damage_to_mp_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(damage_reflect_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(meso_drop_chance);
+  MS_ADD_SKILL_EFFECT_FIELD(meso_drop_cut);
+  MS_ADD_SKILL_EFFECT_FIELD(meso_hit_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(revive_cooldown_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(crit_dmg_per_freeze_stack);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_per_freeze_stack);
+  MS_ADD_SKILL_EFFECT_FIELD(revive_cooldown_cut_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(boss_pct_per_combo_orb);
+  MS_ADD_SKILL_EFFECT_FIELD(def_per_combo_orb);
+  MS_ADD_SKILL_EFFECT_FIELD(freeze_stack_cap_bonus);
+  MS_ADD_SKILL_EFFECT_FIELD(magic_attack_per_freeze_stack);
+  MS_ADD_SKILL_EFFECT_FIELD(ied_pct_per_freeze_stack);
+  MS_ADD_SKILL_EFFECT_FIELD(scar_chance);
+  MS_ADD_SKILL_EFFECT_FIELD(scar_seconds);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_when_scarred);
+  MS_ADD_SKILL_EFFECT_FIELD(enemy_attack_pct_when_scarred);
+  MS_ADD_SKILL_EFFECT_FIELD(max_hp_damage_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_per_dot);
+  MS_ADD_SKILL_EFFECT_FIELD(combo_orb_gain_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_combo_orbs);
+  MS_ADD_SKILL_EFFECT_FIELD(stat_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(final_attack_extra_pct);
+  if (delta.enemy_attack_reaches_boss()) {
+    at.set_enemy_attack_reaches_boss(true);
+  }
+  if (delta.cures_conditions()) {
+    at.set_cures_conditions(true);
+  }
+}
+
+#undef MS_ADD_SKILL_EFFECT_FIELD
+
+void AddEffectScaled(const SkillEffect& delta, double steps, SkillEffect& at) {
+  if (&delta == &SkillEffect::default_instance()) {
+    return;
+  }
+  AddEffectScaledCore(delta, steps, at);
+  AddEffectScaledExtra(delta, steps, at);
+}
+
+}  // namespace
+
 SkillEffect EffectAt(const SkillEffect& base, const SkillEffect& per_level,
                      int level) {
   SkillEffect at = base;
   if (level <= 1) {
     return at;
   }
-  // Only the fields per_level sets: most skills scale one or two of the ninety,
-  // and the rest keep `base`'s value. Listing them by reflection was a tenth
-  // of a sweep, so each distinct message's list is kept, keyed by its bytes
-  // rather than its address, which a temporary would reuse.
-  struct Listed {
-    bool done = false;
-    std::vector<const google::protobuf::FieldDescriptor*> fields;
-  };
-  thread_local std::unordered_map<std::string, Listed> listed;
-  const google::protobuf::Reflection* reflect = per_level.GetReflection();
-  // Serialize a stack copy: SerializeAsString() writes protobuf's mutable
-  // _cached_size_, which races when threads share one skill catalog.
-  SkillEffect copy = per_level;
-  Listed& entry = listed[copy.SerializeAsString()];
-  if (!entry.done) {
-    reflect->ListFields(per_level, &entry.fields);
-    entry.done = true;
-  }
-  const std::vector<const google::protobuf::FieldDescriptor*>& climbing =
-      entry.fields;
-  for (const google::protobuf::FieldDescriptor* field : climbing) {
-    switch (field->cpp_type()) {
-      case google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE:
-        reflect->SetDouble(
-            &at, field,
-            reflect->GetDouble(base, field) +
-                reflect->GetDouble(per_level, field) * (level - 1));
-        break;
-      case google::protobuf::FieldDescriptor::CPPTYPE_BOOL:
-        reflect->SetBool(&at, field, true);
-        break;
-      default:
-        break;
-    }
-  }
+  AddEffectScaled(per_level, level - 1, at);
   return at;
 }
 
@@ -312,7 +399,7 @@ SkillEffect SkillEffectAt(const Skill& skill, int level) {
   SkillEffect at = EffectAt(skill.base(), skill.per_level(), level);
   for (const SkillStep& step : skill.step()) {
     if (level >= step.from_level()) {
-      at = EffectAt(at, step.base(), 2);
+      AddEffectScaled(step.base(), 1.0, at);
     }
   }
   return at;
@@ -322,7 +409,7 @@ SkillEffect PassiveEffectAt(const Skill& skill, int level) {
   SkillEffect at = EffectAt(skill.passive(), skill.passive_per_level(), level);
   for (const SkillStep& step : skill.step()) {
     if (level >= step.from_level()) {
-      at = EffectAt(at, step.passive(), 2);
+      AddEffectScaled(step.passive(), 1.0, at);
     }
   }
   return at;
@@ -332,8 +419,7 @@ SkillEffect BuffEffectAt(const Buff& buff, int level) {
   SkillEffect at = EffectAt(buff.base(), buff.per_level(), level);
   for (const BuffStep& step : buff.step()) {
     if (level >= step.from_level()) {
-      // Level 2 of a one-step ladder is its base plus the step.
-      at = EffectAt(at, step.base(), 2);
+      AddEffectScaled(step.base(), 1.0, at);
     }
   }
   return at;
@@ -343,7 +429,7 @@ SkillEffect OpeningEffectAt(const BuffOpening& opening, int level) {
   SkillEffect at = opening.base();
   for (const BuffStep& step : opening.step()) {
     if (level >= step.from_level()) {
-      at = EffectAt(at, step.base(), 2);
+      AddEffectScaled(step.base(), 1.0, at);
     }
   }
   return at;
@@ -353,7 +439,7 @@ SkillEffect BoostEffectAt(const SkillBoost& boost, int level) {
   SkillEffect at = EffectAt(boost.effect(), boost.effect_per_level(), level);
   for (const BoostStep& step : boost.step()) {
     if (level >= step.from_level()) {
-      at = EffectAt(at, step.effect(), 2);
+      AddEffectScaled(step.effect(), 1.0, at);
     }
   }
   return at;
