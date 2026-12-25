@@ -95,12 +95,22 @@ std::string CombatPowerText(int64_t power,
                             PowerDisplay display = POWER_DISPLAY_CUSTOM_CP);
 
 // The number `reader`'s Power Display option stands for `character`. `reader`
-// is the account looking, which need not own `character`.
+// is the account looking, which need not own `character`. Only our own number
+// follows `preset` and `gear`: GMS CP and HEXA Converted measure bossing, so
+// they always read the whole Boss loadout.
 int64_t ShownCombatPower(const AccountInstance& reader,
                          const CharacterInstance& character,
                          const std::map<std::string, Skill>& skills,
                          Activity preset = Activity::kFarming,
                          std::optional<StatPreset> gear = std::nullopt);
+
+// `character`'s number wearing gear preset `gear`, for pricing a change to
+// that gear. GMS CP and HEXA Converted read everything else from the Boss
+// loadout.
+int64_t CombatPowerWearing(PowerDisplay display,
+                           const CharacterInstance& character,
+                           const std::map<std::string, Skill>& skills,
+                           StatPreset gear);
 
 }  // namespace ms
 

@@ -287,11 +287,30 @@ int64_t ShownCombatPower(const AccountInstance& reader,
                          Activity preset, std::optional<StatPreset> gear) {
   switch (reader.power_display()) {
     case POWER_DISPLAY_GMS_CP:
-      return GmsCharacterCombatPower(character, skills, preset, gear);
+      return GmsCharacterCombatPower(character, skills, Activity::kBossing);
     case POWER_DISPLAY_HEXA_CONVERTED:
-      return HexaConverted(character, skills, preset, gear);
+      return HexaConverted(character, skills);
     default:
       return CharacterCombatPower(character, skills, preset, gear);
+  }
+}
+
+int64_t CombatPowerWearing(PowerDisplay display,
+                           const CharacterInstance& character,
+                           const std::map<std::string, Skill>& skills,
+                           StatPreset gear) {
+  switch (display) {
+    case POWER_DISPLAY_GMS_CP:
+      return GmsCharacterCombatPower(character, skills, Activity::kBossing,
+                                     gear);
+    case POWER_DISPLAY_HEXA_CONVERTED:
+      return HexaConverted(character, skills, gear);
+    default:
+      // The third preset belongs to no activity and is treated like the first.
+      return CharacterCombatPower(
+          character, skills,
+          gear == StatPreset::kSecond ? Activity::kBossing : Activity::kFarming,
+          gear);
   }
 }
 

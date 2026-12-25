@@ -92,10 +92,6 @@ class InspectPanel {
   // which suits a screen showing an item the player isn't comparing, and is
   // what the Equipped card beside it always gets.
   void SetCombatPowerDelta(std::optional<int64_t> delta);
-  // What that number is called. Kept across items, unlike the number.
-  void SetDeltaLabel(const std::string& label) {
-    delta_label_ = label;
-  }
   // Tells the panel which sets exist and how many pieces of each are worn. If
   // unset, an item is described alone and no set card appears, which suits
   // tests with no sets.
@@ -237,7 +233,6 @@ class InspectPanel {
   const EquipTabItem* item_ = nullptr;
   ComparisonSlots compare_;
   std::optional<int64_t> delta_;
-  std::string delta_label_ = "Combat Power";
   const ItemPrototype* stackable_ = nullptr;
   const CharacterInstance* character_ = nullptr;
   StatPreset gear_ = StatPreset::kFirst;

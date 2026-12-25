@@ -204,8 +204,8 @@ ftxui::Element FlamePanel::RenderChoice() const {
   body.push_back(CenteredRow(prompt_.KeepButtons(after_.has_value())));
   body.push_back(TitledSeparator(" After ", kTheme));
   AppendLineRows(body, after_.has_value() ? *after_ : empty, proto, widths);
-  body.push_back(CombatPowerDeltaRow(after_.has_value() ? delta_ : std::nullopt,
-                                     power_label_));
+  body.push_back(
+      CombatPowerDeltaRow(after_.has_value() ? delta_ : std::nullopt));
   body.push_back(ThemedSeparator());
   body.push_back(PriceBlock(meso_, Cost(), Affordable()));
   return DialogWindow(" " + FlameName(selected_flame()) + " ", std::move(body),
@@ -223,7 +223,7 @@ ftxui::Element FlamePanel::RenderConfirm() const {
   if (item_ != nullptr) {
     AppendLineRows(body, ItemLines(), item_->prototype(),
                    MeasureLines(item_->prototype(), ItemLines()));
-    AppendRunningCombatPower(body, running_, power_label_);
+    AppendRunningCombatPower(body, running_);
   }
   body.push_back(ThemedSeparator());
   body.push_back(PriceBlock(meso_, Cost(), Affordable()));

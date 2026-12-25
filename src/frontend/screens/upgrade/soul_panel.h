@@ -61,10 +61,6 @@ class SoulPanel {
   void SetRunningCombatPower(RunningCombatPower power) {
     running_ = power;
   }
-  // What the shown power is called: "CP" or "HEXA".
-  void SetPowerLabel(const std::string& label) {
-    power_label_ = label;
-  }
   // The weapon's soul when the question opened, while it is open, and whether
   // a roll has been bought since.
   const Soul* opened_with() const;
@@ -87,7 +83,6 @@ class SoulPanel {
   // The shard the question was opened for and its balance now.
   std::optional<Row> asked_;
   RunningCombatPower running_;
-  std::string power_label_ = "CP";
   // See opened_with.
   std::optional<Soul> opened_with_;
   bool rolled_ = false;

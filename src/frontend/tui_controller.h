@@ -813,7 +813,8 @@ class TuiController {
                                      const EquipInstance& rolled) const;
   RunningCombatPower RunningFrom(const EquipInstance& start,
                                  const EquipInstance& now, bool rolled) const;
-  // `character`'s shown combat power at gear preset `gear`.
+  // `character`'s combat power at gear preset `gear`, as gear upgrades show
+  // it: GMS CP while the option is HEXA Converted.
   int64_t PowerAt(const CharacterInstance& character, StatPreset gear) const;
   // Moves focus off a panel that isn't shown. The game starts focused on the
   // equipped panel, which a level 1 character doesn't have yet.

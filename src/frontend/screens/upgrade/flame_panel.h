@@ -37,10 +37,6 @@ class FlamePanel {
   void SetRunningCombatPower(RunningCombatPower power) {
     running_ = power;
   }
-  // What the shown power is called: "CP" or "HEXA".
-  void SetPowerLabel(const std::string& label) {
-    power_label_ = label;
-  }
   // Cursor on the first flame, question closed. Call when the screen opens.
   void Reset();
   // The shelf. `focused` highlights the title; it is off while the item card
@@ -83,7 +79,6 @@ class FlamePanel {
   std::optional<FlameLines> after_;
   std::optional<int64_t> delta_;
   RunningCombatPower running_;
-  std::string power_label_ = "CP";
   // See opened_with.
   std::optional<FlameLines> opened_with_;
   bool rolled_ = false;

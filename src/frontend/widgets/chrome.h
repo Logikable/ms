@@ -328,7 +328,7 @@ struct RunningCombatPower {
   std::optional<int64_t> delta;
 };
 // "Start CP" over "CP Δ", a dash for either that is empty. `label` is what
-// the number is called; see PowerLabel.
+// the number is called.
 void AppendRunningCombatPower(std::vector<ftxui::Element>& rows,
                               const RunningCombatPower& power,
                               const std::string& label = "CP");

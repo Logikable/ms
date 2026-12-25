@@ -2715,6 +2715,27 @@ TEST_F(TuiControllerTest, RedCubeDeltaIsEverythingRolledSinceOpening) {
       << "closing forgets it";
 }
 
+// Gear is priced in GMS CP while the option shows HEXA Converted.
+TEST_F(TuiControllerTest, GearDeltasReadGmsCpUnderHexa) {
+  LevelTo(UnlockLevel(Feature::kPotential));
+  sword_.mutable_base_stats()->set_attack(100);
+  PickUpScrolledSword();
+  state_->character.Equip(0);
+  RenderEquipPanel();
+  state_->account.SetPowerDisplay(POWER_DISPLAY_HEXA_CONVERTED);
+  controller_->OpenEquipMenu();
+  WalkGearMenuTo(kGearMenuCube);
+  controller_->OnEvent(ftxui::Event::Return);  // the screen
+  controller_->OnEvent(ftxui::Event::Return);  // the question
+  const int64_t gms =
+      CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
+                         state_->skills, StatPreset::kFirst);
+  ASSERT_NE(gms,
+            CombatPowerWearing(POWER_DISPLAY_HEXA_CONVERTED, state_->character,
+                               state_->skills, StatPreset::kFirst));
+  EXPECT_EQ(controller_->cube_running().start, gms);
+}
+
 // Black rolls into After and charges, and the item changes only on Keep ↓.
 TEST_F(TuiControllerTest, BlackFlamesChangeNothingUntilKept) {
   LevelTo(UnlockLevel(Feature::kFlame));

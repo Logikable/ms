@@ -265,8 +265,8 @@ ftxui::Element CubePanel::RenderChoice(ftxui::Color accent) const {
   body.push_back(CenteredRow(prompt_.KeepButtons(after_.has_value())));
   body.push_back(TitledSeparator(" After ", accent));
   AppendLineRows(body, after, level, widths);
-  body.push_back(CombatPowerDeltaRow(after_.has_value() ? delta_ : std::nullopt,
-                                     power_label_));
+  body.push_back(
+      CombatPowerDeltaRow(after_.has_value() ? delta_ : std::nullopt));
   body.push_back(AccentSeparator(accent));
   body.push_back(PriceBlock(meso_, Cost(), Affordable()));
   return DialogWindow(" " + CubeName(selected_cube()) + " ", std::move(body),
@@ -292,7 +292,7 @@ ftxui::Element CubePanel::RenderConfirm() const {
     AppendLineRows(
         body, potential, level,
         MeasureLines(*item_, CubeOf(selected_cube()).track, {&potential}));
-    AppendRunningCombatPower(body, running_, power_label_);
+    AppendRunningCombatPower(body, running_);
   }
   body.push_back(AccentSeparator(accent));
   // The purse above the price: the window is the only thing on screen saying

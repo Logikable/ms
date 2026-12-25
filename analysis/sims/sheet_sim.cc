@@ -66,8 +66,7 @@ void Run() {
               100 * o.final_dmg_pct, 100 * o.ier, 100 * d.buff_duration_pct,
               d.cooldown_reduction_seconds, 100 * o.mastery);
   std::printf("HEXA Converted %lld\n",
-              static_cast<long long>(
-                  HexaConverted(c, state.skills, Activity::kBossing)));
+              static_cast<long long>(HexaConverted(c, state.skills)));
   for (const auto& [key, skill] : state.skills) {
     if (skill.hexa_node() != 0 && c.skill_level(skill) > 0) {
       std::printf("hexa kind %d %s: %d\n", skill.hexa_node(),

@@ -370,6 +370,52 @@ TEST_F(StatRowsTest, ShownCombatPowerFollowsTheReadersOption) {
   EXPECT_EQ(ShownCombatPower(account_, c, skills), HexaConverted(c, skills));
 }
 
+// GMS CP and HEXA Converted read the Boss loadout on both tabs; ours follows
+// the tab. Pricing gear still tells the two gear presets apart.
+TEST_F(StatRowsTest, BossingScoresIgnoreTheFarmTab) {
+  Character proto;
+  proto.set_level(200);
+  proto.set_job(JOB_SWORDMAN);
+  proto.set_job_stage(1);
+  proto.mutable_allocated_stats()->set_str(1000);
+  (*proto.mutable_sp_by_stage())[1] = 20;
+  HyperStats& hyper = *proto.mutable_hyper_stats();
+  (*PresetOf(hyper, StatPreset::kSecond)
+        .mutable_levels())[HYPER_STAT_FIELD_CRIT_DAMAGE] = 9;
+  // Enough to score against the 380% PDR boss HEXA Converted reads.
+  Skill pierce;
+  pierce.set_name("Pierce");
+  pierce.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(pierce, JOB_ADVANCEMENT_SWORDMAN);
+  pierce.set_max_level(1);
+  pierce.mutable_base()->set_ied_pct(0.95);
+  CharacterInstance c(rng_, std::move(proto));
+  c.set_autoswap_presets(true);
+  ASSERT_TRUE(c.LearnSkill(pierce, 1));
+  EquipBow(c);
+  // The Boss preset inherits that bow until it wears its own.
+  EquipPrototype boss_bow;
+  boss_bow.set_name("Boss Bow");
+  boss_bow.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  boss_bow.mutable_base_stats()->set_attack(4000);
+  c.PickUp(std::make_unique<EquipInstance>(boss_bow));
+  ASSERT_TRUE(c.Equip(0, StatPreset::kSecond));
+  const std::map<std::string, Skill> skills = {{"Pierce", pierce}};
+
+  EXPECT_NE(ShownCombatPower(account_, c, skills, Activity::kFarming),
+            ShownCombatPower(account_, c, skills, Activity::kBossing));
+  for (PowerDisplay display :
+       {POWER_DISPLAY_GMS_CP, POWER_DISPLAY_HEXA_CONVERTED}) {
+    account_.SetPowerDisplay(display);
+    const int64_t boss =
+        ShownCombatPower(account_, c, skills, Activity::kBossing);
+    EXPECT_EQ(ShownCombatPower(account_, c, skills, Activity::kFarming), boss);
+    EXPECT_EQ(CombatPowerWearing(display, c, skills, StatPreset::kSecond),
+              boss);
+    EXPECT_NE(CombatPowerWearing(display, c, skills, StatPreset::kFirst), boss);
+  }
+}
+
 // The two allocations are separate sets of numbers, and every row reads the one
 // it is given. That is what the Farm/Boss tabs switch.
 TEST_F(StatRowsTest, TheRowsReadThePresetTheyAreGiven) {

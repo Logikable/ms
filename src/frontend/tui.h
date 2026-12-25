@@ -100,9 +100,6 @@ class Tui {
   ftxui::Component MakeRoot(ftxui::ScreenInteractive& screen);
   // The whole frame: the current screen, with a celebration card over it if one
   // is up.
-  // Names the shown power on every panel that prints one, after the Power
-  // Display option.
-  void NamePower();
   ftxui::Element RenderFrame();
   // The Multi-Sell screen, with its "Are you sure?" dialog over the list.
   ftxui::Element RenderMultiSell();

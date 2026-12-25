@@ -960,13 +960,11 @@ std::optional<int64_t> TuiController::CombatPowerDelta(
 
 int64_t TuiController::PowerAt(const CharacterInstance& character,
                                StatPreset gear) const {
-  // The activity the preset stands for, so the Boss tab values a piece by what
-  // it is worth against a boss. The third preset belongs to no activity and is
-  // treated like the first.
-  const Activity activity =
-      gear == StatPreset::kSecond ? Activity::kBossing : Activity::kFarming;
-  return ShownCombatPower(state_.account, character, state_.skills, activity,
-                          gear);
+  const PowerDisplay display =
+      state_.account.power_display() == POWER_DISPLAY_CUSTOM_CP
+          ? POWER_DISPLAY_CUSTOM_CP
+          : POWER_DISPLAY_GMS_CP;
+  return CombatPowerWearing(display, character, state_.skills, gear);
 }
 
 std::optional<int64_t> TuiController::flame_delta() const {
@@ -1043,11 +1041,17 @@ RunningCombatPower TuiController::familiar_cube_running() const {
     }
   }
   const StatPreset gear = ComparisonPreset();
-  const int64_t start = PowerAt(state_.character.WithFamiliars(book), gear);
+  // In the option's own number, unlike gear: GMS CP counts no familiars, so it
+  // would price every roll at 0 for a player reading HEXA.
+  const PowerDisplay display = state_.account.power_display();
+  const int64_t start = CombatPowerWearing(
+      display, state_.character.WithFamiliars(book), state_.skills, gear);
   if (!familiar_cube_panel_.rolled()) {
     return {start, std::nullopt};
   }
-  return {start, PowerAt(state_.character, gear) - start};
+  const int64_t now =
+      CombatPowerWearing(display, state_.character, state_.skills, gear);
+  return {start, now - start};
 }
 
 std::optional<int64_t> TuiController::WornPower(
