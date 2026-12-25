@@ -7,15 +7,12 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "google/protobuf/util/message_differencer.h"
 #include "server/ids.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/multiplayer.pb.h"
 
 namespace ms {
 namespace {
-
-using ::google::protobuf::util::MessageDifferencer;
 
 // Party ids are short because they appear in log lines, and only a handful of
 // parties are open at once.
@@ -347,7 +344,7 @@ LobbyResult Lobby::CheckFight(const Party& party, const StartFight& request,
   for (const PartyMember& member : party.members()) {
     BossOptions theirs = member.player().boss_options();
     theirs.clear_void_drops();
-    if (!MessageDifferencer::Equals(theirs, terms)) {
+    if (theirs.SerializeAsString() != terms.SerializeAsString()) {
       return Refusal(Refused::REASON_OPTIONS_DIFFER,
                      "Players selected different bossing options.");
     }
