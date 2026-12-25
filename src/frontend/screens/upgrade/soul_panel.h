@@ -1,11 +1,11 @@
-/* SoulPanel is the left half of the soul screen: the souls the purse can make,
- * and the question one of them asks. It is laid out like the flaming screen.
+/* SoulPanel is the left half of the soul screen: the souls the purse can make
+ * and the confirmation dialog.
  *
  * A row is a boss with at least 10 shards; its Quantity is the souls they
- * make. Confirm rolls a soul onto the weapon and leaves the window open, as a
- * Red Cube does, so the player can roll again. The question stays on the
- * shard it was opened for even once that shard's row has left the list, and
- * greys Confirm when the shards run short.
+ * make. Confirm rolls a soul onto the weapon and leaves the window open so the
+ * player can roll again. The dialog stays on the shard it was opened for even
+ * once that shard's row has left the list, and greys Confirm when shards run
+ * short.
  *
  * Under the soul it shows the CP the question opened on and the change since:
  * everything rolled while it was open.
@@ -83,7 +83,6 @@ class SoulPanel {
   // The shard the question was opened for and its balance now.
   std::optional<Row> asked_;
   RunningCombatPower running_;
-  // See opened_with.
   std::optional<Soul> opened_with_;
   bool rolled_ = false;
   RerollPrompt prompt_;

@@ -33,11 +33,9 @@ enum Screen : int {
   kLinkSkillMenu,
   // Every stat on one screen, from the Character panel's last stats row.
   kAllStats,
-  // The Hyper tab's two questions: one level of one stat, and the free reset
-  // that refunds a whole allocation.
+  // Free reset refunding a Hyper Stat preset allocation.
   kHyperReset,
-  // Enter on a Hyper Stat's name: its current value and what the next level
-  // would give. Read-only, like the skill card.
+  // Read-only card for a Hyper Stat's current and next level.
   kHyperStatInspect,
   // Enter on a stat's name on the Stats tab or the All Stats screen: its base,
   // %stat, final stat and total. Read-only.
@@ -73,21 +71,17 @@ enum Screen : int {
   kJobAdvance,
   kStarForce,
   kStarForceResult,
-  // Hammer from an item menu, laid out like Star Force.
+  // Exceptional Enhancement from an item menu.
   kHammer,
   kHammerResult,
-  // Polish on a Special Skill Ring's menu, laid out like Star Force.
+  // Grindstone polish on a Special Skill Ring's menu.
   kPolish,
   kPolishResult,
-  // Cubing from an item menu: the cube shelf and the item's card, with the
-  // cube's confirmation between them. The only screen whose Confirm doesn't
-  // close the screen under it.
+  // Cube shelf, item card, and reroll confirmation (Confirm stays open).
   kCubing,
-  // Flaming from an item menu, laid out like cubing: the flame shelf and the
-  // item's card, with the flame's confirmation between them.
+  // Flame shelf, item card, and reroll confirmation (Confirm stays open).
   kFlaming,
-  // Soul on a weapon's item menu, laid out like flaming: the souls the shards
-  // make and the weapon's card, with the soul's confirmation between them.
+  // Soul list from held shards, weapon card, and reroll confirmation.
   kSouling,
   kTraceRecover,
   kTraceRecoverResult,
@@ -220,8 +214,7 @@ enum Screen : int {
   // Enter on one of them: play them, give them the offline rewards, delete
   // them, or close.
   kCharacterMenu,
-  // Delete's confirmation, over the list. The only action in the game that
-  // can't be undone.
+  // Delete confirmation, over the character list. Irreversible.
   kCharacterDelete,
   // Set Offline's confirmation, over the list: who starts earning offline
   // progress, and who stops.
@@ -229,8 +222,7 @@ enum Screen : int {
   // The card a returning player sees: what their character earned while the
   // game was closed. Shown at launch and dismissed with one key.
   kOffline,
-  // Escape on the main screen. Last because it is the only screen reached from
-  // the main view itself rather than from something on it.
+  // Quit confirmation, opened by Escape on kMain or Quit on kCharacterSelect.
   kQuit,
 };
 // Focusable panels of the main screen, in Tab order: clockwise from the
@@ -250,11 +242,10 @@ enum Panel : int {
 enum MenuItem : int {
   kMenuAction = 0,
   kMenuInspect = 1,
-  // An Arcane Symbol's own action, which no other item shows. It swaps places
-  // with Equip: a spare is equipped while that area's slot is empty, and fed
-  // into the worn one once it isn't.
-  // A Special Skill Ring's alone, when a grindstone works on its level.
+  // Shown only on a Special Skill Ring when a grindstone works on its level.
   kMenuPolish = 2,
+  // Shown only on a spare Arcane Symbol; swaps places with Equip once that
+  // area's slot is filled.
   kMenuCombine = 3,
   kMenuScroll = 4,
   kMenuStarForce = 5,
@@ -324,9 +315,8 @@ enum PartyMenuItem : int {
   kPartyMenuPromote = 3,
   kPartyMenuClose = 4,
 };
-// Entries of the player menu, from Enter in the Players list. The same two
-// anyone gets in a party, since the list holds everyone online and a party is
-// only some of them. Trade isn't shown on your own row.
+// Entries of the player menu, from Enter in the Players list. Trade is hidden
+// on your own row.
 enum PlayerMenuItem : int {
   kPlayerMenuInspect = 0,
   kPlayerMenuAchievements = 1,
@@ -340,9 +330,8 @@ enum SkillMenuItem : int {
   kSkillMenuToggle = 1,
   kSkillMenuClose = 2,
 };
-// Entries of the job context menu, from Enter in the Advance tab. Advance is
-// under Inspect for the same reason Sell is low on the item menu: it can't be
-// undone, so the cursor doesn't start on it.
+// Entries of the job context menu, from Enter in the Advance tab. Advance sits
+// under Inspect because it is irreversible, so the cursor doesn't start on it.
 enum JobMenuItem : int {
   kJobMenuInspect = 0,
   kJobMenuAdvance = 1,
@@ -356,9 +345,8 @@ enum PresetMenuItem : int {
   kPresetMenuMove = 1,
   kPresetMenuClose = 2,
 };
-// Entries of the buff context menu, from Enter in the Buffs tab. Buy Perm is
-// under Inspect for the same reason as Advance: it spends meso, so the cursor
-// doesn't start on it. It is dimmed once the buff is owned.
+// Entries of the buff context menu, from Enter in the Buffs tab. Buy Perm sits
+// under Inspect so the cursor doesn't start on a meso spend; dimmed once owned.
 enum BuffMenuItem : int {
   // The on/off switch. Its label shows the state it would switch the buff to.
   kBuffMenuToggle = 0,

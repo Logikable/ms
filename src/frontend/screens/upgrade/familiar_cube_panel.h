@@ -1,8 +1,6 @@
 /* FamiliarCubePanel is the left half of a familiar's cubing screen: a shelf of
- * one card, the Red Familiar Card, and the question it asks. It is the item
- * cubing screen's shelf and question (see CubePanel) cut to what a familiar
- * has: one cube, one pair of lines, and no rank to climb, since a familiar's
- * rank is its level.
+ * one card (the Red Familiar Card) and its confirmation dialog. Familiars have
+ * one pair of lines and no rank to climb (rank is their level).
  *
  * Confirm rerolls and leaves the window open, so the player watches the lines
  * change, over the CP the question opened on and the change since. Once the
@@ -61,7 +59,6 @@ class FamiliarCubePanel {
   const Familiar* familiar_ = nullptr;
   int64_t meso_ = 0;
   RunningCombatPower running_;
-  // See opened_with: the whole familiar, of which only the lines differ.
   std::optional<Familiar> opened_with_;
   bool rolled_ = false;
   RerollPrompt prompt_;

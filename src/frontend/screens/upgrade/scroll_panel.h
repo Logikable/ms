@@ -7,8 +7,7 @@
  * A scroll costs spell traces, so the list has a Cost column and the title
  * shows how many the player owns, the two numbers the choice depends on. A
  * pet's scroll is a dropped item instead, so its list has a Quantity column.
- * The name column gives up width for it and scrolls longer names instead, like
- * the bag's rows.
+ * Longer names scroll inside the column.
  *
  * A Cost only means something once the target item is known, since the price
  * comes from the item's level band and the same scroll costs more on better

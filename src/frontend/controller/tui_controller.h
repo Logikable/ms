@@ -79,8 +79,8 @@ class TuiController {
   // The menu opened by Enter on a skill's name. The middle entry is only shown
   // for a toggle skill, and is dimmed until the skill is learned.
   void OpenSkillMenu(const Skill& skill);
-  // Opens the skill's inspect screen. It copies the skill, as the learn dialog
-  // does, so nothing depends on the catalog outliving the screen.
+  // Opens the skill's inspect screen. Copies the skill so nothing depends on
+  // the catalog outliving the screen.
   void OpenSkillInspect(const Skill& skill);
   // Every stat the character has, on its own screen.
   void OpenAllStats();
@@ -100,14 +100,12 @@ class TuiController {
   // the row's [-] undoes a [+].
   void RaiseHyperStat(HyperStatField field, StatPreset preset);
   void LowerHyperStat(HyperStatField field, StatPreset preset);
-  // A Noblesse skill's [-]: gives one level back, with no dialog, for the
-  // same reason.
+  // A Noblesse skill's [-]: refunds one level with no dialog.
   void UnlearnSkill(const Skill& skill);
   // The tab's only confirmation: resetting a whole allocation.
   void OpenHyperReset(StatPreset preset);
 
-  // The same confirmation for the V Matrix: every node reset and every point
-  // refunded.
+  // Confirmation resetting every V Matrix node and refunding every point.
   void OpenVMatrixReset();
 
   // Locks or unlocks the Inner Ability line at `index` of `preset`. No screen:
@@ -148,8 +146,7 @@ class TuiController {
   // The card opened by Enter on a stat's name. It is never gated: a stat the
   // character is too low for is the one they most want to read about.
   void OpenHyperStatInspect(HyperStatField field, StatPreset preset);
-  // Read live rather than stored, like skill_inspect_level(): spending a point
-  // and inspecting again shows the new level.
+  // Read live rather than stored when opened.
   int hyper_inspect_level() const;
   int hyper_inspect_max_level() const;
 
@@ -158,7 +155,7 @@ class TuiController {
   // shows them. Escape goes back to `back`.
   void OpenStatInspect(InspectStat stat, Activity activity,
                        std::optional<StatPreset> gear, Screen back);
-  // Read live, like hyper_inspect_level().
+  // Read live rather than stored when opened.
   StatBreakdown stat_inspect_breakdown() const;
   // The reset dialog's question, which names the allocation being reset.
   std::string hyper_reset_question() const;
@@ -354,9 +351,9 @@ class TuiController {
   // The cubes unlocked for the account, each gold while its trail leads there.
   std::vector<ShelfEntry> cube_shelf() const;
 
-  // Whether `panel` is shown for this character. The equipped panel and the bag
-  // unlock as they level; the other two are there from the start. Both the
-  // layout and Tab use this, so they can't disagree.
+  // Whether `panel` is shown for this character. The equipped panel, bag, and
+  // corner menu unlock as they level; Character and Combat are always shown.
+  // Both layout and Tab use this so they can't disagree.
   bool PanelVisible(int panel) const;
 
  private:
@@ -391,9 +388,8 @@ class TuiController {
   void CloseMainViewDropdown();
   void OnItemMenuEvent(ftxui::Event event);
 
-  // The three kinds of screen an item menu opens, each preparing the panel for
-  // the screen. If the item can't use that screen, it returns the screen it
-  // opened instead.
+  // Prepares the panel for a screen opened from an item menu. Returns the
+  // fallback screen if the item cannot use `next`.
   Screen SeedUpgradeScreen(Screen next);
   Screen SeedSaleScreen(Screen next);
   Screen SeedSymbolScreen(Screen next);
@@ -637,9 +633,8 @@ class TuiController {
   // were left on, or `fallback` if they haven't been used.
   EquipSlot ComparisonSlot(const EquipPrototype& proto,
                            EquipSlot fallback) const;
-  // Moves the Equipped card's tab bar by `step`, wrapping like every tab bar.
-  // Returns false for an item with one slot, and the arrows then scroll the
-  // card sideways instead.
+  // Moves the Equipped card's tab bar by `step`, wrapping at both ends.
+  // Returns false for a single-slot item so arrows scroll the card sideways.
   bool StepComparisonSlot(int step);
   // Sets up the buy dialog for a buy-back row, which is priced and limited by
   // the sale rather than by the shop's stock.
@@ -694,8 +689,8 @@ class TuiController {
   // ref serves every modal since only one is open at a time; each accessor
   // below checks screen_ to see whose it is.
   ItemRef subject_;
-  // The bag row the open modal is about; recovery and selling equips only work
-  // in the bag. One row, for the same reason as subject_.
+  // Bag row for recovery and equip-sell modals (only one modal is open at a
+  // time).
   int bag_row_ = 0;
   // The stack the Etc sale is open on, which is a row in that tab rather than
   // in the equip bag.

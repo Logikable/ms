@@ -1,17 +1,13 @@
 /* CubePanel is the left half of the cubing screen: the cubes on the shelf, and
  * the question one of them asks.
  *
- * The list has a Cost column and the title shows the purse, the two numbers the
- * choice depends on; the scroll list is laid out the same way for the same
- * reason. A cube the purse can't cover is dimmed with its price in red, and its
- * row can still be selected, since a player can reroll into that state and
- * should be able to read it.
+ * The list has a Cost column and the title shows the purse. A cube the purse
+ * can't cover is dimmed with its price in red, and stays selectable so a player
+ * who rerolls into that state can still read it.
  *
- * The question is the one dialog in the game that Confirm doesn't close. Every
- * Confirm returns kConfirmed and leaves the window open, so the caller rerolls
- * and the lines under the question change where the player is looking. Once the
- * purse is short the window says so: the price turns red, Confirm greys, and
- * the cursor moves off it.
+ * Confirm returns RerollAction::kReroll and leaves the window open so the
+ * caller can reroll in place. Once the purse is short the price turns red,
+ * Confirm greys, and the cursor moves off it.
  *
  * A choosing cube (Black, White) rolls into an After box under the item's own
  * lines and changes nothing until the player keeps one. Rerolls continue from
@@ -58,8 +54,7 @@ class CubePanel {
   // them, since the price and the money to pay it are read together. Called
   // every frame, so a reroll's new lines and smaller purse arrive here.
   void SetItem(const EquipInstance* item, int64_t meso);
-  // Which cubes the shelf offers, in kCubes order: only unlocked ones, since a
-  // locked feature isn't shown at all. Called every frame, like SetItem.
+  // Unlocked cubes in kCubes order. Called every frame.
   void SetShelf(std::vector<ShelfEntry> shelf);
   // What keeping After would do to the player's combat power, shown under it.
   // Empty before a roll, or for an item this character can't wear.
@@ -126,7 +121,6 @@ class CubePanel {
   std::optional<Potential> after_;
   std::optional<int64_t> delta_;
   RunningCombatPower running_;
-  // See opened_with.
   std::optional<Potential> opened_with_;
   bool rolled_ = false;
   // The rank-up gold; see RaiseRankUp.

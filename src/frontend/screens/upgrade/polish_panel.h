@@ -1,9 +1,7 @@
-/* PolishPanel draws a grindstone polish of one Special Skill Ring, laid out
- * like Star Force: the ring's name, "Lv.4 → Lv.5", what its skill gains while
- * active, the chance of success, the stones and meso held and the attempt's
- * cost, and an [Enhance] / [Cancel] row with the same confirm bar. One stone
- * an attempt, unlike GMS: its chance and price per stone are the same however
- * many go in, so more at once saves nothing.
+/* PolishPanel draws a grindstone polish of one Special Skill Ring: name,
+ * "Lv.4 → Lv.5", active skill gains, odds, stones/meso held and cost, and the
+ * [Enhance] / [Cancel] confirmation bar. One stone an attempt, unlike GMS:
+ * chance and price per stone are constant, so more at once saves nothing.
  */
 #ifndef MS_SRC_FRONTEND_SCREENS_UPGRADE_POLISH_PANEL_H_
 #define MS_SRC_FRONTEND_SCREENS_UPGRADE_POLISH_PANEL_H_
@@ -35,7 +33,6 @@ class PolishPanel {
                const Skill* skill, int64_t meso, int64_t stones);
   ftxui::Element Render() const;
   ftxui::Element RenderResult(const PolishResult& r) const;
-  // As StarForcePanel::OnEvent.
   ConfirmChoice OnEvent(ftxui::Event event);
   void ResetConfirm();
   bool IsConfirming() const {

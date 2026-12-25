@@ -1,7 +1,6 @@
-/* HammerPanel draws the Exceptional Enhancement screen for one item, laid out
- * like Star Force: the item's name, "⚒ +0 → ⚒ +1", what the stage adds, the
- * odds, the hammers and meso held and the attempt's cost, and an [Enhance] /
- * [Cancel] row with the same confirm bar. One hammer an attempt: GMS's second
+/* HammerPanel draws the Exceptional Enhancement screen for one item: name,
+ * "⚒ +0 → ⚒ +1", stage gains, odds, hammers/meso held and cost, and the
+ * [Enhance] / [Cancel] confirmation bar. One hammer an attempt: GMS's second
  * hammer doubles both chance and price, which saves nothing.
  */
 #ifndef MS_SRC_FRONTEND_SCREENS_UPGRADE_HAMMER_PANEL_H_
@@ -25,7 +24,6 @@ class HammerPanel {
   void SetItem(const EquipInstance* item, int64_t meso, int64_t hammers);
   ftxui::Element Render() const;
   ftxui::Element RenderResult(const HammerResult& r) const;
-  // As StarForcePanel::OnEvent.
   ConfirmChoice OnEvent(ftxui::Event event);
   void ResetConfirm();
   bool IsConfirming() const {

@@ -59,95 +59,50 @@ class Tui {
   void Run();
 
  private:
-  // Connects each main-view panel's Enter to its controller call.
   void BuildComponents();
-  // The component tree Run() drives: the panel ring, the renderer, the event
-  // handler that can end the loop, and the key map wrapped around all of it.
   ftxui::Component MakeRoot(ftxui::ScreenInteractive& screen);
-  // The whole frame: the current screen, with a celebration card over it if one
-  // is up.
   ftxui::Element RenderFrame();
-  // The Multi-Sell screen, with its "Are you sure?" dialog over the list.
   ftxui::Element RenderMultiSell();
-  // Whichever screen the controller is showing, without the celebration.
   ftxui::Element RenderScreen();
-  // The menu the open screen shows over the main layout, or null if none is
-  // open. See the definition for where each is anchored.
+  // Open dropdown over the main layout, or null.
   ftxui::Element OpenMenu(const MainWidths& widths);
   ftxui::Element RenderMain();
-  // A panel expanded to the whole terminal, which RenderMain draws while the
-  // player has one open. See the definition.
   ftxui::Element RenderExpandedPanel();
-  // Shows `dialog` centred over the main view.
   ftxui::Element OverMain(ftxui::Element dialog);
-  // The dialogs, and the screens that take more than a line to build.
   ftxui::Element ApAllocDialog();
   ftxui::Element SkillLearnDialog();
   ftxui::Element JobAdvanceDialog();
-  // How much of one currency to offer, over the trade screen.
   ftxui::Element TradeAmountDialog();
-  // How much of a balance to move, and in which direction.
   ftxui::Element BankAmountDialog();
   ftxui::Element RenderBankInspect();
   ftxui::Element TradeItemAmountDialog();
   ftxui::Element TradeConfirmDialog();
   ftxui::Element RenderTradeInspect();
   ftxui::Element QuitDialog();
-  // "Reset Farm Hyper Stats?": the free way to unspend them.
   ftxui::Element HyperResetDialog();
-  // "Reset V Matrix?": the same, from the V page.
   ftxui::Element VMatrixResetDialog();
-  // The presets that the menu's preset can swap with, in a column over the
-  // screen the row is on. Cancel is below them, where every dialog's buttons
-  // are.
   ftxui::Element PresetMoveDialog();
-  // The reroll confirmation, over the lines it would replace, each coloured by
-  // rank as on the tab. Locked lines aren't listed, since they aren't affected.
   ftxui::Element AbilityRerollDialog();
-  // The confirmation for buying a buff permanently. The price turns red and
-  // [Confirm] greys out if the character can't afford it, but the player can
-  // still see the price.
   ftxui::Element BuffBuyDialog();
-  // The box a menu entry opened, above the corner menu it came from.
   ftxui::Element RenderMenuBox();
-  // The party screen, with its member menu or confirmation over it.
   ftxui::Element RenderParty();
-  // The inspected member, with an item's card over it when the player has
-  // pressed Enter on a row.
   ftxui::Element RenderPlayerInspect();
-  // "Kick Bree from the party?", over the party screen.
   ftxui::Element PartyConfirmDialog();
-  // The server's message, over whatever screen is up.
   ftxui::Element PartyNoticeDialog();
-  // "Fight Normal Zakum?", over the boss screen.
   ftxui::Element BossConfirmDialog();
-  // A notice rather than a question: the action can't be done, and the only
-  // button says so. Every screen that raises a notice draws this.
   ftxui::Element NoticeDialog();
-  // "Stop fighting Zakum?", over the fight.
   ftxui::Element BossAbortDialog();
-  // The fight screen, or the fight list if there is no fight.
   ftxui::Element RenderBossFight();
-  // The dialog over the arena, or null while the fight is in progress.
   ftxui::Element BossFightOverlay();
-  // The HEXA Stat menu beside the node's row, in a Character panel
-  // `panel_width` wide, and over a party member's Inspect screen.
   ftxui::Element HexaMenuAt(int cursor_row, int panel_width);
   ftxui::Element RenderPlayerInspectHexaMenu();
   ftxui::Element RenderShopInspect();
   ftxui::Element RenderBoxInspect();
-  // The inspect screen for a buy-back row: the item as it was sold, rebuilt
-  // from the shelf plus the catalog.
   ftxui::Element RenderBuyBackInspect(const BuyBackEntry& entry);
   ftxui::Element RenderJobInspect();
   ftxui::Element RenderTraceRecover();
-  // The item as it is, the panel, and the item with one more star. It caches
-  // both items so the result screen can draw the same three columns behind its
-  // window, by which time a destroyed item is no longer in the bag.
   ftxui::Element RenderStarForce();
   ftxui::Element RenderStarForceResult();
-  // `panel` between the item's card and, unless it is null, the card of what
-  // the upgrade makes of it.
   ftxui::Element BeforeAndAfter(const EquipInstance& before,
                                 ftxui::Element panel,
                                 const EquipInstance* after);
@@ -155,10 +110,7 @@ class Tui {
   ftxui::Element RenderPolish();
   ftxui::Element RenderPolishResult();
   ftxui::Element RenderHammerResult();
-  // The three columns, from the cache. Both callers draw it.
   ftxui::Element StarForceColumns();
-  // The cubing screen: the cube shelf beside the item's card, with the
-  // confirmation centred over both when one is open.
   ftxui::Element RenderCubing();
   ftxui::Element RenderFamiliarScreen();
   ftxui::Element RenderFlaming();

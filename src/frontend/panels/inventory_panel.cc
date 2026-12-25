@@ -205,9 +205,8 @@ void InventoryPanel::SortActiveTab() {
 }
 
 ftxui::Element InventoryPanel::RenderExpandTab(bool row_selected) const {
-  // Its label is the state Enter would leave the bag in, like the buff toggle.
-  // It is drawn as its own layer rather than as another chip, so it stays at
-  // the far right past the meso counter.
+  // Label shows the state Enter would leave the panel in. Drawn as its own
+  // layer so it stays at the far right past the meso counter.
   return TabChip(expanded_ ? "Close" : "Expand", on_expand_, row_selected);
 }
 
@@ -585,8 +584,7 @@ bool InventoryPanel::OnTabBarEvent(const ftxui::Event& event,
     return true;
   }
   if (IsForward(event)) {
-    // Expand and Shop are doors: Enter goes through instead of opening a menu
-    // for a page with no list.
+    // Expand, Shop, and Bank are doors rather than list pages.
     if (on_expand_) {
       if (on_expand != nullptr) {
         if (!expanded_) {

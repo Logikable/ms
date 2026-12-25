@@ -102,10 +102,7 @@ class InspectPanel {
   // The skill catalog, which says what an item's equipment skill does. If
   // unset, such an item shows no skill rows.
   void UseSkills(const std::map<std::string, Skill>& skills);
-  // The most rows either card may take, borders included. Beyond this it
-  // scrolls. Zero, the default, means no limit, which suits tests and cards
-  // with plenty of room. It isn't read from the terminal here, for the reason
-  // CharacterPanel gives: tests draw the panel at whatever size they choose.
+  // Max rows either card may take, borders included; 0 means no limit.
   void SetMaxRows(int rows);
   // The most columns all the cards together may take. Zero, the default, means
   // no limit, which suits tests and leaves every card at full width.
@@ -237,9 +234,8 @@ class InspectPanel {
   ScrollCard item_card_;
   ScrollCard set_card_;
   ScrollCard compare_card_;
-  // Mutable, like the flag below: narrowing the terminal while the screen is
-  // open can remove the set card while it has the arrows, and Render is where
-  // that is noticed. ScrollCard clamps its own offset for the same reason.
+  // Mutable because narrowing the terminal while open can remove the set card
+  // while it has the arrows, and Render is where that is noticed.
   mutable Card focus_ = kItemCard;
   // Whether the last render had room for the set card. The ring moves through
   // what is on screen, and the width is only known once the cards are built.
