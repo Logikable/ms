@@ -263,7 +263,8 @@ ftxui::Element CharacterSelectPanel::RenderCard() const {
                            ShortJobName(p.job())));
   const Activity doing = activity();
   rows.push_back(CardTitle(CombatPowerText(
-      ShownCombatPower(state_.account, preview_, state_.skills, doing))));
+      ShownCombatPower(state_.account, preview_, state_.skills, doing),
+      state_.account.power_display())));
   rows.push_back(ThemedSeparator());
   if (ShowsActivityBar()) {
     // Lit while the arrows reach it, which is while the cursor is on a

@@ -163,7 +163,7 @@ ftxui::Element SoulPanel::RenderConfirm() const {
   }
   if (item_ != nullptr) {
     body.push_back(ThemedSeparator());
-    AppendRunningCombatPower(body, running_);
+    AppendRunningCombatPower(body, running_, power_label_);
   }
   return DialogWindow(" Soul ", std::move(body),
                       ConfirmButtons(prompt_.confirm_focus(), Affordable()));

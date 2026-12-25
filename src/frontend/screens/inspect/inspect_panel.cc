@@ -771,8 +771,8 @@ std::vector<CardRow> InspectPanel::DeltaRows(const EquipTabItem& item) const {
     return {};
   }
   return {
-      TextRow(
-          ftxui::hbox({ftxui::filler(), ftxui::text("Combat Power \u0394 ")})),
+      TextRow(ftxui::hbox(
+          {ftxui::filler(), ftxui::text(delta_label_ + " \u0394 ")})),
       TextRow(ftxui::hbox({CombatPowerDeltaValue(*delta_), ftxui::text(" ")})),
   };
 }

@@ -89,12 +89,13 @@ StatBreakdown StatBreakdownFor(const CharacterInstance& character,
                                std::optional<StatPreset> gear = std::nullopt);
 
 // "Combat Power" and the number, shortened to "CP" once the number passes six
-// digits so the number isn't cut.
-std::string CombatPowerText(int64_t power);
+// digits so the number isn't cut. "HEXA Converted" when that is what `display`
+// shows.
+std::string CombatPowerText(int64_t power,
+                            PowerDisplay display = POWER_DISPLAY_CUSTOM_CP);
 
-// The Combat Power to show, on GMS's terms when `reader` has the GMS Combat
-// Power option on. `reader` is the account looking, which need not own
-// `character`.
+// The number `reader`'s Power Display option stands for `character`. `reader`
+// is the account looking, which need not own `character`.
 int64_t ShownCombatPower(const AccountInstance& reader,
                          const CharacterInstance& character,
                          const std::map<std::string, Skill>& skills,

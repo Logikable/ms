@@ -4521,12 +4521,28 @@ TEST_F(TuiControllerTest, OptionsOpensFromTheBoxAndComesBackToIt) {
 // before the panels use the new setting.
 TEST_F(TuiControllerTest, EnterOnAnOptionThrowsItsSwitch) {
   OpenOptions();
-  ASSERT_FALSE(state_->account.gms_combat_power());
+  controller_->OnEvent(ftxui::Event::ArrowDown);
+  ASSERT_FALSE(state_->account.autoswap_presets());
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_TRUE(state_->account.gms_combat_power());
+  EXPECT_TRUE(state_->account.autoswap_presets());
   EXPECT_EQ(controller_->screen(), kOptions) << "the screen stays up";
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(state_->account.gms_combat_power());
+  EXPECT_FALSE(state_->account.autoswap_presets());
+}
+
+// The dropdown takes every key while it is open, Escape included.
+TEST_F(TuiControllerTest, ThePowerDisplayDropdownTakesTheKeys) {
+  OpenOptions();
+  controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_TRUE(options_panel_->dropdown_open());
+  controller_->OnEvent(ftxui::Event::Escape);
+  EXPECT_FALSE(options_panel_->dropdown_open());
+  EXPECT_EQ(controller_->screen(), kOptions);
+  controller_->OnEvent(ftxui::Event::Return);
+  controller_->OnEvent(ftxui::Event::ArrowDown);
+  controller_->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(state_->account.power_display(), POWER_DISPLAY_GMS_CP);
+  EXPECT_EQ(controller_->screen(), kOptions);
 }
 
 // --- battle analysis ---
@@ -4539,7 +4555,7 @@ TEST_F(TuiControllerTest, ArrowsMoveTheVolumeUnderTheCursor) {
   OpenOptions();
   // The cursor starts on the switch, which the arrows must leave alone.
   controller_->OnEvent(ftxui::Event::ArrowRight);
-  EXPECT_FALSE(state_->account.gms_combat_power());
+  EXPECT_EQ(state_->account.power_display(), POWER_DISPLAY_CUSTOM_CP);
 
   for (int i = 0; i < static_cast<int>(Option::kMapBgmVolume); ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);

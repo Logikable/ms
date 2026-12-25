@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/character/character_stats.h"
+#include "src/character/converted_stat.h"
 #include "src/character/force/sacred_power.h"
 #include "src/character/job_branch.h"
 #include "src/character/matrix/hyper_stats.h"
@@ -272,8 +273,11 @@ StatBreakdown StatBreakdownFor(const CharacterInstance& character,
   return out;
 }
 
-std::string CombatPowerText(int64_t power) {
+std::string CombatPowerText(int64_t power, PowerDisplay display) {
   std::string value = FormatWithCommas(power);
+  if (display == POWER_DISPLAY_HEXA_CONVERTED) {
+    return "HEXA Converted " + value;
+  }
   return (power > 999999 ? "CP " : "Combat Power ") + value;
 }
 
@@ -281,9 +285,14 @@ int64_t ShownCombatPower(const AccountInstance& reader,
                          const CharacterInstance& character,
                          const std::map<std::string, Skill>& skills,
                          Activity preset, std::optional<StatPreset> gear) {
-  return reader.gms_combat_power()
-             ? GmsCharacterCombatPower(character, skills, preset, gear)
-             : CharacterCombatPower(character, skills, preset, gear);
+  switch (reader.power_display()) {
+    case POWER_DISPLAY_GMS_CP:
+      return GmsCharacterCombatPower(character, skills, preset, gear);
+    case POWER_DISPLAY_HEXA_CONVERTED:
+      return HexaConverted(character, skills, preset, gear);
+    default:
+      return CharacterCombatPower(character, skills, preset, gear);
+  }
 }
 
 }  // namespace ms

@@ -1068,7 +1068,7 @@ void SeedFlames(GameState& state) {
 // The music stays on Follow Map, the shipped default.
 void ThrowWorkbenchSwitches(GameState& state) {
   state.account.SetAutoswapPresets(true);
-  state.account.SetGmsCombatPower(true);
+  state.account.SetPowerDisplay(POWER_DISPLAY_GMS_CP);
   Keybind* row = state.account.mutable_keybinds()->add_binds();
   row->set_action(KEY_ACTION_MUTE);
   row->add_keys("M");

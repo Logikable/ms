@@ -248,7 +248,8 @@ ftxui::Element AllStatsPanel::RenderBody() const {
       CenteredRow(character_.username()),
       CenteredRow("Lv" + lvl + " " + ShortJobName(p.job())),
       CenteredRow(CombatPowerText(ShownCombatPower(reader_, character_, skills_,
-                                                   view.activity, view.gear))),
+                                                   view.activity, view.gear),
+                                  reader_.power_display())),
       ThemedSeparator(),
   };
   // Between the heading and the stats, so it reads as a heading of its own:

@@ -4,11 +4,13 @@
 
 #include <string>
 
+#include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 #include "ftxui/screen/screen.hpp"
 #include "src/account.h"
 #include "src/build_config.h"
 #include "src/frontend/testing/screen_text.h"
+#include "src/protos/account.pb.h"
 #include "src/version.h"
 
 namespace ms {
@@ -33,14 +35,30 @@ class OptionsPanelTest : public testing::Test {
   OptionsPanel panel_{account_};
 };
 
-TEST_F(OptionsPanelTest, GmsCombatPowerShipsOff) {
-  EXPECT_EQ(panel_.selected_option(), Option::kGmsCombatPower);
-  EXPECT_NE(Render().find("GMS Combat Power"), std::string::npos);
-  EXPECT_FALSE(account_.gms_combat_power());
+TEST_F(OptionsPanelTest, PowerDisplayIsPickedFromItsDropdown) {
+  EXPECT_EQ(panel_.selected_option(), Option::kPowerDisplay);
+  EXPECT_EQ(account_.power_display(), POWER_DISPLAY_CUSTOM_CP);
   panel_.Toggle();
-  EXPECT_TRUE(account_.gms_combat_power());
+  ASSERT_TRUE(panel_.dropdown_open());
+  panel_.OnDropdownEvent(ftxui::Event::ArrowDown);
+  EXPECT_EQ(account_.power_display(), POWER_DISPLAY_CUSTOM_CP)
+      << "only Enter picks";
+  panel_.OnDropdownEvent(ftxui::Event::ArrowDown);
+  panel_.OnDropdownEvent(ftxui::Event::Return);
+  EXPECT_FALSE(panel_.dropdown_open());
+  EXPECT_EQ(account_.power_display(), POWER_DISPLAY_HEXA_CONVERTED);
+  EXPECT_NE(Render().find("HEXA Converted"), std::string::npos);
+
+  // It reopens on the pick, and Escape keeps it.
   panel_.Toggle();
-  EXPECT_FALSE(account_.gms_combat_power());
+  panel_.OnDropdownEvent(ftxui::Event::ArrowUp);
+  panel_.OnDropdownEvent(ftxui::Event::Escape);
+  EXPECT_FALSE(panel_.dropdown_open());
+  EXPECT_EQ(account_.power_display(), POWER_DISPLAY_HEXA_CONVERTED);
+  panel_.Toggle();
+  panel_.OnDropdownEvent(ftxui::Event::ArrowUp);
+  panel_.OnDropdownEvent(ftxui::Event::Return);
+  EXPECT_EQ(account_.power_display(), POWER_DISPLAY_GMS_CP);
 }
 
 TEST_F(OptionsPanelTest, BlinkShipsOffAndEnterThrowsIt) {
@@ -87,7 +105,7 @@ TEST_F(OptionsPanelTest, InnerAbilityEmojiShipsOn) {
 
 TEST_F(OptionsPanelTest, CursorWrapsThroughCloseAndBack) {
   EXPECT_FALSE(panel_.on_close());
-  EXPECT_EQ(panel_.selected_option(), Option::kGmsCombatPower);
+  EXPECT_EQ(panel_.selected_option(), Option::kPowerDisplay);
   for (int i = 0; i < kOptionCount; ++i) {
     panel_.MoveRow(1);
   }
@@ -113,7 +131,7 @@ TEST_F(OptionsPanelTest, ResetPutsTheCursorBackOnTheFirstSetting) {
   panel_.MoveRow(1);
   panel_.Reset();
   EXPECT_FALSE(panel_.on_close());
-  EXPECT_EQ(panel_.selected_option(), Option::kGmsCombatPower);
+  EXPECT_EQ(panel_.selected_option(), Option::kPowerDisplay);
 }
 
 // The list is drawn at a fixed height, so a build without music keeps the size

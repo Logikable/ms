@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 #include "src/frontend/widgets/chrome.h"
+#include "src/frontend/widgets/lists/item_menu.h"
 #include "src/frontend/widgets/text/colors.h"
 #include "src/frontend/widgets/text/keys.h"
+#include "src/protos/account.pb.h"
 #include "src/version.h"
 
 namespace ms {
@@ -15,8 +19,8 @@ namespace {
 
 std::string OptionName(Option option) {
   switch (option) {
-    case Option::kGmsCombatPower:
-      return "GMS Combat Power";
+    case Option::kPowerDisplay:
+      return "Power Display";
     case Option::kPanelTitleBlink:
       return "Panel Title Blink";
     case Option::kAutoswapPresets:
@@ -35,6 +39,11 @@ std::string OptionName(Option option) {
       return "Sign Out";
   }
   return "";
+}
+
+// In PowerDisplay's order, from the first real value.
+std::vector<std::string> PowerDisplayNames() {
+  return {"Custom CP", "GMS CP", "HEXA Converted"};
 }
 
 // The settings before Sign Out.
@@ -60,11 +69,43 @@ std::string RightAligned(const std::string& text, int width) {
 
 }  // namespace
 
-OptionsPanel::OptionsPanel(AccountInstance& account) : account_(account) {
+OptionsPanel::OptionsPanel(AccountInstance& account)
+    : account_(account), dropdown_(PowerDisplayNames()) {
 }
 
 void OptionsPanel::Reset() {
   row_ = 0;
+  dropdown_open_ = false;
+}
+
+void OptionsPanel::OpenDropdown() {
+  dropdown_.Reset();
+  dropdown_.Select(account_.power_display() - POWER_DISPLAY_CUSTOM_CP);
+  dropdown_open_ = true;
+}
+
+void OptionsPanel::OnDropdownEvent(const ftxui::Event& event) {
+  if (event == ftxui::Event::ArrowUp) {
+    dropdown_.Up();
+  } else if (event == ftxui::Event::ArrowDown) {
+    dropdown_.Down();
+  } else if (IsBack(event)) {
+    dropdown_open_ = false;
+  } else if (IsForward(event)) {
+    account_.SetPowerDisplay(static_cast<PowerDisplay>(POWER_DISPLAY_CUSTOM_CP +
+                                                       dropdown_.selected()));
+    dropdown_open_ = false;
+  }
+}
+
+ftxui::Element OptionsPanel::RenderDropdown() const {
+  if (!dropdown_open_) {
+    return ftxui::text("");
+  }
+  // Over the value, so the current pick is replaced by the list it came from.
+  // One row up, so the first entry sits on the row itself.
+  return dropdown_.Render(std::max(0, dropdown_row_.y_min - 1),
+                          dropdown_row_.x_min + kNameWidth);
 }
 
 void OptionsPanel::MoveRow(int delta) {
@@ -82,8 +123,8 @@ bool OptionsPanel::IsVolume(Option option) {
 
 bool OptionsPanel::IsOn(Option option) const {
   switch (option) {
-    case Option::kGmsCombatPower:
-      return account_.gms_combat_power();
+    case Option::kPowerDisplay:
+      return false;
     case Option::kPanelTitleBlink:
       return account_.panel_title_blink();
     case Option::kAutoswapPresets:
@@ -108,7 +149,7 @@ int OptionsPanel::VolumeOf(Option option) const {
       return account_.map_bgm_volume();
     case Option::kBossBgmVolume:
       return account_.boss_bgm_volume();
-    case Option::kGmsCombatPower:
+    case Option::kPowerDisplay:
     case Option::kPanelTitleBlink:
     case Option::kAutoswapPresets:
     case Option::kBuffIndicators:
@@ -125,8 +166,8 @@ void OptionsPanel::Toggle() {
     return;
   }
   switch (selected_option()) {
-    case Option::kGmsCombatPower:
-      account_.SetGmsCombatPower(!account_.gms_combat_power());
+    case Option::kPowerDisplay:
+      OpenDropdown();
       return;
     case Option::kPanelTitleBlink:
       account_.SetPanelTitleBlink(!account_.panel_title_blink());
@@ -162,7 +203,7 @@ void OptionsPanel::Adjust(int delta) {
     case Option::kBossBgmVolume:
       account_.SetBossBgmVolume(account_.boss_bgm_volume() + delta);
       return;
-    case Option::kGmsCombatPower:
+    case Option::kPowerDisplay:
     case Option::kPanelTitleBlink:
     case Option::kAutoswapPresets:
     case Option::kBuffIndicators:
@@ -195,13 +236,21 @@ ftxui::Element OptionsPanel::RenderRow(Option option, int row) const {
   // Sign Out is an action, not a setting: nothing beside it.
   ftxui::Element value =
       option == Option::kSignOut ? ftxui::text("")
+      : option == Option::kPowerDisplay
+          ? ftxui::text(PowerDisplayNames()[account_.power_display() -
+                                            POWER_DISPLAY_CUSTOM_CP]) |
+                ftxui::center
       : IsVolume(option)
           ? RenderBar(VolumeOf(option))
           : ftxui::text(IsOn(option) ? kCheckedBox : kUncheckedBox) |
                 ftxui::center;
   value =
       std::move(value) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, kValueColumn);
-  return ftxui::hbox({std::move(name), std::move(value)});
+  ftxui::Element line = ftxui::hbox({std::move(name), std::move(value)});
+  if (option == Option::kPowerDisplay) {
+    line = std::move(line) | ftxui::reflect(dropdown_row_);
+  }
+  return line;
 }
 
 ftxui::Element OptionsPanel::Render() const {

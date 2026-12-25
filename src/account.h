@@ -162,11 +162,16 @@ class AccountInstance {
     account_.mutable_options()->set_plain_ability_locks(!on);
   }
 
-  bool gms_combat_power() const {
-    return account_.options().gms_combat_power();
+  // Which number stands for a character's strength. Never UNSPECIFIED.
+  PowerDisplay power_display() const {
+    if (account_.options().power_display() != POWER_DISPLAY_UNSPECIFIED) {
+      return account_.options().power_display();
+    }
+    return account_.options().gms_combat_power() ? POWER_DISPLAY_GMS_CP
+                                                 : POWER_DISPLAY_CUSTOM_CP;
   }
-  void SetGmsCombatPower(bool on) {
-    account_.mutable_options()->set_gms_combat_power(on);
+  void SetPowerDisplay(PowerDisplay display) {
+    account_.mutable_options()->set_power_display(display);
   }
 
   // Whether the music is silenced. The volumes are left as they were.

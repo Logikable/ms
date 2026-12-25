@@ -118,6 +118,18 @@ enum JukeboxMode {
   JUKEBOX_MODE_REPEAT_ONE = 3;
 }
 
+// Which number stands for a character's strength everywhere one is shown.
+// UNSPECIFIED is a save from before the setting: see Options.power_display.
+enum PowerDisplay {
+  POWER_DISPLAY_UNSPECIFIED = 0;
+  // Ours, which tracks one character's growth. The shipped default.
+  POWER_DISPLAY_CUSTOM_CP = 1;
+  // GMS's Combat Power, which compares characters across jobs.
+  POWER_DISPLAY_GMS_CP = 2;
+  // The boss damage score of //src/character:converted_stat.
+  POWER_DISPLAY_HEXA_CONVERTED = 3;
+}
+
 // The switches on the Options screen, one field each. Each field's default (an
 // unset field, which is what a save from before the option existed holds) must
 // be the shipped state. An option that ships turned on has to be named for what
@@ -159,14 +171,16 @@ message Options {
   // than a padlock emoji, for a terminal that can't draw one. Off by default.
   bool plain_ability_locks = 10;
 
-  // Whether Combat Power is shown on GMS's terms, which compare characters
-  // across jobs, instead of ours, which tracks one character's growth. Off by
-  // default. See GmsCombatPower.
+  // The switch `power_display` replaced. Read only while that is unset, so a
+  // save that had GMS Combat Power on keeps it.
   bool gms_combat_power = 11;
 
   // The song Repeat One loops, kept so a restart loops it again. Empty, or a
   // track this build lacks, loops the map's own track instead.
   string jukebox_repeat_track = 12;
+
+  // Which number stands for a character's strength.
+  PowerDisplay power_display = 13;
 
   // Field 5 was a shuffle switch on the Options screen, replaced by
   // `jukebox_mode`. It isn't migrated. It shipped off, so a save that had it on

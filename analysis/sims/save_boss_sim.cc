@@ -390,11 +390,13 @@ bool PrintShelf(const Catalogs& catalogs, const std::string& path) {
         /*vs_boss=*/true);
   };
   const int64_t cp = cp_with(EquipStats());
-  std::printf(
-      "%s, level %d: %s meso, boss Combat Power %s%s.\n\n", p.name().c_str(),
-      p.level(), FormatWithCommas(character.meso()).c_str(),
-      FormatWithCommas(cp).c_str(),
-      state.account.gms_combat_power() ? " (ours; the save shows GMS's)" : "");
+  std::printf("%s, level %d: %s meso, boss Combat Power %s%s.\n\n",
+              p.name().c_str(), p.level(),
+              FormatWithCommas(character.meso()).c_str(),
+              FormatWithCommas(cp).c_str(),
+              state.account.power_display() == POWER_DISPLAY_CUSTOM_CP
+                  ? ""
+                  : " (ours; the save shows another)");
   std::printf("%-52s %15s %7s %8s %13s %7s %13s\n", "Offer", "Exp. meso", "Dmg",
               "CP-eq", "Meso/CP-eq", "CP", "Meso/CP");
   for (const GearShopper::Candidate& offer : offers) {

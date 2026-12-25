@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
@@ -47,6 +48,10 @@ class FamiliarCubePanel {
   void SetRunningCombatPower(RunningCombatPower power) {
     running_ = power;
   }
+  // What the shown power is called: "CP" or "HEXA".
+  void SetPowerLabel(const std::string& label) {
+    power_label_ = label;
+  }
   // The familiar when the question opened, while it is open, and whether a
   // roll has been bought since.
   const Familiar* opened_with() const;
@@ -60,6 +65,7 @@ class FamiliarCubePanel {
   const Familiar* familiar_ = nullptr;
   int64_t meso_ = 0;
   RunningCombatPower running_;
+  std::string power_label_ = "CP";
   // See opened_with: the whole familiar, of which only the lines differ.
   std::optional<Familiar> opened_with_;
   bool rolled_ = false;

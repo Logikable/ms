@@ -43,6 +43,17 @@ TEST(AccountTest, ProgressOnlyClimbs) {
   EXPECT_EQ(account.max_job_stage(), 3);
 }
 
+// A save from before Power Display kept GMS Combat Power as a switch.
+TEST(AccountTest, PowerDisplayReadsTheSwitchItReplaced) {
+  Account proto;
+  EXPECT_EQ(AccountInstance(proto).power_display(), POWER_DISPLAY_CUSTOM_CP);
+  proto.mutable_options()->set_gms_combat_power(true);
+  AccountInstance account(proto);
+  EXPECT_EQ(account.power_display(), POWER_DISPLAY_GMS_CP);
+  account.SetPowerDisplay(POWER_DISPLAY_CUSTOM_CP);
+  EXPECT_EQ(account.power_display(), POWER_DISPLAY_CUSTOM_CP);
+}
+
 TEST(AccountTest, KeepsWhatTheServerIssued) {
   AccountInstance account;
   EXPECT_TRUE(account.multiplayer_account_id().empty());

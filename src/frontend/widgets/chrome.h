@@ -317,7 +317,8 @@ ftxui::Element CombatPowerDeltaValue(int64_t delta);
 // "CP Δ" at the left edge and the change at the right, the row a choosing
 // reroll draws under After. A dash until there is a roll to price, so the
 // window keeps its height.
-ftxui::Element CombatPowerDeltaRow(std::optional<int64_t> delta);
+ftxui::Element CombatPowerDeltaRow(std::optional<int64_t> delta,
+                                   const std::string& label = "CP");
 
 // What a window that rolls onto the item shows under its lines: the CP the
 // question opened on, and the change since, a running total.
@@ -326,9 +327,11 @@ struct RunningCombatPower {
   // Empty until the first roll.
   std::optional<int64_t> delta;
 };
-// "Start CP" over "CP Δ", a dash for either that is empty.
+// "Start CP" over "CP Δ", a dash for either that is empty. `label` is what
+// the number is called; see PowerLabel.
 void AppendRunningCombatPower(std::vector<ftxui::Element>& rows,
-                              const RunningCombatPower& power);
+                              const RunningCombatPower& power,
+                              const std::string& label = "CP");
 
 // The meso held above the price, right-aligned in one column. Every screen that
 // charges uses this so the pair looks the same everywhere, and `affordable`

@@ -1,8 +1,9 @@
 /* The Options screen: one row per setting the player can change.
  *
  * Each row names a setting and shows its value on the right: a checkbox for a
- * switch, or a bar for a volume. Enter toggles the switch under the cursor, and
- * Left and Right change the volume under it. Enter on the Close button at the
+ * switch, a bar for a volume, or the pick for Power Display. Enter toggles the
+ * switch under the cursor or opens Power Display's dropdown, and Left and Right
+ * change the volume under it. Enter on the Close button at the
  * bottom leaves, as does Escape. The cursor wraps, with the Close button as the
  * stop after the last setting.
  *
@@ -19,16 +20,19 @@
 
 #include <string>
 
+#include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
+#include "ftxui/screen/box.hpp"
 #include "src/account.h"
 #include "src/build_config.h"
+#include "src/frontend/widgets/lists/item_menu.h"
 
 namespace ms {
 
 // The settings on the screen, top to bottom. The three music rows exist only in
 // a build with music (see kAudioEnabled), and Sign Out only in the browser.
 enum class Option {
-  kGmsCombatPower,
+  kPowerDisplay,
   kAutoswapPresets,
   kPanelTitleBlink,
   kBuffIndicators,
@@ -49,11 +53,22 @@ class OptionsPanel {
   void Reset();
   // Moves the cursor `delta` rows, wrapping at the ends.
   void MoveRow(int delta);
-  // Toggles the switch under the cursor. Does nothing on a volume or on Close.
+  // Toggles the switch under the cursor, or opens the dropdown on Power
+  // Display. Does nothing on a volume or on Close.
   void Toggle();
   // Changes the volume under the cursor by `delta`. Does nothing elsewhere.
   void Adjust(int delta);
   ftxui::Element Render() const;
+
+  // While the dropdown is open every key belongs to it, and Escape closes only
+  // it.
+  bool dropdown_open() const {
+    return dropdown_open_;
+  }
+  void OnDropdownEvent(const ftxui::Event& event);
+  // The dropdown at screen coordinates over its row, for a Floating overlay.
+  // One frame behind the panel, like the panels' menus.
+  ftxui::Element RenderDropdown() const;
 
   // The setting under the cursor. Meaningless while it is on Close.
   Option selected_option() const;
@@ -76,6 +91,7 @@ class OptionsPanel {
   // The width of a row's value, whichever kind it is.
   static constexpr int kValueColumn = kBarWidth + kValueWidth;
 
+  void OpenDropdown();
   // Whether `option` is a volume rather than a switch.
   static bool IsVolume(Option option);
   // Whether `option` is on, according to the account.
@@ -88,6 +104,9 @@ class OptionsPanel {
   AccountInstance& account_;
   // The setting's row, or kOptionCount for the Close button.
   int row_ = 0;
+  bool dropdown_open_ = false;
+  ItemMenu dropdown_;
+  mutable ftxui::Box dropdown_row_;
 };
 
 }  // namespace ms

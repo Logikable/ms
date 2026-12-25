@@ -11,6 +11,7 @@
 
 #include "src/character/character_stats.h"
 #include "src/character/consumables.h"
+#include "src/character/converted_stat.h"
 #include "src/character/force/sacred_power.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/skill_placement.h"
@@ -352,8 +353,8 @@ TEST_F(StatRowsTest, AttackShowsWhatAPercentageDidToIt) {
   EXPECT_EQ(ValueOf(ExtraStatLines(bare, {}), "Attack"), "80");
 }
 
-// The reader's GMS Combat Power option picks the formula, so a %attack passive
-// counts only while it is off.
+// The reader's Power Display option picks the formula, so a %attack passive
+// counts only on our own.
 TEST_F(StatRowsTest, ShownCombatPowerFollowsTheReadersOption) {
   CharacterInstance c = MakeWarrior();
   ASSERT_TRUE(c.LearnSkill(AttackPercentSkill(0.25), 1));
@@ -361,10 +362,12 @@ TEST_F(StatRowsTest, ShownCombatPowerFollowsTheReadersOption) {
   const std::map<std::string, Skill> skills = SkillMap(0.25);
   EXPECT_EQ(ShownCombatPower(account_, c, skills),
             CharacterCombatPower(c, skills));
-  account_.SetGmsCombatPower(true);
+  account_.SetPowerDisplay(POWER_DISPLAY_GMS_CP);
   EXPECT_EQ(ShownCombatPower(account_, c, skills),
             GmsCharacterCombatPower(c, skills));
   EXPECT_EQ(GmsCharacterOffense(c, skills).attack, 80);
+  account_.SetPowerDisplay(POWER_DISPLAY_HEXA_CONVERTED);
+  EXPECT_EQ(ShownCombatPower(account_, c, skills), HexaConverted(c, skills));
 }
 
 // The two allocations are separate sets of numbers, and every row reads the one

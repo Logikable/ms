@@ -4554,6 +4554,10 @@ bool TuiController::OnJukeboxEvent(ftxui::Event event) {
 // Every switch takes effect immediately, so there is nothing to confirm or
 // undo: Escape and Close do the same thing.
 bool TuiController::OnOptionsEvent(ftxui::Event event) {
+  if (options_panel_.dropdown_open()) {
+    options_panel_.OnDropdownEvent(event);
+    return true;
+  }
   if (event == ftxui::Event::ArrowUp) {
     options_panel_.MoveRow(-1);
     return true;

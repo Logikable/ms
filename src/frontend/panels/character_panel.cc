@@ -1813,10 +1813,11 @@ ftxui::Element CharacterPanel::Render() const {
   std::string title =
       Centered("Lv" + lvl + " " + ShortJobName(p.job()), ContentWidth());
 
-  std::string power =
-      Centered(CombatPowerText(ShownCombatPower(account_, character_, skills_,
-                                                SelectedActivity())),
-               ContentWidth());
+  std::string power = Centered(
+      CombatPowerText(
+          ShownCombatPower(account_, character_, skills_, SelectedActivity()),
+          account_.power_display()),
+      ContentWidth());
 
   bool focused = panel_focus_ == kCharPanel;
   Zone zone = EffectiveZone();

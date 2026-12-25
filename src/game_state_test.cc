@@ -166,13 +166,13 @@ TEST(GameStateTest, TestModeThrowsTheWorkbenchSwitches) {
   GameState state = MakeTestModeState();
   EXPECT_TRUE(state.account.autoswap_presets());
   EXPECT_TRUE(state.character.autoswap_presets());
-  EXPECT_TRUE(state.account.gms_combat_power());
+  EXPECT_EQ(state.account.power_display(), POWER_DISPLAY_GMS_CP);
   EXPECT_EQ(state.account.jukebox_mode(), JUKEBOX_MODE_FOLLOW_MAP);
   EXPECT_EQ(MuteKey(state), "M");
 
   GameState played = MakePlayModeState();
   EXPECT_FALSE(played.account.autoswap_presets());
-  EXPECT_FALSE(played.account.gms_combat_power());
+  EXPECT_EQ(played.account.power_display(), POWER_DISPLAY_CUSTOM_CP);
   EXPECT_EQ(played.account.jukebox_mode(), JUKEBOX_MODE_FOLLOW_MAP);
   EXPECT_EQ(MuteKey(played), "");
 }
@@ -883,7 +883,7 @@ TEST(GameStateTest, MaxModeThrowsTheSameSwitches) {
   GameState state = MakeMaxState(230);
   EXPECT_TRUE(state.account.autoswap_presets());
   EXPECT_TRUE(state.character.autoswap_presets());
-  EXPECT_TRUE(state.account.gms_combat_power());
+  EXPECT_EQ(state.account.power_display(), POWER_DISPLAY_GMS_CP);
   EXPECT_EQ(state.account.jukebox_mode(), JUKEBOX_MODE_FOLLOW_MAP);
   EXPECT_EQ(MuteKey(state), "M");
 }

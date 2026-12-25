@@ -62,9 +62,13 @@ cc_library(
         "//src:build_config",
         "//src:version",
         "//src/frontend/widgets:chrome",
+        "//src/frontend/widgets/lists:item_menu",
         "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:keys",
+        "//src/protos:account_proto_cc",
+        "@ftxui//:component",
         "@ftxui//:dom",
+        "@ftxui//:screen",
     ],
 )
 
@@ -96,6 +100,8 @@ cc_test(
         "//src:build_config",
         "//src:version",
         "//src/frontend/testing:screen_text",
+        "//src/protos:account_proto_cc",
+        "@ftxui//:component",
         "@ftxui//:dom",
         "@ftxui//:screen",
         "@googletest//:gtest_main",

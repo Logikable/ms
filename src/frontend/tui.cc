@@ -382,7 +382,21 @@ void Tui::Run() {
   save_policy_.Save(state_, std::chrono::steady_clock::now());
 }
 
+void Tui::NamePower() {
+  const bool hexa =
+      state_.account.power_display() == POWER_DISPLAY_HEXA_CONVERTED;
+  const std::string label = hexa ? "HEXA" : "CP";
+  cube_panel_.SetPowerLabel(label);
+  flame_panel_.SetPowerLabel(label);
+  soul_panel_.SetPowerLabel(label);
+  controller_.familiar_cube_panel().SetPowerLabel(label);
+  const std::string delta = hexa ? "HEXA Converted" : "Combat Power";
+  inspect_panel_.SetDeltaLabel(delta);
+  player_item_panel_.SetDeltaLabel(delta);
+}
+
 ftxui::Element Tui::RenderFrame() {
+  NamePower();
   // Set every frame rather than when a celebration starts, so the panels turn
   // off by themselves and nothing has to remember to reset them. The ability
   // rank-up uses the same gold and clears on the next key.
@@ -1385,6 +1399,10 @@ ftxui::Element Tui::RenderScreen() {
                        controller_.character_offline_prompt().Render()));
     }
     case kOptions:
+      if (options_panel_.dropdown_open()) {
+        return ftxui::dbox({Centred(options_panel_.Render()),
+                            Floating(options_panel_.RenderDropdown())});
+      }
       return Centred(options_panel_.Render());
     case kJukebox:
       return Centred(jukebox_panel_.Render());
