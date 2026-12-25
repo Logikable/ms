@@ -139,24 +139,10 @@ struct PassiveTotals : DerivedStats {
   int freeze_cap_bonus = 0;
   // Pick Pocket's chance and Meso Explosion's damage. They come from two skills
   // and are worth nothing alone, so they are totalled here and paired at the
-  // end.
-  double meso_drop_chance = 0.0;
-  // Per line until FoldMesoExplosion multiplies in the line count.
-  double meso_hit_pct = 0.0;
+  // end. Damage fields stay per-line until FoldMesoExplosion multiplies in
+  // meso_lines.
+  FinalAttackSource meso_strike;
   int meso_lines = 1;
-  // Boss damage, plain damage, ignored defence, crit rate and final damage for
-  // a thrown meso, after FoldMesoExplosion adds what skills naming Meso
-  // Explosion gave it.
-  double meso_boss_pct = 0.0;
-  double meso_damage_pct = 0.0;
-  // Percentage points a thrown meso adds against anything that is not a boss.
-  // Like the damage above, it is per line until FoldMesoExplosion multiplies in
-  // the line count, because GMS states it per shot.
-  double meso_normal_skill_pct = 0.0;
-  double meso_ied = 0.0;
-  double meso_crit_rate = 0.0;
-  double meso_final_dmg_pct = 0.0;
-  std::string meso_skill;
   // Seconds the skill book takes off the shortest revival cooldown. Summed
   // apart and subtracted once the shortest cooldown is known.
   double revive_cooldown_cut = 0.0;
@@ -214,7 +200,7 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.meso_pct += granted.meso_pct();
   totals.item_drop_pct += granted.item_drop_pct();
   totals.buff_duration_pct += granted.buff_duration_pct();
-  totals.meso_drop_chance += granted.meso_drop_chance();
+  totals.meso_strike.chance += granted.meso_drop_chance();
   totals.mirror_line_pct += granted.mirror_line_pct();
   totals.bonus_attack_lines += WholeValue(granted.bonus_attack_lines());
   totals.attack_per_combo_orb += WholeValue(granted.attack_per_combo_orb());
@@ -413,9 +399,9 @@ void AddMesoExplosion(const Skill& skill, const SkillEffect& granted, int level,
   if (per_line <= 0.0) {
     return;
   }
-  totals.meso_skill = skill.name();
-  totals.meso_hit_pct += per_line;
-  totals.meso_normal_skill_pct += granted.normal_skill_pct();
+  totals.meso_strike.credit = skill.name();
+  totals.meso_strike.damage_pct += per_line;
+  totals.meso_strike.normal_skill_pct += granted.normal_skill_pct();
   totals.meso_lines = SkillLinesAt(skill, level);
 }
 
@@ -604,21 +590,22 @@ void AddPassive(const Skill& skill, int level, EquipType weapon,
 // now that Meso Mastery's points are known. Meso Explosion is not a swing, so
 // boosts aimed at it are applied here.
 void FoldMesoExplosion(PassiveTotals& totals) {
-  if (totals.meso_hit_pct <= 0.0) {
+  FinalAttackSource& meso = totals.meso_strike;
+  if (meso.damage_pct <= 0.0) {
     return;
   }
   std::map<std::string, SkillBonus>::const_iterator boost =
-      totals.skill_bonus.find(totals.meso_skill);
+      totals.skill_bonus.find(meso.credit);
   if (boost != totals.skill_bonus.end()) {
-    totals.meso_hit_pct += boost->second.skill_pct;
-    totals.meso_boss_pct = boost->second.boss_pct;
-    totals.meso_damage_pct = boost->second.damage_pct;
-    totals.meso_ied = boost->second.ied;
-    totals.meso_crit_rate = boost->second.crit_rate;
-    totals.meso_final_dmg_pct = boost->second.final_dmg_pct;
+    meso.damage_pct += boost->second.skill_pct;
+    meso.boss_pct = boost->second.boss_pct;
+    meso.damage_bonus_pct = boost->second.damage_pct;
+    meso.ied = boost->second.ied;
+    meso.crit_rate = boost->second.crit_rate;
+    meso.final_dmg_pct = boost->second.final_dmg_pct;
   }
-  totals.meso_hit_pct *= totals.meso_lines;
-  totals.meso_normal_skill_pct *= totals.meso_lines;
+  meso.damage_pct *= totals.meso_lines;
+  meso.normal_skill_pct *= totals.meso_lines;
 }
 
 // Gives each extra hit one skill hands another the final damage aimed at the
@@ -823,12 +810,16 @@ std::vector<PayingSkill> PayingSkills(
     const CharacterInstance& character,
     const std::map<std::string, Skill>& skills, int bonus,
     absl::Span<const CharacterInstance> allies, Activity activity,
-    StatPreset gear) {
+    StatPreset gear, bool account_only = false) {
   std::set<std::string> superseded =
-      DormantSkillNames(character, skills, bonus, activity);
+      account_only ? std::set<std::string>{}
+                   : DormantSkillNames(character, skills, bonus, activity);
   std::vector<PayingSkill> paying;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
+    if (account_only && skill.account_levels_per_level() <= 0) {
+      continue;
+    }
     // Read from the gear being weighed, which need not be the activity's.
     if (skill.granted_by_equip()) {
       int level = character.EquipmentSkillLevel(skill, gear);
@@ -947,17 +938,19 @@ PassivesBeforeBuffs LearnedBeforeBuffs(
     const CharacterInstance& character,
     const std::map<std::string, Skill>& skills,
     absl::Span<const CharacterInstance> allies, Activity activity,
-    StatPreset gear) {
+    StatPreset gear, bool account_only = false) {
   PassivesBeforeBuffs before;
   PassiveTotals& totals = before.totals;
-  totals.boost_heirs = BoostHeirsIn(skills);
+  if (!account_only) {
+    totals.boost_heirs = BoostHeirsIn(skills);
+    before.bonus = BonusSkillLevels(character, skills, allies);
+    before.in_company = !allies.empty();
+    before.party = PartyGrants(character, skills, allies, activity);
+  }
   EquipType weapon = character.weapon_type(gear);
-  before.bonus = BonusSkillLevels(character, skills, allies);
-  before.in_company = !allies.empty();
-  std::vector<PayingSkill> paying =
-      PayingSkills(character, skills, before.bonus, allies, activity, gear);
+  std::vector<PayingSkill> paying = PayingSkills(
+      character, skills, before.bonus, allies, activity, gear, account_only);
   before.gear = gear;
-  before.party = PartyGrants(character, skills, allies, activity);
   // Both sources use one group table: a group includes everything that pays
   // into it, from the character's own book and the party alike.
   ExclusiveBest& exclusive = before.exclusive;
@@ -1295,20 +1288,6 @@ EquipStats PotentialFlatGrant(const int pile[4], int level,
   return paid;
 }
 
-// The character's stat pile in the form PotentialFlatGrant wants: everything a
-// %stat line may multiply, given the passives' flat grant before any final
-// stat joins it.
-void StatPileFor(const CharacterInstance& character, const EquipStats& passives,
-                 StatPreset gear, int pile[4]) {
-  const AllocatedStats& allocated = character.proto().allocated_stats();
-  const EquipStats& worn = character.equip_stats(gear);
-  const EquipStats& symbols = character.symbol_stats(gear);
-  pile[0] = allocated.str() + worn.str() - symbols.str() + passives.str();
-  pile[1] = allocated.dex() + worn.dex() - symbols.dex() + passives.dex();
-  pile[2] = allocated.int_() + worn.int_() - symbols.int_() + passives.int_();
-  pile[3] = allocated.luk() + worn.luk() - symbols.luk() + passives.luk();
-}
-
 // Adds `from` to `into`, the way two worn items' potentials add.
 void AddPotentialTotals(const PotentialTotals& from, PotentialTotals& into) {
   const EquipStats flats[] = {into.flat, from.flat};
@@ -1350,14 +1329,16 @@ void AddPotentials(const CharacterInstance& character, Activity activity,
   potential.dex_pct += totals.stat_pct;
   potential.int_pct += totals.stat_pct;
   potential.luk_pct += totals.stat_pct;
-  // Nothing has been added yet, so the pile is only the passives' flat grant.
-  EquipStats passives;
-  passives.set_str(totals.str);
-  passives.set_dex(totals.dex);
-  passives.set_int_(totals.int_);
-  passives.set_luk(totals.luk);
-  int pile[4];
-  StatPileFor(character, passives, worn, pile);
+  // Everything a %stat line multiplies: AP, worn non-symbol gear, and passives.
+  const AllocatedStats& allocated = character.proto().allocated_stats();
+  const EquipStats& worn_stats = character.equip_stats(worn);
+  const EquipStats& symbols = character.symbol_stats(worn);
+  const int pile[4] = {
+      allocated.str() + worn_stats.str() - symbols.str() + totals.str,
+      allocated.dex() + worn_stats.dex() - symbols.dex() + totals.dex,
+      allocated.int_() + worn_stats.int_() - symbols.int_() + totals.int_,
+      allocated.luk() + worn_stats.luk() - symbols.luk() + totals.luk,
+  };
   std::copy(std::begin(pile), std::end(pile), totals.stat_pile.begin());
   const EquipStats paid =
       PotentialFlatGrant(pile, character.proto().level(), potential,
@@ -1736,21 +1717,13 @@ void AddSymbolRates(const CharacterInstance& character, StatPreset gear,
 // meso follows the swing like a Final Attack but rolls per line, so it is added
 // to the same list instead of getting its own mechanism.
 void AddMesoStrike(const PassiveTotals& passives, DerivedStats& stats) {
-  if (passives.meso_drop_chance <= 0.0 || passives.meso_hit_pct <= 0.0) {
+  if (passives.meso_strike.chance <= 0.0 ||
+      passives.meso_strike.damage_pct <= 0.0) {
     return;
   }
-  FinalAttackSource meso;
-  meso.chance = passives.meso_drop_chance;
-  meso.damage_pct = passives.meso_hit_pct;
-  meso.normal_skill_pct = passives.meso_normal_skill_pct;
-  meso.boss_pct = passives.meso_boss_pct;
-  meso.damage_bonus_pct = passives.meso_damage_pct;
-  meso.ied = passives.meso_ied;
-  meso.crit_rate = passives.meso_crit_rate;
-  meso.final_dmg_pct = passives.meso_final_dmg_pct;
+  FinalAttackSource meso = passives.meso_strike;
   meso.per_line = true;
-  meso.credit = passives.meso_skill;
-  stats.final_attacks.push_back(meso);
+  stats.final_attacks.push_back(std::move(meso));
 }
 
 void AddOtherConsumables(const CharacterInstance& character, Activity preset,
@@ -2075,22 +2048,16 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
                                  const std::map<std::string, Skill>& skills,
                                  Activity preset,
                                  std::optional<StatPreset> gear) {
-  // GMS counts no skill but Blessing of the Fairy, the one whose level the
-  // account sets, no familiar, and no consumables or temporary boss buffs.
-  std::map<std::string, Skill> kept;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    if (entry.second.account_levels_per_level() > 0) {
-      kept.insert(entry);
-    }
-  }
+  // GMS counts no skill but Blessing of the Fairy (account_levels_per_level >
+  // 0), no familiar, and no consumables or temporary boss buffs.
   const Character& p = character.proto();
   const StatPreset worn = WornFor(character, preset, gear);
   DerivedStats derived = FoldDerived(
       character, preset, worn,
-      LearnedWithBuffs(
-          character,
-          LearnedBeforeBuffs(character, kept, /*allies=*/{}, preset, worn),
-          /*buffs_up=*/{}),
+      LearnedWithBuffs(character,
+                       LearnedBeforeBuffs(character, skills, /*allies=*/{},
+                                          preset, worn, /*account_only=*/true),
+                       /*buffs_up=*/{}),
       /*with_familiars=*/false, /*with_buffs=*/false);
   const EquipStats sources[] = {character.equip_stats(derived.gear),
                                 derived.skill_stats};
