@@ -143,7 +143,6 @@ cc_test(
         "//src/frontend/testing:panel_test_base",
         "//src/frontend/widgets/text:game_names",
         "@ftxui//:dom",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -196,7 +195,6 @@ cc_test(
         "//src/character:consumables",
         "//src/frontend/testing:panel_test_base",
         "@ftxui//:dom",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -255,7 +253,6 @@ cc_test(
     name = "skill_inspect_panel_test",
     size = "small",
     srcs = ["skill_inspect_panel_test.cc"],
-    data = ["//data/skills:all"],
     deps = [
         ":skill_inspect_panel",
         "//src/character/matrix:v_matrix",
@@ -264,7 +261,6 @@ cc_test(
         "//src/testing:data_files",
         "//src/testing:prototypes",
         "@ftxui//:dom",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -303,7 +299,6 @@ cc_test(
         "//src:game_state",
         "//src/frontend/testing:panel_test_base",
         "//src/frontend/testing:screen_text",
-        "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/protos:map_proto_cc",
         "//src/protos:mob_proto_cc",

@@ -96,7 +96,6 @@ cc_library(
     hdrs = ["legion_panel.h"],
     deps = [
         "//src:game_state",
-        "//src/character",
         "//src/character:stat_preset",
         "//src/character/account:legion",
         "//src/frontend:types",

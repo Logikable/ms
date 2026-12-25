@@ -89,7 +89,6 @@ cc_library(
         "//src/frontend/widgets/text:format",
         "//src/frontend/widgets/text:game_names",
         "//src/frontend/widgets/text:keys",
-        "//src/frontend/widgets/text:text_columns",
         "//src/item:equip_instance",
         "//src/item/upgrade:star_force_cost",
         "@ftxui//:component",
@@ -142,7 +141,6 @@ cc_test(
         "//src/frontend/testing:panel_test_base",
         "//src/frontend/testing:screen_text",
         "@ftxui//:component",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -206,7 +204,6 @@ cc_test(
         "//src/item/upgrade:flame",
         "@ftxui//:component",
         "@ftxui//:dom",
-        "@ftxui//:screen",
         "@googletest//:gtest_main",
     ],
 )
@@ -242,7 +239,6 @@ cc_test(
     deps = [
         ":soul_panel",
         "//src/frontend/testing:panel_test_base",
-        "//src/frontend/widgets/text:colors",
         "//src/item:currency",
         "//src/item:equip_instance",
         "//src/item/upgrade:soul",
@@ -320,7 +316,6 @@ cc_test(
     deps = [
         ":hammer_panel",
         "//src/frontend/testing:panel_test_base",
-        "//src/frontend/widgets/text:keys",
         "//src/item:equip_instance",
         "//src/protos:equip_proto_cc",
         "@ftxui//:component",
@@ -363,7 +358,6 @@ cc_test(
         "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/protos:skill_proto_cc",
-        "//src/testing:prototypes",
         "@ftxui//:component",
         "@ftxui//:dom",
         "@ftxui//:screen",

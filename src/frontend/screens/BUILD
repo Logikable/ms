@@ -49,7 +49,6 @@ cc_test(
     srcs = ["level_up_panel_test.cc"],
     deps = [
         ":level_up_panel",
-        "//src/frontend/testing:panel_test_base",
         "//src/frontend/testing:screen_text",
         "//src/frontend/widgets/text:format",
         "@ftxui//:component",

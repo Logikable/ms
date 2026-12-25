@@ -150,10 +150,8 @@ cc_library(
         "//src/protos:account_proto_cc",
         "//src/protos:achievement_proto_cc",
         "//src/protos:equip_proto_cc",
-        "//src/protos:familiar_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/protos:keybinds_proto_cc",
-        "//src/protos:legion_proto_cc",
     ],
 )
 
@@ -331,7 +329,6 @@ cc_binary(
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",
         "//src/protos:equip_set_proto_cc",
-        "//src/protos:item_proto_cc",
         "//src/protos:map_proto_cc",
         "//src/protos:mob_proto_cc",
         "//src/protos:reload_note_proto_cc",

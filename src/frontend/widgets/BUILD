@@ -55,8 +55,6 @@ cc_library(
         ":buff_dots",
         "//src/frontend/widgets/text:colors",
         "//src/frontend/widgets/text:format",
-        "//src/frontend/widgets/text:game_names",
-        "//src/frontend/widgets/text:marquee",
         "//src/item",
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",

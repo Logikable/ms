@@ -107,7 +107,6 @@ cc_test(
         "//src/protos:mob_proto_cc",
         "//src/testing:data_files",
         "@abseil-cpp//absl/strings",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
     ],
 )
@@ -123,7 +122,6 @@ cc_test(
         "//data/mobs:all",
     ],
     deps = [
-        "//src:spawn",
         "//src/character/force:sacred_power",
         "//src/character/force:symbol",
         "//src/frontend/screens/inspect:mob_inspect_panel",
@@ -133,7 +131,6 @@ cc_test(
         "//src/protos:map_proto_cc",
         "//src/protos:mob_proto_cc",
         "//src/testing:data_files",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
     ],
 )
@@ -157,7 +154,6 @@ cc_test(
         "//src/character:exp_table",
         "//src/character:max_character",
         "//src/character:set_pieces",
-        "//src/character/matrix:v_matrix",
         "//src/item",
         "//src/item:equip_instance",
         "//src/protos:character_proto_cc",
@@ -186,7 +182,6 @@ cc_test(
         "//src/protos:item_proto_cc",
         "//src/protos:scroll_proto_cc",
         "//src/testing:data_files",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
     ],
 )
@@ -216,7 +211,6 @@ cc_test(
         "//src/protos:skill_proto_cc",
         "//src/testing:data_files",
         "@abseil-cpp//absl/strings",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
     ],
 )
@@ -229,11 +223,9 @@ cc_test(
         "//data/equip:all",
         "//data/items:all",
         "//data/sets:all",
-        "//data/skills:all",
     ],
     deps = [
         "//src/character",
-        "//src/character/matrix:v_matrix",
         "//src/combat:damage",
         "//src/frontend/widgets/lists:item_row",
         "//src/frontend/widgets/text:game_names",
@@ -249,7 +241,6 @@ cc_test(
         "//src/protos:item_proto_cc",
         "//src/protos:skill_proto_cc",
         "//src/testing:data_files",
-        "@bazel_tools//tools/cpp/runfiles",
         "@googletest//:gtest_main",
         "@protobuf",
     ],

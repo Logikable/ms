@@ -22,7 +22,6 @@ cc_test(
     size = "small",
     srcs = ["text_columns_test.cc"],
     deps = [
-        ":format",
         ":text_columns",
         "@googletest//:gtest_main",
     ],

@@ -32,7 +32,6 @@ sim_binary(
         "//src/frontend/panels:equipped_panel",
         "//src/frontend/panels:inventory_panel",
         "//src/frontend/widgets/text:marquee",
-        "//src/protos:character_proto_cc",
         "@abseil-cpp//absl/flags:flag",
         "@abseil-cpp//absl/flags:parse",
         "@ftxui//:dom",
