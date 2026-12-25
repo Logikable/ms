@@ -194,17 +194,11 @@ LegionSummary SummarizeLegion(std::vector<LegionMember> members) {
 }
 
 const LegionPreset& PresetOf(const Legion& legion, StatPreset slot) {
-  if (IndexOf(slot) >= legion.presets_size()) {
-    return LegionPreset::default_instance();
-  }
-  return legion.presets(IndexOf(slot));
+  return PresetAt(legion, slot);
 }
 
 LegionPreset& PresetOf(Legion& legion, StatPreset slot) {
-  while (legion.presets_size() < kNumStatPresets) {
-    legion.add_presets();
-  }
-  return *legion.mutable_presets(IndexOf(slot));
+  return MutablePresetAt(legion, slot);
 }
 
 int LegionPointsSpent(const LegionPreset& preset) {

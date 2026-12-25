@@ -16,6 +16,8 @@
 #ifndef MS_SRC_CHARACTER_STAT_PRESET_H_
 #define MS_SRC_CHARACTER_STAT_PRESET_H_
 
+#include <type_traits>
+
 namespace ms {
 
 // One of the setups a character keeps, by position.
@@ -63,6 +65,40 @@ inline constexpr StatPreset kDropPreset = StatPreset::kThird;
 inline StatPreset AutoswapSlotFor(Activity activity) {
   return activity == Activity::kBossing ? StatPreset::kSecond
                                         : StatPreset::kFirst;
+}
+
+template <typename Container>
+const auto& PresetAt(const Container& container, StatPreset slot) {
+  using Preset = std::decay_t<decltype(container.presets(0))>;
+  if (IndexOf(slot) >= container.presets_size()) {
+    return Preset::default_instance();
+  }
+  return container.presets(IndexOf(slot));
+}
+
+template <typename Container>
+void PadPresets(Container& container) {
+  while (container.presets_size() < kNumStatPresets) {
+    container.add_presets();
+  }
+}
+
+template <typename Container>
+auto& MutablePresetAt(Container& container, StatPreset slot) {
+  PadPresets(container);
+  return *container.mutable_presets(IndexOf(slot));
+}
+
+template <typename Container>
+void MigrateLegacyPairPresets(Container& container) {
+  if (container.has_legacy_farming() || container.has_legacy_bossing()) {
+    container.clear_presets();
+    *container.add_presets() = container.legacy_farming();
+    *container.add_presets() = container.legacy_bossing();
+    container.clear_legacy_farming();
+    container.clear_legacy_bossing();
+  }
+  PadPresets(container);
 }
 
 }  // namespace ms
