@@ -80,14 +80,7 @@ bool WriteAll(const Socket& socket, std::string payload) {
   return true;
 }
 
-class SocketTest : public ::testing::Test {
- protected:
-  void SetUp() override {
-    ASSERT_TRUE(StartSockets());
-  }
-};
-
-TEST_F(SocketTest, CarriesBytesBothWays) {
+TEST(SocketTest, CarriesBytesBothWays) {
   Pair pair = Connected();
 
   ASSERT_TRUE(WriteAll(pair.client, "to the server"));
@@ -97,7 +90,7 @@ TEST_F(SocketTest, CarriesBytesBothWays) {
   EXPECT_EQ(ReadAll(pair.client, 8), "and back");
 }
 
-TEST_F(SocketTest, ReportsAPeerThatWentAway) {
+TEST(SocketTest, ReportsAPeerThatWentAway) {
   Pair pair = Connected();
   ASSERT_TRUE(WriteAll(pair.client, "last words"));
   pair.client.Close();
@@ -111,7 +104,7 @@ TEST_F(SocketTest, ReportsAPeerThatWentAway) {
   EXPECT_EQ(Read(pair.server, got), IoStatus::kClosed);
 }
 
-TEST_F(SocketTest, WaitsRatherThanBlocking) {
+TEST(SocketTest, WaitsRatherThanBlocking) {
   Pair pair = Connected();
 
   // Nothing has been sent, so neither end has anything to say.
@@ -122,7 +115,7 @@ TEST_F(SocketTest, WaitsRatherThanBlocking) {
 }
 
 // The server listens once for both, so players on either can reach it.
-TEST_F(SocketTest, OneListenerTakesIpv4AndIpv6) {
+TEST(SocketTest, OneListenerTakesIpv4AndIpv6) {
   std::optional<Socket> listener = Listen(0);
   ASSERT_TRUE(listener.has_value());
   int port = LocalPort(*listener);
@@ -139,13 +132,13 @@ TEST_F(SocketTest, OneListenerTakesIpv4AndIpv6) {
   }
 }
 
-TEST_F(SocketTest, RefusesAPortTwice) {
+TEST(SocketTest, RefusesAPortTwice) {
   std::optional<Socket> first = Listen(0);
   ASSERT_TRUE(first.has_value());
   EXPECT_FALSE(Listen(LocalPort(*first)).has_value());
 }
 
-TEST_F(SocketTest, GivesUpOnAPortNobodyIsOn) {
+TEST(SocketTest, GivesUpOnAPortNobodyIsOn) {
   // A port that was listening and no longer is, so nothing can answer.
   std::optional<Socket> listener = Listen(0);
   ASSERT_TRUE(listener.has_value());
@@ -155,7 +148,7 @@ TEST_F(SocketTest, GivesUpOnAPortNobodyIsOn) {
   EXPECT_FALSE(Connect("127.0.0.1", port, kWait).has_value());
 }
 
-TEST_F(SocketTest, MovingLeavesTheSourceEmpty) {
+TEST(SocketTest, MovingLeavesTheSourceEmpty) {
   std::optional<Socket> listener = Listen(0);
   ASSERT_TRUE(listener.has_value());
   SocketHandle handle = listener->handle();

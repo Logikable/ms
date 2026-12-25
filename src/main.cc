@@ -18,7 +18,6 @@
 #include "src/character/exp_table.h"
 #include "src/combat/bis_rate.h"
 #include "src/combat/offline.h"
-#include "src/console.h"
 #include "src/embedded_data.h"
 #include "src/frontend/tui.h"
 #include "src/game_state.h"
@@ -57,9 +56,8 @@ ABSL_FLAG(int32_t, level, 0,
           "at, and never above the highest level the game has.");
 ABSL_FLAG(std::string, server, ms::DefaultServerAddress(),
           "Where the multiplayer server is, as host:port ([host]:port for "
-          "IPv6). Empty plays alone, "
-          "which is what a build made without multiplayer does whatever this "
-          "says. The workbench connects only to a server named here, never to "
+          "IPv6). Empty plays alone. The workbench connects only to a server "
+          "named here, never to "
           "the one the game ships with.");
 ABSL_FLAG(bool, bgm, true,
           "Play the map and boss music. --nobgm opens the null sound device "
@@ -224,12 +222,6 @@ bool LoadSave(ms::GameState& state, const std::string& save_path,
 }  // namespace
 
 int main(int argc, char** argv) {
-  // A player opening the game from a file manager gets a console window that
-  // closes as soon as this returns. Name it, and keep it open at the end for
-  // whatever is still on it.
-  ms::NameConsoleWindow();
-  ms::ConsoleHold hold;
-
   absl::ParseCommandLine(argc, argv);
   ms::GameMode mode = ParseMode(absl::GetFlag(FLAGS_mode));
   ms::TestOptions test;

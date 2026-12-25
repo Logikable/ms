@@ -20,18 +20,7 @@ embedded_data(
     },
 )
 
-# The one switch a single-player build is made with:
-#
-#   bazelisk build --define=multiplayer=off //src:ms
-#
-# Every multiplayer entry point asks kMultiplayerEnabled, so a build made this
-# way has no party screens and opens no connection.
-config_setting(
-    name = "multiplayer_off",
-    values = {"define": "multiplayer=off"},
-)
-
-# The other switch, for a build with no music in it:
+# The switch for a build with no music in it:
 #
 #   bazelisk build --define=audio=off //src:ms
 #
@@ -43,9 +32,8 @@ config_setting(
     values = {"define": "audio=off"},
 )
 
-# The browser build (//web). It has no multiplayer until the server speaks
-# WebSocket, and plays its music from files the page fetches rather than from
-# the binary.
+# The browser build (//web), which plays its music from files the page fetches
+# rather than from the binary.
 config_setting(
     name = "web",
     constraint_values = ["@platforms//os:emscripten"],
@@ -55,21 +43,12 @@ cc_library(
     name = "build_config",
     hdrs = ["build_config.h"],
     defines = select({
-        ":multiplayer_off": ["MS_MULTIPLAYER_OFF"],
-        "//conditions:default": [],
-    }) + select({
         ":web": ["MS_WEB"],
         "//conditions:default": [],
     }) + select({
         ":audio_off": ["MS_AUDIO_OFF"],
         "//conditions:default": [],
     }),
-)
-
-cc_library(
-    name = "console",
-    srcs = ["console.cc"],
-    hdrs = ["console.h"],
 )
 
 cc_library(
@@ -315,38 +294,6 @@ cc_library(
     ],
 )
 
-_MAIN_DEPS = [
-    "//src/web:page",
-    ":build_config",
-    ":console",
-    ":embedded_data",
-    "//src/save:save",
-    "//src/save:save_lock",
-    ":game_state",
-    ":proto_loader",
-    "//src/character:exp_table",
-    "//src/combat:bis_rate",
-    "//src/combat:offline",
-    "//src/frontend:tui",
-    "//src/item",
-    "//src/item:equip_instance",
-    "//src/multiplayer:protocol",
-    "//src/protos:boss_proto_cc",
-    "//src/protos:character_proto_cc",
-    "//src/protos:equip_proto_cc",
-    "//src/protos:equip_set_proto_cc",
-    "//src/protos:item_proto_cc",
-    "//src/protos:map_proto_cc",
-    "//src/protos:mob_proto_cc",
-    "//src/protos:reload_note_proto_cc",
-    "//src/protos:scroll_proto_cc",
-    "//src/protos:skill_proto_cc",
-    "@abseil-cpp//absl/flags:flag",
-    "@abseil-cpp//absl/flags:parse",
-    "@abseil-cpp//absl/log",
-    "@abseil-cpp//absl/strings",
-]
-
 cc_binary(
     name = "ms",
     srcs = ["main.cc"],
@@ -372,47 +319,49 @@ cc_binary(
         ],
         "//conditions:default": [],
     }),
-    deps = _MAIN_DEPS,
+    deps = [
+        ":build_config",
+        ":embedded_data",
+        ":game_state",
+        ":proto_loader",
+        "//src/character:exp_table",
+        "//src/combat:bis_rate",
+        "//src/combat:offline",
+        "//src/frontend:tui",
+        "//src/item",
+        "//src/item:equip_instance",
+        "//src/multiplayer:protocol",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:character_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:equip_set_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:map_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "//src/protos:reload_note_proto_cc",
+        "//src/protos:scroll_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "//src/save",
+        "//src/save:save_lock",
+        "//src/web:page",
+        "@abseil-cpp//absl/flags:flag",
+        "@abseil-cpp//absl/flags:parse",
+        "@abseil-cpp//absl/log",
+        "@abseil-cpp//absl/strings",
+    ],
 )
 
-# The version resource, compiled to a COFF object the link takes like any
-# other. windres runs on the build machine, so it stays in the exec
-# configuration while its output belongs to the Windows binary.
-genrule(
-    name = "ms_version",
-    srcs = ["ms.rc"],
-    outs = ["ms_version.o"],
-    cmd = "$(execpath @llvm_mingw//:windres) --no-preprocess" +
-          " --target=pe-x86-64 -i $< -o $@",
-    tools = ["@llvm_mingw//:windres"],
-)
-
-# The version for the game to show, read from the resource so a release bumps
-# it in one place.
+# The version for the game to show. tools/bump_version.sh raises it.
 genrule(
     name = "version_h",
-    srcs = ["ms.rc"],
+    srcs = ["version.txt"],
     outs = ["version.h"],
-    cmd = "$(execpath version_h.sh) $< $@",
-    tools = ["version_h.sh"],
+    cmd = "echo \"inline constexpr char kGameVersion[] = \\\"$$(cat $<)\\\";\" > $@",
 )
 
 cc_library(
     name = "version",
     hdrs = [":version_h"],
-)
-
-# The same game, named for Windows. It needs its own target because the name
-# has to carry .exe: the mingw driver appends that to any output without an
-# extension, and Bazel would then go looking for a file nothing wrote.
-cc_binary(
-    name = "ms.exe",
-    srcs = [
-        "main.cc",
-        ":ms_version",
-    ],
-    target_compatible_with = ["@platforms//os:windows"],
-    deps = _MAIN_DEPS,
 )
 
 cc_test(

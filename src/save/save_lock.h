@@ -30,11 +30,7 @@ class SaveLock {
   }
 
  private:
-#ifdef _WIN32
-  void* handle_ = nullptr;
-#else
   int fd_ = -1;
-#endif
   bool taken_elsewhere_ = false;
 };
 

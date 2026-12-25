@@ -188,18 +188,26 @@ cc_binary(
     ],
 )
 
+platform(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
 # The binary tools/deploy_server.sh ships. It is statically linked so the
 # box's glibc does not have to match the build machine's.
 release_binary(
     name = "ms_server_static",
     binary = ":ms_server",
-    platform = "//release:linux_x86_64",
+    platform = ":linux_x86_64",
 )
 
 release_binary(
     name = "probe_static",
     binary = ":probe",
-    platform = "//release:linux_x86_64",
+    platform = ":linux_x86_64",
 )
 
 cc_test(

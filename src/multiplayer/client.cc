@@ -249,7 +249,6 @@ std::vector<ServerMessage> MultiplayerClient::TakeFightMessages() {
 }
 
 void MultiplayerClient::Run() {
-  StartSockets();
   std::chrono::seconds wait = kFirstRetry;
   while (running_) {
     Attempt attempt = RunConnection();

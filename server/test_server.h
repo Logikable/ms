@@ -62,7 +62,7 @@ inline std::map<std::string, Mob> TestMobs() {
 
 // A stamp that isn't this build's, as another deploy's would be.
 inline int OtherStamp() {
-  return kMultiplayerVersion == kFirstStamp ? kFirstStamp + 1 : kFirstStamp;
+  return kMultiplayerVersion + 1;
 }
 
 class TestServer {
@@ -81,9 +81,6 @@ class TestServer {
   // Listens on a port the OS picks and starts the server thread. Returns false
   // if it could not open a socket.
   bool Start() {
-    if (!StartSockets()) {
-      return false;
-    }
     std::optional<Socket> listener = Listen(0);
     if (!listener.has_value()) {
       return false;

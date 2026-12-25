@@ -32,7 +32,7 @@ def stamp():
         with open(path, "rb") as f:
             digest.update(f.read())
         digest.update(b"\0")
-    # Within int32, and at least kFirstStamp (src/multiplayer/protocol.h).
+    # Within int32, and never 0, which every local build carries.
     return (1 << 29) | (int(digest.hexdigest(), 16) & ((1 << 29) - 1))
 
 

@@ -19,17 +19,8 @@
 
 namespace ms {
 
-#ifdef _WIN32
-using SocketHandle = uintptr_t;
-inline constexpr SocketHandle kInvalidSocket = ~static_cast<uintptr_t>(0);
-#else
 using SocketHandle = int;
 inline constexpr SocketHandle kInvalidSocket = -1;
-#endif
-
-// Initializes the platform's socket library. Call once before anything else
-// here; calling twice is harmless. On POSIX this does nothing and returns true.
-bool StartSockets();
 
 // One socket, closed when it goes out of scope. Moving one leaves the source
 // empty.

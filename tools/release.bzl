@@ -1,9 +1,7 @@
-"""Builds a binary the way a release wants it, whatever flags were asked for.
+"""Builds a server binary optimised and static, whatever flags were asked for.
 
-A release build is optimised and statically linked, and it targets a platform
-named here rather than whichever machine is doing the building. Putting that
-in a transition rather than a --config means the zips are the same whoever
-builds them and whatever they type.
+A transition rather than a --config, so tools/deploy_server.sh ships the same
+file whoever builds it.
 """
 
 def _release_transition_impl(settings, attr):
@@ -30,7 +28,7 @@ _release_transition = transition(
 
 def _release_binary_impl(ctx):
     # Only the executable: a cc_binary's default files include runfiles
-    # symlinks and .params files, none of which belong in a zip.
+    # symlinks and .params files.
     return [DefaultInfo(files = depset([ctx.executable.binary]))]
 
 release_binary = rule(
@@ -44,7 +42,7 @@ release_binary = rule(
         ),
         "platform": attr.label(
             mandatory = True,
-            doc = "The platform to build for, e.g. //release:linux_x86_64.",
+            doc = "The platform to build for, e.g. //server:linux_x86_64.",
         ),
     },
 )

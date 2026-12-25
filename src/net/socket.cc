@@ -1,18 +1,5 @@
 #include "src/net/socket.h"
 
-#include <chrono>
-#include <functional>
-#include <optional>
-#include <string>
-#include <utility>
-#include <vector>
-
-#include "absl/log/log.h"
-
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -22,40 +9,19 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#endif
+
+#include <chrono>
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "absl/log/log.h"
 
 namespace ms {
 namespace {
 
-#ifdef _WIN32
-typedef int SockLen;
-typedef char SockOptChar;
-
-int LastError() {
-  return WSAGetLastError();
-}
-bool IsWouldBlock(int error) {
-  return error == WSAEWOULDBLOCK;
-}
-bool IsInProgress(int error) {
-  return error == WSAEWOULDBLOCK;
-}
-bool IsInterrupted(int error) {
-  return error == WSAEINTR;
-}
-void CloseHandle(SocketHandle handle) {
-  closesocket(handle);
-}
-int PollHandles(pollfd* fds, size_t count, int timeout_ms) {
-  return WSAPoll(fds, static_cast<ULONG>(count), timeout_ms);
-}
-#else
-typedef socklen_t SockLen;
-typedef void SockOptChar;
-
-int LastError() {
-  return errno;
-}
 bool IsWouldBlock(int error) {
   return error == EAGAIN || error == EWOULDBLOCK;
 }
@@ -65,27 +31,15 @@ bool IsInProgress(int error) {
 bool IsInterrupted(int error) {
   return error == EINTR;
 }
-void CloseHandle(SocketHandle handle) {
-  close(handle);
-}
-int PollHandles(pollfd* fds, size_t count, int timeout_ms) {
-  return poll(fds, static_cast<nfds_t>(count), timeout_ms);
-}
-#endif
 
 // Every socket here is non-blocking, so this is applied to each one as soon as
 // it exists, both accepted and connected.
 bool SetNonBlocking(SocketHandle handle) {
-#ifdef _WIN32
-  u_long on = 1;
-  return ioctlsocket(handle, FIONBIO, &on) == 0;
-#else
   int flags = fcntl(handle, F_GETFL, 0);
   if (flags < 0) {
     return false;
   }
   return fcntl(handle, F_SETFL, flags | O_NONBLOCK) == 0;
-#endif
 }
 
 // Sends small writes immediately. The lobby wouldn't notice, but a fight
@@ -93,8 +47,7 @@ bool SetNonBlocking(SocketHandle handle) {
 // them.
 void SetNoDelay(SocketHandle handle) {
   int on = 1;
-  setsockopt(handle, IPPROTO_TCP, TCP_NODELAY,
-             reinterpret_cast<const SockOptChar*>(&on), sizeof(on));
+  setsockopt(handle, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
 }
 
 // The longest single poll inside Connect. The deadline and the caller's
@@ -114,11 +67,11 @@ bool WaitWritable(SocketHandle handle, std::chrono::milliseconds timeout,
     pollfd entry = {};
     entry.fd = handle;
     entry.events = POLLOUT;
-    int ready = PollHandles(&entry, 1, kConnectPollSliceMs);
+    int ready = poll(&entry, 1, kConnectPollSliceMs);
     if (ready > 0) {
       return (entry.revents & POLLOUT) != 0;
     }
-    if (ready < 0 && !IsInterrupted(LastError())) {
+    if (ready < 0 && !IsInterrupted(errno)) {
       return false;
     }
   }
@@ -128,9 +81,8 @@ bool WaitWritable(SocketHandle handle, std::chrono::milliseconds timeout,
 // Whether an in-progress connection ended up connected.
 bool ConnectSucceeded(SocketHandle handle) {
   int error = 0;
-  SockLen length = sizeof(error);
-  if (getsockopt(handle, SOL_SOCKET, SO_ERROR,
-                 reinterpret_cast<SockOptChar*>(&error), &length) != 0) {
+  socklen_t length = sizeof(error);
+  if (getsockopt(handle, SOL_SOCKET, SO_ERROR, &error, &length) != 0) {
     return false;
   }
   return error == 0;
@@ -151,8 +103,8 @@ std::optional<Socket> ConnectTo(const addrinfo& address,
     return std::nullopt;
   }
   if (connect(handle, address.ai_addr,
-              static_cast<SockLen>(address.ai_addrlen)) != 0) {
-    if (!IsInProgress(LastError()) && !IsWouldBlock(LastError())) {
+              static_cast<socklen_t>(address.ai_addrlen)) != 0) {
+    if (!IsInProgress(errno) && !IsWouldBlock(errno)) {
       return std::nullopt;
     }
     if (!WaitWritable(handle, timeout, abandon) || !ConnectSucceeded(handle)) {
@@ -164,22 +116,6 @@ std::optional<Socket> ConnectTo(const addrinfo& address,
 }
 
 }  // namespace
-
-bool StartSockets() {
-#ifdef _WIN32
-  static bool started = false;
-  if (started) {
-    return true;
-  }
-  WSADATA data;
-  if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
-    LOG(ERROR) << "WSAStartup failed";
-    return false;
-  }
-  started = true;
-#endif
-  return true;
-}
 
 Socket::~Socket() {
   Close();
@@ -200,7 +136,7 @@ Socket& Socket::operator=(Socket&& other) noexcept {
 
 void Socket::Close() {
   if (handle_ != kInvalidSocket) {
-    CloseHandle(handle_);
+    close(handle_);
     handle_ = kInvalidSocket;
   }
 }
@@ -213,11 +149,9 @@ SocketHandle OpenListener(int port) {
   SocketHandle handle = socket(AF_INET6, SOCK_STREAM, 0);
   if (handle != kInvalidSocket) {
     int off = 0;
-    setsockopt(handle, IPPROTO_IPV6, IPV6_V6ONLY,
-               reinterpret_cast<const SockOptChar*>(&off), sizeof(off));
+    setsockopt(handle, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof(off));
     int on = 1;
-    setsockopt(handle, SOL_SOCKET, SO_REUSEADDR,
-               reinterpret_cast<const SockOptChar*>(&on), sizeof(on));
+    setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
     sockaddr_in6 address = {};
     address.sin6_family = AF_INET6;
     address.sin6_addr = in6addr_any;
@@ -226,7 +160,7 @@ SocketHandle OpenListener(int port) {
              sizeof(address)) == 0) {
       return handle;
     }
-    CloseHandle(handle);
+    close(handle);
   }
   handle = socket(AF_INET, SOCK_STREAM, 0);
   if (handle == kInvalidSocket) {
@@ -235,15 +169,14 @@ SocketHandle OpenListener(int port) {
   // So a restart can reuse the port instead of waiting out the last
   // connection's TIME_WAIT.
   int on = 1;
-  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR,
-             reinterpret_cast<const SockOptChar*>(&on), sizeof(on));
+  setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
   sockaddr_in address = {};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_ANY);
   address.sin_port = htons(static_cast<uint16_t>(port));
   if (bind(handle, reinterpret_cast<const sockaddr*>(&address),
            sizeof(address)) != 0) {
-    CloseHandle(handle);
+    close(handle);
     return kInvalidSocket;
   }
   return handle;
@@ -267,7 +200,7 @@ std::optional<Socket> Listen(int port) {
 
 std::string PeerAddress(const Socket& socket) {
   sockaddr_storage address = {};
-  SockLen length = sizeof(address);
+  socklen_t length = sizeof(address);
   if (getpeername(socket.handle(), reinterpret_cast<sockaddr*>(&address),
                   &length) != 0) {
     return "";
@@ -292,7 +225,7 @@ std::string PeerAddress(const Socket& socket) {
 
 int LocalPort(const Socket& socket) {
   sockaddr_storage address = {};
-  SockLen length = sizeof(address);
+  socklen_t length = sizeof(address);
   if (getsockname(socket.handle(), reinterpret_cast<sockaddr*>(&address),
                   &length) != 0) {
     return 0;
@@ -306,8 +239,8 @@ int LocalPort(const Socket& socket) {
 std::optional<Socket> Accept(const Socket& listener) {
   SocketHandle handle = accept(listener.handle(), nullptr, nullptr);
   if (handle == kInvalidSocket) {
-    if (!IsWouldBlock(LastError())) {
-      LOG(WARNING) << "Accept failed: " << LastError();
+    if (!IsWouldBlock(errno)) {
+      LOG(WARNING) << "Accept failed: " << errno;
     }
     return std::nullopt;
   }
@@ -352,20 +285,16 @@ IoStatus Read(const Socket& socket, std::string& out) {
   if (read == 0) {
     return IoStatus::kClosed;
   }
-  return IsWouldBlock(LastError()) ? IoStatus::kWouldBlock : IoStatus::kError;
+  return IsWouldBlock(errno) ? IoStatus::kWouldBlock : IoStatus::kError;
 }
 
 IoStatus Write(const Socket& socket, std::string& buffer) {
   if (buffer.empty()) {
     return IoStatus::kOk;
   }
-#ifdef _WIN32
-  int flags = 0;
-#else
   // Without this, writing to a socket the other end has closed kills the
   // process with SIGPIPE.
   int flags = MSG_NOSIGNAL;
-#endif
   int written = static_cast<int>(send(socket.handle(), buffer.data(),
                                       static_cast<int>(buffer.size()), flags));
   if (written > 0) {
@@ -375,7 +304,7 @@ IoStatus Write(const Socket& socket, std::string& buffer) {
   if (written == 0) {
     return IoStatus::kClosed;
   }
-  return IsWouldBlock(LastError()) ? IoStatus::kWouldBlock : IoStatus::kError;
+  return IsWouldBlock(errno) ? IoStatus::kWouldBlock : IoStatus::kError;
 }
 
 bool Poll(std::vector<PollTarget>& targets, std::chrono::milliseconds timeout) {
@@ -395,12 +324,12 @@ bool Poll(std::vector<PollTarget>& targets, std::chrono::milliseconds timeout) {
     }
     entries.push_back(entry);
   }
-  int ready = PollHandles(entries.data(), entries.size(),
-                          static_cast<int>(timeout.count()));
+  int ready =
+      poll(entries.data(), entries.size(), static_cast<int>(timeout.count()));
   if (ready < 0) {
     // A signal interrupted the wait. Nothing is ready, and returning lets the
     // caller's next pass handle whatever the signal was for.
-    return IsInterrupted(LastError());
+    return IsInterrupted(errno);
   }
   for (size_t i = 0; i < targets.size(); ++i) {
     targets[i].readable = (entries[i].revents & POLLIN) != 0;

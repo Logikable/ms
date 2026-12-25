@@ -60,9 +60,6 @@ int main(int argc, char** argv) {
       LOG(ERROR) << "Could not open a log file in " << log_dir;
     }
   }
-  if (!ms::StartSockets()) {
-    return 1;
-  }
   int port = absl::GetFlag(FLAGS_port);
   std::optional<ms::Socket> listener = ms::Listen(port);
   if (!listener.has_value()) {

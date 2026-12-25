@@ -85,9 +85,7 @@ std::vector<MenuEntry> MenuPanel::Entries() const {
   if (!DailiesEntries().empty()) {
     entries.push_back(MenuEntry::kDailies);
   }
-  // A single-player build has nobody to play with, whatever the level.
-  if (kMultiplayerEnabled &&
-      Unlocked(Feature::kMultiplayer, state_.character, state_.account)) {
+  if (Unlocked(Feature::kMultiplayer, state_.character, state_.account)) {
     entries.push_back(MenuEntry::kMultiplayer);
   }
   if (Unlocked(Feature::kCharacters, state_.character, state_.account)) {

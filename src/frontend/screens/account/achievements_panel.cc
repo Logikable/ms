@@ -34,11 +34,7 @@ constexpr int kNameWidth = kAchievementListWidth - 2 - 2 - 1 - kDateWidth - 1;
 std::tm Local(int64_t unix_seconds) {
   std::time_t when = static_cast<std::time_t>(unix_seconds);
   std::tm local{};
-#ifdef _WIN32
-  localtime_s(&local, &when);
-#else
   localtime_r(&when, &local);
-#endif
   return local;
 }
 

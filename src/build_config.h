@@ -5,15 +5,6 @@
 
 namespace ms {
 
-// Whether the game shows anything about multiplayer. With it off, there's no
-// connection and no party screens, and nothing mentions a server. Turned off by
-// `--define=multiplayer=off`.
-#ifdef MS_MULTIPLAYER_OFF
-inline constexpr bool kMultiplayerEnabled = false;
-#else
-inline constexpr bool kMultiplayerEnabled = true;
-#endif
-
 // Whether this build has music. With it off, the build includes no tracks,
 // never opens an audio device, and has no volume rows on the Options screen.
 //

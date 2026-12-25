@@ -20,11 +20,7 @@ constexpr int64_t kSecondsPerDay = 24 * 60 * 60;
 std::tm ResetHourOfDay(int64_t now) {
   std::time_t when = static_cast<std::time_t>(now);
   std::tm local{};
-#ifdef _WIN32
-  localtime_s(&local, &when);
-#else
   localtime_r(&when, &local);
-#endif
   local.tm_hour = kBossResetHour;
   local.tm_min = 0;
   local.tm_sec = 0;

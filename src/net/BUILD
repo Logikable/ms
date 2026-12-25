@@ -22,10 +22,6 @@ cc_library(
     name = "socket",
     srcs = ["socket.cc"],
     hdrs = ["socket.h"],
-    linkopts = select({
-        "@platforms//os:windows": ["-lws2_32"],
-        "//conditions:default": [],
-    }),
     deps = ["@abseil-cpp//absl/log"],
 )
 

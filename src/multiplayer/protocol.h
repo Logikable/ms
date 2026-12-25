@@ -24,18 +24,8 @@ namespace ms {
 // local game plays only with a local server.
 extern const int kMultiplayerVersion;
 
-// Every stamp is at least this. The retired desktop game sent small numbers
-// (1 to 8), so anything below is one, told where the game went.
-inline constexpr int kFirstStamp = 1 << 29;
-
-// The server's address. The client's --server flag overrides both. A build
-// without multiplayer includes no address at all: nothing in it would connect,
-// and a single-player game shouldn't ship someone's home address.
-#ifdef MS_MULTIPLAYER_OFF
-inline constexpr char kServerHost[] = "";
-#else
+// The server's address. The client's --server flag overrides both.
 inline constexpr char kServerHost[] = "38.81.229.97";
-#endif
 inline constexpr int kServerPort = 21711;
 
 // The browser game connects by name: its secure WebSocket needs the
@@ -67,12 +57,8 @@ inline std::optional<std::pair<std::string, int>> SplitServerAddress(
   return std::make_pair(host, port);
 }
 
-// Both, in the --server flag's format. Empty in a build without multiplayer,
-// which makes that build single-player.
+// Both, in the --server flag's format.
 inline std::string DefaultServerAddress() {
-  if (!kMultiplayerEnabled) {
-    return "";
-  }
   if (kWebBuild) {
     return JoinServerAddress(kWebServerHost, kServerPort);
   }
