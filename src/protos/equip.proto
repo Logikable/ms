@@ -83,9 +83,8 @@ enum EquipSlot {
 
   // Armour.
   //
-  // Top and bottom are separate slots and will stay that way. An overall covers
-  // both but gets only one item's worth of scrolling and star force, so it
-  // permanently loses everything the second item would have had.
+  // No overalls: one covers top and bottom but gets only one item's worth of
+  // scrolling and star force.
   EQUIP_SLOT_HAT = 4;
   EQUIP_SLOT_TOP = 5;
   EQUIP_SLOT_BOTTOM = 6;
@@ -106,16 +105,10 @@ enum EquipSlot {
   // Worn, not carried, and the only slot with no level requirement: what goes
   // here is a boss reward a character keeps from the day it drops.
   EQUIP_SLOT_POCKET = 14;
-  // The last of the original slots. Saves record worn items by this number, so
-  // it was added at the end instead of beside the other accessories.
   EQUIP_SLOT_EARRINGS = 15;
 
-  // One slot per Arcane River area, because a character wears one symbol from
-  // each area and they don't compete. Giving each its own slot enforces that
-  // for free, since a worn item already takes a whole slot.
-  //
-  // Numbered in the order the areas open, which is the order the Symbols tab
-  // lists them.
+  // One slot per Arcane River area, since a character wears one symbol from
+  // each, in the order the areas open, which is how the Symbols tab lists them.
   EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY = 16;
   EQUIP_SLOT_SYMBOL_CHU_CHU_ISLAND = 17;
   EQUIP_SLOT_SYMBOL_LACHELEIN = 18;
@@ -125,9 +118,7 @@ enum EquipSlot {
 
   // A character wears four rings and two pendants. Any ring fits any of the
   // four ring slots: the item says EQUIP_SLOT_RING and goes in the first free
-  // one. The same item can't be worn twice in one family. These are numbered
-  // here, not beside the first ring, because slots can be added but never
-  // renumbered.
+  // one. The same item can't be worn twice in one family.
   EQUIP_SLOT_RING_2 = 22;
   EQUIP_SLOT_RING_3 = 23;
   EQUIP_SLOT_RING_4 = 24;

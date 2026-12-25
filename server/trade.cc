@@ -158,7 +158,6 @@ TradeState Trades::StateFor(const std::string& account_id) const {
   state.set_id(record->id);
   state.set_partner_joined(record->joined);
   if (IsOpener(*record, account_id)) {
-    state.set_partner_account_id(record->partner);
     state.set_partner_name(record->partner_name);
     *state.mutable_mine() = record->opener_offer;
     *state.mutable_theirs() = record->partner_offer;
@@ -166,7 +165,6 @@ TradeState Trades::StateFor(const std::string& account_id) const {
     state.set_theirs_accepted(record->partner_accepted);
     state.set_mine_confirmed(record->opener_confirmed);
   } else {
-    state.set_partner_account_id(record->opener);
     state.set_partner_name(record->opener_name);
     *state.mutable_mine() = record->partner_offer;
     *state.mutable_theirs() = record->opener_offer;

@@ -69,7 +69,7 @@ class PartyFightTest : public ::testing::Test {
       const Party& party = leader_->client.Snapshot().party;
       return party.members_size() == 2 && party.members(1).ready();
     }));
-    leader_->client.StartFight("zakum", 0, PARTY_MODE_SHARED);
+    leader_->client.StartFight("zakum", 0);
     // The countdown is three real seconds. These tests are about what crosses
     // the network, so the server is stepped past it instead of waiting; four
     // tests waiting it out took a quarter of the whole suite's time.

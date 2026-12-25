@@ -1,11 +1,8 @@
-/* TCP sockets, with the same interface on POSIX and Winsock.
+/* TCP sockets.
  *
  * Every socket here is non-blocking: the server polls a few dozen from one
  * thread, and the client polls one from a thread that must stay able to shut
  * down. So reads and writes report what they managed, and nothing waits.
- *
- * The handle is an integer instead of a platform type, which keeps <winsock2.h>
- * out of every file that uses a socket.
  */
 #ifndef MS_SRC_NET_SOCKET_H_
 #define MS_SRC_NET_SOCKET_H_

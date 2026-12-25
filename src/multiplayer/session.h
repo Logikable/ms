@@ -12,6 +12,7 @@
 #define MS_SRC_MULTIPLAYER_SESSION_H_
 
 #include <chrono>
+#include <cstdint>
 #include <string>
 
 #include "src/character/character.h"
@@ -61,10 +62,18 @@ class MultiplayerSession {
   }
 
  private:
+  // A player as the lobby was told of them: the EXP, and everything else that
+  // can be drawn (PlayerBytes).
+  struct Told {
+    std::string bytes;
+    int64_t exp = 0;
+  };
+  static Told ToldOf(PlayerInfo player);
+
   MultiplayerClient client_;
   bool started_ = false;
   // What the lobby was last sent, so a tick with no changes sends nothing.
-  PlayerInfo told_;
+  Told told_;
   // When that was sent, for the EXP rate limit. The epoch until the first send,
   // which is long before kExpUpdatePeriod, so the first tick is never delayed.
   std::chrono::steady_clock::time_point sent_;

@@ -124,18 +124,28 @@ cc_test(
 )
 
 cc_library(
+    name = "player_bytes",
+    srcs = ["player_bytes.cc"],
+    hdrs = ["player_bytes.h"],
+    deps = [
+        "//src/protos:multiplayer_proto_cc",
+        "@protobuf",
+    ],
+)
+
+cc_library(
     name = "session",
     srcs = ["session.cc"],
     hdrs = ["session.h"],
     deps = [
         ":client",
+        ":player_bytes",
         "//src:achievement",
         "//src:game_state",
         "//src/character",
         "//src/character:boss_reset",
         "//src/character/account:link",
         "//src/protos:multiplayer_proto_cc",
-        "@protobuf",
     ],
 )
 

@@ -160,7 +160,7 @@ class MultiplayerClient {
   // `options` are the leader's settings, which the server applies to every
   // member before starting the fight.
   void StartFight(const std::string& boss_key, int difficulty_index,
-                  PartyMode mode, const BossOptions& options = BossOptions());
+                  const BossOptions& options = BossOptions());
   // What this client's fight has dealt, where its player is standing, and what
   // they're charging. Sent every step of a fight instead of queued as a
   // request, since a delayed report would arrive after the roster had changed.

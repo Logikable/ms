@@ -7,8 +7,7 @@ import "src/protos/character.proto";
 import "src/protos/keybinds.proto";
 
 // A player's saved game: everything a launch needs to put them back where they
-// left off. It is binary, not text. That isn't protection; it just keeps the
-// file from inviting edits.
+// left off.
 //
 // The catalogs aren't stored here. They load from data/ and the save refers to
 // their entries by name, so a save stays a few kilobytes. A save holds an
@@ -48,19 +47,15 @@ message SaveGame {
   // The characters, in the order the player created them.
   repeated CharacterSave characters = 9;
 
-  // The character the game opens on, as an index into `characters`: the one a
-  // launch logs into, and the only one paid for time away. This isn't whoever
-  // was last played. The player picks which character farms while the game is
-  // closed on the character select, and playing someone else doesn't change it.
-  // An out-of-range index loads the first character.
+  // The character the game opens on, as an index into `characters`, and the
+  // only one paid for time away. The player picks them on the character select;
+  // playing someone else doesn't change it. An out-of-range index loads the
+  // first character.
   int32 offline_character = 10;
 
-  // When this save was written, in seconds since the Unix epoch. Offline
-  // progress is measured from this: the next launch pays for the gap between
-  // this time and when the player returns, and only the character that loads is
-  // paid. It uses the wall clock because a monotonic clock doesn't survive the
-  // process ending. Zero (a save from before the field existed) pays for no
-  // time away.
+  // When this save was written, in seconds since the Unix epoch. The next
+  // launch pays offline progress from it. Zero (a save from before the field
+  // existed) pays for no time away.
   int64 last_seen_unix_seconds = 7;
 
   // Fields from the version 1 layout, which stored one character here. See
@@ -77,28 +72,20 @@ message CharacterSave {
   // character wasn't fighting anywhere.
   string current_map = 2;
 
-  // When this character was created, in seconds since the Unix epoch. This uses
-  // the wall clock, unlike playtime, because it is a date to show, not a
-  // duration to measure. Zero means a save from before the field existed, which
-  // loads as "created now".
+  // When this character was created, in seconds since the Unix epoch. Zero (a
+  // save from before the field existed) loads as "created now".
   int64 created_unix_seconds = 3;
 
-  // Total seconds this character has been played, across all sessions. Stored
-  // in whole seconds; the running total is kept as a double so that adding a
-  // fraction of a second at a time doesn't truncate most of it away.
+  // Total seconds this character has been played, across all sessions.
   int64 playtime_seconds = 4;
 
   // When this character was last played, in seconds since the Unix epoch. The
-  // character select sorts on this, newest first. Zero (a save from before the
-  // field existed) sorts below every character played since, because nobody
-  // knows when that character was last played.
+  // character select sorts on this, newest first.
   int64 last_played_unix_seconds = 5;
 }
 
-// The frozen version 1 save format. Nothing writes it, and only the upgrade in
-// //src/save/save_migration.h reads it. It exists so that an old one-character
-// save can still be parsed after SaveGame changed. Its field numbers are the
-// ones version 1 wrote and must never change.
+// The frozen version 1 save format, read only by the upgrade in
+// //src/save/save_migration.h. Its field numbers must never change.
 message SaveGameV1 {
   int32 format_version = 1;
   Character character = 2;

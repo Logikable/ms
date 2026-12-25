@@ -1,15 +1,8 @@
 /* Reading and writing the player's save file.
  *
- * The save sits next to the executable, not in the working directory: a player
- * who double-clicks the binary in a file manager gets whatever working
- * directory that manager chooses, and the save belongs with the game they
- * unzipped.
- *
- * Writing is atomic. The bytes go to a temp file in the same directory, are
- * flushed to disk, and only then replace the save by rename. A machine that
- * dies mid-write leaves the previous save intact plus a stray temp file, never
- * a half-written save. That's what makes autosaving safe when the player may
- * close the window at any moment.
+ * Writing is atomic: the bytes go to a temp file in the same directory, which
+ * then replaces the save by rename. A game that dies mid-write leaves the
+ * previous save intact. A power cut isn't covered: nothing here syncs to disk.
  */
 #ifndef MS_SRC_SAVE_H_
 #define MS_SRC_SAVE_H_

@@ -90,19 +90,15 @@ message ItemPrototype {
   // StackableItem::max_stack). Currencies ignore this: they are counted in the
   // purse, not carried, and have no limit (see ItemKind).
   int32 max_stack = 3;
-  // Meso paid when sold to a shop. Zero is still a price: every item can be
-  // sold, and one worth nothing is thrown away. Currencies are never sold
-  // because they aren't in the bag.
+  // Meso paid when sold to a shop. Zero is still a price: an item worth nothing
+  // can be thrown away.
   int32 sell_price = 4;
   // One sentence describing the item, for the inspect screen. A stack has no
   // stats, so this is all that inspecting one shows.
   string description = 5;
-  // 6 was `effect`, what using one copy did. The only usable item was a debug
-  // Level-Up item, which has been removed.
+  // 6 was `effect`, what using one copy did.
   reserved 6;
-  // Meso one copy costs in the shop; 0 means the shop doesn't sell it. Setting
-  // a price is all it takes to put a stackable in the shop, the same as for
-  // equips.
+  // Meso one copy costs in the shop; 0 means the shop doesn't sell it.
   int32 shop_price = 7;
   // The symbol the shop draws next to prices paid in this item, e.g. "●". Empty
   // for ordinary items, which are never used as payment.
@@ -115,9 +111,8 @@ message ItemPrototype {
   // weapon before the rest of its set, and a token for a whole set (no slot)
   // first within its level.
   //
-  // This differs from currency_mark, which shows the token's stage of the game;
-  // one stage can cover two levels. Data files never set this. FillTokenShelves
-  // works it out from what the catalog sells for the token.
+  // Data files never set these. FillTokenShelves works them out from what the
+  // catalog sells for the token.
   //
   // For a soul shard, the level of the first fight that drops it, which orders
   // a tier's shards by boss; FillShardLevels sets it.

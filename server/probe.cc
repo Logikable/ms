@@ -31,8 +31,6 @@ ABSL_FLAG(std::string, action, "watch",
           "leave, ready, unready, kick, promote or start.");
 ABSL_FLAG(std::string, boss, "zakum", "Which boss --action=start names.");
 ABSL_FLAG(int, difficulty, 0, "Which difficulty of it.");
-ABSL_FLAG(std::string, mode, "shared",
-          "How --action=start shares the drops: shared or solo.");
 ABSL_FLAG(std::string, party, "", "Which party --action=join names.");
 ABSL_FLAG(std::string, target, "",
           "Whose account --action=kick or --action=promote names.");
@@ -98,10 +96,6 @@ std::string Describe(const ms::MultiplayerSnapshot& snapshot) {
   return text;
 }
 
-ms::PartyMode ParseMode(const std::string& mode) {
-  return mode == "solo" ? ms::PARTY_MODE_SOLO_TOGETHER : ms::PARTY_MODE_SHARED;
-}
-
 // Performs --action. Returns false for an unknown action.
 bool Act(ms::MultiplayerClient& client, const std::string& action) {
   if (action == "watch") {
@@ -133,8 +127,7 @@ bool Act(ms::MultiplayerClient& client, const std::string& action) {
   }
   if (action == "start") {
     client.StartFight(absl::GetFlag(FLAGS_boss),
-                      absl::GetFlag(FLAGS_difficulty),
-                      ParseMode(absl::GetFlag(FLAGS_mode)));
+                      absl::GetFlag(FLAGS_difficulty));
     return true;
   }
   return false;

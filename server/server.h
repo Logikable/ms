@@ -68,11 +68,11 @@ class Server {
   }
 
  private:
-  // One connected client.
-  // What a connection speaks, decided by its first bytes: the desktop game's
+  // What a connection speaks, decided by its first bytes: a native build's
   // framed TCP, or the browser game's same frames inside a WebSocket.
   enum class Wire { kUnknown, kTcp, kWebSocket };
 
+  // One connected client.
   struct Session {
     Socket socket;
     int64_t id = 0;

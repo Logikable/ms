@@ -33,26 +33,6 @@ constexpr char kSaveFileName[] = "ms.save";
 // directory, because a rename is only atomic within one filesystem.
 constexpr char kTempFileName[] = "ms.save.writing";
 
-// Flushes the stream and asks the OS to write the bytes to disk. Otherwise the
-// rename can happen before the contents are written, and a power loss in
-// between leaves a save of the right size full of zeroes.
-bool FlushToDisk(std::ofstream& out, const std::string& path) {
-  out.flush();
-  if (!out.good()) {
-    return false;
-  }
-  out.close();
-  // std::ofstream has no fsync, and reopening through stdio is the portable way
-  // to get one. A failure here is fine to continue from: the bytes are written,
-  // only the ordering guarantee is missing.
-  std::FILE* file = std::fopen(path.c_str(), "rb");
-  if (file != nullptr) {
-    std::fflush(file);
-    std::fclose(file);
-  }
-  return true;
-}
-
 // Writes every character on the account into `save`, the played one back in
 // their original slot, and records which one the next launch opens on.
 void WriteCharacters(const GameState& state, SaveGame& save) {
@@ -185,7 +165,8 @@ bool WriteSaveBytes(const std::string& bytes, const std::string& path) {
       return false;
     }
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (!out.good() || !FlushToDisk(out, temp.string())) {
+    out.close();
+    if (!out.good()) {
       LOG(ERROR) << "Could not write the save to " << temp.string();
       std::error_code ignored;
       std::filesystem::remove(temp, ignored);
@@ -194,8 +175,7 @@ bool WriteSaveBytes(const std::string& bytes, const std::string& path) {
   }
 
   // This step makes the whole thing atomic: until it returns, the old save is
-  // the save. rename replaces the target in one operation on both POSIX and
-  // Windows.
+  // the save.
   std::error_code error;
   std::filesystem::rename(temp, target, error);
   if (error) {

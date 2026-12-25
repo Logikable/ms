@@ -35,7 +35,6 @@
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/save/save.h"
-#include "src/save/save_lock.h"
 #include "src/web/page.h"
 
 ABSL_FLAG(std::string, mode, "play",
@@ -244,21 +243,10 @@ int main(int argc, char** argv) {
   std::string save_path;
   ms::OfflineReport offline;
   ms::ReloadNote note = ReadReloadNote();
-  std::unique_ptr<ms::SaveLock> save_lock;
   if (mode == ms::GameMode::kPlay) {
-    // The browser build's save is in the page's storage, and the page holds
-    // the one-tab lock itself before starting the game.
+    // The browser build's save is in the page's storage, and the page lets one
+    // tab at a time start the game.
     save_path = ms::kWebBuild ? ms::kWebSavePath : ms::SavePathFor(argv[0]);
-    if (!ms::kWebBuild) {
-      save_lock = std::make_unique<ms::SaveLock>(save_path);
-    }
-    if (save_lock != nullptr && save_lock->taken_elsewhere()) {
-      std::fprintf(stderr,
-                   "This save is already open in another window.\n\nClose "
-                   "that one first. To play two characters at once, run "
-                   "the game from a second folder with a new save.\n");
-      return 1;
-    }
     if (!LoadSave(state, save_path, note, offline)) {
       return 1;
     }

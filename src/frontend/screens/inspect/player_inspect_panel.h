@@ -135,9 +135,10 @@ class PlayerInspectPanel {
   // since a sheet only arrives when something about them changes. The panels
   // hold a reference to it, so it is declared before them and outlives them.
   CharacterInstance character_;
-  // The member as the lobby last described them, so a tick with no changes
-  // doesn't rebuild them.
-  PlayerInfo shown_;
+  // The member as the lobby last described them (PlayerBytes), so a tick with
+  // no changes doesn't rebuild them.
+  std::string shown_bytes_;
+  std::string shown_account_;
   PlayerInspectActions actions_;
   // Which panel has the cursor, in the main screen's terms, since the panels
   // read it. It belongs to this screen only, so moving it doesn't move the
