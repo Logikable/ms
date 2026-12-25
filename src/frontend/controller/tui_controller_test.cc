@@ -755,13 +755,6 @@ TEST_F(TuiControllerTest, EscapeLeavesTheSkillMenu) {
 
 // --- Skill inspect ---
 
-TEST_F(TuiControllerTest, SkillInspectReportsTheLearnedLevel) {
-  Skill skill = SlashBlast();
-  ASSERT_TRUE(state_->character.LearnSkill(skill, 3));
-  controller_->OpenSkillInspect(skill);
-  EXPECT_EQ(controller_->skill_inspect_level(), 3);
-}
-
 // The level is read live, not stored when the screen opened, so a point spent
 // between two views shows on the second.
 TEST_F(TuiControllerTest, SkillInspectFollowsAPointSpent) {
@@ -1177,14 +1170,6 @@ TEST_F(TuiControllerTest, CloseAndEscapeBothLeaveTheBuffMenu) {
   EXPECT_EQ(controller_->screen(), kMain);
 }
 
-// Enter on a job opens a menu rather than going straight to the confirmation,
-// so a job can be read before it is chosen.
-TEST_F(TuiControllerTest, OpenJobMenuFloatsTheMenuAndNotTheConfirmation) {
-  controller_->OpenJobMenu(JOB_ROGUE);
-  EXPECT_EQ(controller_->screen(), kJobMenu);
-  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
-}
-
 // --- the preset menu ---
 
 TEST_F(TuiControllerTest, TheMenuPutsAPresetInUse) {
@@ -1271,14 +1256,9 @@ TEST_F(TuiControllerTest, CancelAndEscapeBothLeaveTheMoveAlone) {
             1);
 }
 
-TEST_F(TuiControllerTest, TheJobMenuOpensOnInspect) {
-  controller_->OpenJobMenu(JOB_ROGUE);
-  controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_EQ(controller_->screen(), kJobInspect);
-}
-
 TEST_F(TuiControllerTest, TheJobMenusSecondEntryTakesTheAdvancement) {
   controller_->OpenJobMenu(JOB_ROGUE);
+  ASSERT_EQ(controller_->screen(), kJobMenu);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Advance
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kJobAdvance);
@@ -1314,17 +1294,13 @@ TEST_F(TuiControllerTest, TheJobInspectScreenReadsAndGoesBackToTheMenu) {
   EXPECT_EQ(controller_->screen(), kJobMenu);
 }
 
-TEST_F(TuiControllerTest, OpenJobAdvanceFloatsTheConfirmation) {
-  controller_->OpenJobAdvance(JOB_ROGUE);
-  EXPECT_EQ(controller_->screen(), kJobAdvance);
-  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
-}
-
 // The prompt starts on Cancel, so a stray Enter backs out rather than picking a
 // job that can't be undone.
 TEST_F(TuiControllerTest, EnterAloneDoesNotAdvance) {
   Job before = state_->character.proto().job();
   controller_->OpenJobAdvance(JOB_ROGUE);
+  ASSERT_EQ(controller_->screen(), kJobAdvance);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(state_->character.proto().job(), before);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -1422,20 +1398,9 @@ TEST_F(TuiControllerTest, EscapeInItemMenuGoesToMain) {
   EXPECT_EQ(controller_->screen(), kMain);
 }
 
-TEST_F(TuiControllerTest, EscapeInInspectGoesToMain) {
-  WearASwordAndDraw();
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::Return);
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(controller_->screen(), kMain);
-}
-
-// The arrows scroll the card rather than closing it. Only Confirm and Cancel
-// leave.
-TEST_F(TuiControllerTest, ArrowsInInspectScrollRatherThanLeave) {
+// Arrows and Tab navigate the card rather than closing it; Escape returns to
+// the main view.
+TEST_F(TuiControllerTest, ArrowsInInspectScrollAndEscapeLeaves) {
   WearASwordAndDraw();
 
   controller_->OpenEquipMenu();
@@ -1443,9 +1408,13 @@ TEST_F(TuiControllerTest, ArrowsInInspectScrollRatherThanLeave) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowUp);
+  controller_->OnEvent(ftxui::Event::ArrowLeft);
+  controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Tab);
-
   EXPECT_EQ(controller_->screen(), kInspect);
+
+  controller_->OnEvent(ftxui::Event::Escape);
+  EXPECT_EQ(controller_->screen(), kMain);
 }
 
 // A bag item is compared against what the player already wears in the slot it
@@ -1480,6 +1449,7 @@ TEST_F(TuiControllerTest, ABagItemCarriesWhatWearingItWouldDoToCombatPower) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kInspect);
+  EXPECT_EQ(controller_->inspect_item(), &state_->character.inventory()[0]);
   ASSERT_TRUE(controller_->inspect_delta().has_value());
   EXPECT_GT(*controller_->inspect_delta(), 0);
 }
@@ -1646,20 +1616,6 @@ TEST_F(TuiControllerTest, OpeningAnInspectScreenForgetsTheSlot) {
       << "the first free slot, which is where Equip would put it";
 }
 
-// Left and Right scroll a narrow card, and like the other arrows they don't
-// close the screen.
-TEST_F(TuiControllerTest, SidewaysArrowsInInspectDoNotLeave) {
-  WearASwordAndDraw();
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::Return);
-  controller_->OnEvent(ftxui::Event::ArrowLeft);
-  controller_->OnEvent(ftxui::Event::ArrowRight);
-
-  EXPECT_EQ(controller_->screen(), kInspect);
-}
-
 // A screen opens with the left half taking the arrows, whatever the last one
 // was left on.
 TEST_F(TuiControllerTest, AnInspectScreenOpensOnItsLeftHalf) {
@@ -1708,22 +1664,10 @@ TEST_F(TuiControllerTest, TabOnTheScrollScreenMovesToTheCard) {
 
   controller_->OnEvent(ftxui::Event::Tab);
   EXPECT_FALSE(controller_->view().right_card_focused);
-}
 
-// A card that fits is still a Tab stop, and Shift+Tab cycles the same two in
-// reverse.
-TEST_F(TuiControllerTest, ShiftTabOnTheScrollScreenCyclesThroughACardThatFits) {
-  WearASwordAndDraw();
-  GiveTraces(100);
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
-  controller_->OnEvent(ftxui::Event::Return);
-  panels_->inspect.SetItem(controller_->upgrade_item());
+  // A card that fits is still a stop, and Shift+Tab cycles the same two.
   panels_->inspect.SetMaxRows(40);
   panels_->inspect.RenderItemOnly();
-
   controller_->OnEvent(ftxui::Event::TabReverse);
   EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::TabReverse);
@@ -1747,30 +1691,6 @@ TEST_F(TuiControllerTest, ReturnActionUnequipsAndKeepsFocus) {
 
 // --- Scroll via equip panel ---
 
-TEST_F(TuiControllerTest, ScrollFromTheEquipPanelOpensSelect) {
-  WearASwordAndDraw();
-  GiveTraces(100);
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kScrollSelect);
-}
-
-TEST_F(TuiControllerTest, EscapeInScrollSelectGoesToItemMenu) {
-  WearASwordAndDraw();
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);
-  controller_->OnEvent(ftxui::Event::ArrowDown);
-  controller_->OnEvent(ftxui::Event::Return);
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(controller_->screen(), kItemMenu);
-}
-
 TEST_F(TuiControllerTest, ScrollingTheWornSwordShowsTheResult) {
   WearASwordAndDraw();
   GiveTraces(100);
@@ -1790,6 +1710,8 @@ TEST_F(TuiControllerTest, ScrollingTheWornSwordShowsTheResult) {
   EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Test Scroll");
   // sword_ has 3 upgrade slots and the two built in; one was used.
   EXPECT_EQ(controller_->view().scroll_result.slots_remaining, 4);
+  controller_->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kScrollSelect);
 }
 
 TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
@@ -1857,17 +1779,6 @@ TEST_F(TuiControllerTest, StarForceOpensOnceTheSlotsAreSpent) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Star Force
   EXPECT_EQ(panels_->equipped.menu().selected(), kGearMenuStarForce);
-}
-
-TEST_F(TuiControllerTest, EnterOnAResultReturnsToSelect) {
-  WearASwordAndDraw();
-  GiveTraces(100);
-
-  controller_->OpenEquipMenu();
-  ScrollTheFirstRow();
-  controller_->OnEvent(ftxui::Event::Return);  // dismiss result
-
-  EXPECT_EQ(controller_->screen(), kScrollSelect);
 }
 
 // A scroll is paid for, so the traces must leave the bag. The price depends on
@@ -2045,17 +1956,6 @@ TEST_F(TuiControllerTest, ScrollingWithoutTheTracesIsRefused) {
 
 // --- Scroll via bag panel ---
 
-TEST_F(TuiControllerTest, BagScrollGoesToScrollSelect) {
-  BagASword();
-
-  controller_->OpenInventoryMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kScrollSelect);
-}
-
 TEST_F(TuiControllerTest, BagScrollEscapeReturnsToTheMenu) {
   BagASword();
 
@@ -2063,6 +1963,7 @@ TEST_F(TuiControllerTest, BagScrollEscapeReturnsToTheMenu) {
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kScrollSelect);
   controller_->OnEvent(ftxui::Event::Escape);
 
   EXPECT_EQ(controller_->screen(), kItemMenu);
@@ -2185,21 +2086,6 @@ TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
 
 // --- Star Force via equip panel ---
 
-TEST_F(TuiControllerTest, StarForceActionGoesToStarForce) {
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  PickUpScrolledSword();
-  state_->character.Equip(0);
-  RenderEquipPanel();
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Star Force
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kStarForce);
-}
-
 TEST_F(TuiControllerTest, EscapeInStarForceGoesToMain) {
   LevelTo(UnlockLevel(Feature::kStarForce));
   PickUpScrolledSword();
@@ -2211,6 +2097,7 @@ TEST_F(TuiControllerTest, EscapeInStarForceGoesToMain) {
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kStarForce);
   controller_->OnEvent(ftxui::Event::Escape);
 
   EXPECT_EQ(controller_->screen(), kMain);
@@ -2677,20 +2564,6 @@ TEST_F(TuiControllerTest, TheBlackCubeChangesNothingUntilKept) {
 
 // --- Star Force via bag panel ---
 
-TEST_F(TuiControllerTest, BagStarForceGoesToStarForce) {
-  LevelTo(UnlockLevel(Feature::kStarForce));
-  PickUpScrolledSword();
-  DescendIntoBag();
-
-  controller_->OpenInventoryMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Star Force
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kStarForce);
-}
-
 TEST_F(TuiControllerTest, BagStarForceAttemptGoesToStarForceResult) {
   LevelTo(UnlockLevel(Feature::kStarForce));
   PickUpScrolledSword();
@@ -2701,6 +2574,7 @@ TEST_F(TuiControllerTest, BagStarForceAttemptGoesToStarForceResult) {
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);  // enter kStarForce
+  ASSERT_EQ(controller_->screen(), kStarForce);
   controller_->OnEvent(ftxui::Event::Return);  // open confirm bar
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
@@ -2710,34 +2584,6 @@ TEST_F(TuiControllerTest, BagStarForceAttemptGoesToStarForceResult) {
 
 // --- inspect_item accessor ---
 
-// The accessors return the item from whichever kind of ref the modal was opened
-// from. The controller decides that when the item is picked, so these check
-// that both kinds return the right item.
-TEST_F(TuiControllerTest, EquipInspectGoesToInspectOnTheWornItem) {
-  WearASwordAndDraw();
-
-  controller_->OpenEquipMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kInspect);
-  ASSERT_NE(controller_->inspect_item(), nullptr);
-  EXPECT_EQ(controller_->inspect_item(),
-            state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
-}
-
-TEST_F(TuiControllerTest, BagInspectGoesToInspectOnTheBagItem) {
-  BagASword();
-
-  controller_->OpenInventoryMenu();
-  controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kInspect);
-  ASSERT_NE(controller_->inspect_item(), nullptr);
-  EXPECT_EQ(controller_->inspect_item(), &state_->character.inventory()[0]);
-}
-
 TEST_F(TuiControllerTest, EquipScrollResolvesTheWornItem) {
   WearASwordAndDraw();
 
@@ -2746,6 +2592,7 @@ TEST_F(TuiControllerTest, EquipScrollResolvesTheWornItem) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
 
+  ASSERT_EQ(controller_->screen(), kScrollSelect);
   EXPECT_EQ(controller_->upgrade_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
 }
@@ -2758,13 +2605,13 @@ TEST_F(TuiControllerTest, MovingFocusDoesNotRepointAnOpenModal) {
   controller_->OpenEquipMenu();
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kInspect);
+  ASSERT_NE(controller_->inspect_item(), nullptr);
   panel_focus_ = kInventoryPanel;
 
   EXPECT_EQ(controller_->inspect_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
 }
-
-// --- Sell via Etc tab ---
 
 // --- Sell via bag panel ---
 
@@ -2839,59 +2686,36 @@ TEST_F(TuiControllerTest, TabOnTheRecoverScreenMovesBetweenTheCards) {
   EXPECT_EQ(controller_->screen(), kTraceRecover) << "Tab does not leave";
 }
 
-TEST_F(TuiControllerTest, BagSellOpensTheSellDialog) {
-  BagASword();
-
-  controller_->OpenInventoryMenu();
-  StepToSell(*controller_);
-  controller_->OnEvent(ftxui::Event::Return);
-
-  EXPECT_EQ(controller_->screen(), kSellEquip);
-}
-
-// Moving off [Confirm] backs out. The dialog opens on the way through, since
-// the shop's buy-back shelf can undo a mistaken sale.
-TEST_F(TuiControllerTest, BagSellCanBeSteppedAwayFrom) {
+// The dialog opens on [Confirm] because buy-back can undo a sale; stepping to
+// Cancel or pressing Escape keeps the item, and Confirm takes it and pays.
+TEST_F(TuiControllerTest, BagSellCancelsOrConfirms) {
   sword_.set_sell_price(900);
   BagASword();
+  auto open_sell = [&] {
+    controller_->OpenInventoryMenu();
+    StepToSell(*controller_);
+    controller_->OnEvent(ftxui::Event::Return);
+    ASSERT_EQ(controller_->screen(), kSellEquip);
+  };
 
-  controller_->OpenInventoryMenu();
-  StepToSell(*controller_);
-  controller_->OnEvent(ftxui::Event::Return);      // open the dialog
+  open_sell();
   controller_->OnEvent(ftxui::Event::ArrowRight);  // Confirm -> Cancel
   controller_->OnEvent(ftxui::Event::Return);
-
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_EQ(state_->character.inventory().size(), 1);
   EXPECT_EQ(state_->character.meso(), 0);
-}
 
-TEST_F(TuiControllerTest, BagSellConfirmedTakesTheItemAndPays) {
-  sword_.set_sell_price(900);
-  BagASword();
+  open_sell();
+  controller_->OnEvent(ftxui::Event::Escape);
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_EQ(state_->character.inventory().size(), 1);
+  EXPECT_EQ(state_->character.meso(), 0);
 
-  controller_->OpenInventoryMenu();
-  StepToSell(*controller_);
-  controller_->OnEvent(ftxui::Event::Return);  // open the dialog
+  open_sell();
   controller_->OnEvent(ftxui::Event::Return);  // lands on Confirm
-
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_EQ(state_->character.inventory().size(), 0);
   EXPECT_EQ(state_->character.meso(), 900);
-}
-
-TEST_F(TuiControllerTest, BagSellEscapeKeepsTheItem) {
-  sword_.set_sell_price(900);
-  BagASword();
-
-  controller_->OpenInventoryMenu();
-  StepToSell(*controller_);
-  controller_->OnEvent(ftxui::Event::Return);
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_EQ(state_->character.inventory().size(), 1);
-  EXPECT_EQ(state_->character.meso(), 0);
 }
 
 // A trace sells for nothing however valuable the item was, and is still
@@ -2996,25 +2820,11 @@ TEST_F(TuiControllerTest, MultiSellEscapeKeepsEverything) {
 
 // --- shop ---
 
-// The Shop tab has no list to move into, so Enter opens it directly from the
-// tab bar.
-TEST_F(TuiControllerTest, EnterOnTheShopTabOpensTheShop) {
-  panel_focus_ = kInventoryPanel;
-  OpenBagTab(kShopTab);
-  inventory_component_->OnEvent(ftxui::Event::Return);
-  EXPECT_EQ(controller_->screen(), kShop);
-}
-
-TEST_F(TuiControllerTest, ShopEscapeReturnsToTheBag) {
+TEST_F(TuiControllerTest, ShopOpensAndEscapeReturnsToTheBag) {
   OpenShop();
+  ASSERT_EQ(controller_->screen(), kShop);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
-}
-
-TEST_F(TuiControllerTest, EnterOnAShopItemOpensTheMenu) {
-  OpenShop();
-  controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_EQ(controller_->screen(), kShopMenu);
 }
 
 // The card compares the shop item with what the character wears in that slot.
@@ -3022,6 +2832,7 @@ TEST_F(TuiControllerTest, ShopMenuInspectOpensTheInspectScreen) {
   HoldASword();
   OpenShop();
   controller_->OnEvent(ftxui::Event::Return);  // -> kShopMenu, on Inspect
+  ASSERT_EQ(controller_->screen(), kShopMenu);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kShopInspect);
   InspectPanel::ComparisonSlots slots = controller_->comparison_slots();
@@ -3282,15 +3093,10 @@ TEST_F(TuiControllerTest, InspectingABoxRowSpendsNothing) {
   EXPECT_EQ(state_->character.CountItem(box), 1);
 }
 
-TEST_F(TuiControllerTest, SellMenuSellGoesToSellScreen) {
-  EnterEtcTabWithStack(/*count=*/10, /*sell_price=*/2);
-  OpenStackSell();
-  EXPECT_EQ(controller_->screen(), kSell);
-}
-
 TEST_F(TuiControllerTest, SellConfirmSellsWholeStackAndCreditsMeso) {
   EnterEtcTabWithStack(/*count=*/10, /*sell_price=*/2);
   OpenStackSell();
+  ASSERT_EQ(controller_->screen(), kSell);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // textbox -> [Confirm]
   controller_->OnEvent(ftxui::Event::Return);     // Confirm (qty = 10)
 
@@ -3411,16 +3217,6 @@ TEST_F(TuiControllerTest, ReturnActionEquipsAndLeavesFocusWhereItWas) {
 
 // --- Map select ---
 
-TEST_F(TuiControllerTest, OpenMapSelectStartsOnTheMapBeingFarmed) {
-  LoadTwoMaps();
-  state_->current_map = "cave";
-
-  controller_->OpenMapSelect();
-
-  EXPECT_EQ(controller_->screen(), kMapSelect);
-  EXPECT_EQ(panels_->map_select.selected_map(), "cave");
-}
-
 // Enter opens the map's menu, which starts on Move, so travelling is Enter
 // twice.
 TEST_F(TuiControllerTest, MoveInTheMapMenuTravelsThere) {
@@ -3428,6 +3224,8 @@ TEST_F(TuiControllerTest, MoveInTheMapMenuTravelsThere) {
   state_->current_map = "cave";
 
   controller_->OpenMapSelect();
+  ASSERT_EQ(controller_->screen(), kMapSelect);
+  ASSERT_EQ(panels_->map_select.selected_map(), "cave");
   controller_->OnEvent(ftxui::Event::ArrowUp);  // Cave -> Field
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMapMenu);
@@ -3510,26 +3308,20 @@ TEST_F(TuiControllerTest, EnterTravelsToAMapOnAnotherBand) {
   EXPECT_EQ(controller_->screen(), kMain);
 }
 
-TEST_F(TuiControllerTest, EscapeInMapSelectLeavesTheMapAlone) {
+TEST_F(TuiControllerTest, MapSelectSwallowsKeysAndEscapeLeaves) {
   LoadTwoMaps();
   state_->current_map = "cave";
 
   controller_->OpenMapSelect();
-  controller_->OnEvent(ftxui::Event::ArrowUp);  // Cave -> Field
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(state_->current_map, "cave");
-  EXPECT_EQ(controller_->screen(), kMain);
-}
-
-TEST_F(TuiControllerTest, MapSelectSwallowsMainScreenKeys) {
-  LoadTwoMaps();
-
-  controller_->OpenMapSelect();
   controller_->OnEvent(ftxui::Event::Tab);  // would cycle panel focus in kMain
-
   EXPECT_EQ(controller_->screen(), kMapSelect);
   EXPECT_EQ(panel_focus_, kEquipPanel);
+
+  controller_->OnEvent(ftxui::Event::ArrowUp);  // Cave -> Field
+  controller_->OnEvent(ftxui::Event::Escape);
+  EXPECT_EQ(state_->current_map, "cave");
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_FALSE(controller_->quit_requested());
 }
 
 // --- panels a character has not unlocked ---
@@ -3748,17 +3540,13 @@ TEST_F(TuiControllerTest, LegionResetAsksFirst) {
 
 // --- the character select ---
 
-TEST_F(TuiControllerTest, CharactersOpensTheSelectAndStopsTheFarm) {
-  OpenCharactersEntry(CharactersEntry::kSwitch);
-  EXPECT_EQ(controller_->screen(), kCharacterSelect);
-  EXPECT_TRUE(controller_->OnCharacterSelect())
-      << "the fight does not run behind it";
-}
-
 TEST_F(TuiControllerTest, EscapeResumesTheCharacterInPlay) {
   state_->character.SetUsername("First");
   AddCharacter("Second");
   OpenCharactersEntry(CharactersEntry::kSwitch);
+  ASSERT_EQ(controller_->screen(), kCharacterSelect);
+  ASSERT_TRUE(controller_->OnCharacterSelect())
+      << "the fight does not run behind it";
   controller_->OnEvent(ftxui::Event::ArrowDown);  // the cursor on "Second"
   controller_->OnEvent(ftxui::Event::Escape);
 
@@ -3890,48 +3678,26 @@ TEST_F(TuiControllerTest, DeleteAsksFirstAndCanBeBackedOutOf) {
 
 // --- quitting ---
 
-TEST_F(TuiControllerTest, EscapeOnTheMainScreenAsksBeforeQuitting) {
+// Escape on the main view opens the quit prompt on Cancel; Escape and Return
+// back out, and ArrowLeft + Return confirms.
+TEST_F(TuiControllerTest, QuitPromptAsksAndCanBeCancelledOrConfirmed) {
   controller_->OnEvent(ftxui::Event::Escape);
+  ASSERT_EQ(controller_->screen(), kQuit);
+  EXPECT_FALSE(controller_->quit_requested());
 
-  EXPECT_EQ(controller_->screen(), kQuit);
-  EXPECT_FALSE(controller_->quit_requested()) << "asked, not acted on";
-}
-
-// This one key press must not be able to end the game by itself. Nothing is
-// saved, so the prompt starts on Cancel and a second Enter answers "no".
-TEST_F(TuiControllerTest, TheQuitPromptOpensOnCancel) {
-  controller_->OnEvent(ftxui::Event::Escape);
-  controller_->OnEvent(ftxui::Event::Return);
-
+  controller_->OnEvent(ftxui::Event::Return);  // Cancel
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_FALSE(controller_->quit_requested());
-}
 
-TEST_F(TuiControllerTest, ConfirmingTheQuitPromptRequestsTheQuit) {
+  controller_->OnEvent(ftxui::Event::Escape);
+  controller_->OnEvent(ftxui::Event::Escape);
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_FALSE(controller_->quit_requested());
+
   controller_->OnEvent(ftxui::Event::Escape);
   controller_->OnEvent(ftxui::Event::ArrowLeft);  // Cancel -> Confirm
   controller_->OnEvent(ftxui::Event::Return);
-
   EXPECT_TRUE(controller_->quit_requested());
-}
-
-TEST_F(TuiControllerTest, EscapeBacksOutOfTheQuitPrompt) {
-  controller_->OnEvent(ftxui::Event::Escape);
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(controller_->quit_requested());
-}
-
-// Escape means "close what is open" everywhere else, and only means "quit" once
-// nothing else is open. The quit branch is below every screen branch in OnEvent
-// to make this work, so it is worth testing.
-TEST_F(TuiControllerTest, EscapeLeavesTheScreenNotTheGame) {
-  controller_->OpenMapSelect();
-  controller_->OnEvent(ftxui::Event::Escape);
-
-  EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(controller_->quit_requested());
 }
 
 // --- the boss screen ---
@@ -4176,44 +3942,23 @@ TEST_F(TuiControllerTest, EnterOnASlotTakesTheNextKeyPressed) {
   EXPECT_EQ(keys_->Translate(ftxui::Event::w), ftxui::Event::ArrowUp);
 }
 
-// The name field takes letters, so while it is open keys must arrive as pressed
-// rather than as their bound actions.
-TEST_F(TuiControllerTest, AnOpenNameFieldWantsTheRawKeys) {
+// While the name field is open, keys arrive raw, Tab stays on the panel, and
+// Escape closes the field rather than opening the quit prompt.
+TEST_F(TuiControllerTest, OpenNameFieldCapturesKeysAndBlocksTabAndEscape) {
   ftxui::Component chars = panels_->character.MakeComponent();
   panel_focus_ = kCharPanel;
   EXPECT_FALSE(controller_->capturing_key());
   chars->OnEvent(ftxui::Event::ArrowUp);  // onto the username row
   chars->OnEvent(ftxui::Event::Return);   // open the field
-  EXPECT_TRUE(controller_->capturing_key());
-  chars->OnEvent(ftxui::Event::Escape);
-  EXPECT_FALSE(controller_->capturing_key());
-}
-
-// Escape on the main view asks whether to quit, so an open field must take it
-// first: backing out of a field isn't backing out of the game.
-TEST_F(TuiControllerTest, EscapeLeavesTheNameFieldRatherThanTheGame) {
-  ftxui::Component chars = panels_->character.MakeComponent();
-  panel_focus_ = kCharPanel;
-  chars->OnEvent(ftxui::Event::ArrowUp);
-  chars->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(controller_->capturing_key());
+
+  controller_->OnEvent(ftxui::Event::Tab);
+  EXPECT_EQ(panel_focus_, kCharPanel);
 
   EXPECT_FALSE(controller_->OnEvent(ftxui::Event::Escape));
   EXPECT_EQ(controller_->screen(), kMain) << "no quit prompt";
   chars->OnEvent(ftxui::Event::Escape);
   EXPECT_FALSE(controller_->capturing_key());
-}
-
-// Tab would move focus off the panel mid-edit, leaving an open field no key can
-// reach, and every rebound key stuck behind it.
-TEST_F(TuiControllerTest, TabDoesNotLeaveAnOpenNameFieldBehind) {
-  ftxui::Component chars = panels_->character.MakeComponent();
-  panel_focus_ = kCharPanel;
-  chars->OnEvent(ftxui::Event::ArrowUp);
-  chars->OnEvent(ftxui::Event::Return);
-
-  controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_EQ(panel_focus_, kCharPanel);
 }
 
 TEST_F(TuiControllerTest, EscapeClearsASlotAndThenLeaves) {
@@ -4753,12 +4498,8 @@ TEST_F(TuiControllerTest, ConfirmingEntersTheFight) {
   ASSERT_NE(controller_->boss_run(), nullptr);
   EXPECT_EQ(controller_->boss_run()->title(), "Normal Zakum");
   EXPECT_TRUE(controller_->in_boss_fight());
-}
 
-// The fight fills the screen: no key reaches the panels behind it, and a fight
-// with nowhere to move swallows the arrows too.
-TEST_F(TuiControllerTest, TheFightSwallowsEverythingButEscape) {
-  EnterFight();
+  // The fight fills the screen and swallows keys other than Escape.
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(controller_->screen(), kBossFight);
