@@ -27,9 +27,6 @@ struct RankWorths {
   Worths below;
 };
 
-// Rolls sampled to value a Legendary familiar. Few price a run short of what it
-// takes, as they once did cube runs (see kCubeSamples).
-
 // Cubes one look may buy on one familiar, so a rule that never stops can't
 // hang a run.
 constexpr int kMaxCubesPerLook = 2000;
@@ -212,36 +209,30 @@ RollDist ExactMainRolls(GameState& state, const FamiliarBook& book,
       kFamiliarPrimeChance / static_cast<double>(leg.size() * leg.size());
   const double p_lu = (1.0 - kFamiliarPrimeChance) /
                       static_cast<double>(leg.size() * uniq.size());
+  auto add_pair = [&](FamiliarLineType t1, PotentialRank r1,
+                      FamiliarLineType t2, PotentialRank r2, double odd) {
+    familiar.clear_lines();
+    FamiliarLine* l1 = familiar.add_lines();
+    l1->set_type(t1);
+    l1->set_rank(r1);
+    FamiliarLine* l2 = familiar.add_lines();
+    l2->set_type(t2);
+    l2->set_rank(r2);
+    double worth = PowerWith(state, probe, power) - without;
+    if (drop_counts && HoldsDrop(familiar)) {
+      worth += prices.drop_line_power;
+    }
+    dist.values.push_back(worth);
+    dist.odds.push_back(odd);
+  };
   for (std::size_t i = 0; i < leg.size(); ++i) {
     for (std::size_t j = i; j < leg.size(); ++j) {
-      familiar.clear_lines();
-      FamiliarLine* l1 = familiar.add_lines();
-      l1->set_type(leg[i]);
-      l1->set_rank(POTENTIAL_RANK_LEGENDARY);
-      FamiliarLine* l2 = familiar.add_lines();
-      l2->set_type(leg[j]);
-      l2->set_rank(POTENTIAL_RANK_LEGENDARY);
-      double worth = PowerWith(state, probe, power) - without;
-      if (drop_counts && HoldsDrop(familiar)) {
-        worth += prices.drop_line_power;
-      }
-      dist.values.push_back(worth);
-      dist.odds.push_back(i == j ? p_ll : 2.0 * p_ll);
+      add_pair(leg[i], POTENTIAL_RANK_LEGENDARY, leg[j],
+               POTENTIAL_RANK_LEGENDARY, i == j ? p_ll : 2.0 * p_ll);
     }
     for (std::size_t j = 0; j < uniq.size(); ++j) {
-      familiar.clear_lines();
-      FamiliarLine* l1 = familiar.add_lines();
-      l1->set_type(leg[i]);
-      l1->set_rank(POTENTIAL_RANK_LEGENDARY);
-      FamiliarLine* l2 = familiar.add_lines();
-      l2->set_type(uniq[j]);
-      l2->set_rank(POTENTIAL_RANK_UNIQUE);
-      double worth = PowerWith(state, probe, power) - without;
-      if (drop_counts && HoldsDrop(familiar)) {
-        worth += prices.drop_line_power;
-      }
-      dist.values.push_back(worth);
-      dist.odds.push_back(p_lu);
+      add_pair(leg[i], POTENTIAL_RANK_LEGENDARY, uniq[j], POTENTIAL_RANK_UNIQUE,
+               p_lu);
     }
   }
   return dist;
@@ -279,11 +270,20 @@ double DropHeld(const FamiliarBook& book, const FamiliarPrices& prices) {
              : 0.0;
 }
 
+double ExpectedAfterCubing(const RollDist& dist, double cube_price) {
+  const double reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
+  double expected = 0.0;
+  for (std::size_t i = 0; i < dist.values.size(); ++i) {
+    expected += dist.odds[i] * std::max(dist.values[i], reserve);
+  }
+  return expected;
+}
+
 // The best rate a step on the drop familiar starts: the run to Legendary, then
 // cubes to the reservation value. The line rolls only at Legendary, so a lower
 // level is worth nothing alone.
-double DropRate(GameState& state, const FamiliarBook& book,
-                const FamiliarPrices& prices, int64_t* step_cost) {
+double DropRate(const FamiliarBook& book, const FamiliarPrices& prices,
+                int64_t* step_cost) {
   const int level = FamiliarLevel(book, DropFamiliar());
   *step_cost = 0;
   if (level >= kFamiliarMaxLevel || prices.drop_line_power <= 0.0) {
@@ -294,13 +294,8 @@ double DropRate(GameState& state, const FamiliarBook& book,
   for (int next = level + 1; next <= kFamiliarMaxLevel; ++next) {
     run_cost += FamiliarLevelCost(next);
   }
-  const RollDist dist = ExactDropRolls(book, prices);
-  const double reserve =
-      FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
-  double expected = 0.0;
-  for (std::size_t i = 0; i < dist.values.size(); ++i) {
-    expected += dist.odds[i] * std::max(dist.values[i], reserve);
-  }
+  const double expected =
+      ExpectedAfterCubing(ExactDropRolls(book, prices), CubePrice(prices));
   return (expected - DropHeld(book, prices)) / static_cast<double>(run_cost);
 }
 
@@ -314,14 +309,8 @@ double ReachedWorth(GameState& state, const FamiliarBook& book,
   if (level < kFamiliarMaxLevel) {
     return MeanRoll(WorthsAt(state, book, name, level, power, prices), level);
   }
-  const RollDist dist = ExactMainRolls(state, book, name, power, prices);
-  const double reserve =
-      FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
-  double expected = 0.0;
-  for (std::size_t i = 0; i < dist.values.size(); ++i) {
-    expected += dist.odds[i] * std::max(dist.values[i], reserve);
-  }
-  return expected;
+  return ExpectedAfterCubing(ExactMainRolls(state, book, name, power, prices),
+                             CubePrice(prices));
 }
 
 double WorthOf(const RankWorths& worths, const Familiar& familiar) {
@@ -373,6 +362,71 @@ std::vector<std::string> BondSteps(const FamiliarBook& book, int64_t* cost) {
   return steps;
 }
 
+// Best power-per-EXP run starting from the lowest-level main familiar.
+double BestMainExpRate(GameState& state, const FamiliarBook& book,
+                       const std::function<double(GameState&)>& power,
+                       const FamiliarPrices& prices, std::string* main_out,
+                       int64_t* step_cost_out) {
+  int main_level = kFamiliarMaxLevel;
+  for (const std::string& name : Mains()) {
+    if (FamiliarLevel(book, name) < main_level) {
+      main_level = FamiliarLevel(book, name);
+      *main_out = name;
+    }
+  }
+  if (main_out->empty()) {
+    return 0.0;
+  }
+  *step_cost_out = FamiliarLevelCost(main_level + 1);
+  double held = 0.0;
+  const Familiar* familiar = FindFamiliar(book, *main_out);
+  if (familiar != nullptr && main_level > 0) {
+    held = WorthOf(WorthsAt(state, book, *main_out, main_level, power, prices),
+                   *familiar);
+  }
+  // Priced as the first step of the best run it starts: Rare and Epic lines are
+  // worth little, but they lead to Unique and Legendary.
+  double best_rate = 0.0;
+  int64_t run_cost = 0;
+  for (int level = main_level + 1; level <= kFamiliarMaxLevel; ++level) {
+    run_cost += FamiliarLevelCost(level);
+    best_rate = std::max(
+        best_rate,
+        (ReachedWorth(state, book, *main_out, level, power, prices) - held) /
+            static_cast<double>(run_cost));
+  }
+  return best_rate;
+}
+
+// Best power-per-EXP run of Familiar Bond levels starting from `first_steps`.
+double BestBondExpRate(GameState& state, const FamiliarBook& book,
+                       const std::function<double(GameState&)>& power,
+                       const std::vector<std::string>& first_steps,
+                       int64_t first_cost) {
+  if (first_steps.empty()) {
+    return 0.0;
+  }
+  // Priced as the first level of the best run it starts: a level worth nothing
+  // alone (crit rate past the cap) still leads to the next.
+  const double now = PowerWith(state, book, power);
+  FamiliarBook lifted = book;
+  std::vector<std::string> next = first_steps;
+  int64_t next_cost = first_cost;
+  int64_t run_cost = 0;
+  double best_rate = 0.0;
+  while (!next.empty()) {
+    for (const std::string& name : next) {
+      Familiar& familiar = EntryFor(lifted, name);
+      familiar.set_level(familiar.level() + 1);
+    }
+    run_cost += next_cost;
+    best_rate = std::max(best_rate, (PowerWith(state, lifted, power) - now) /
+                                        static_cast<double>(run_cost));
+    next = BondSteps(lifted, &next_cost);
+  }
+  return best_rate;
+}
+
 // Spends the pool a step at a time on the better of a main's next level and
 // Familiar Bond's, per EXP.
 int SpendExp(GameState& state, const std::function<double(GameState&)>& power,
@@ -381,61 +435,15 @@ int SpendExp(GameState& state, const std::function<double(GameState&)>& power,
   for (;;) {
     const FamiliarBook& book = state.character.familiars();
     std::string main;
-    int main_level = kFamiliarMaxLevel;
-    for (const std::string& name : Mains()) {
-      if (FamiliarLevel(book, name) < main_level) {
-        main_level = FamiliarLevel(book, name);
-        main = name;
-      }
-    }
-    double main_rate = 0.0;
     int64_t main_cost = 0;
-    if (!main.empty()) {
-      main_cost = FamiliarLevelCost(main_level + 1);
-      double held = 0.0;
-      const Familiar* familiar = FindFamiliar(book, main);
-      if (familiar != nullptr && main_level > 0) {
-        held = WorthOf(WorthsAt(state, book, main, main_level, power, prices),
-                       *familiar);
-      }
-      // A step is priced as the first of the best run it starts, the way a
-      // star is: Rare and Epic lines are worth little, but they lead to
-      // Unique and Legendary.
-      int64_t run_cost = 0;
-      for (int level = main_level + 1; level <= kFamiliarMaxLevel; ++level) {
-        run_cost += FamiliarLevelCost(level);
-        main_rate = std::max(
-            main_rate,
-            (ReachedWorth(state, book, main, level, power, prices) - held) /
-                static_cast<double>(run_cost));
-      }
-    }
+    const double main_rate =
+        BestMainExpRate(state, book, power, prices, &main, &main_cost);
     int64_t bond_cost = 0;
     const std::vector<std::string> steps = BondSteps(book, &bond_cost);
-    double bond_rate = 0.0;
-    if (!steps.empty()) {
-      // Priced as the first level of the best run it starts, as a main's
-      // step is: a level worth nothing alone (crit rate past the cap) still
-      // leads to the next.
-      const double now = PowerWith(state, book, power);
-      FamiliarBook lifted = book;
-      std::vector<std::string> next = steps;
-      int64_t next_cost = bond_cost;
-      int64_t run_cost = 0;
-      while (!next.empty()) {
-        for (const std::string& name : next) {
-          Familiar& familiar = EntryFor(lifted, name);
-          familiar.set_level(familiar.level() + 1);
-        }
-        run_cost += next_cost;
-        bond_rate =
-            std::max(bond_rate, (PowerWith(state, lifted, power) - now) /
-                                    static_cast<double>(run_cost));
-        next = BondSteps(lifted, &next_cost);
-      }
-    }
+    const double bond_rate =
+        BestBondExpRate(state, book, power, steps, bond_cost);
     int64_t drop_cost = 0;
-    const double drop_rate = DropRate(state, book, prices, &drop_cost);
+    const double drop_rate = DropRate(book, prices, &drop_cost);
     if (main_rate <= 0.0 && bond_rate <= 0.0 && drop_rate <= 0.0) {
       break;
     }
@@ -465,6 +473,17 @@ int SpendExp(GameState& state, const std::function<double(GameState&)>& power,
   return levels;
 }
 
+double HeldMainWorth(GameState& state, const std::string& main, double without,
+                     const std::function<double(GameState&)>& power,
+                     const FamiliarPrices& prices) {
+  const FamiliarBook& book = state.character.familiars();
+  double held = PowerWith(state, book, power) - without;
+  if (DropCounts(book, main) && HoldsDrop(*FindFamiliar(book, main))) {
+    held += prices.drop_line_power;
+  }
+  return held;
+}
+
 // Cubes each Legendary main under the stopping rule.
 int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
                const FamiliarPrices& prices) {
@@ -477,22 +496,16 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
     if (FamiliarLevel(state.character.familiars(), main) != kFamiliarMaxLevel) {
       continue;
     }
-    double reserve = 0.0;
-    double p_stop = 1.0;
     const RollDist dist =
         ExactMainRolls(state, state.character.familiars(), main, power, prices);
-    reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
-    p_stop = StoppingChance(dist, reserve);
+    const double reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
+    const double p_stop = StoppingChance(dist, reserve);
     // The held lines are measured together rather than summed, so two boss
     // lines past the cap count once.
     FamiliarBook bare = state.character.familiars();
     EntryFor(bare, main).clear_lines();
     const double without = PowerWith(state, bare, power);
-    const FamiliarBook& book0 = state.character.familiars();
-    double held0 = PowerWith(state, book0, power) - without;
-    if (DropCounts(book0, main) && HoldsDrop(*FindFamiliar(book0, main))) {
-      held0 += prices.drop_line_power;
-    }
+    const double held0 = HeldMainWorth(state, main, without, power, prices);
     if (held0 >= reserve) {
       continue;
     }
@@ -507,12 +520,7 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
       }
     }
     for (int rolled = 0; rolled < kMaxCubesPerLook; ++rolled) {
-      const FamiliarBook& book = state.character.familiars();
-      double held = PowerWith(state, book, power) - without;
-      if (DropCounts(book, main) && HoldsDrop(*FindFamiliar(book, main))) {
-        held += prices.drop_line_power;
-      }
-      if (held >= reserve ||
+      if (HeldMainWorth(state, main, without, power, prices) >= reserve ||
           state.character.meso() - kFamiliarCubeMeso < prices.meso_reserve ||
           !state.character.CubeFamiliar(main)) {
         break;
@@ -522,9 +530,8 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
   }
   if (FamiliarLevel(state.character.familiars(), DropFamiliar()) ==
       kFamiliarMaxLevel) {
-    double reserve = 0.0;
     const RollDist dist = ExactDropRolls(state.character.familiars(), prices);
-    reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
+    const double reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
     for (int rolled = 0; rolled < kMaxCubesPerLook; ++rolled) {
       if (DropHeld(state.character.familiars(), prices) >= reserve ||
           state.character.meso() - kFamiliarCubeMeso < prices.meso_reserve ||

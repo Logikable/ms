@@ -36,6 +36,16 @@ int64_t PhaseHp(const std::map<std::string, Mob>& mobs,
   return hp;
 }
 
+std::vector<int64_t> PhaseHps(const std::map<std::string, Mob>& mobs,
+                              const BossDifficulty& difficulty) {
+  std::vector<int64_t> phase_hp;
+  phase_hp.reserve(difficulty.phases_size());
+  for (const BossPhase& phase : difficulty.phases()) {
+    phase_hp.push_back(PhaseHp(mobs, phase));
+  }
+  return phase_hp;
+}
+
 // When a losing player gives up: once progress shows the fight can't be
 // finished within the limit. Not checked before kFirstLook, so an opening spent
 // moving isn't mistaken for a rout.
@@ -79,11 +89,8 @@ BossOutcome FightBoss(GameState& state, const std::string& boss_key,
   }
   double clock =
       found->second.difficulties(difficulty_index).time_limit_seconds();
-  std::vector<int64_t> phase_hp;
-  for (const BossPhase& phase :
-       found->second.difficulties(difficulty_index).phases()) {
-    phase_hp.push_back(PhaseHp(state.mobs, phase));
-  }
+  const std::vector<int64_t> phase_hp =
+      PhaseHps(state.mobs, found->second.difficulties(difficulty_index));
   BossRun run(boss_key, found->second, difficulty_index);
   bool walked_out = false;
   while (!run.done()) {
@@ -128,10 +135,7 @@ BossOutcome FightLiberation(GameState& state) {
     const Boss& boss = state.bosses.at(mission.boss);
     const BossDifficulty& difficulty =
         boss.difficulties(BossDifficultyIndex(boss, mission.difficulty));
-    std::vector<int64_t> phase_hp;
-    for (const BossPhase& phase : difficulty.phases()) {
-      phase_hp.push_back(PhaseHp(state.mobs, phase));
-    }
+    const std::vector<int64_t> phase_hp = PhaseHps(state.mobs, difficulty);
     while (!run->done() &&
            !WalkedOut(LeftStanding(*run, phase_hp), run->FightSeconds(),
                       difficulty.time_limit_seconds())) {

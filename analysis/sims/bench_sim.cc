@@ -85,7 +85,7 @@ ABSL_FLAG(std::string, clear_mob, "",
 ABSL_FLAG(bool, boss, false,
           "Fight a boss instead of an ordinary monster: boss damage counts, "
           "a swing's bonus against normal monsters does not, and elemental "
-          "damage is halved. Nothing in the shipped catalog is one yet.");
+          "damage is halved.");
 ABSL_FLAG(int, bonus_stat, 0,
           "Hands every build this much of its own primary stat, and nothing "
           "else, so two jobs can be compared holding the same numbers. Rides "
@@ -101,10 +101,10 @@ ABSL_FLAG(int, bonus_ied, 0,
           "asks what a shared pool -- the one GMS hands out on potential "
           "lines nobody's class decides -- does to the field.");
 ABSL_FLAG(bool, endgame_ied, false,
-          "Adds the ignored defence an endgame GMS account holds from systems "
-          "this game hasn't built (Legion, familiars, HEXA stat), so 300% PDR "
-          "measures the classes rather than whose book ignores the most. "
-          "Combines with --bonus_ied.");
+          "Adds the ignored defence a typical endgame GMS account holds from "
+          "Legion, familiars, and HEXA stats, so 300% PDR measures the classes "
+          "rather than whose book ignores the most. Combines with "
+          "--bonus_ied.");
 ABSL_FLAG(bool, upgraded, false,
           "Wear everything at its ceiling: every upgrade slot filled with the "
           "spell trace that swings hardest on it, and stars up to the item's "

@@ -18,10 +18,6 @@
 namespace ms {
 namespace {
 
-int FoldAttack(int flat, double pct) {
-  return static_cast<int>(std::floor(flat * (1.0 + pct) + 1e-9));
-}
-
 // `into` plus `sign` times the fields a flame line can raise.
 void AddFlameFields(EquipStats& into, const EquipStats& part, int sign) {
   into.set_str(into.str() + sign * part.str());
@@ -91,21 +87,6 @@ FlamePricing PricingFor(const GameState& state, const CubeBasis& basis,
       FlamePercentsOf(item.equip_state().flame(), item.prototype());
   pricing.standing = pricing.PowerWith(item.equip_state().flame());
   return pricing;
-}
-
-// The r with E[max(X, r)] - toll = r, bisected, and never above the best roll:
-// the rule must stop on some roll it can draw.
-double ReserveFor(const GainDistribution& gains, double toll) {
-  double lo = gains.low() - toll - 1.0;
-  double hi = gains.high();
-  for (int step = 0; step < 100 && lo < hi; ++step) {
-    const double mid = lo + (hi - lo) / 2;
-    if (mid <= lo || mid >= hi) {
-      break;
-    }
-    (gains.MeanMax(mid) - toll - mid > 0.0 ? lo : hi) = mid;
-  }
-  return std::min(hi, gains.high());
 }
 
 // Bins a flame's rolls are counted into; see CountFlames.
@@ -213,20 +194,15 @@ const EquipInstance* Flammable(const GameState& state, EquipSlot slot) {
   return item != nullptr && item->CanFlame() ? item : nullptr;
 }
 
-}  // namespace
-
 std::vector<double> FlameGains(const GameState& state, const CubeBasis& basis,
                                EquipSlot slot, FlameType flame, int samples,
-                               std::mt19937& rng, double* standing) {
+                               std::mt19937& rng) {
   std::vector<double> gains;
   const EquipInstance* item = Flammable(state, slot);
   if (item == nullptr) {
     return gains;
   }
   const FlamePricing pricing = PricingFor(state, basis, *item);
-  if (standing != nullptr) {
-    *standing = pricing.standing;
-  }
   gains.reserve(samples);
   for (int i = 0; i < samples; ++i) {
     const FlameLines rolled =
@@ -236,6 +212,8 @@ std::vector<double> FlameGains(const GameState& state, const CubeBasis& basis,
   std::sort(gains.begin(), gains.end());
   return gains;
 }
+
+}  // namespace
 
 FlameProgram BestFlameProgram(const GameState& state, const CubeBasis& basis,
                               EquipSlot slot, FlameType flame,
@@ -258,13 +236,10 @@ FlameProgram BestFlameProgram(const GameState& state, const CubeBasis& basis,
     return program;
   }
   gains.Finish();
-  program.share =
-      Replaceable(state, slot)
-          ? static_cast<double>(kReplaceableNumerator) / kReplaceableDenominator
-          : 1.0;
+  program.share = ReplaceableShare(state, slot);
   gains.Scale(program.share);
   const int64_t price = FlameOf(flame).cost;
-  program.reserve = ReserveFor(gains, power_per_meso * price);
+  program.reserve = gains.Reserve(power_per_meso * price);
   // The piece's own lines are the zero every gain is measured from.
   if (program.reserve <= 0.0) {
     return program;

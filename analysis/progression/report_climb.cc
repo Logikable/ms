@@ -16,8 +16,6 @@
 #include "analysis/plan/ability_plan.h"
 #include "analysis/plan/alt_plan.h"
 #include "analysis/plan/gear_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
 #include "analysis/progression/flags.h"
@@ -26,15 +24,21 @@
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
 #include "src/character/account/link.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/inner_ability.h"
-#include "src/combat/boss/liberation.h"
 #include "src/game_state.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/character.pb.h"
 
 namespace ms {
 namespace {
+
+void PrintMilestoneHeader() {
+  std::printf("%-13s", "branch");
+  for (int level : kMilestones) {
+    std::printf("  %8s", ("Lv" + std::to_string(level)).c_str());
+  }
+  std::printf("\n%s\n", std::string(13 + 10 * kNumMilestones, '-').c_str());
+}
 
 void PrintDetail(const Catalogs& catalogs, const Climb& climb) {
   std::printf("    %5s  %8s  %-26s  %s\n", "level", "took", "map", "weapon");
@@ -51,8 +55,8 @@ void PrintDetail(const Catalogs& catalogs, const Climb& climb) {
 
 }  // namespace
 
-void PrintTokenOdds(const Job* branches, const std::vector<Climb>& climbs,
-                    int count) {
+void PrintTokenOdds(const std::vector<Job>& branches,
+                    const std::vector<Climb>& climbs) {
   std::printf(
       "\nThe chance a climb makes those kills and comes away with nothing, "
       "since one seed\ndropping a token says little at a rate this long. "
@@ -65,7 +69,7 @@ void PrintTokenOdds(const Job* branches, const std::vector<Climb>& climbs,
         (std::string("no ") + (token + std::strlen("Frozen "))).c_str());
   }
   std::printf("\n%s\n", std::string(26 + 20 * kNumFrozenTokens, '-').c_str());
-  for (int i = 0; i < count; ++i) {
+  for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     if (PathTo(branches[i]).size() < 3) {
       continue;
     }
@@ -84,11 +88,7 @@ void PrintPlaytime(const Catalogs& catalogs, const std::vector<Job>& branches,
   std::printf(
       "Playtime to each level, played at the best map the character survives "
       "and the best weapon the shop will sell them.\n\n");
-  std::printf("%-13s", "branch");
-  for (int level : kMilestones) {
-    std::printf("  %8s", ("Lv" + std::to_string(level)).c_str());
-  }
-  std::printf("\n%s\n", std::string(13 + 10 * kNumMilestones, '-').c_str());
+  PrintMilestoneHeader();
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     std::printf("%-13s", BranchName(branches[i]).c_str());
     for (int m = 0; m < kNumMilestones; ++m) {
@@ -106,11 +106,7 @@ void PrintMeso(const std::vector<Job>& branches,
   std::printf(
       "\nMeso earned by each level -- kills and the Etc tab together, before "
       "the shop takes any of it.\n\n");
-  std::printf("%-13s", "branch");
-  for (int level : kMilestones) {
-    std::printf("  %8s", ("Lv" + std::to_string(level)).c_str());
-  }
-  std::printf("\n%s\n", std::string(13 + 10 * kNumMilestones, '-').c_str());
+  PrintMilestoneHeader();
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     std::printf("%-13s", BranchName(branches[i]).c_str());
     for (int m = 0; m < kNumMilestones; ++m) {
@@ -129,11 +125,7 @@ void PrintHonor(const std::vector<Job>& branches,
       "\nHonor paid by each level, whether or not it is still in the pool. "
       "Nothing earns it faster\nand nothing but a reset spends it, so this is "
       "the whole of what the Ability is bought with.\n\n");
-  std::printf("%-13s", "branch");
-  for (int level : kMilestones) {
-    std::printf("  %8s", ("Lv" + std::to_string(level)).c_str());
-  }
-  std::printf("\n%s\n", std::string(13 + 10 * kNumMilestones, '-').c_str());
+  PrintMilestoneHeader();
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     std::printf("%-13s", BranchName(branches[i]).c_str());
     for (int m = 0; m < kNumMilestones; ++m) {
@@ -198,8 +190,7 @@ std::string AbilityLineText(const AbilityLine& line) {
   return text;
 }
 
-// The line types this preset rated highest, best first. Read at Unique, where
-// every type except Attack Speed rolls, so there's one order rather than four.
+// The line types this preset rated highest at `rank`, best first.
 std::vector<std::string> RatedTypes(const AbilityWorth& worth, AbilityRank rank,
                                     int most) {
   std::vector<std::pair<double, std::string>> ranked;

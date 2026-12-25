@@ -13,10 +13,7 @@
 #include "absl/log/log.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
-#include "analysis/plan/ability_plan.h"
 #include "analysis/plan/gear_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
 #include "analysis/progression/gear_reached.h"
@@ -26,10 +23,8 @@
 #include "analysis/sim_format.h"
 #include "analysis/sim_jobs.h"
 #include "analysis/sim_world.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/character_stats.h"
 #include "src/character/stat_preset.h"
-#include "src/combat/boss/liberation.h"
 #include "src/game_state.h"
 #include "src/item/upgrade/flame.h"
 #include "src/item/upgrade/potential.h"
@@ -105,21 +100,21 @@ void PrintCubing(const std::vector<Job>& branches,
         gear.farm_splits, 100.0 * climbs[i].farm_meso,
         100.0 * climbs[i].farm_drop, 100.0 * climbs[i].loot_drop);
   }
-  int weakest = 0;
+  int most_cubed = 0;
   for (int i = 1; i < static_cast<int>(climbs.size()); ++i) {
-    if (climbs[i].ledger.gear.cubes > climbs[weakest].ledger.gear.cubes) {
-      weakest = i;
+    if (climbs[i].ledger.gear.cubes > climbs[most_cubed].ledger.gear.cubes) {
+      most_cubed = i;
     }
   }
-  if (climbs[weakest].potentials.empty()) {
+  if (climbs[most_cubed].potentials.empty()) {
     return;
   }
   std::printf(
       "\n%s's potentials, as the run left them. A piece marked "
       "\"replaceable\" was\ndiscounted: the catalog still offers "
       "something better for that slot.\n\n",
-      BranchName(branches[weakest]).c_str());
-  for (const PotentialRow& row : climbs[weakest].potentials) {
+      BranchName(branches[most_cubed]).c_str());
+  for (const PotentialRow& row : climbs[most_cubed].potentials) {
     std::printf(
         "  %-18s %-27s %-10s %-13s %s\n", row.slot.c_str(), row.item.c_str(),
         WithoutPrefix(PotentialRank_Name(row.rank), "POTENTIAL_RANK_").c_str(),
@@ -259,20 +254,82 @@ const CheckpointPotentials* PotentialsAt(const Climb& climb, int level) {
   return nullptr;
 }
 
+void WriteSlotPrefix(std::ofstream& out, Job branch,
+                     const CheckpointPotentials& held,
+                     const CheckpointSlotPotential& slot) {
+  out << BranchName(branch) << '\t'
+      << (held.end() ? absl::StrCat("end:", held.level())
+                     : absl::StrCat(held.level()))
+      << '\t' << held.seconds() / kDaySeconds << '\t'
+      << (slot.farm() ? "FARM_" : "")
+      << WithoutPrefix(EquipSlot_Name(slot.slot()), "EQUIP_SLOT_") << '\t'
+      << slot.item() << '\t' << slot.item_level() << '\t' << slot.stars()
+      << '\t';
+}
+
+void DumpAccountPotentials(std::ofstream& out, Job branch,
+                           const CheckpointPotentials& held) {
+  const std::string at =
+      absl::StrCat(BranchName(branch), "\t",
+                   held.end() ? absl::StrCat("end:", held.level())
+                              : absl::StrCat(held.level()),
+                   "\t", held.seconds() / kDaySeconds, "\tACCOUNT\t");
+  for (const auto& [node, level] : held.v_nodes()) {
+    out << at << "v_node\t" << node << '\t' << level << '\n';
+  }
+  for (const auto& [line, level] : held.link_lines()) {
+    out << at << "link\t" << Job_Name(static_cast<Job>(line)) << '\t' << level
+        << '\n';
+  }
+  for (const auto& [node, level] : held.hexa_nodes()) {
+    out << at << "hexa_node\t" << node << '\t' << level << '\n';
+  }
+  for (const HexaStatNode& node : held.hexa_stats().nodes()) {
+    out << at << "hexa_stat\t" << HexaStat_Name(node.primary()) << ' '
+        << HexaStat_Name(node.first()) << ' ' << HexaStat_Name(node.second())
+        << '\t' << node.primary_level() << ' ' << node.first_level() << ' '
+        << node.second_level() << '\n';
+  }
+  out << at << "noblesse_sp\t-\t" << held.noblesse_sp() << '\n';
+  for (const Familiar& familiar : held.familiars().familiars()) {
+    std::vector<std::string> lines;
+    for (const FamiliarLine& line : familiar.lines()) {
+      lines.push_back(
+          absl::StrCat(FamiliarLineType_Name(line.type()).substr(19), ":",
+                       RankLetter(line.rank())));
+    }
+    out << at << "familiar\t" << familiar.name() << '\t' << familiar.level()
+        << ' ' << absl::StrJoin(lines, " ") << '\n';
+  }
+  for (const std::string& name : held.bossing_familiars()) {
+    out << at << "summoned\tbossing\t" << name << '\n';
+  }
+  for (const auto& [item, count] : held.scroll_items_held()) {
+    out << at << "scroll_item_held\t" << item << '\t' << count << '\n';
+  }
+  out << at << "ability\tfarming\t" << AbilityRank_Name(held.ability_farming())
+      << '\n';
+  out << at << "ability\tbossing\t" << AbilityRank_Name(held.ability_bossing())
+      << '\n';
+}
+
 }  // namespace
 
 void PrintPotentialLevels(const std::vector<Job>& branches,
                           const std::vector<Climb>& climbs) {
+  struct SlotSummary {
+    std::vector<PotentialRank> main;
+    std::vector<PotentialRank> bonus;
+    std::vector<int> stars;
+    std::vector<int> flames;
+    std::vector<int> main_percent;
+    std::vector<int> bonus_percent;
+    std::vector<std::string> sets;
+  };
   std::vector<int> levels = PotentialLevels();
   levels.push_back(0);
   for (int level : levels) {
-    std::map<EquipSlot, std::vector<PotentialRank>> main;
-    std::map<EquipSlot, std::vector<PotentialRank>> bonus;
-    std::map<EquipSlot, std::vector<int>> stars;
-    std::map<EquipSlot, std::vector<int>> flames;
-    std::map<EquipSlot, std::vector<int>> main_percent;
-    std::map<EquipSlot, std::vector<int>> bonus_percent;
-    std::map<EquipSlot, std::vector<std::string>> sets;
+    std::map<EquipSlot, SlotSummary> by_slot;
     std::map<EquipSlot, std::vector<int>> symbol_levels;
     int reached = 0;
     for (const Climb& climb : climbs) {
@@ -289,13 +346,14 @@ void PrintPotentialLevels(const std::vector<Job>& branches,
           symbol_levels[slot.slot()].push_back(slot.symbol_level());
           continue;
         }
-        main[slot.slot()].push_back(slot.main().rank());
-        bonus[slot.slot()].push_back(slot.bonus().rank());
-        stars[slot.slot()].push_back(slot.stars());
-        flames[slot.slot()].push_back(slot.flame_score());
-        main_percent[slot.slot()].push_back(slot.main_percent());
-        bonus_percent[slot.slot()].push_back(slot.bonus_percent());
-        sets[slot.slot()].push_back(slot.set().empty() ? "-" : slot.set());
+        SlotSummary& summary = by_slot[slot.slot()];
+        summary.main.push_back(slot.main().rank());
+        summary.bonus.push_back(slot.bonus().rank());
+        summary.stars.push_back(slot.stars());
+        summary.flames.push_back(slot.flame_score());
+        summary.main_percent.push_back(slot.main_percent());
+        summary.bonus_percent.push_back(slot.bonus_percent());
+        summary.sets.push_back(slot.set().empty() ? "-" : slot.set());
       }
     }
     std::printf("\nPotentials %s, %d of %zu branches:\n\n",
@@ -307,18 +365,15 @@ void PrintPotentialLevels(const std::vector<Job>& branches,
     }
     std::printf("  %-15s %-18s %-12s %-9s %-12s %-9s %-24s %s\n", "slot", "set",
                 "main", "main %", "bonus", "bonus %", "stars", "flame score");
-    for (const std::pair<const EquipSlot, std::vector<PotentialRank>>& entry :
-         main) {
+    for (const auto& [slot, summary] : by_slot) {
       std::printf(
           "  %-15s %-18s %-12s %-9s %-12s %-9s %-24s %s\n",
-          WithoutPrefix(EquipSlot_Name(entry.first), "EQUIP_SLOT_").c_str(),
-          NameCounts(sets[entry.first]).c_str(),
-          RankCounts(entry.second).c_str(),
-          Spread(main_percent[entry.first]).c_str(),
-          RankCounts(bonus[entry.first]).c_str(),
-          Spread(bonus_percent[entry.first]).c_str(),
-          CountsOf(stars[entry.first]).c_str(),
-          Spread(flames[entry.first]).c_str());
+          WithoutPrefix(EquipSlot_Name(slot), "EQUIP_SLOT_").c_str(),
+          NameCounts(summary.sets).c_str(), RankCounts(summary.main).c_str(),
+          Spread(summary.main_percent).c_str(),
+          RankCounts(summary.bonus).c_str(),
+          Spread(summary.bonus_percent).c_str(),
+          CountsOf(summary.stars).c_str(), Spread(summary.flames).c_str());
     }
     for (const std::pair<const EquipSlot, std::vector<int>>& entry :
          symbol_levels) {
@@ -340,14 +395,8 @@ void DumpPotentials(const std::string& path, const std::vector<Job>& branches,
   for (std::size_t i = 0; i < branches.size(); ++i) {
     for (const CheckpointPotentials& held : climbs[i].potentials_at) {
       for (const CheckpointSlotPotential& slot : held.slots()) {
-        out << BranchName(branches[i]) << '\t'
-            << (held.end() ? absl::StrCat("end:", held.level())
-                           : absl::StrCat(held.level()))
-            << '\t' << held.seconds() / kDaySeconds << '\t'
-            << (slot.farm() ? "FARM_" : "")
-            << WithoutPrefix(EquipSlot_Name(slot.slot()), "EQUIP_SLOT_") << '\t'
-            << slot.item() << '\t' << slot.item_level() << '\t' << slot.stars()
-            << "\tscroll\t-\t" << slot.scroll_successes() << " took, +"
+        WriteSlotPrefix(out, branches[i], held, slot);
+        out << "scroll\t-\t" << slot.scroll_successes() << " took, +"
             << slot.scroll_attack() << " att, " << slot.open_slots()
             << " open\n";
         for (const Potential* potential : {&slot.main(), &slot.bonus()}) {
@@ -356,15 +405,8 @@ void DumpPotentials(const std::string& path, const std::vector<Job>& branches,
             lines.push_back(absl::StrCat(LineText(line, slot.item_level()), ":",
                                          RankLetter(line.rank())));
           }
-          out << BranchName(branches[i]) << '\t'
-              << (held.end() ? absl::StrCat("end:", held.level())
-                             : absl::StrCat(held.level()))
-              << '\t' << held.seconds() / kDaySeconds << '\t'
-              << (slot.farm() ? "FARM_" : "")
-              << WithoutPrefix(EquipSlot_Name(slot.slot()), "EQUIP_SLOT_")
-              << '\t' << slot.item() << '\t' << slot.item_level() << '\t'
-              << slot.stars() << '\t'
-              << (potential == &slot.main() ? "main" : "bonus") << '\t'
+          WriteSlotPrefix(out, branches[i], held, slot);
+          out << (potential == &slot.main() ? "main" : "bonus") << '\t'
               << RankLetter(potential->rank()) << '\t'
               << absl::StrJoin(lines, ", ") << '\n';
         }
@@ -376,57 +418,10 @@ void DumpPotentials(const std::string& path, const std::vector<Job>& branches,
           lines.push_back(
               absl::StrCat(FlameStatName(line.stat()), " T", line.tier()));
         }
-        out << BranchName(branches[i]) << '\t'
-            << (held.end() ? absl::StrCat("end:", held.level())
-                           : absl::StrCat(held.level()))
-            << '\t' << held.seconds() / kDaySeconds << '\t'
-            << (slot.farm() ? "FARM_" : "")
-            << WithoutPrefix(EquipSlot_Name(slot.slot()), "EQUIP_SLOT_") << '\t'
-            << slot.item() << '\t' << slot.item_level() << '\t' << slot.stars()
-            << "\tflame\t-\t" << absl::StrJoin(lines, ", ") << '\n';
+        WriteSlotPrefix(out, branches[i], held, slot);
+        out << "flame\t-\t" << absl::StrJoin(lines, ", ") << '\n';
       }
-      const std::string at =
-          absl::StrCat(BranchName(branches[i]), "\t",
-                       held.end() ? absl::StrCat("end:", held.level())
-                                  : absl::StrCat(held.level()),
-                       "\t", held.seconds() / kDaySeconds, "\tACCOUNT\t");
-      for (const auto& [node, level] : held.v_nodes()) {
-        out << at << "v_node\t" << node << '\t' << level << '\n';
-      }
-      for (const auto& [line, level] : held.link_lines()) {
-        out << at << "link\t" << Job_Name(static_cast<Job>(line)) << '\t'
-            << level << '\n';
-      }
-      for (const auto& [node, level] : held.hexa_nodes()) {
-        out << at << "hexa_node\t" << node << '\t' << level << '\n';
-      }
-      for (const HexaStatNode& node : held.hexa_stats().nodes()) {
-        out << at << "hexa_stat\t" << HexaStat_Name(node.primary()) << ' '
-            << HexaStat_Name(node.first()) << ' '
-            << HexaStat_Name(node.second()) << '\t' << node.primary_level()
-            << ' ' << node.first_level() << ' ' << node.second_level() << '\n';
-      }
-      out << at << "noblesse_sp\t-\t" << held.noblesse_sp() << '\n';
-      for (const Familiar& familiar : held.familiars().familiars()) {
-        std::vector<std::string> lines;
-        for (const FamiliarLine& line : familiar.lines()) {
-          lines.push_back(
-              absl::StrCat(FamiliarLineType_Name(line.type()).substr(19), ":",
-                           RankLetter(line.rank())));
-        }
-        out << at << "familiar\t" << familiar.name() << '\t' << familiar.level()
-            << ' ' << absl::StrJoin(lines, " ") << '\n';
-      }
-      for (const std::string& name : held.bossing_familiars()) {
-        out << at << "summoned\tbossing\t" << name << '\n';
-      }
-      for (const auto& [item, count] : held.scroll_items_held()) {
-        out << at << "scroll_item_held\t" << item << '\t' << count << '\n';
-      }
-      out << at << "ability\tfarming\t"
-          << AbilityRank_Name(held.ability_farming()) << '\n';
-      out << at << "ability\tbossing\t"
-          << AbilityRank_Name(held.ability_bossing()) << '\n';
+      DumpAccountPotentials(out, branches[i], held);
     }
   }
 }

@@ -10,17 +10,13 @@
 
 #include "absl/strings/str_cat.h"
 #include "analysis/drop_value.h"
-#include "analysis/plan/ability_plan.h"
 #include "analysis/plan/buff_plan.h"
-#include "analysis/plan/hyper_plan.h"
-#include "analysis/plan/skill_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/farm.h"
 #include "analysis/progression/session.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_gear.h"
 #include "analysis/yardstick.h"
-#include "src/character/account/noblesse_plan.h"
 #include "src/character/character_stats.h"
 #include "src/character/consumables.h"
 #include "src/character/stat_preset.h"
@@ -118,25 +114,45 @@ constexpr double kRetrySeconds = 30.0 * 60.0;
 
 constexpr double kRetryPowerGain = 1.02;
 
+struct PowerSnapshot {
+  int64_t power = 0;
+  double yard_power = 0.0;
+  int sacred_power = 0;
+  int arcane_force = 0;
+};
+
+PowerSnapshot CapturePower(Session& run) {
+  return {PowerNow(run.state), run.shopper.Power(run.state),
+          run.state.character.sacred_power(),
+          OwnedArcaneForce(run.state.character, run.state.skills,
+                           Activity::kBossing)};
+}
+
+void RecordAttempt(BossRetry& fight, const PowerSnapshot& snap) {
+  fight.power_at_last_try = snap.power;
+  fight.yard_power_at_last_try = snap.yard_power;
+  fight.sacred_at_last_try = snap.sacred_power;
+  fight.arcane_at_last_try = snap.arcane_force;
+}
+
 // Whether this fight is worth attempting now: always, unless the last attempt
 // lost. After a loss, only once something has changed: a level, kRetryPowerGain
 // more damage, or, after a near miss, kRetrySeconds to rule out bad luck.
 bool WorthATry(const Session& run, const BossRetry& fight, bool levelled,
-               int64_t power, double yard_power, int sacred_power,
-               int arcane_force) {
+               const PowerSnapshot& snap) {
   if (fight.cleared_today) {
     return false;
   }
   if (!fight.lost) {
     return true;
   }
-  if (levelled || power >= fight.power_at_last_try * kRetryPowerGain) {
+  if (levelled || snap.power >= fight.power_at_last_try * kRetryPowerGain) {
     return true;
   }
   if ((fight.yard_power_at_last_try > 0.0 &&
-       yard_power >= fight.yard_power_at_last_try * kRetryPowerGain) ||
-      sacred_power > fight.sacred_at_last_try ||
-      arcane_force > fight.arcane_at_last_try) {
+       snap.yard_power >= fight.yard_power_at_last_try * kRetryPowerGain) ||
+      snap.sacred_power > fight.sacred_at_last_try ||
+      snap.arcane_force > fight.arcane_at_last_try) {
     return true;
   }
   // Time alone is a reason only after a near miss. Retrying a rout every half
@@ -186,21 +202,7 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
   if (fight_yard.strands.empty()) {
     return 1.0;
   }
-  const int phase = BossObjectivePhase(state.mobs, difficulty);
-  const Mob* toughest = nullptr;
-  for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
-    std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it == state.mobs.end()) {
-      continue;
-    }
-    if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
-      toughest = &it->second;
-    }
-  }
-  if (toughest != nullptr) {
-    fight_yard.target = *toughest;
-  }
+  fight_yard.target = ObjectiveBody(state, difficulty);
   DerivedStats off = DerivedStatsFor(state.character, state.skills, {}, {},
                                      Activity::kBossing);
   const double without =
@@ -237,22 +239,18 @@ bool CanRentOtherConsumables(const GameState& state, int level,
 // The Liberation, once it opens and until it is won: retried like any fight
 // after a loss, and its weapon worn the moment it is paid. Returns the
 // playtime it took.
-double TryLiberation(Session& run, int level, bool levelled, int64_t power,
-                     double yard_power, int sacred_power, int arcane_force) {
+double TryLiberation(Session& run, int level, bool levelled,
+                     const PowerSnapshot& snap) {
   GameState& state = run.state;
   if (level < kLiberationLevel || Liberated(state.character) ||
       GenesisWeaponFor(state) == nullptr) {
     return 0.0;
   }
   BossRetry& fight = run.fights[kLiberationKey];
-  if (!WorthATry(run, fight, levelled, power, yard_power, sacred_power,
-                 arcane_force)) {
+  if (!WorthATry(run, fight, levelled, snap)) {
     return 0.0;
   }
-  fight.power_at_last_try = power;
-  fight.yard_power_at_last_try = yard_power;
-  fight.sacred_at_last_try = sacred_power;
-  fight.arcane_at_last_try = arcane_force;
+  RecordAttempt(fight, snap);
   BossLog& log = run.climb.bosses[kLiberationKey];
   if (log.attempts == 0) {
     log.label = std::string("Genesis ") + kLiberationName;
@@ -287,7 +285,7 @@ double TryLiberation(Session& run, int level, bool levelled, int64_t power,
     log.first_clear_level = level;
     log.first_clear_seconds = run.seconds + total_seconds;
     log.best_seconds = outcome.seconds;
-    log.best_power = power;
+    log.best_power = snap.power;
     // Paid fresh into the bag, and worn over whatever weapon was: nothing of
     // its level is better.
     const InventoryInstance& bag = state.character.inventory();
@@ -356,11 +354,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       entry.second.recalled_today = false;
     }
   }
-  const int64_t power = PowerNow(run.state);
-  const double yard_power = run.shopper.Power(run.state);
-  const int sacred_power = run.state.character.sacred_power();
-  const int arcane_force = OwnedArcaneForce(
-      run.state.character, run.state.skills, Activity::kBossing);
+  const PowerSnapshot snap = CapturePower(run);
   double spent = 0.0;
   const ConsumableInfo* other = nullptr;
   const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
@@ -372,23 +366,19 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
     }
     for (int index : boss.second) {
       BossRetry& fight = run.fights[FightKey(boss.first, index)];
-      if (!WorthATry(run, fight, levelled, power, yard_power, sacred_power,
-                     arcane_force)) {
+      if (!WorthATry(run, fight, levelled, snap)) {
         continue;
       }
-      fight.power_at_last_try = power;
-      fight.yard_power_at_last_try = yard_power;
-      fight.sacred_at_last_try = sacred_power;
-      fight.arcane_at_last_try = arcane_force;
+      RecordAttempt(fight, snap);
       BossOutcome outcome;
-      spent += FightOnce(run.state, {boss.first, index}, level, power,
+      spent += FightOnce(run.state, {boss.first, index}, level, snap.power,
                          run.seconds + spent, run.climb, &outcome);
       if (!outcome.won && can_rent_other &&
           run.state.character.meso() >= other->price &&
           RentPays(run, rent, *other, boss, index,
                    1.0 - outcome.left_at_clock)) {
         run.state.character.ToggleConsumable(other->type);
-        spent += FightOnce(run.state, {boss.first, index}, level, power,
+        spent += FightOnce(run.state, {boss.first, index}, level, snap.power,
                            run.seconds + spent, run.climb, &outcome,
                            /*rented_other=*/true);
         run.state.character.ToggleConsumable(other->type);
@@ -406,8 +396,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       }
     }
   }
-  spent += TryLiberation(run, level, levelled, power, yard_power, sacred_power,
-                         arcane_force);
+  spent += TryLiberation(run, level, levelled, snap);
   if (spent <= 0.0) {
     return false;
   }

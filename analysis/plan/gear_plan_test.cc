@@ -510,12 +510,11 @@ TEST_F(GearPlanTest, FixBagOverflowRecoversBoomEvenWhenBagIsFull) {
     character.PickUp(std::make_unique<EquipInstance>(symbol));
   }
   ASSERT_TRUE(character.inventory().full());
-  // Star force until it hits 22* or booms and recovers; piece must stay worn!
+  // Star force until it hits cap or booms and recovers; piece must stay worn!
   character.AddMeso(1'000'000'000'000LL);
   GearPlan plan;
   plan.cubes = false;
   plan.flames = false;
-  plan.star_ceiling = 22;
   GearShopper{plan}.Spend(*state_);
   EXPECT_NE(character.WornAt(kBossGear, EQUIP_SLOT_EARRINGS), nullptr);
   EXPECT_FALSE(character.inventory().full());

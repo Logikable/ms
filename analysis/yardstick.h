@@ -22,6 +22,7 @@
 
 #include "src/combat/damage.h"
 #include "src/game_state.h"
+#include "src/protos/boss.pb.h"
 #include "src/protos/mob.pb.h"
 #include "src/protos/skill.pb.h"
 
@@ -51,6 +52,10 @@ struct Yardstick {
 
 // A boss and the index of one of its difficulties.
 using Fight = std::pair<std::string, int>;
+
+// The body of `difficulty`'s objective phase, or a stand-in mob of the
+// character's level if none of the phase's spawns are in `state.mobs`.
+Mob ObjectiveBody(const GameState& state, const BossDifficulty& difficulty);
 
 // Computes the yardstick against `aim`, or AimedFight's fight when null.
 // Expensive: it plays out the target fight to see what the character actually

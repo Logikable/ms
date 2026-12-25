@@ -15,9 +15,9 @@
  *
  * Cubes go only on Legendary mains, since a level-up rerolls anything below.
  * They follow the cube rule (see //analysis/plan:cube_plan): roll while the
- * held lines are worth less than r, with E[max(X, r)] - price = r. Each line is
- * valued alone against the character as they stand and a familiar's two lines
- * are summed, which misses how ignored defence and the boss cap compound.
+ * held lines are worth less than r, with E[max(X, r)] - price = r. Legendary
+ * mains score the exact two-line pair distribution so compounding (ignored
+ * defence, boss cap) is preserved; lower ranks sum per-line means.
  */
 #ifndef MS_ANALYSIS_FAMILIAR_PLAN_H_
 #define MS_ANALYSIS_FAMILIAR_PLAN_H_

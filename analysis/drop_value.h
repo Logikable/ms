@@ -82,6 +82,10 @@ double ClearLootPerDropRate(const GameState& state, const DropBasis& basis,
                             const BossDifficulty& difficulty, double drop_pct,
                             double clears);
 
+// Value of one copy of `drop`, whether item or equip, or zero if unknown.
+double DropUnitValue(const GameState& state, const DropBasis& basis,
+                     const MobDrop& drop);
+
 // Value of everything one kill of `mob` drops, before drop rate. The mob's meso
 // isn't included; that channel has its own cap and is counted separately (see
 // //analysis:meso_rate).

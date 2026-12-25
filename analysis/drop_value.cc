@@ -23,25 +23,6 @@
 namespace ms {
 namespace {
 
-EquipStats Plus(const EquipStats& a, const EquipStats& b) {
-  const EquipStats sources[] = {a, b};
-  return SumEquipStats(sources);
-}
-
-EquipStats Minus(const EquipStats& a, const EquipStats& b) {
-  EquipStats d;
-  d.set_str(a.str() - b.str());
-  d.set_dex(a.dex() - b.dex());
-  d.set_int_(a.int_() - b.int_());
-  d.set_luk(a.luk() - b.luk());
-  d.set_attack(a.attack() - b.attack());
-  d.set_magic_attack(a.magic_attack() - b.magic_attack());
-  d.set_max_hp(a.max_hp() - b.max_hp());
-  d.set_max_mp(a.max_mp() - b.max_mp());
-  d.set_def(a.def() - b.def());
-  return d;
-}
-
 // Damage against the yardstick with `stats` in place of what the character
 // wears, by the closed form, as GearShopper does. A played fight per drop would
 // cost too much.
@@ -78,7 +59,7 @@ EquipStats WornIn(const GameState& state, const DropBasis& basis,
       continue;
     }
     EquipStats stats = EquipInstance(worn->prototype()).stats();
-    double power = PowerWith(state, basis, Plus(basis.worn, stats));
+    double power = PowerWith(state, basis, AddEquipStats(basis.worn, stats));
     if (power > best_power) {
       best_power = power;
       best = stats;
@@ -112,9 +93,11 @@ double SymbolDuplicateValue(const GameState& state, const DropBasis& basis,
     return 0.0;  // maxed out; another copy adds nothing
   }
   StatField primary = PrimaryStatField(state.character.proto().job());
-  EquipStats added = Minus(SymbolStatsFor(worn.prototype(), primary, level + 1),
-                           SymbolStatsFor(worn.prototype(), primary, level));
-  double gain = PowerWith(state, basis, Plus(basis.worn, added)) - basis.power;
+  EquipStats added =
+      SubtractEquipStats(SymbolStatsFor(worn.prototype(), primary, level + 1),
+                         SymbolStatsFor(worn.prototype(), primary, level));
+  double gain =
+      PowerWith(state, basis, AddEquipStats(basis.worn, added)) - basis.power;
   double paid = AsMeso(basis, gain) -
                 static_cast<double>(SymbolLevelUpCost(worn.prototype(), level));
   return std::max(0.0, paid / needed);
@@ -198,9 +181,10 @@ double EquipDropValue(const GameState& state, const DropBasis& basis,
   // What wearing it would add over the item in the slot. A piece no better than
   // the worn one scores zero, which is right: wearing it is the only use of a
   // gear drop.
-  EquipStats added = Minus(EquipInstance(proto).stats(),
-                           WornIn(state, basis, proto.equip_slot()));
-  double gain = PowerWith(state, basis, Plus(basis.worn, added)) - basis.power;
+  EquipStats added = SubtractEquipStats(
+      EquipInstance(proto).stats(), WornIn(state, basis, proto.equip_slot()));
+  double gain =
+      PowerWith(state, basis, AddEquipStats(basis.worn, added)) - basis.power;
   return AsMeso(basis, gain);
 }
 
@@ -265,28 +249,30 @@ double ClearLootPerDropRate(const GameState& state, const DropBasis& basis,
   return total;
 }
 
+double DropUnitValue(const GameState& state, const DropBasis& basis,
+                     const MobDrop& drop) {
+  if (drop.has_item()) {
+    std::map<std::string, ItemPrototype>::const_iterator it =
+        state.items.find(drop.item());
+    return it == state.items.end()
+               ? 0.0
+               : ItemDropValue(basis, drop.item(), it->second);
+  }
+  if (drop.has_equip()) {
+    std::map<std::string, EquipPrototype>::const_iterator it =
+        state.equips.find(drop.equip());
+    return it == state.equips.end() ? 0.0
+                                    : EquipDropValue(state, basis, it->second);
+  }
+  return 0.0;
+}
+
 double DropsPerKill(const GameState& state, const DropBasis& basis,
                     const Mob& mob) {
   double total = 0.0;
   for (const MobDrop& drop : mob.drops()) {
-    if (drop.has_item()) {
-      std::map<std::string, ItemPrototype>::const_iterator it =
-          state.items.find(drop.item());
-      if (it != state.items.end()) {
-        total += drop.per_kill() * DropRolls(drop) *
-                 ItemDropValue(basis, drop.item(), it->second);
-      }
-      continue;
-    }
-    if (!drop.has_equip()) {
-      continue;
-    }
-    std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(drop.equip());
-    if (it != state.equips.end()) {
-      total += drop.per_kill() * DropRolls(drop) *
-               EquipDropValue(state, basis, it->second);
-    }
+    total +=
+        drop.per_kill() * DropRolls(drop) * DropUnitValue(state, basis, drop);
   }
   return total;
 }

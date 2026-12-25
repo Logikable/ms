@@ -163,6 +163,15 @@ void PriceNode(GameState& state, double held, const SkillRate& rate,
   }
 }
 
+int BuyDeep(GameState& state, const Skill& skill,
+            const std::map<std::string, const Skill*>& named, int levels,
+            int depth);
+
+int BuySkill(GameState& state, const Skill& skill,
+             const std::map<std::string, const Skill*>& named, int levels) {
+  return BuyDeep(state, skill, named, levels, 0);
+}
+
 // Prices a book skill per SP, at one level and at max level. A skill meant to
 // replace the current attack is worth nothing at level 1 and everything at max,
 // so a chooser only offered level 1 would never buy it.
@@ -304,8 +313,8 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
     }
     state.character.RestoreFrom(before, state.equips, state.items);
   }
-  // Under hexa_ia_legion, check whether saving <=600 fragments for the next
-  // single level of this node beats every affordable node.
+  // Check whether saving <=600 fragments for the next single level of this node
+  // beats every affordable node.
   const CharacterInstance& character = state.character;
   const int room = MaxHexaNodeLevel(offer->skill->hexa_node()) -
                    character.skill_level(*offer->skill);
@@ -565,8 +574,6 @@ void SpendHexaStats(GameState& state, const SkillRate& rate) {
   }
 }
 
-}  // namespace
-
 std::map<std::string, const Skill*> SkillsByName(const GameState& state) {
   std::map<std::string, const Skill*> named;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
@@ -575,10 +582,32 @@ std::map<std::string, const Skill*> SkillsByName(const GameState& state) {
   return named;
 }
 
-int BuySkill(GameState& state, const Skill& skill,
-             const std::map<std::string, const Skill*>& named, int levels) {
-  return BuyDeep(state, skill, named, levels, 0);
+// Empties the matrix back into the pool. GMS resets a node for free, so after
+// gear changes this decides from scratch rather than building on a ranking made
+// for a weaker character.
+void RefundMatrix(GameState& state) {
+  Character proto = state.character.ToProto();
+  int64_t refund = 0;
+  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    if (!IsNode(entry.second)) {
+      continue;
+    }
+    google::protobuf::Map<std::string, int32_t>::const_iterator held =
+        proto.skill_levels().find(entry.second.name());
+    if (held == proto.skill_levels().end() || held->second <= 0) {
+      continue;
+    }
+    refund += VNodeCost(entry.second.v_node(), 0, held->second);
+    proto.mutable_skill_levels()->erase(entry.second.name());
+  }
+  if (refund <= 0) {
+    return;
+  }
+  proto.set_v_points(proto.v_points() + refund);
+  state.character.RestoreFrom(proto, state.equips, state.items);
 }
+
+}  // namespace
 
 void SpendBook(GameState& state, const SkillRate& rate) {
   std::map<std::string, const Skill*> named = SkillsByName(state);
@@ -635,31 +664,6 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
     }
   }
   state.character.RestoreFrom(off_book, state.equips, state.items);
-}
-
-// Empties the matrix back into the pool. GMS resets a node for free, so after
-// gear changes this decides from scratch rather than building on a ranking made
-// for a weaker character.
-void RefundMatrix(GameState& state) {
-  Character proto = state.character.ToProto();
-  int64_t refund = 0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
-    if (!IsNode(entry.second)) {
-      continue;
-    }
-    google::protobuf::Map<std::string, int32_t>::const_iterator held =
-        proto.skill_levels().find(entry.second.name());
-    if (held == proto.skill_levels().end() || held->second <= 0) {
-      continue;
-    }
-    refund += VNodeCost(entry.second.v_node(), 0, held->second);
-    proto.mutable_skill_levels()->erase(entry.second.name());
-  }
-  if (refund <= 0) {
-    return;
-  }
-  proto.set_v_points(proto.v_points() + refund);
-  state.character.RestoreFrom(proto, state.equips, state.items);
 }
 
 void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
@@ -786,19 +790,19 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
       offers.push_back({&entry.second});
     }
   }
+  const auto price = [&rate](GameState& inner, double held, Offer* offer) {
+    PriceHexaNode(inner, held, rate, offer);
+  };
+  const auto take = [bought](GameState& inner, const Offer& offer) {
+    inner.character.LearnSkill(*offer.skill, offer.levels);
+    if (bought != nullptr) {
+      bought->push_back({offer.skill, offer.levels, offer.rate});
+    }
+  };
   const double stat_roi = EstimateHexaStatRoi(state, srate);
-  const bool saving_skill = SpendGreedily(
-      state, rate, offers,
-      [&rate](GameState& inner, double held, Offer* offer) {
-        PriceHexaNode(inner, held, rate, offer);
-      },
-      [bought](GameState& inner, const Offer& offer) {
-        inner.character.LearnSkill(*offer.skill, offer.levels);
-        if (bought != nullptr) {
-          bought->push_back({offer.skill, offer.levels, offer.rate});
-        }
-      },
-      memo, /*reprice_zeros=*/true, /*score_floor=*/stat_roi);
+  const bool saving_skill = SpendGreedily(state, rate, offers, price, take,
+                                          memo, /*reprice_zeros=*/true,
+                                          /*score_floor=*/stat_roi);
   if (!saving_skill) {
     SpendHexaStats(state, srate);
     // Spend any leftover fragments on skills if HEXA Stats maxed or couldn't
@@ -808,18 +812,8 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
         offer.measured = false;
         offer.save_for = false;
       }
-      SpendGreedily(
-          state, rate, offers,
-          [&rate](GameState& inner, double held, Offer* offer) {
-            PriceHexaNode(inner, held, rate, offer);
-          },
-          [bought](GameState& inner, const Offer& offer) {
-            inner.character.LearnSkill(*offer.skill, offer.levels);
-            if (bought != nullptr) {
-              bought->push_back({offer.skill, offer.levels, offer.rate});
-            }
-          },
-          memo, /*reprice_zeros=*/true, /*score_floor=*/0.0);
+      SpendGreedily(state, rate, offers, price, take, memo,
+                    /*reprice_zeros=*/true, /*score_floor=*/0.0);
     }
   }
 }

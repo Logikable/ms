@@ -29,13 +29,6 @@ const EquipInstance* Worn(const GameState& state, StatPreset gear,
   return state.character.WornAt(gear, slot);
 }
 
-// TotalEquipStats' own attack fold, redone here because the percentage differs
-// between candidates: a potential grants %ATT, and the fold scales the weapon's
-// attack along with everything else.
-int FoldAttack(int flat, double pct) {
-  return static_cast<int>(std::floor(flat * (1.0 + pct) + 1e-9));
-}
-
 // Removes `part`'s share from `combined`, undoing the reverse-multiplicative
 // combine that ignored-defence sources use. Returns 1 when the part already
 // ignores everything.
@@ -143,6 +136,16 @@ double LootGain(double drop_pct, const CubeIncome& income) {
 
 }  // namespace
 
+int FoldAttack(int flat, double pct) {
+  return static_cast<int>(std::floor(flat * (1.0 + pct) + 1e-9));
+}
+
+double ReplaceableShare(const GameState& state, EquipSlot slot) {
+  return Replaceable(state, slot) ? static_cast<double>(kReplaceableNumerator) /
+                                        kReplaceableDenominator
+                                  : 1.0;
+}
+
 CubeBasis CubeBasisFor(const GameState& state, const Yardstick& yard) {
   CubeBasis basis;
   // Use the bossing preset: DerivedStatsFor defaults to farming, whose Hyper
@@ -243,29 +246,6 @@ struct RankDraws {
   double rank_up = 0.0;
   GainDistribution gains;
 };
-
-// The r with (1 - q) E[max(X, r)] + q carried - toll = r, where `carried` is
-// what a rank-up is worth. Bisected: the left side minus r falls as r rises.
-double ReserveFor(const RankDraws& draws, double carried, double toll) {
-  const double q = draws.rank_up;
-  auto excess = [&](double r) {
-    const double stay = draws.gains.empty() ? 0.0 : draws.gains.MeanMax(r);
-    return (1.0 - q) * stay + q * carried - toll - r;
-  };
-  const double low_gain = draws.gains.empty() ? carried : draws.gains.low();
-  const double high_gain = draws.gains.empty() ? carried : draws.gains.high();
-  double lo = std::min(low_gain, carried) - toll - 1.0;
-  double hi = std::max(high_gain, carried);
-  for (int step = 0; step < 100 && lo < hi; ++step) {
-    const double mid = lo + (hi - lo) / 2;
-    if (mid <= lo || mid >= hi) {
-      break;
-    }
-    (excess(mid) > 0.0 ? lo : hi) = mid;
-  }
-  // With no rank above, the rule must stop on some roll it can draw.
-  return q == 0.0 ? std::min(hi, high_gain) : hi;
-}
 
 // Where a rank's rolls fall against its reservation value: the chance it
 // rolls on, and the mean gain of the ones the rule stops on, times their
@@ -417,10 +397,7 @@ CubeProgram BestCubeProgram(const GameState& state, const CubeBasis& basis,
     return program;
   }
   // A farm-only piece is kept however the boss gear changes.
-  program.share =
-      pricing.bossed && Replaceable(state, slot)
-          ? static_cast<double>(kReplaceableNumerator) / kReplaceableDenominator
-          : 1.0;
+  program.share = pricing.bossed ? ReplaceableShare(state, slot) : 1.0;
   const std::vector<RankDraws> ranks = RanksFrom(
       state, basis, pricing, held, program.share, income, samples, rng);
   const double toll = income.power_per_meso * shelf.cost;
@@ -434,7 +411,7 @@ CubeProgram BestCubeProgram(const GameState& state, const CubeBasis& basis,
   for (int i = ranks.size() - 1; i >= 0; --i) {
     const RankDraws& draws = ranks[i];
     const double q = draws.rank_up;
-    const double reserve = ReserveFor(draws, carried, toll);
+    const double reserve = draws.gains.Reserve(toll, q, carried);
     const Split here = SplitAt(draws, reserve);
     const double stay = (1.0 - q) * here.below;
     const double cubes = (1.0 + q * above.below * above_cubes) / (1.0 - stay);
@@ -516,6 +493,8 @@ bool CubeRun::Takes(const GameState& state, const Potential& rolled) const {
   return then > now || (then == now && gain > kept);
 }
 
+namespace {
+
 // Whether the character could ever buy `proto`. A tier priced in tokens only
 // counts once one of its tokens has dropped, so a character who can't clear
 // Damien or Lotus keeps the weapon in hand.
@@ -533,6 +512,8 @@ bool WithinReach(const GameState& state, const EquipPrototype& proto) {
   }
   return false;
 }
+
+}  // namespace
 
 bool Replaceable(const GameState& state, EquipSlot slot) {
   const EquipInstance* item = Worn(state, kBossGear, slot);
