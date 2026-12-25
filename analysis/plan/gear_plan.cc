@@ -141,43 +141,7 @@ int64_t SpareCost(const EquipPrototype& proto) {
 // Copies of `name` in the bag. Traces don't count: a trace is what a boom
 // leaves, not what restores the piece.
 int SparesInBag(const CharacterInstance& character, const std::string& name) {
-  int spares = 0;
-  const InventoryInstance& bag = character.inventory();
-  for (int i = 0; i < bag.size(); ++i) {
-    const EquipInstance* item = bag.equip_instance(i);
-    if (item != nullptr && item->prototype().name() == name) {
-      ++spares;
-    }
-  }
-  return spares;
-}
-
-// Copies of `name` in the bank's equip pages, where spares wait so the bag
-// keeps room for drops.
-int SparesInBank(const GameState& state, const std::string& name) {
-  int spares = 0;
-  const BankInstance& bank = state.account.bank();
-  for (int page = 0; page < kBankPages; ++page) {
-    const InventoryInstance& held = bank.page(page);
-    for (int i = 0; i < held.size(); ++i) {
-      const EquipInstance* item = held.equip_instance(i);
-      if (item != nullptr && item->prototype().name() == name) {
-        ++spares;
-      }
-    }
-  }
-  return spares;
-}
-
-int BoxSparesFor(const GameState& state, const EquipPrototype& proto) {
-  int spares = 0;
-  for (const StackableItem& stack : state.character.stackables()) {
-    const ItemPrototype& box = stack.prototype();
-    if (stack.count() > 0 && BoxHolds(box, proto)) {
-      spares += stack.count();
-    }
-  }
-  return spares;
+  return CountEquipsIn(character.inventory(), name);
 }
 
 bool OpenBoxSpare(GameState& state, const EquipPrototype& proto) {
@@ -194,23 +158,12 @@ bool OpenBoxSpare(GameState& state, const EquipPrototype& proto) {
 }
 
 // How many booms on this piece could be recovered from: spares in the bag and
-// the bank, and copies the tokens held would buy. Unlimited for a shop piece.
+// bank, boxes, and copies the tokens held would buy. Unlimited for shop pieces.
 double CopiesFor(const GameState& state, const EquipPrototype& proto) {
   if (proto.shop_price() > 0) {
     return std::numeric_limits<double>::infinity();
   }
-  double copies = SparesInBag(state.character, proto.name()) +
-                  SparesInBank(state, proto.name());
-  copies += BoxSparesFor(state, proto);
-  for (const TokenPrice& price : proto.token_prices()) {
-    std::map<std::string, ItemPrototype>::const_iterator token =
-        state.items.find(price.token_item());
-    if (token != state.items.end() && price.count() > 0) {
-      copies += static_cast<double>(
-          state.character.CountItem(token->second.name()) / price.count());
-    }
-  }
-  return copies;
+  return static_cast<double>(AvailableCopies(state, proto));
 }
 
 // Moves one spare of `name` from the bank to the end of the bag. False if the

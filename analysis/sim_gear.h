@@ -26,6 +26,16 @@ namespace ms {
 const TokenPrice* PayablePrice(const GameState& state,
                                const EquipPrototype& proto);
 
+// Non-trace copies of `name` in `inventory`.
+int CountEquipsIn(const InventoryInstance& inventory, const std::string& name);
+
+// Non-trace copies of `name` in the character's bag and the account bank.
+int CountEquipsOwned(const GameState& state, const std::string& name);
+
+// Non-shop copies of `proto` available without spending meso: bag, bank, boxes
+// that hold `proto`, and copies payable with held tokens.
+int AvailableCopies(const GameState& state, const EquipPrototype& proto);
+
 // The gear boss fights wear and the gear farming wears: the autoswap slots,
 // which the sims always run with. Boss fights read the second preset, whose own
 // pieces override the first; farming reads the first. Only accessories ever

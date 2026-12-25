@@ -530,39 +530,9 @@ bool ReadyToReplaceStarred(const GameState& state, const EquipInstance* worn,
     return false;
   }
   if (worn->stars() >= 17 && proto.shop_price() <= 0 &&
-      !proto.token_prices().empty() && Supports(proto, UPGRADE_STAR_FORCE)) {
-    int copies_avail = 0;
-    const InventoryInstance& bag = state.character.inventory();
-    for (int bi = 0; bi < bag.size(); ++bi) {
-      if (bag.equip_instance(bi) != nullptr &&
-          bag[bi].prototype().name() == proto.name()) {
-        ++copies_avail;
-      }
-    }
-    const BankInstance& bank = state.account.bank();
-    for (int page = 0; page < kBankPages; ++page) {
-      const InventoryInstance& p = bank.page(page);
-      for (int bi = 0; bi < p.size(); ++bi) {
-        if (p.equip_instance(bi) != nullptr &&
-            p[bi].prototype().name() == proto.name()) {
-          ++copies_avail;
-        }
-      }
-    }
-    for (const TokenPrice& price : proto.token_prices()) {
-      auto it = state.items.find(price.token_item());
-      if (it != state.items.end() && price.count() > 0) {
-        copies_avail += state.character.CountItem(it->second) / price.count();
-      }
-    }
-    for (const StackableItem& stack : state.character.stackables()) {
-      if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
-        copies_avail += stack.count();
-      }
-    }
-    if (copies_avail < 3) {
-      return false;
-    }
+      !proto.token_prices().empty() && Supports(proto, UPGRADE_STAR_FORCE) &&
+      AvailableCopies(state, proto) < 3) {
+    return false;
   }
   return true;
 }
@@ -1384,6 +1354,44 @@ int UseDroppedScrolls(GameState& state) {
     }
   }
   return used;
+}
+
+int CountEquipsIn(const InventoryInstance& inventory, const std::string& name) {
+  int count = 0;
+  for (int i = 0; i < inventory.size(); ++i) {
+    const EquipInstance* item = inventory.equip_instance(i);
+    if (item != nullptr && item->prototype().name() == name) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+int CountEquipsOwned(const GameState& state, const std::string& name) {
+  int count = CountEquipsIn(state.character.inventory(), name);
+  const BankInstance& bank = state.account.bank();
+  for (int page = 0; page < kBankPages; ++page) {
+    count += CountEquipsIn(bank.page(page), name);
+  }
+  return count;
+}
+
+int AvailableCopies(const GameState& state, const EquipPrototype& proto) {
+  int copies = CountEquipsOwned(state, proto.name());
+  for (const StackableItem& stack : state.character.stackables()) {
+    if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
+      copies += stack.count();
+    }
+  }
+  for (const TokenPrice& price : proto.token_prices()) {
+    std::map<std::string, ItemPrototype>::const_iterator token =
+        state.items.find(price.token_item());
+    if (token != state.items.end() && price.count() > 0) {
+      copies += static_cast<int>(
+          state.character.CountItem(token->second.name()) / price.count());
+    }
+  }
+  return copies;
 }
 
 const TokenPrice* PayablePrice(const GameState& state,
