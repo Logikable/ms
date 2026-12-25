@@ -3371,19 +3371,31 @@ TEST(ComputeCombatParamsTest, ALoadSpentByEverySwingHangsOnAllOfThem) {
   charm->set_lines(5);
   charm->mutable_base()->set_skill_pct(4.94);
 
+  Skill venom;
+  venom.set_name("Venom");
+  venom.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(venom, JOB_ADVANCEMENT_ROGUE);
+  venom.set_max_level(10);
+  venom.mutable_dot()->set_interval_seconds(1.0);
+  venom.mutable_dot()->set_duration_seconds(6.0);
+  venom.mutable_dot()->set_lines(1);
+  venom.mutable_dot()->mutable_base()->set_skill_pct(0.5);
+
   GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
                   {{"field", TwoSnailMap()}},
                   {{"quad_star", quad},
                    {"showdown", showdown},
                    {"mark", mark},
-                   {"throw_blasting", blasting}});
+                   {"throw_blasting", blasting},
+                   {"venom", venom}});
   state.current_map = "field";
   EquipClaw(state);
-  GrantFirstJobSp(state, 4, JOB_ROGUE);
+  GrantFirstJobSp(state, 5, JOB_ROGUE);
   ASSERT_TRUE(state.character.LearnSkill(quad, 1));
   ASSERT_TRUE(state.character.LearnSkill(showdown, 1));
   ASSERT_TRUE(state.character.LearnSkill(mark, 1));
   ASSERT_TRUE(state.character.LearnSkill(blasting, 1));
+  ASSERT_TRUE(state.character.LearnSkill(venom, 1));
 
   CombatParams params = ComputeCombatParams(state);
   const AttackOption* load = FindAttack(params, "Explosive Charm");
@@ -3393,7 +3405,8 @@ TEST(ComputeCombatParamsTest, ALoadSpentByEverySwingHangsOnAllOfThem) {
   EXPECT_GE(load->spent_by_attack, 0);
   EXPECT_EQ(load->charges, 46);
   EXPECT_EQ(load->charges_per_swing, 3);
-  EXPECT_DOUBLE_EQ(load->recharge_seconds, 10.0);
+  EXPECT_DOUBLE_EQ(load->recharge_seconds,
+                   10.0 * GameSpeedFactor(state.character.proto().level()));
   EXPECT_EQ(load->recharge_max, 1);
   // It's what the press throws, so the character's own Final Attack follows it,
   // unlike the strike an attack triggers beside itself.
@@ -3405,6 +3418,10 @@ TEST(ComputeCombatParamsTest, ALoadSpentByEverySwingHangsOnAllOfThem) {
   ASSERT_NE(showdown_swing, nullptr);
   ASSERT_NE(quad_swing->loaded, nullptr);
   ASSERT_NE(showdown_swing->loaded, nullptr);
+  // The load lights the same poison the swing does.
+  ASSERT_EQ(quad_swing->loaded->dots.size(), 1u);
+  EXPECT_GE(quad_swing->loaded->dots[0].slot, 0);
+  EXPECT_EQ(quad_swing->loaded->dots[0].slot, quad_swing->dots[0].slot);
   // One bank, however many buttons spend it.
   EXPECT_EQ(quad_swing->loaded_attack, showdown_swing->loaded_attack);
   // The basic attack isn't an attack skill, and neither is the load itself.

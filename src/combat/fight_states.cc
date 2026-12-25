@@ -318,8 +318,8 @@ void CombatSim::CreditFreezeSpent(const CombatParams& params, int spent) {
 
 void CombatSim::ApplyDots(const AttackOption& attack, int hit) {
   for (const DotApplication& burn : attack.dots) {
-    // A stored attack (AttackOption::loaded) is copied before the slots are
-    // numbered, so its burns have none and never light.
+    // An empowered form is copied before the slots are numbered, so its burns
+    // have none and never light.
     if (burn.slot < 0) {
       continue;
     }

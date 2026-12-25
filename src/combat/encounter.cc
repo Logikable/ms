@@ -1623,7 +1623,7 @@ void AddMagazines(const CharacterInstance& wearer, const LearnedBook& book,
     CreditTo(skill.name(), attack);
     attack.charges = magazine.charges();
     attack.charges_per_swing = std::max(1, magazine.charges_per_swing());
-    attack.recharge_seconds = magazine.recharge_seconds();
+    attack.recharge_seconds = magazine.recharge_seconds() * speed_factor;
     attack.recharge_max = magazine.recharge_max();
     // A stored attack nothing else fires is its own button. One that another
     // attack fires stays in the list, where its charges are counted, but is
@@ -1758,6 +1758,14 @@ void NumberDots(AttackSet& set, int shared) {
       for (DotApplication& burn : attack.dots) {
         burn.slot = burn.carried ? carried++ : next++;
       }
+    }
+  }
+  // An attack that fires a load holds its own copy of it, made before this.
+  for (AttackOption& attack : set.attacks) {
+    if (attack.loaded != nullptr) {
+      AttackOption load = *attack.loaded;
+      load.dots = set.attacks[attack.loaded_attack].dots;
+      attack.loaded = std::make_shared<AttackOption>(std::move(load));
     }
   }
 }
