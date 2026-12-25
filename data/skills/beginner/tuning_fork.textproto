@@ -16,7 +16,7 @@ line_overrides {
 }
 line_overrides {
   line: JOB_ASSASSIN
-  skill { base { final_dmg_pct: 0.14 } }
+  skill { base { final_dmg_pct: 0.19 } }
 }
 line_overrides {
   line: JOB_ICE_LIGHTNING_WIZARD

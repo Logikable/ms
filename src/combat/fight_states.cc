@@ -318,8 +318,7 @@ void CombatSim::CreditFreezeSpent(const CombatParams& params, int spent) {
 
 void CombatSim::ApplyDots(const AttackOption& attack, int hit) {
   for (const DotApplication& burn : attack.dots) {
-    // An empowered form is copied before the slots are numbered, so its burns
-    // have none and never light.
+    // Only a nested strike NumberDots doesn't reach; none carries a burn today.
     if (burn.slot < 0) {
       continue;
     }

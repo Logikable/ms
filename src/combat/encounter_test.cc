@@ -3159,15 +3159,30 @@ TEST(ComputeCombatParamsTest, APassivesBurnRidesEverySwing) {
   own->set_interval_seconds(1.0);
   own->set_duration_seconds(10.0);
   own->mutable_base()->set_skill_pct(0.94);
+  raid.mutable_wound()->set_max_stacks(3);
+  raid.mutable_wound()->mutable_form()->mutable_base()->set_skill_pct(6.0);
 
-  GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
-                  {{"field", TwoSnailMap()}},
-                  {{"venom", venom}, {"sudden_raid", raid}});
+  Skill greater;
+  greater.set_name("Greater Raid");
+  greater.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(greater, JOB_ADVANCEMENT_SWORDMAN);
+  greater.set_max_level(20);
+  EmpoweredForm* form = greater.add_empowered_form();
+  form->set_skill_name("Sudden Raid");
+  form->set_casts_per_trigger(4);
+  form->set_max_enemies(1);
+  form->set_lines(1);
+  form->mutable_base()->set_skill_pct(5.0);
+
+  GameState state(
+      {}, {}, {}, {{"snail", MakeMob("Snail", 15)}}, {{"field", TwoSnailMap()}},
+      {{"venom", venom}, {"sudden_raid", raid}, {"greater_raid", greater}});
   state.current_map = "field";
   EquipSword(state);
-  GrantFirstJobSp(state, 11);
+  GrantFirstJobSp(state, 12);
   ASSERT_TRUE(state.character.LearnSkill(venom, 10));
   ASSERT_TRUE(state.character.LearnSkill(raid, 1));
+  ASSERT_TRUE(state.character.LearnSkill(greater, 1));
 
   CombatParams params = ComputeCombatParams(state);
   ASSERT_EQ(params.attacks.size(), 2u);
@@ -3186,6 +3201,13 @@ TEST(ComputeCombatParamsTest, APassivesBurnRidesEverySwing) {
                    params.attacks[0].dots[0].damage[0]);
   EXPECT_DOUBLE_EQ(swing.dots[1].chance, 1.0);
   EXPECT_GT(swing.dots[1].damage[0], swing.dots[0].damage[0]);
+  // The forms that take the swing's place light it too.
+  for (const std::shared_ptr<const AttackOption>& form :
+       {swing.empowered, swing.wound_form}) {
+    ASSERT_NE(form, nullptr);
+    ASSERT_FALSE(form->dots.empty());
+    EXPECT_EQ(form->dots[0].slot, 0);
+  }
 }
 
 // Mist Eruption's half: a boost to the burn a skill leaves. The burn already

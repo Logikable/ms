@@ -1748,15 +1748,27 @@ int AttackSpeedStageFor(const CharacterInstance& character,
 // silently dropped by the fight.
 void NumberDots(AttackSet& set, int shared) {
   int next = shared;
+  auto number = [&next](AttackOption& attack) {
+    // A carried burn is the same burn wherever it's applied from, so it keeps
+    // its slot among the character's burns.
+    int carried = 0;
+    for (DotApplication& burn : attack.dots) {
+      burn.slot = burn.carried ? carried++ : next++;
+    }
+  };
   std::vector<std::vector<AttackOption>*> lists = {
       &set.attacks, &set.auto_attacks, &set.triggered_attacks};
   for (std::vector<AttackOption>* list : lists) {
     for (AttackOption& attack : *list) {
-      // A carried burn is the same burn wherever it's applied from, so it keeps
-      // its slot among the character's burns.
-      int carried = 0;
-      for (DotApplication& burn : attack.dots) {
-        burn.slot = burn.carried ? carried++ : next++;
+      number(attack);
+      // The forms that take its place.
+      for (std::shared_ptr<const AttackOption>* form :
+           {&attack.empowered, &attack.wound_form}) {
+        if (*form != nullptr) {
+          AttackOption copy = **form;
+          number(copy);
+          *form = std::make_shared<AttackOption>(std::move(copy));
+        }
       }
     }
   }
