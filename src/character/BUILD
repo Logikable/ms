@@ -37,6 +37,7 @@ cc_library(
         ":inner_ability",
         ":job_branch",
         ":skill_placement",
+        ":username",
         "//src/character/account:familiar",
         "//src/character/account:guild",
         "//src/character/account:legion",
@@ -145,6 +146,11 @@ cc_test(
 cc_library(
     name = "stat_preset",
     hdrs = ["stat_preset.h"],
+)
+
+cc_library(
+    name = "username",
+    hdrs = ["username.h"],
 )
 
 cc_library(

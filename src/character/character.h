@@ -27,9 +27,11 @@
 #include "src/character/consumables.h"
 #include "src/character/equip_presets.h"
 #include "src/character/inner_ability.h"
+#include "src/character/job_branch.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/skill_placement.h"
+#include "src/character/username.h"
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/inventory.h"
@@ -55,14 +57,6 @@ using WornGear = std::map<EquipSlot, const EquipInstance*>;
 // character.
 inline constexpr int kBaseStat = 4;
 inline constexpr int kBeginnerStr = 13;
-
-// The name a character has before the player sets one, which also prompts them
-// to set it. Older saves without a name get this one.
-inline constexpr char kDefaultUsername[] = "Set Username";
-
-// The longest name a player may set. Every column showing a name is sized from
-// this, except the boss arena's twelve-wide nameplate, which scrolls it.
-inline constexpr int kMaxUsernameLength = 20;
 
 // All the AP a character at `level` and `job_stage` has received, spent and
 // unspent. AP is only ever moved, never destroyed, so a save whose total
@@ -97,15 +91,6 @@ int SkillMaxLevel(const Skill& skill);
 // this wherever the budget is counted; see kMaxBuffWindows in
 // combat/constants.h.
 int BuffWindowsFor(const Buff& buff);
-
-// The job stage whose SP pool buys skills of `advancement` (1 = 1st job).
-// Returns 0 for JOB_ADVANCEMENT_UNSPECIFIED.
-int StageForAdvancement(JobAdvancement advancement);
-
-// The job an advancement turns a character into. It is the inverse of
-// AdvancementForJobStage: several jobs share an advancement at stage 1, but
-// only one reaches it at its own stage.
-Job JobForAdvancement(JobAdvancement advancement);
 
 // The level at which a character at `stage` is offered their next advancement,
 // which is also the last level of that stage. Zero past the last advancement.

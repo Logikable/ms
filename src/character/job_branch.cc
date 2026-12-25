@@ -28,6 +28,30 @@ constexpr std::array<JobEntry, Job_ARRAYSIZE> BuildJobTable() {
 
 constexpr std::array<JobEntry, Job_ARRAYSIZE> kJobTable = BuildJobTable();
 
+struct AdvancementEntry {
+  Job job = JOB_UNSPECIFIED;
+  int stage = 0;
+};
+
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+BuildAdvancementTable() {
+  std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE> table{};
+  for (const FirstJob& first : kFirstJobs) {
+    table[first.advancement] = {first.job, 1};
+  }
+  for (const JobLine& line : kJobLines) {
+    table[line.adv2] = {line.second, 2};
+    table[line.adv3] = {line.third, 3};
+    table[line.adv4] = {line.fourth, 4};
+    table[line.adv5] = {line.fourth, 5};
+    table[line.adv6] = {line.fourth, 6};
+  }
+  return table;
+}
+
+constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
+    kAdvancementTable = BuildAdvancementTable();
+
 }  // namespace
 
 JobBranch BranchOf(Job job) {
@@ -44,6 +68,22 @@ Job LineOf(Job job) {
     return JOB_UNSPECIFIED;
   }
   return kJobTable[index].line;
+}
+
+int StageForAdvancement(JobAdvancement advancement) {
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return 0;
+  }
+  return kAdvancementTable[index].stage;
+}
+
+Job JobForAdvancement(JobAdvancement advancement) {
+  const int index = static_cast<int>(advancement);
+  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
+    return JOB_UNSPECIFIED;
+  }
+  return kAdvancementTable[index].job;
 }
 
 }  // namespace ms

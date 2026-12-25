@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "ftxui/dom/elements.hpp"
-#include "src/character/character.h"
+#include "src/character/username.h"
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/text/format.h"
