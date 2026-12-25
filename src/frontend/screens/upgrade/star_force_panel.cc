@@ -64,31 +64,70 @@ bool StarForcePanel::Affordable() const {
   return meso_ >= Cost();
 }
 
-bool StarForcePanel::OnCancel() const {
-  return cancel_selected_ || !Affordable();
+std::vector<ftxui::Element> AlignedPairs(
+    const std::vector<std::pair<std::string, std::string>>& pairs) {
+  int label_width = 0;
+  int value_width = 0;
+  for (const auto& [label, value] : pairs) {
+    label_width = std::max(label_width, static_cast<int>(label.size()));
+    value_width = std::max(value_width, static_cast<int>(value.size()));
+  }
+  std::vector<ftxui::Element> rows;
+  rows.reserve(pairs.size());
+  for (const auto& [label, value] : pairs) {
+    rows.push_back(TwoColumnRow(label, label_width, value, value_width));
+  }
+  return rows;
 }
 
 std::vector<ftxui::Element> StatGainRows(const EquipStats& before,
                                          const EquipStats& after) {
   std::vector<std::pair<std::string, std::string>> gains;
-  int label_width = 0;
-  int value_width = 0;
   for (const DisplayStat& stat : kDisplayStats) {
     int delta = stat.GetFrom(after) - stat.GetFrom(before);
-    if (delta <= 0) {
-      continue;
+    if (delta > 0) {
+      gains.push_back({stat.label, "+" + std::to_string(delta)});
     }
-    std::string value = "+" + std::to_string(delta);
-    label_width = std::max(label_width, static_cast<int>(strlen(stat.label)));
-    value_width = std::max(value_width, static_cast<int>(value.size()));
-    gains.push_back({stat.label, std::move(value)});
   }
-  std::vector<ftxui::Element> rows;
-  for (const std::pair<std::string, std::string>& gain : gains) {
-    rows.push_back(
-        TwoColumnRow(gain.first, label_width, gain.second, value_width));
+  return AlignedPairs(gains);
+}
+
+ftxui::Element EnhanceWindow(const std::string& title,
+                             std::vector<ftxui::Element> rows,
+                             const ActionConfirm& prompt, bool affordable) {
+  rows.push_back(ThemedSeparator());
+  rows.push_back(prompt.RenderButtons("Enhance", affordable));
+  ftxui::Element content =
+      ftxui::vbox(std::move(rows)) |
+      ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, kConfirmButtonsWidth);
+  return ftxui::vbox(
+      {ThemedWindow(title, std::move(content)), prompt.RenderBelow()});
+}
+
+ftxui::Element RollResultWindow(const std::string& equip_name,
+                                RollOutcome outcome, const std::string& before,
+                                const std::string& after) {
+  std::string outcome_text = " FAILED ";
+  ftxui::Color outcome_color = kMutedYellow;
+  ftxui::Color accent = kTheme;
+  std::string detail = before;
+  if (outcome == RollOutcome::kSucceeded) {
+    outcome_text = " SUCCESS ";
+    outcome_color = kYellow;
+    accent = kYellow;
+    detail += " → " + after;
+  } else if (outcome == RollOutcome::kRefused) {
+    // Backstop when the purse empties between render and keypress.
+    outcome_text = " CAN'T PAY ";
+    outcome_color = kRed;
   }
-  return rows;
+  return ResultWindow(
+      " Result ", equip_name,
+      {
+          CenteredRow(outcome_text) | ftxui::color(outcome_color),
+          CenteredRow(detail),
+      },
+      accent);
 }
 
 // The three possible outcomes, in the same two columns as the stats above.
@@ -148,57 +187,16 @@ ftxui::Element StarForcePanel::Render() const {
     rows.push_back(std::move(row));
   }
   rows.push_back(ThemedSeparator());
-  // The purse and the attempt's cost, in their own section between the odds and
-  // the button, since they are the last thing the player reads before pressing.
   rows.push_back(PriceBlock(meso_, Cost(), Affordable()));
-  rows.push_back(ThemedSeparator());
-  rows.push_back(CenteredRow(ButtonRow("Enhance", "Cancel",
-                                       /*go_focused=*/!OnCancel(),
-                                       /*leave_focused=*/OnCancel(),
-                                       /*go_enabled=*/Affordable())));
-  // Keep the inner width at least as wide as the confirm prompt's, so the panel
-  // never widens when the prompt appears below.
-  ftxui::Element content =
-      ftxui::vbox(std::move(rows)) |
-      ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, kConfirmButtonsWidth);
-  ftxui::Element main = ThemedWindow(" Star Force ", std::move(content));
-  // Always reserve the same height below, so ftxui::center never moves the
-  // panel when the prompt appears.
-  ftxui::Element below =
-      confirm_.open()
-          ? confirm_.RenderWindow()
-          : (ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
-                                           ConfirmPrompt::kWindowHeight));
-  return ftxui::vbox({std::move(main), std::move(below)});
+  return EnhanceWindow(" Star Force ", std::move(rows), prompt_, Affordable());
 }
 
 ConfirmChoice StarForcePanel::OnEvent(ftxui::Event event) {
-  // The prompt's own Cancel closes only the prompt: the player is backing out
-  // of the question, not the screen.
-  if (confirm_.open()) {
-    ConfirmChoice choice = confirm_.OnEvent(std::move(event));
-    return choice == ConfirmChoice::kConfirmed ? choice
-                                               : ConfirmChoice::kPending;
-  }
-  if (event == ftxui::Event::ArrowLeft) {
-    // Recorded whether or not the move takes effect: OnCancel keeps the cursor
-    // on [Cancel] while the price is unaffordable, and releases it once it
-    // isn't.
-    cancel_selected_ = false;
-  } else if (event == ftxui::Event::ArrowRight) {
-    cancel_selected_ = true;
-  } else if (IsForward(event)) {
-    if (OnCancel()) {
-      return ConfirmChoice::kCancelled;
-    }
-    confirm_.Open();
-  }
-  return ConfirmChoice::kPending;
+  return prompt_.OnEvent(std::move(event), Affordable());
 }
 
 void StarForcePanel::ResetConfirm() {
-  confirm_.Close();
-  cancel_selected_ = false;
+  prompt_.Reset();
 }
 
 ftxui::Element StarForcePanel::RenderResult(const StarForceResult& r) const {

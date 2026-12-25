@@ -12,6 +12,8 @@
 #define MS_SRC_FRONTEND_SCREENS_STAR_FORCE_PANEL_H_
 
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "ftxui/component/event.hpp"
@@ -22,11 +24,24 @@
 
 namespace ms {
 
-// One row per stat that grows from `before` to `after`, names aligned left and
-// gains right, centred together. The Hammer screen lists its stage's gains the
-// same way.
+// Centred two-column rows: labels left-aligned, values right-aligned.
+std::vector<ftxui::Element> AlignedPairs(
+    const std::vector<std::pair<std::string, std::string>>& pairs);
+
+// One row per stat that grows from `before` to `after`.
 std::vector<ftxui::Element> StatGainRows(const EquipStats& before,
                                          const EquipStats& after);
+
+// Frames `rows` with an [Enhance]/[Cancel] footer and the reserved confirm bar
+// below, keeping the inner width at least kConfirmButtonsWidth.
+ftxui::Element EnhanceWindow(const std::string& title,
+                             std::vector<ftxui::Element> rows,
+                             const ActionConfirm& prompt, bool affordable);
+
+// Result dialog for single-roll upgrades (Hammer, Polish).
+ftxui::Element RollResultWindow(const std::string& equip_name,
+                                RollOutcome outcome, const std::string& before,
+                                const std::string& after);
 
 class StarForcePanel {
  public:
@@ -43,24 +58,16 @@ class StarForcePanel {
   ConfirmChoice OnEvent(ftxui::Event event);
   void ResetConfirm();
   bool IsConfirming() const {
-    return confirm_.open();
+    return prompt_.open();
   }
 
  private:
-  // The cost of one attempt on the current item, or 0 without an item.
   int64_t Cost() const;
-  // Whether the purse covers it. If not, the cursor stays on [Cancel].
   bool Affordable() const;
-  // Whether the cursor is on [Cancel], either because the player moved it there
-  // or because [Enhance] can't be pressed. Computed rather than stored so it is
-  // right from the first frame, since the panel gets its item during the
-  // render, well after the screen opened.
-  bool OnCancel() const;
 
   const EquipInstance* item_ = nullptr;
   int64_t meso_ = 0;
-  ConfirmPrompt confirm_;
-  bool cancel_selected_ = false;
+  ActionConfirm prompt_;
 };
 
 }  // namespace ms

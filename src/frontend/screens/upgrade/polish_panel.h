@@ -39,21 +39,19 @@ class PolishPanel {
   ConfirmChoice OnEvent(ftxui::Event event);
   void ResetConfirm();
   bool IsConfirming() const {
-    return confirm_.open();
+    return prompt_.open();
   }
 
  private:
   int64_t Cost() const;
   bool Affordable() const;
-  bool OnCancel() const;
 
   const EquipInstance* ring_ = nullptr;
   const ItemPrototype* stone_ = nullptr;
   const Skill* skill_ = nullptr;
   int64_t meso_ = 0;
   int64_t stones_ = 0;
-  ConfirmPrompt confirm_;
-  bool cancel_selected_ = false;
+  ActionConfirm prompt_;
 };
 
 }  // namespace ms

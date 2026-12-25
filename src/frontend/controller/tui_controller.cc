@@ -476,27 +476,13 @@ void TuiController::OnHexaStatActivateEvent(ftxui::Event event) {
 
 // Cancel goes back to the picks, which are kept.
 void TuiController::OnHexaStatConfirmEvent(ftxui::Event event) {
-  switch (view_.hexa_confirm_prompt.OnEvent(event)) {
-    case ConfirmChoice::kConfirmed: {
-      const HexaStatNode& draft = panels_.hexa_activate.draft();
-      state_.character.OpenHexaStatNode(draft.primary(), draft.first(),
-                                        draft.second());
-      screen_ = kMain;
-      break;
-    }
-    case ConfirmChoice::kCancelled:
-      screen_ = kHexaStatActivate;
-      break;
-    case ConfirmChoice::kPending:
-      break;
+  if (!OnConfirm(view_.hexa_confirm_prompt.OnEvent(event), kHexaStatActivate)) {
+    return;
   }
-}
-
-// Back to the menu it was opened from, as the buff card does.
-void TuiController::OnHexaStatInspectEvent(ftxui::Event event) {
-  if (IsBack(event) || IsForward(event)) {
-    screen_ = kHexaStatMenu;
-  }
+  const HexaStatNode& draft = panels_.hexa_activate.draft();
+  state_.character.OpenHexaStatNode(draft.primary(), draft.first(),
+                                    draft.second());
+  screen_ = kMain;
 }
 
 void TuiController::OnHexaStatEnhanceEvent(ftxui::Event event) {
@@ -516,20 +502,6 @@ void TuiController::OnHexaStatEnhanceEvent(ftxui::Event event) {
       screen_ = kMain;
       break;
     case HexaStatEnhancePanel::Result::kPending:
-      break;
-  }
-}
-
-void TuiController::OnHexaStatResetEvent(ftxui::Event event) {
-  switch (view_.hexa_reset_prompt.OnEvent(event)) {
-    case ConfirmChoice::kConfirmed:
-      state_.character.ResetHexaStatNode(view_.hexa_node);
-      screen_ = kMain;
-      break;
-    case ConfirmChoice::kCancelled:
-      screen_ = kHexaStatMenu;
-      break;
-    case ConfirmChoice::kPending:
       break;
   }
 }
@@ -755,16 +727,6 @@ StatPreset TuiController::ComparisonPreset() const {
   return panels_.equipped.gear_preset();
 }
 
-const EquipInstance* TuiController::WornForComparison(
-    const EquipPrototype& proto) const {
-  EquipSlot slot = ComparisonSlot(
-      proto, state_.character.SlotToFill(proto, ComparisonPreset()));
-  if (slot == EQUIP_SLOT_UNSPECIFIED) {
-    return nullptr;
-  }
-  return state_.character.WornAt(ComparisonPreset(), slot);
-}
-
 EquipSlot TuiController::ComparisonSlot(const EquipPrototype& proto,
                                         EquipSlot fallback) const {
   std::vector<EquipSlot> family = SlotFamily(proto.equip_slot());
@@ -806,34 +768,25 @@ const EquipPrototype* TuiController::ShopInspectProto() const {
 
 TuiController::ComparisonSubject TuiController::InspectSubject() const {
   const EquipTabItem* item = nullptr;
+  const EquipPrototype* proto = nullptr;
   switch (screen_) {
-    // An item already worn is itself the comparison, so it is compared against
-    // nothing and its card has no tab bar.
+    // An already-worn item is itself the comparison, so show no comparison card.
     case kInspect:
       item = subject_.equipped() ? nullptr : inspect_item();
       break;
-    case kShopInspect: {
-      const EquipPrototype* proto = ShopInspectProto();
-      if (proto == nullptr) {
-        return {};
-      }
-      return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
-    }
-    case kBoxInspect: {
-      const EquipPrototype* proto = panels_.box.selected_equip();
-      if (proto == nullptr) {
-        return {};
-      }
-      return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
-    }
+    case kShopInspect:
+      proto = ShopInspectProto();
+      break;
+    case kBoxInspect:
+      proto = panels_.box.selected_equip();
+      break;
     case kBankInspect:
       item = panels_.bank.selected_equip();
       break;
     case kTradeInspect:
       item = view_.trade_inspect_equip.get();
       break;
-    // The member's own slot, not the one Equip would fill: the viewer wants to
-    // know what they wear in the same slot, and the member's gear isn't moving.
+    // Compare against the slot the member wears it in, not SlotToFill.
     case kPlayerItemInspect: {
       const EquipInstance* theirs = panels_.player_inspect.selected_item();
       if (theirs == nullptr) {
@@ -844,11 +797,13 @@ TuiController::ComparisonSubject TuiController::InspectSubject() const {
     default:
       return {};
   }
-  if (item == nullptr) {
+  if (item != nullptr) {
+    proto = &item->prototype();
+  }
+  if (proto == nullptr) {
     return {};
   }
-  return {&item->prototype(),
-          state_.character.SlotToFill(item->prototype(), ComparisonPreset())};
+  return {proto, state_.character.SlotToFill(*proto, ComparisonPreset())};
 }
 
 bool TuiController::StepComparisonSlot(int step) {
@@ -1014,8 +969,11 @@ RunningCombatPower TuiController::RunningFrom(const EquipInstance& start,
                                               bool rolled) const {
   RunningCombatPower power;
   power.start = WornPower(start);
-  if (rolled) {
-    power.delta = RolledDelta(start, now);
+  if (rolled && power.start.has_value()) {
+    if (const std::optional<int64_t> after = WornPower(now);
+        after.has_value()) {
+      power.delta = *after - *power.start;
+    }
   }
   return power;
 }
@@ -1030,38 +988,8 @@ std::optional<int64_t> TuiController::inspect_delta() const {
 }
 
 std::optional<int64_t> TuiController::player_item_delta() const {
-  // Priced into the slot the member wears it in, which is the slot this
-  // screen's card opens on; see player_item_comparison.
   return CombatPowerDelta(panels_.player_inspect.selected_item(),
                           panels_.player_inspect.selected_slot());
-}
-
-// A second copy of a worn ring compares against the worn one, which is what
-// Equip would swap it for.
-const EquipTabItem* TuiController::inspect_comparison() const {
-  // An item already worn is itself the comparison, so there is nothing to
-  // compare it with.
-  if (subject_.equipped()) {
-    return nullptr;
-  }
-  const EquipTabItem* item = inspect_item();
-  if (item == nullptr) {
-    return nullptr;
-  }
-  return WornForComparison(item->prototype());
-}
-
-// The viewer's own item in the slot the member's cursor is on. By slot rather
-// than by what it would replace: the member's gear isn't moving, and the viewer
-// wants to know what they wear in the same slot.
-const EquipTabItem* TuiController::player_item_comparison() const {
-  const EquipInstance* theirs = panels_.player_inspect.selected_item();
-  EquipSlot slot = panels_.player_inspect.selected_slot();
-  if (theirs == nullptr || slot == EQUIP_SLOT_UNSPECIFIED) {
-    return nullptr;
-  }
-  return state_.character.WornAt(ComparisonPreset(),
-                                 ComparisonSlot(theirs->prototype(), slot));
 }
 
 // Keys on the main view, after every screen above it has had a chance. Back
@@ -1121,22 +1049,6 @@ void TuiController::NoticeAchievements(const std::vector<Achievement>& earned) {
 
 void TuiController::NoticeUpdate() {
   view_.notification.Raise({"Refresh to download update"});
-}
-
-void TuiController::OnAchievementsEvent(ftxui::Event event) {
-  if (panels_.achievements.OnEvent(event) ==
-      AchievementsPanel::Action::kClose) {
-    // Back to the box it was opened from, like Legion.
-    screen_ = kMenuBox;
-  }
-}
-
-void TuiController::OnPlayerAchievementsEvent(ftxui::Event event) {
-  if (panels_.achievements.OnEvent(event) ==
-      AchievementsPanel::Action::kClose) {
-    StopWatching();
-    screen_ = kPlayerList;
-  }
 }
 
 void TuiController::CloseMainViewDropdown() {
@@ -1210,31 +1122,49 @@ bool TuiController::OnEvent(ftxui::Event event) {
   return handled;
 }
 
+bool TuiController::OnConfirm(ConfirmChoice choice, Screen back) {
+  if (choice == ConfirmChoice::kPending) {
+    return false;
+  }
+  screen_ = back;
+  return choice == ConfirmChoice::kConfirmed;
+}
+
 void TuiController::OnModalEvent(ftxui::Event event) {
   switch (screen_) {
     case kItemMenu:
       return OnItemMenuEvent(event);
-    // Both are one screen to the player: any key closes it.
     case kInspect:
     case kItemInspect:
-      return OnInspectEvent(event);
+      return OnCardEvent(event, panels_.inspect, kMain);
     case kScrollSelect:
       return OnScrollSelectEvent(event);
     case kScrollResult:
-      return OnScrollResultEvent(event);
+      if (view_.notice_prompt.OnEvent(event)) {
+        screen_ = kScrollSelect;
+      }
+      return;
     case kApAlloc:
-      return OnApAllocEvent(event);
+      if (OnConfirm(view_.ap_selector.OnEvent(event), kMain)) {
+        state_.character.AllocateStat(view_.ap_field,
+                                      view_.ap_selector.value());
+      }
+      return;
     case kSkillLearn:
-      return OnSkillLearnEvent(event);
+      if (OnConfirm(view_.sp_selector.OnEvent(event), kMain)) {
+        state_.character.LearnSkill(view_.skill_learn,
+                                    view_.sp_selector.value());
+      }
+      return;
     case kSkillMenu:
       return OnSkillMenuEvent(event);
-    // Read-only screens, so they close the same way.
     case kSkillInspect:
-    case kAllStats:
     case kHyperStatInspect:
       return OnSkillInspectEvent(event);
+    case kAllStats:
+      return OnAllStatsEvent(event, panels_.all_stats.OnEvent(event),
+                             panels_.all_stats, kMain, /*from_inspect=*/false);
     case kStatInspect:
-      // Only a key that means leaving closes it; see OnPlayerAllStatsEvent.
       if (IsBack(event) || IsForward(event)) {
         screen_ = stat_inspect_return_;
       }
@@ -1248,9 +1178,16 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kBuffMenu:
       return OnBuffMenuEvent(event);
     case kBuffInfo:
-      return OnBuffInfoEvent(event);
+      if (IsBack(event)) {
+        screen_ = kBuffMenu;
+      }
+      return;
     case kBuffBuy:
-      return OnBuffBuyEvent(event);
+      if (OnConfirm(view_.buff_buy_prompt.OnEvent(event, buff_buy_affordable()),
+                    kMain)) {
+        state_.character.BuyConsumable(view_.buff_type);
+      }
+      return;
     case kHexaStatMenu:
       return OnHexaStatMenuEvent(event);
     case kHexaStatActivate:
@@ -1258,15 +1195,25 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kHexaStatConfirm:
       return OnHexaStatConfirmEvent(event);
     case kHexaStatInspect:
-      return OnHexaStatInspectEvent(event);
+      if (IsBack(event) || IsForward(event)) {
+        screen_ = kHexaStatMenu;
+      }
+      return;
     case kHexaStatEnhance:
       return OnHexaStatEnhanceEvent(event);
     case kHexaStatResetConfirm:
-      return OnHexaStatResetEvent(event);
+      if (OnConfirm(view_.hexa_reset_prompt.OnEvent(event), kHexaStatMenu)) {
+        state_.character.ResetHexaStatNode(view_.hexa_node);
+        screen_ = kMain;
+      }
+      return;
     case kJobInspect:
       return OnJobInspectEvent(event);
     case kJobAdvance:
-      return OnJobAdvanceEvent(event);
+      if (OnConfirm(view_.job_advance_prompt.OnEvent(event), kMain)) {
+        PerformJobAdvancement(state_, view_.job_advance);
+      }
+      return;
     case kStarForce:
       return OnStarForceEvent(event);
     case kCubing:
@@ -1276,53 +1223,97 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kSouling:
       return OnSoulEvent(event);
     case kStarForceResult:
-      return OnStarForceResultEvent(event);
+      if (view_.notice_prompt.OnEvent(event)) {
+        screen_ = view_.star_force_result.outcome == kStarForceDestroy
+                      ? kMain
+                      : kStarForce;
+      }
+      return;
     case kHammer:
       return OnHammerEvent(event);
     case kHammerResult:
-      return OnHammerResultEvent(event);
+      if (view_.notice_prompt.OnEvent(event)) {
+        panels_.hammer.ResetConfirm();
+        screen_ = kHammer;
+      }
+      return;
     case kPolish:
       return OnPolishEvent(event);
     case kPolishResult:
-      return OnPolishResultEvent(event);
+      if (view_.notice_prompt.OnEvent(event)) {
+        panels_.polish.ResetConfirm();
+        screen_ = kPolish;
+        if (polish_stone() == nullptr) {
+          screen_ = kMain;
+        }
+      }
+      return;
     case kTraceRecover:
       return OnTraceRecoverEvent(event);
     case kTraceRecoverResult:
-      return OnTraceRecoverResultEvent(event);
+    case kBoxResult:
+    case kDailiesNotice:
+      if (view_.notice_prompt.OnEvent(event)) {
+        screen_ = kMain;
+      }
+      return;
     case kSell:
-      return OnSellEvent(event);
+      if (OnConfirm(panels_.sell.OnEvent(event), kMain)) {
+        state_.character.SellStackable(sell_index_, panels_.sell.quantity());
+      }
+      return;
     case kSellEquip:
-      return OnSellEquipEvent(event);
+      if (OnConfirm(panels_.sell_equip.OnEvent(event), kMain)) {
+        state_.character.SellEquip(bag_row_);
+      }
+      return;
     case kBoxOpen:
       return OnBoxOpenEvent(event);
     case kBoxMenu:
       return OnBoxMenuEvent(event);
     case kBoxInspect:
-      return OnBoxInspectEvent(event);
+      return OnCardEvent(event, panels_.inspect, kBoxOpen);
     case kBoxConfirm:
       return OnBoxConfirmEvent(event);
-    case kBoxResult:
-      return OnNoticeToMainEvent(event);
     case kSymbolLevel:
-      return OnSymbolLevelEvent(event);
+      if (OnConfirm(panels_.level_up.OnEvent(event), kMain)) {
+        state_.character.LevelUpSymbol(symbol_slot_);
+      }
+      return;
     case kHyperReset:
-      return OnHyperResetEvent(event);
+      if (OnConfirm(view_.hyper_reset_prompt.OnEvent(event), kMain)) {
+        state_.character.ResetHyperStats(hyper_preset_);
+      }
+      return;
     case kVMatrixReset:
-      return OnVMatrixResetEvent(event);
+      if (OnConfirm(view_.v_matrix_reset_prompt.OnEvent(event), kMain)) {
+        state_.character.ResetVMatrix(state_.skills);
+      }
+      return;
     case kAbilityReroll:
       return OnAbilityRerollEvent(event);
     case kSymbolCombine:
-      return OnSymbolCombineEvent(event);
+      if (OnConfirm(panels_.symbol_combine.OnEvent(event), kMain)) {
+        state_.character.CombineSymbols(symbol_slot_,
+                                        panels_.symbol_combine.quantity());
+      }
+      return;
     case kFamiliarInspect:
       return OnFamiliarInspectEvent(event);
     case kFamiliarSwitch:
       return OnFamiliarSwitchEvent(event);
     case kFamiliarLevel:
-      return OnFamiliarLevelEvent(event);
+      if (OnConfirm(panels_.level_up.OnEvent(event), kMain)) {
+        state_.character.LevelUpFamiliar(view_.familiar_species);
+      }
+      return;
     case kFamiliarCube:
       return OnFamiliarCubeEvent(event);
     case kMultiSell:
-      return OnMultiSellEvent(event);
+      if (OnConfirm(panels_.multi_sell.OnEvent(event), kMain)) {
+        SellBasket(state_.character, panels_.multi_sell.basket());
+      }
+      return;
     case kMapSelect:
       return OnMapSelectEvent(event);
     case kMapMenu:
@@ -1336,15 +1327,24 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kTrade:
       return OnTradeEvent(event);
     case kTradeAmount:
-      return OnTradeAmountEvent(event);
+      if (OnConfirm(view_.trade_selector.OnEvent(event), kTrade)) {
+        PutUpTradeAmount();
+      }
+      return;
     case kTradeMenu:
       return OnTradeMenuEvent(event);
     case kTradeItemAmount:
-      return OnTradeItemAmountEvent(event);
+      if (OnConfirm(view_.trade_selector.OnEvent(event), kTrade)) {
+        PutUpTradeItemAmount();
+      }
+      return;
     case kTradeConfirm:
       return OnTradeConfirmEvent(event);
     case kTradeLeave:
-      return OnTradeLeaveEvent(event);
+      if (OnConfirm(view_.trade_leave_prompt.OnEvent(event), kTrade)) {
+        LeaveTrade();
+      }
+      return;
     case kTradeInspect:
       return OnCardEvent(event, panels_.inspect, kTrade);
     case kPartySelect:
@@ -1356,7 +1356,9 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kPlayerItemInspect:
       return OnPlayerItemInspectEvent(event);
     case kPlayerAllStats:
-      return OnPlayerAllStatsEvent(event);
+      return OnAllStatsEvent(event, panels_.player_inspect.OnAllStatsEvent(event),
+                             panels_.player_inspect.all_stats(), kPlayerInspect,
+                             /*from_inspect=*/true);
     case kPartyConfirm:
       return OnPartyConfirmEvent(event);
     case kBossSelect:
@@ -1364,7 +1366,10 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kBossConfirm:
       return OnBossConfirmEvent(event);
     case kBossNotice:
-      return OnBossNoticeEvent(event);
+      if (view_.notice_prompt.OnEvent(event)) {
+        LeaveBossRun();
+      }
+      return;
     case kBossFight:
       return OnBossFightEvent(event);
     case kBossAbort:
@@ -1373,7 +1378,12 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kBossTimeout:
       return OnBossResultEvent(event);
     case kBossAnalysis:
-      return OnBossAnalysisEvent(event);
+      if (IsBack(event)) {
+        screen_ = boss_analysis_from_;
+      } else {
+        panels_.boss_analysis.OnEvent(event);
+      }
+      return;
     case kBank:
       return OnBankEvent(event);
     case kBankMenu:
@@ -1383,7 +1393,11 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kLinkSkillMenu:
       return OnLinkSkillMenuEvent(event);
     case kBankAmount:
-      return OnBankAmountEvent(event);
+      if (OnConfirm(view_.bank_selector.OnEvent(event), kBank)) {
+        panels_.bank.MoveCurrency(view_.bank_currency,
+                                  view_.bank_selector.value());
+      }
+      return;
     case kBankInspect:
       return OnCardEvent(event, panels_.inspect, kBank);
     case kShop:
@@ -1391,26 +1405,42 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kShopMenu:
       return OnShopMenuEvent(event);
     case kShopInspect:
-      return OnShopInspectEvent(event);
+      return OnCardEvent(event, panels_.inspect, kShop);
     case kShopBuy:
-      return OnShopBuyEvent(event);
+      if (OnConfirm(panels_.buy.OnEvent(event), kShop)) {
+        BuyWhatTheDialogAgreedTo();
+      }
+      return;
     case kDailies:
       return OnDailiesEvent(event);
-    case kDailiesNotice:
-      return OnNoticeToMainEvent(event);
     case kMenuBox:
       return OnMenuBoxEvent(event);
     case kAnalysis:
-      return OnAnalysisEvent(event);
+      if (IsBack(event) || IsForward(event)) {
+        screen_ = kMenuBox;
+      }
+      return;
     case kLegion:
       return panels_.legion.preset_menu_open() ? OnLegionMenuEvent(event)
                                                : OnLegionEvent(event);
     case kLegionReset:
-      return OnLegionResetEvent(event);
+      if (OnConfirm(view_.legion_reset_prompt.OnEvent(event), kLegion)) {
+        panels_.legion.ResetPreset();
+      }
+      return;
     case kAchievements:
-      return OnAchievementsEvent(event);
+      if (panels_.achievements.OnEvent(event) ==
+          AchievementsPanel::Action::kClose) {
+        screen_ = kMenuBox;
+      }
+      return;
     case kPlayerAchievements:
-      return OnPlayerAchievementsEvent(event);
+      if (panels_.achievements.OnEvent(event) ==
+          AchievementsPanel::Action::kClose) {
+        StopWatching();
+        screen_ = kPlayerList;
+      }
+      return;
     case kCharacterSelect:
       return OnCharacterSelectEvent(event);
     case kCharacterMenu:
@@ -1426,7 +1456,10 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kJukebox:
       return OnJukeboxEvent(event);
     case kOffline:
-      return OnOfflineEvent(event);
+      if (view_.offline_prompt.OnEvent(event)) {
+        screen_ = kMain;
+      }
+      return;
     case kQuit:
       return OnQuitEvent(event);
     case kMain:
@@ -1456,44 +1489,35 @@ void TuiController::EnsureFocusIsVisible() {
 }
 
 Screen TuiController::SeedUpgradeScreen(Screen next) {
-  if (next != kScrollSelect && next != kStarForce && next != kCubing &&
-      next != kFlaming && next != kSouling && next != kHammer &&
-      next != kPolish) {
-    return next;
+  switch (next) {
+    case kScrollSelect:
+      break;
+    case kPolish:
+      panels_.polish.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kHammer:
+      panels_.hammer.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kStarForce:
+      panels_.star_force.ResetConfirm();
+      panels_.preview_inspect.Reset();
+      break;
+    case kCubing:
+      panels_.cube.Reset();
+      break;
+    case kFlaming:
+      panels_.flame.Reset();
+      break;
+    case kSouling:
+      panels_.soul.Reset();
+      break;
+    default:
+      return next;
   }
-  // Each acts on the item under the cursor. It is resolved here so nothing
-  // later needs to check which panel had focus.
   subject_ = SelectedItem();
-  if (next == kScrollSelect) {
-    OpenInspectCards();
-  }
-  if (next == kPolish) {
-    panels_.polish.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kHammer) {
-    panels_.hammer.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kStarForce) {
-    panels_.star_force.ResetConfirm();
-    panels_.preview_inspect.Reset();
-    OpenInspectCards();
-  }
-  if (next == kCubing) {
-    panels_.cube.Reset();
-    OpenInspectCards();
-  }
-  if (next == kFlaming) {
-    panels_.flame.Reset();
-    OpenInspectCards();
-  }
-  if (next == kSouling) {
-    panels_.soul.Reset();
-    OpenInspectCards();
-  }
+  OpenInspectCards();
   return next;
 }
 
@@ -1649,10 +1673,6 @@ void TuiController::OnCardEvent(ftxui::Event event, InspectPanel& panel,
   }
 }
 
-void TuiController::OnInspectEvent(ftxui::Event event) {
-  return OnCardEvent(event, panels_.inspect, kMain);
-}
-
 void TuiController::OnScrollSelectEvent(ftxui::Event event) {
   bool busy = panels_.scroll.IsConfirming() || panels_.scroll.IsMenuOpen();
   // The item card and the scroll list take turns with the arrows. Not while a
@@ -1661,10 +1681,11 @@ void TuiController::OnScrollSelectEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy && view_.right_card_focused &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    panels_.inspect.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
-    return;
+  if (!busy && view_.right_card_focused) {
+    if (const int step = UpDownStep(event); step != 0) {
+      panels_.inspect.ScrollBy(step);
+      return;
+    }
   }
   if (IsBack(event) && !panels_.scroll.IsConfirming() &&
       !panels_.scroll.IsMenuOpen()) {
@@ -1732,32 +1753,6 @@ void TuiController::OnScrollSelectEvent(ftxui::Event event) {
   }
 }
 
-void TuiController::OnScrollResultEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    screen_ = kScrollSelect;
-  }
-}
-
-void TuiController::OnApAllocEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.ap_selector.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.AllocateStat(view_.ap_field, view_.ap_selector.value());
-    screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
-}
-
-void TuiController::OnSkillLearnEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.sp_selector.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.LearnSkill(view_.skill_learn, view_.sp_selector.value());
-    screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
-}
-
 void TuiController::OnSkillMenuEvent(ftxui::Event event) {
   const MenuKey key = view_.skill_menu.OnEvent(event);
   if (key == MenuKey::kClosed) {
@@ -1805,17 +1800,9 @@ void TuiController::OpenQuit() {
 }
 
 void TuiController::OnQuitEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.quit_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    // Only sets the flag. Tui owns the ftxui screen and is the only thing that
-    // can end its loop.
+  if (OnConfirm(view_.quit_prompt.OnEvent(event), view_.quit_return)) {
     quit_requested_ = true;
     screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    // Back to where it was opened. The character select has no other way out,
-    // so cancelling there must not put the player into a game without choosing
-    // a character.
-    screen_ = view_.quit_return;
   }
 }
 
@@ -1870,17 +1857,6 @@ void TuiController::OnLegionMenuEvent(ftxui::Event event) {
   } else if (chosen == kPresetMenuMove) {
     OpenPresetMove(PresetKind::kLegion, slot, kLegion);
   }
-}
-
-void TuiController::OnLegionResetEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.legion_reset_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    panels_.legion.ResetPreset();
-  }
-  screen_ = kLegion;
 }
 
 std::string TuiController::legion_reset_question() const {
@@ -2044,27 +2020,6 @@ void TuiController::OnBuffMenuEvent(ftxui::Event event) {
   }
 }
 
-// Nothing to select, only text to read, and the card is short enough not to
-// scroll. Back returns to the menu it was opened from, as the job card does, so
-// the decision is one key press away.
-void TuiController::OnBuffInfoEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    screen_ = kBuffMenu;
-  }
-}
-
-void TuiController::OnBuffBuyEvent(ftxui::Event event) {
-  ConfirmChoice choice =
-      view_.buff_buy_prompt.OnEvent(event, buff_buy_affordable());
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.BuyConsumable(view_.buff_type);
-  }
-  screen_ = kMain;
-}
-
 void TuiController::OnJobMenuEvent(ftxui::Event event) {
   const MenuKey key = view_.job_menu.OnEvent(event);
   if (key == MenuKey::kClosed) {
@@ -2100,21 +2055,11 @@ void TuiController::OnJobInspectEvent(ftxui::Event event) {
   }
 }
 
-void TuiController::OnJobAdvanceEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.job_advance_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    PerformJobAdvancement(state_, view_.job_advance);
-    screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
-}
-
 bool TuiController::OnHalvesEvent(const ftxui::Event& event,
                                   const std::function<void(int)>& move_left,
-                                  InspectPanel* right_card) {
+                                  InspectPanel* right_card, Screen back) {
   if (IsBack(event)) {
-    screen_ = kMain;
+    screen_ = back;
     return true;
   }
   if (right_card != nullptr && IsSwitchPanel(event)) {
@@ -2164,12 +2109,7 @@ void TuiController::OnStarForceEvent(ftxui::Event event) {
   if (!has_after) {
     return;
   }
-  ConfirmChoice choice = panels_.star_force.OnEvent(event);
-  if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
+  if (OnConfirm(panels_.star_force.OnEvent(event), kMain)) {
     std::string equip_name = item->prototype().name();
     int stars_before = item->stars();
     StarForceOutcome outcome = StarForceItem(state_.character, subject_);
@@ -2205,16 +2145,16 @@ void TuiController::OnCubeEvent(ftxui::Event event) {
   const CubeType cube = panels_.cube.selected_cube();
   const PotentialTrack track = CubeOf(cube).track;
   switch (panels_.cube.OnEvent(event)) {
-    case CubeAction::kReroll:
+    case RerollAction::kReroll:
       RerollCube(cube);
       break;
-    case CubeAction::kKeepAfter:
+    case RerollAction::kKeepAfter:
       KeepPotential(state_.character, subject_, track,
                     panels_.cube.TakeAfter());
       break;
-    case CubeAction::kNone:
-    case CubeAction::kKeepBefore:
-    case CubeAction::kClosed:
+    case RerollAction::kNone:
+    case RerollAction::kKeepBefore:
+    case RerollAction::kClosed:
       break;
   }
 }
@@ -2332,18 +2272,8 @@ void TuiController::OnBoxMenuEvent(ftxui::Event event) {
   screen_ = next;
 }
 
-// Back to the list, where the player picks once they have looked.
-void TuiController::OnBoxInspectEvent(ftxui::Event event) {
-  return OnCardEvent(event, panels_.inspect, kBoxOpen);
-}
-
 void TuiController::OnBoxConfirmEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.box.OnConfirmEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kBoxOpen;
+  if (!OnConfirm(panels_.box.OnConfirmEvent(event), kBoxOpen)) {
     return;
   }
   // One box a time: back to the bag, where the next box is one Open away.
@@ -2381,12 +2311,7 @@ void TuiController::OnHammerEvent(ftxui::Event event) {
   panels_.hammer.SetItem(
       item, state_.character.meso(),
       state_.character.CountItem(item->prototype().exceptional().hammer()));
-  const ConfirmChoice choice = panels_.hammer.OnEvent(event);
-  if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
+  if (OnConfirm(panels_.hammer.OnEvent(event), kMain)) {
     view_.hammer_result = {HammerItem(state_.character, subject_),
                            item->prototype().name(), stage};
     OpenNotice(kHammerResult);
@@ -2425,12 +2350,7 @@ void TuiController::OnPolishEvent(ftxui::Event event) {
   panels_.polish.SetItem(
       ring, stone, polish_skill(), state_.character.meso(),
       stone == nullptr ? 0 : state_.character.CountItem(*stone));
-  const ConfirmChoice choice = panels_.polish.OnEvent(event);
-  if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed && stone != nullptr) {
+  if (OnConfirm(panels_.polish.OnEvent(event), kMain) && stone != nullptr) {
     const std::string name = ring->prototype().name();
     const int level = ring->prototype().equipment_skill().level();
     view_.polish_result = {
@@ -2440,52 +2360,12 @@ void TuiController::OnPolishEvent(ftxui::Event event) {
   }
 }
 
-// A won polish leaves a ring no grindstone may work on, so the screen closes
-// then; a failure goes back for another try.
-void TuiController::OnPolishResultEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    panels_.polish.ResetConfirm();
-    screen_ = kPolish;
-    if (polish_stone() == nullptr) {
-      screen_ = kMain;
-    }
-  }
-}
-
-void TuiController::OnHammerResultEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    panels_.hammer.ResetConfirm();
-    screen_ = kHammer;
-  }
-}
-
-void TuiController::OnStarForceResultEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    screen_ = view_.star_force_result.outcome == kStarForceDestroy ? kMain
-                                                                   : kStarForce;
-  }
-}
-
 void TuiController::OnTraceRecoverEvent(ftxui::Event event) {
-  bool busy = panels_.trace_recover.IsConfirming();
-  // Two cards, with the tabs between them using Left and Right. Tab picks which
-  // card the arrows scroll, starting on the recovered item's.
-  if (!busy && IsSwitchPanel(event)) {
-    view_.right_card_focused = !view_.right_card_focused;
-    return;
-  }
+  const bool busy = panels_.trace_recover.IsConfirming();
   if (!busy &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    int delta = event == ftxui::Event::ArrowUp ? -1 : 1;
-    if (view_.right_card_focused) {
-      panels_.inspect.ScrollBy(delta);
-    } else {
-      panels_.preview_inspect.ScrollBy(delta);
-    }
-    return;
-  }
-  if (IsBack(event) && !panels_.trace_recover.IsConfirming()) {
-    screen_ = kItemMenu;
+      OnHalvesEvent(
+          event, [this](int step) { panels_.preview_inspect.ScrollBy(step); },
+          &panels_.inspect, kItemMenu)) {
     return;
   }
   if (panels_.trace_recover.OnEvent(event) == ConfirmChoice::kConfirmed) {
@@ -2495,12 +2375,6 @@ void TuiController::OnTraceRecoverEvent(ftxui::Event event) {
     int stars_recovered = state_.character.RecoverTrace(bag_row_, base_index);
     view_.trace_recovery_result = {equip_name, stars_recovered};
     OpenNotice(kTraceRecoverResult);
-  }
-}
-
-void TuiController::OnTraceRecoverResultEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    screen_ = kMain;
   }
 }
 
@@ -3286,40 +3160,6 @@ void TuiController::OnTradeConfirmEvent(ftxui::Event event) {
                           ConfirmChoice::kConfirmed);
 }
 
-void TuiController::OnTradeLeaveEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.trade_leave_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    LeaveTrade();
-    return;
-  }
-  screen_ = kTrade;
-}
-
-void TuiController::OnTradeItemAmountEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.trade_selector.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  screen_ = kTrade;
-  if (choice == ConfirmChoice::kConfirmed) {
-    PutUpTradeItemAmount();
-  }
-}
-
-void TuiController::OnTradeAmountEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.trade_selector.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    PutUpTradeAmount();
-  }
-  screen_ = kTrade;
-}
-
 void TuiController::OpenBank() {
   panels_.bank.Reset();
   screen_ = kBank;
@@ -3479,17 +3319,6 @@ void TuiController::OnBankMenuEvent(ftxui::Event event) {
   }
 }
 
-void TuiController::OnBankAmountEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.bank_selector.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    panels_.bank.MoveCurrency(view_.bank_currency, view_.bank_selector.value());
-  }
-  screen_ = kBank;
-}
-
 void TuiController::OpenPlayerSkillInspect(const Skill& skill) {
   Skill scratch;
   view_.skill_inspect =
@@ -3556,24 +3385,21 @@ void TuiController::OnPlayerInspectEvent(ftxui::Event event) {
   panels_.player_inspect.OnEvent(event);
 }
 
-void TuiController::OnPlayerAllStatsEvent(ftxui::Event event) {
-  // Left and Right belong to the member's Farm/Boss row, if they have one; the
-  // panel decides.
-  if (panels_.player_inspect.OnAllStatsEvent(event)) {
+void TuiController::OnAllStatsEvent(const ftxui::Event& event,
+                                    bool panel_handled,
+                                    const AllStatsPanel& sheet, Screen back,
+                                    bool from_inspect) {
+  if (panel_handled) {
     return;
   }
-  const AllStatsPanel& sheet = panels_.player_inspect.all_stats();
   if (IsForward(event) && sheet.selected_stat()) {
     OpenStatInspect(*sheet.selected_stat(), sheet.preset(), sheet.gear(),
-                    kPlayerAllStats);
-    card_from_inspect_ = true;
+                    screen_);
+    card_from_inspect_ = from_inspect;
     return;
   }
-  // Only a key that means leaving closes it. Everything else is swallowed: the
-  // ticker's redraw also arrives as an event, and a screen that closed on any
-  // unrecognised event was gone by the next frame.
   if (IsBack(event) || IsForward(event)) {
-    screen_ = kPlayerInspect;
+    screen_ = back;
   }
 }
 
@@ -3790,12 +3616,6 @@ void TuiController::ChargeBossEntry() {
   }
 }
 
-void TuiController::OnBossNoticeEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    LeaveBossRun();
-  }
-}
-
 void TuiController::OpenNotice(Screen screen) {
   // The label for a one-button result's button. A notice that ends the flow
   // says "Close" instead; see the overload below.
@@ -3848,25 +3668,13 @@ void TuiController::OpenSymbolClaim() {
 }
 
 void TuiController::OnDailiesEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.dailies.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed &&
+  if (OnConfirm(panels_.dailies.OnEvent(event), kMain) &&
       !ClaimDailies(state_.character, state_.equips,
                     static_cast<int64_t>(std::time(nullptr)), sacred_shares_)) {
-    // The only way an offered claim fails is a full bag. Taking only part would
-    // lose the rest until tomorrow.
+    // Only a full bag can refuse an offered claim; taking part would lose the
+    // rest until tomorrow.
     OpenNotice(kDailiesNotice, {"Not enough room in your bag."},
                /*refusal=*/true, "Close");
-    return;
-  }
-  screen_ = kMain;
-}
-
-void TuiController::OnNoticeToMainEvent(ftxui::Event event) {
-  if (view_.notice_prompt.OnEvent(event)) {
-    screen_ = kMain;
   }
 }
 
@@ -3893,24 +3701,16 @@ void TuiController::OnBossFightEvent(ftxui::Event event) {
 }
 
 void TuiController::OnBossAbortEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.boss_abort_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed && boss_run_ != nullptr) {
+  if (OnConfirm(view_.boss_abort_prompt.OnEvent(event), kBossFight) &&
+      boss_run_ != nullptr) {
     if (in_party_fight()) {
-      // Left the party's fight, which continues without them: they deal no more
-      // damage and get no rewards.
       party_fight_->Leave();
     }
     boss_run_->Abort();
   }
-  if (choice != ConfirmChoice::kPending) {
-    screen_ = kBossFight;
-  }
 }
 
 void TuiController::AdvanceBossRun(double elapsed_seconds) {
-  // Only the fight screen runs the clock. The leave prompt pauses it while the
-  // player decides, and so does the fight's result panel: the run is kept until
-  // the player presses the button, so the arena stays behind the panel.
   if (boss_run_ == nullptr) {
     return;
   }
@@ -3973,12 +3773,6 @@ void TuiController::OpenOfflineReport(OfflineReport report) {
   screen_ = kOffline;
 }
 
-void TuiController::OnOfflineEvent(ftxui::Event event) {
-  if (view_.offline_prompt.OnEvent(event)) {
-    screen_ = kMain;
-  }
-}
-
 // The clear and timeout cards. Escape works from either button: backing out of
 // the card is the same as Continue.
 void TuiController::OnBossResultEvent(ftxui::Event event) {
@@ -3998,15 +3792,6 @@ void TuiController::OnBossResultEvent(ftxui::Event event) {
   if (boss_result_prompt_.OnEvent(event)) {
     LeaveBossRun();
   }
-}
-
-// Back to the card it came from, with the cursor still on [Analysis].
-void TuiController::OnBossAnalysisEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    screen_ = boss_analysis_from_;
-    return;
-  }
-  panels_.boss_analysis.OnEvent(event);
 }
 
 void TuiController::LeaveBossRun() {
@@ -4114,20 +3899,6 @@ void TuiController::OpenAnalysisEntry(AnalysisEntry entry) {
   }
 }
 
-void TuiController::LeaveKeybinds() {
-  // Back to the box it was opened from, which is still open where the player
-  // left it.
-  screen_ = kMenuBox;
-}
-
-void TuiController::LeaveOptions() {
-  screen_ = kMenuBox;
-}
-
-void TuiController::LeaveJukebox() {
-  screen_ = kMenuBox;
-}
-
 // Music started on this screen keeps playing after it closes, so there is
 // nothing to confirm: Escape is the only way out, and it closes an open mode
 // box first.
@@ -4149,7 +3920,7 @@ void TuiController::OnJukeboxEvent(ftxui::Event event) {
     return;
   }
   if (IsBack(event) && !panels_.jukebox.DismissedBox()) {
-    LeaveJukebox();
+    screen_ = kMenuBox;
   }
 }
 
@@ -4172,7 +3943,7 @@ void TuiController::OnOptionsEvent(ftxui::Event event) {
   }
   if (IsForward(event)) {
     if (panels_.options.on_close()) {
-      LeaveOptions();
+      screen_ = kMenuBox;
       return;
     }
     if (panels_.options.on_sign_out()) {
@@ -4185,16 +3956,8 @@ void TuiController::OnOptionsEvent(ftxui::Event event) {
     return;
   }
   if (IsBack(event)) {
-    LeaveOptions();
-    return;
-  }
-}
-
-// The Battle Analysis overlay only reads the tool, so the only keys it handles
-// are ones that mean "back".
-void TuiController::OnAnalysisEvent(ftxui::Event event) {
-  if (IsBack(event) || IsForward(event)) {
     screen_ = kMenuBox;
+    return;
   }
 }
 
@@ -4237,7 +4000,7 @@ void TuiController::OnKeybindsEvent(ftxui::Event event) {
   }
   if (IsForward(event)) {
     if (panels_.keybinds.on_close()) {
-      LeaveKeybinds();
+      screen_ = kMenuBox;
       return;
     }
     panels_.keybinds.StartCapture();
@@ -4249,7 +4012,7 @@ void TuiController::OnKeybindsEvent(ftxui::Event event) {
     KeyAction action = panels_.keybinds.selected_action();
     int slot = panels_.keybinds.selected_slot();
     if (panels_.keybinds.on_close() || keys_.Label(action, slot).empty()) {
-      LeaveKeybinds();
+      screen_ = kMenuBox;
       return;
     }
     keys_.Unbind(action, slot);
@@ -4316,12 +4079,6 @@ void TuiController::OnShopMenuEvent(ftxui::Event event) {
   screen_ = next;
 }
 
-// Back to the shop rather than the bag: inspecting is how a player decides
-// whether to buy, so the list is where they were going next anyway.
-void TuiController::OnShopInspectEvent(ftxui::Event event) {
-  return OnCardEvent(event, panels_.inspect, kShop);
-}
-
 // The shelf has one row per sale, so a row offers exactly that sale's amount,
 // and an equip row is always one item. It is priced at what the sale paid,
 // which is the only price the row has.
@@ -4376,43 +4133,6 @@ void TuiController::BuyWhatTheDialogAgreedTo() {
   }
 }
 
-void TuiController::OnShopBuyEvent(ftxui::Event event) {
-  ConfirmChoice buy_choice = panels_.buy.OnEvent(event);
-  // Read once: both return true only on the frame the player pressed, and
-  // reading twice would lose the answer.
-  if (buy_choice == ConfirmChoice::kConfirmed) {
-    BuyWhatTheDialogAgreedTo();
-    // Back to the shop rather than the bag: a player buying one thing often
-    // buys another.
-    screen_ = kShop;
-  } else if (buy_choice == ConfirmChoice::kCancelled) {
-    screen_ = kShop;
-  }
-}
-
-void TuiController::OnSellEvent(ftxui::Event event) {
-  ConfirmChoice sell_choice = panels_.sell.OnEvent(event);
-  if (sell_choice == ConfirmChoice::kConfirmed) {
-    state_.character.SellStackable(sell_index_, panels_.sell.quantity());
-    screen_ = kMain;
-  } else if (sell_choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
-}
-
-void TuiController::OnSellEquipEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.sell_equip.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.SellEquip(bag_row_);
-  }
-  screen_ = kMain;
-}
-
-// Read-only, like an item's card: the arrows scroll it, and Enter or Escape
-// closes it.
 void TuiController::OnFamiliarInspectEvent(ftxui::Event event) {
   if (const int step = UpDownStep(event); step != 0) {
     panels_.familiar_card.ScrollBy(step);
@@ -4432,10 +4152,11 @@ void TuiController::OnFamiliarSwitchEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy && view_.right_card_focused &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    panels_.familiar_card.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
-    return;
+  if (!busy && view_.right_card_focused) {
+    if (const int step = UpDownStep(event); step != 0) {
+      panels_.familiar_card.ScrollBy(step);
+      return;
+    }
   }
   switch (panel.OnEvent(event)) {
     case FamiliarSwitchPanel::Action::kEquip:
@@ -4449,17 +4170,6 @@ void TuiController::OnFamiliarSwitchEvent(ftxui::Event event) {
     case FamiliarSwitchPanel::Action::kNone:
       break;
   }
-}
-
-void TuiController::OnFamiliarLevelEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.level_up.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.LevelUpFamiliar(view_.familiar_species);
-  }
-  screen_ = kMain;
 }
 
 void TuiController::OnFamiliarCubeEvent(ftxui::Event event) {
@@ -4476,10 +4186,9 @@ void TuiController::OnFamiliarCubeEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
+  if (const int step = UpDownStep(event); !busy && step != 0) {
     if (view_.right_card_focused) {
-      panels_.familiar_card.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
+      panels_.familiar_card.ScrollBy(step);
     }
     return;
   }
@@ -4489,72 +4198,14 @@ void TuiController::OnFamiliarCubeEvent(ftxui::Event event) {
   }
 }
 
-void TuiController::OnSymbolLevelEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.level_up.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.LevelUpSymbol(symbol_slot_);
-  }
-  screen_ = kMain;
-}
-
-void TuiController::OnHyperResetEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.hyper_reset_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.ResetHyperStats(hyper_preset_);
-  }
-  screen_ = kMain;
-}
-
-void TuiController::OnVMatrixResetEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.v_matrix_reset_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.ResetVMatrix(state_.skills);
-  }
-  screen_ = kMain;
-}
-
 void TuiController::OnAbilityRerollEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.ability_reroll_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
+  if (!OnConfirm(view_.ability_reroll_prompt.OnEvent(event), kMain)) {
     return;
   }
-  if (choice == ConfirmChoice::kConfirmed) {
-    const AbilityRank before = state_.character.ability(ability_preset_).rank();
-    state_.character.ResetAbility(ability_preset_);
-    view_.ability_rank_up =
-        state_.character.ability(ability_preset_).rank() > before;
-  }
-  screen_ = kMain;
-}
-
-void TuiController::OnSymbolCombineEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.symbol_combine.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    state_.character.CombineSymbols(symbol_slot_,
-                                    panels_.symbol_combine.quantity());
-    screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
-}
-
-void TuiController::OnMultiSellEvent(ftxui::Event event) {
-  ConfirmChoice choice = panels_.multi_sell.OnEvent(event);
-  if (choice == ConfirmChoice::kConfirmed) {
-    SellBasket(state_.character, panels_.multi_sell.basket());
-    screen_ = kMain;
-  } else if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kMain;
-  }
+  const AbilityRank before = state_.character.ability(ability_preset_).rank();
+  state_.character.ResetAbility(ability_preset_);
+  view_.ability_rank_up =
+      state_.character.ability(ability_preset_).rank() > before;
 }
 
 }  // namespace ms

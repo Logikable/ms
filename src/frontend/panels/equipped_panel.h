@@ -166,12 +166,6 @@ class EquippedPanel {
   ftxui::Element RenderFamiliarBalances() const;
   // Keys while the name is typed. Always consumes them.
   bool OnRenameEvent(const ftxui::Event& event);
-  // The three passes OpenMenu makes over the gear menu: hide what the account
-  // hasn't unlocked, then what this item can't take, then place the gold trail
-  // on the entries that remain.
-  void HideLockedEntries();
-  void HideRefusedEntries(EquipSlot slot);
-  void HighlightTrail();
 
   // One row of the list, with the cursor, and dimmed if the worn item does
   // nothing. The ftxui::Menu's row transform.

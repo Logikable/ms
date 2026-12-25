@@ -9,6 +9,8 @@
 #ifndef MS_SRC_FRONTEND_WIDGETS_CONFIRM_PROMPT_H_
 #define MS_SRC_FRONTEND_WIDGETS_CONFIRM_PROMPT_H_
 
+#include <string>
+
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 
@@ -71,6 +73,33 @@ class ConfirmPrompt {
 
  private:
   bool open_ = false;
+  bool cancel_selected_ = false;
+};
+
+// An [Action] / [Cancel] row backed by a ConfirmPrompt. Left/Right move focus
+// (falling back to Cancel while disabled); Forward on the action opens the
+// prompt, and only confirming the prompt returns kConfirmed.
+class ActionConfirm {
+ public:
+  void Reset();
+  bool open() const {
+    return confirm_.open();
+  }
+  bool OnCancel(bool enabled) const {
+    return cancel_selected_ || !enabled;
+  }
+  const ConfirmPrompt& confirm() const {
+    return confirm_;
+  }
+  ConfirmChoice OnEvent(ftxui::Event event, bool enabled,
+                        bool confirm_enabled = true);
+  ftxui::Element RenderButtons(const std::string& label, bool enabled) const;
+  // The confirm window when open, or a matching blank spacer when closed so
+  // centring does not shift the panel above it.
+  ftxui::Element RenderBelow() const;
+
+ private:
+  ConfirmPrompt confirm_;
   bool cancel_selected_ = false;
 };
 

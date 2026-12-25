@@ -188,12 +188,6 @@ class InventoryPanel {
   // What OpenMenu opens, for each tab.
   void OpenStackMenu();
   void OpenEquipMenu();
-  // OpenEquipMenu's three passes, in order. What the player hasn't reached is
-  // hidden before what the item can't take (the first is about the player, the
-  // second about the item), and the gold goes on last, on what remains.
-  void HideLockedFeatures();
-  void HideRefusedUpgrades(const EquipInstance& equip);
-  void HighlightUnusedUpgrades();
   // The Equip tab's menu for a spare Arcane Symbol, which offers different
   // entries from every other item.
   void OpenSymbolMenu(const EquipInstance& symbol);

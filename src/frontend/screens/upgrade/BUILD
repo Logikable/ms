@@ -335,6 +335,7 @@ cc_library(
     srcs = ["polish_panel.cc"],
     hdrs = ["polish_panel.h"],
     deps = [
+        ":star_force_panel",
         "//src/combat:damage",
         "//src/frontend:types",
         "//src/frontend/widgets:chrome",
