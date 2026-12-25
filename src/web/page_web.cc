@@ -12,6 +12,7 @@ namespace {
 // Set from the page's own thread, read on the game's.
 std::atomic<bool> g_save_requested = false;
 std::atomic<bool> g_reload_requested = false;
+std::atomic<bool> g_update_ready = false;
 
 // Set from the game's thread, read on the page's. A game that hasn't ticked
 // yet isn't one to reload.
@@ -28,6 +29,10 @@ EMSCRIPTEN_KEEPALIVE void ms_request_save() {
 
 EMSCRIPTEN_KEEPALIVE void ms_prepare_reload() {
   g_reload_requested = true;
+}
+
+EMSCRIPTEN_KEEPALIVE void ms_update_ready() {
+  g_update_ready = true;
 }
 
 EMSCRIPTEN_KEEPALIVE int ms_reload_interrupts() {
@@ -80,6 +85,10 @@ bool TakePageReloadRequest() {
 
 void ReadyToReload() {
   MAIN_THREAD_ASYNC_EM_ASM({ msPage.readyToReload(); });
+}
+
+bool TakePageUpdateNotice() {
+  return g_update_ready.exchange(false);
 }
 
 void TellPage(bool reload_interrupts, bool outdated) {

@@ -527,7 +527,6 @@
     // Reloads into a newer version once the player pauses. Everything is saved
     // and in the cloud first; if that fails, it tries again later.
     const updateWhenIdle = () => {
-      const notice = document.getElementById("update");
       let lastInput = Date.now();
       for (const type of ["keydown", "pointerdown"]) {
         addEventListener(type, () => { lastInput = Date.now(); },
@@ -549,6 +548,7 @@
         } else if (live !== next) {
           next = live;
           seenAt = Date.now();
+          game._ms_update_ready();
         }
       };
       const update = async () => {
@@ -577,13 +577,9 @@
         await new Promise(() => {});
       };
       const tick = async () => {
-        if (lost || signedOut || over) {
-          notice.hidden = true;
-          return;
-        }
+        if (lost || signedOut || over) return;
         const every = game._ms_outdated() ? OUTDATED_CHECK_MS : VERSION_CHECK_MS;
         if (Date.now() - lastCheck >= every) await check();
-        notice.hidden = next === null;
         const now = Date.now();
         if (next !== null && now - lastInput >= UPDATE_IDLE_MS &&
             now - seenAt >= UPDATE_IDLE_MS && now >= notBefore &&

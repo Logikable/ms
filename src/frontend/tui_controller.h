@@ -395,9 +395,11 @@ class TuiController {
   const AmountSelector& bank_selector() const {
     return bank_selector_;
   }
-  // The notification in the corner, which outlasts the screen that raised it.
   // Raises the notice for what an achievement check just earned, if anything.
   void NoticeAchievements(const std::vector<Achievement>& earned);
+  // Raises the notice that a newer version of the browser game is out.
+  void NoticeUpdate();
+  // The notification in the corner, which outlasts the screen that raised it.
   const NotificationBox& notification() const {
     return notification_;
   }

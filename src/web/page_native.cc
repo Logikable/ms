@@ -17,6 +17,10 @@ bool TakePageReloadRequest() {
 void ReadyToReload() {
 }
 
+bool TakePageUpdateNotice() {
+  return false;
+}
+
 void TellPage(bool /*reload_interrupts*/, bool /*outdated*/) {
 }
 

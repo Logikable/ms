@@ -4307,6 +4307,11 @@ TEST_F(TuiControllerTest, AnEarnedAchievementRaisesTheNotice) {
   EXPECT_TRUE(controller_->notification().visible());
 }
 
+TEST_F(TuiControllerTest, AnUpdateRaisesTheNotice) {
+  controller_->NoticeUpdate();
+  EXPECT_TRUE(controller_->notification().visible());
+}
+
 // --- Tab out of a dropdown ---
 
 // Tab leaves a dropdown for the next panel, and the dropdown is gone: back on

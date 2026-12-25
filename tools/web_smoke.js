@@ -158,14 +158,16 @@ const rosterSave = (names) => {
   await page.goto(url + "&update_ms=3000");
   await waitFor(page, "the game before an update", (t) => expLine(t) !== null);
   await page.evaluate(() => { window.beforeUpdate = true; });
+  let announced = false;
   for (let i = 0; i < 10; ++i) {
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(1000);
+    announced ||= (await screen(page)).includes("Refresh to download update");
   }
   if (!(await page.evaluate(() => window.beforeUpdate))) {
     fail("an update reloaded the page under a player pressing keys");
   }
-  if (await page.locator("#update").isHidden()) {
+  if (!announced) {
     fail("a waiting update wasn't announced");
   }
   await page.waitForFunction(() => !window.beforeUpdate, null,

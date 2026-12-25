@@ -33,6 +33,10 @@ bool TakePageSaveRequest();
 bool TakePageReloadRequest();
 void ReadyToReload();
 
+// Whether the page has found a newer version of the game since the last call.
+// Reading it clears it.
+bool TakePageUpdateNotice();
+
 // Tells the page what decides an automatic update: whether reloading now would
 // cost the player something, and whether the server refused this build as out
 // of date. Called every tick; the page reads the latest.

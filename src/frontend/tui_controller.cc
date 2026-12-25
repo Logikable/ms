@@ -1186,6 +1186,10 @@ void TuiController::NoticeAchievements(const std::vector<Achievement>& earned) {
   }
 }
 
+void TuiController::NoticeUpdate() {
+  notification_.Raise({"Refresh to download update"});
+}
+
 bool TuiController::OnAchievementsEvent(ftxui::Event event) {
   if (achievements_panel_.OnEvent(event) == AchievementsPanel::Action::kClose) {
     // Back to the box it was opened from, like Legion.

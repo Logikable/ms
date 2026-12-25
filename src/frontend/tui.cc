@@ -1780,6 +1780,9 @@ void Tui::Tick() {
   // Last of all, so the ticker's next sleep uses the step for where this tick
   // left the player.
   in_boss_fight_ = controller_.in_boss_fight();
+  if (ms::TakePageUpdateNotice()) {
+    controller_.NoticeUpdate();
+  }
   if (kWebBuild) {
     // A refusal for good means the server speaks another build's messages.
     ms::TellPage(controller_.ReloadInterrupts(),
