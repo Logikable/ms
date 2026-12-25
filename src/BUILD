@@ -170,12 +170,6 @@ cc_test(
 )
 
 cc_library(
-    name = "fidelity_config",
-    srcs = ["fidelity_config.cc"],
-    hdrs = ["fidelity_config.h"],
-)
-
-cc_library(
     name = "achievement",
     srcs = ["achievement.cc"],
     hdrs = ["achievement.h"],

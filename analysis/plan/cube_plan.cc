@@ -11,7 +11,6 @@
 
 #include "absl/types/span.h"
 #include "analysis/plan/gain_distribution.h"
-#include "analysis/policy_config.h"
 #include "analysis/sim_boss.h"
 #include "analysis/yardstick.h"
 #include "src/character/character_stats.h"
@@ -545,7 +544,7 @@ bool Replaceable(const GameState& state, EquipSlot slot) {
   int level = item->prototype().required_level();
   int reached = state.character.proto().level();
   const std::vector<EquipSlot> family = SlotFamily(wants);
-  if (Policy().roi_budget && family.size() > 1) {
+  if (family.size() > 1) {
     int weaker_slots = 0;
     std::set<std::string> worn_names;
     for (EquipSlot fam : family) {

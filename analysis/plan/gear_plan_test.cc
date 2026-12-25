@@ -7,7 +7,6 @@
 #include <memory>
 #include <string>
 
-#include "analysis/policy_config.h"
 #include "analysis/sim_gear.h"
 #include "analysis/star_force_curve.h"
 #include "src/character/consumables.h"
@@ -87,6 +86,23 @@ class GearPlanTest : public ::testing::Test {
     character.PickUp(std::make_unique<EquipInstance>(weapon));
     character.Equip(0);
     character.AddItem(Shard(), 30 * kShardsPerSoul);
+  }
+
+  // Stars the piece worn in `slot`, priced past the purse, until a boom leaves
+  // its trace waiting.
+  void BoomWithoutACopy(GearShopper& shopper, EquipSlot slot, int64_t price) {
+    CharacterInstance& character = state_->character;
+    GearShopper::Candidate offer;
+    offer.slot = slot;
+    offer.gear = kBossGear;
+    offer.star = true;
+    offer.star_to = 30;
+    GearSpend spend;
+    for (int i = 0; i < 1000 && shopper.waiting().empty(); ++i) {
+      character.AddMeso(price - 1 - character.meso());
+      shopper.Buy(*state_, offer, spend);
+    }
+    ASSERT_EQ(shopper.waiting().size(), 1);
   }
 
   // A level 200 character with a level 1 symbol worn, against a daily boss
@@ -372,14 +388,10 @@ TEST_F(GearPlanTest, AReplacingRunShortOfMesoSettlesForAnyGain) {
   EXPECT_GE(shopper.Power(*state_), before);
 }
 
-// A piece bought with tokens has no shop copy to recover a boom with. Without
-// the tokens for a spare, the run risks one boom, as a player stars a piece
-// with no spare, but never on the weapon, whose loss stops every fight that
-// would earn the copy. With the tokens in hand it goes further.
+// A piece bought with tokens has no shop copy to recover a boom with, so
+// without the tokens for a spare its run stops short of any star that could
+// destroy it. With the tokens in hand it goes further.
 TEST_F(GearPlanTest, TokensForASpareLengthenTheRunPastFifteen) {
-  PolicyConfig legacy;
-  legacy.safe_stars = false;
-  ScopedPolicy scoped(legacy);
   auto furthest_without_and_with_tokens = [this](EquipSlot slot) {
     EquipPrototype piece = Sword();
     piece.set_name("Token Piece");
@@ -422,94 +434,11 @@ TEST_F(GearPlanTest, TokensForASpareLengthenTheRunPastFifteen) {
     return std::make_pair(bare, furthest());
   };
 
-  const auto [earring, earring_tokens] =
-      furthest_without_and_with_tokens(EQUIP_SLOT_EARRINGS);
-  EXPECT_GT(earring, 15) << "one boom is risked without a spare";
-  EXPECT_LE(StarForceRunTo(160, 15, earring).booms, 1.0)
-      << "no more than one boom is expected on the way";
-  EXPECT_GE(earring_tokens, earring);
-
-  const auto [weapon, weapon_tokens] =
-      furthest_without_and_with_tokens(EQUIP_SLOT_PRIMARY_WEAPON);
-  EXPECT_EQ(StarForceRunTo(160, 15, weapon).booms, 0.0)
-      << "the weapon risks no boom it can't recover from";
-  EXPECT_GT(weapon_tokens, weapon);
-}
-
-// A boom with no copy leaves the trace in the bag and the slot empty, and the
-// next spend restores the piece once the tokens for a copy arrive. Not on the
-// weapon: its run stops short of an attempt that could destroy it.
-TEST_F(GearPlanTest, AnUncoveredBoomWaitsForTheTokens) {
-  PolicyConfig legacy;
-  legacy.safe_stars = false;
-  ScopedPolicy scoped(legacy);
-  auto star_from_twenty = [this](EquipSlot slot) {
-    EquipPrototype piece = Sword();
-    piece.set_name("Token Piece");
-    piece.set_equip_slot(slot);
-    piece.set_required_level(160);
-    piece.add_unsupported_upgrades(UPGRADE_SCROLL);
-    piece.add_unsupported_upgrades(UPGRADE_CUBE);
-    TokenPrice* price = piece.add_token_prices();
-    price->set_token_item("coin");
-    price->set_count(5);
-    Grow(200);
-    CharacterInstance& character = state_->character;
-    ItemPrototype coin;
-    coin.set_name("Coin");
-    coin.set_kind(ITEM_KIND_TOKEN);
-    coin.set_currency_mark("C");
-    state_->items["coin"] = coin;
-    Equip twenty;
-    twenty.set_stars(20);
-    character.PickUp(std::make_unique<EquipInstance>(piece, twenty));
-    EXPECT_TRUE(character.Equip(character.inventory().size() - 1));
-    for (int i = character.inventory().size() - 1; i >= 0; --i) {
-      if (character.inventory().equip_instance(i) != nullptr) {
-        character.SellEquip(i);
-      }
-    }
-    character.AddMeso(1'000'000'000'000'000);
-    auto shopper = std::make_unique<GearShopper>(GearPlan());
-    GearShopper::Candidate offer;
-    offer.slot = slot;
-    offer.gear = kBossGear;
-    offer.star = true;
-    offer.star_to = 30;
-    GearSpend spend;
-    EXPECT_TRUE(shopper->Buy(*state_, offer, spend));
-    return shopper;
-  };
-  // Grow wore it on the first preset, which the boss preset inherits.
-  auto worn = [this](EquipSlot slot) -> const EquipInstance* {
-    const std::map<EquipSlot, EquipInstance>& own =
-        state_->character.own_gear(kFarmGear);
-    auto it = own.find(slot);
-    return it == own.end() ? nullptr : &it->second;
-  };
-
-  star_from_twenty(EQUIP_SLOT_PRIMARY_WEAPON);
-  ASSERT_NE(worn(EQUIP_SLOT_PRIMARY_WEAPON), nullptr)
-      << "the weapon was risked with no copy to rebuild it";
-  EXPECT_EQ(worn(EQUIP_SLOT_PRIMARY_WEAPON)->stars(), 20);
-
-  std::unique_ptr<GearShopper> shopper = star_from_twenty(EQUIP_SLOT_EARRINGS);
-  CharacterInstance& character = state_->character;
-  ASSERT_EQ(worn(EQUIP_SLOT_EARRINGS), nullptr)
-      << "ten stars from 20 with no copy should have boomed";
-  int traces = 0;
-  for (int i = 0; i < character.inventory().size(); ++i) {
-    traces += character.inventory().equip_instance(i) == nullptr;
+  for (EquipSlot slot : {EQUIP_SLOT_EARRINGS, EQUIP_SLOT_PRIMARY_WEAPON}) {
+    const auto [bare, with_tokens] = furthest_without_and_with_tokens(slot);
+    EXPECT_EQ(StarForceRunTo(160, 15, bare).booms, 0.0);
+    EXPECT_GT(with_tokens, bare);
   }
-  EXPECT_EQ(traces, 1) << "the trace waits in the bag";
-
-  character.AddItem(state_->items.at("coin"), 5);
-  character.SpendMeso(character.meso());  // or it stars the restored piece
-  shopper->Spend(*state_);
-  const EquipInstance* restored = worn(EQUIP_SLOT_EARRINGS);
-  ASSERT_NE(restored, nullptr);
-  EXPECT_EQ(restored->prototype().name(), "Token Piece");
-  EXPECT_GE(restored->stars(), EquipInstance::RecoveryStars(20));
 }
 
 // A drop-only piece keeps every spare a boom could use, in the bank rather
@@ -552,124 +481,6 @@ TEST_F(GearPlanTest, SparesOfADropOnlyPieceWaitInTheBank) {
     }
   }
   EXPECT_GT(to, 15);
-}
-
-TEST_F(GearPlanTest, FreeStarReplacementRestoresWithoutConsumingSpare) {
-  EquipPrototype weapon = Sword();
-  weapon.set_required_level(200);
-  weapon.clear_shop_price();
-  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
-  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
-  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
-  Grow(200, weapon);
-  CharacterInstance& character = state_->character;
-  Equip twenty;
-  twenty.set_stars(20);
-  character.PickUp(std::make_unique<EquipInstance>(weapon, twenty));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-  for (int i = character.inventory().size() - 1; i >= 0; --i) {
-    if (character.inventory().equip_instance(i) != nullptr) {
-      character.SellEquip(i);
-    }
-  }
-  character.PickUp(std::make_unique<EquipInstance>(weapon));
-  ASSERT_EQ(character.inventory().size(), 1);
-  character.AddMeso(100'000'000'000'000LL);
-  GearPlan plan;
-  plan.free_star_replacement = true;
-  plan.cubes = false;
-  plan.flames = false;
-  GearShopper shopper(plan);
-  GearShopper::Candidate offer;
-  offer.slot = EQUIP_SLOT_PRIMARY_WEAPON;
-  offer.gear = kBossGear;
-  offer.star = true;
-  offer.star_to = 26;
-  GearSpend spend;
-  EXPECT_TRUE(shopper.Buy(*state_, offer, spend));
-  EXPECT_GT(spend.free_replacements, 0);
-  EXPECT_TRUE(spend.held_spares_used.empty());
-  EXPECT_EQ(shopper.waiting_count(), 0);
-  EXPECT_EQ(character.inventory().size(), 1) << "spare must remain unconsumed";
-  const EquipInstance* worn =
-      character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON);
-  ASSERT_NE(worn, nullptr);
-  EXPECT_EQ(worn->stars(), 26);
-}
-
-TEST_F(GearPlanTest, UnlimitedMesoAndDiagnosticsTrackConstraints) {
-  EquipPrototype weapon = Sword();
-  weapon.set_required_level(160);
-  weapon.set_shop_price(1000);
-  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
-  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
-  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
-  Grow(200, weapon);
-  CharacterInstance& character = state_->character;
-  character.SpendMeso(character.meso());
-  GearPlan base_plan;
-  base_plan.star_ceiling = 10;
-  base_plan.cubes = false;
-  base_plan.flames = false;
-  GearShopper broke(base_plan);
-  broke.Spend(*state_);
-  EXPECT_TRUE(broke.last_shelf().has_unaffordable_offer);
-  EXPECT_EQ(broke.last_shelf().star_slots_blocked_by_meso, 1);
-
-  GearPlan rich_plan = base_plan;
-  rich_plan.unlimited_meso = true;
-  rich_plan.max_rolls_per_offer = 200;
-  GearShopper rich(rich_plan);
-  const GearSpend spend = rich.Spend(*state_);
-  EXPECT_GT(spend.unlimited_meso_refilled, 0);
-  EXPECT_EQ(spend.meso_refused_offers, 0);
-  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_PRIMARY_WEAPON)->stars(),
-            10);
-  EXPECT_FALSE(rich.last_shelf().has_unaffordable_offer);
-}
-
-TEST_F(GearPlanTest, LastShelfReportsWeaponBlockedWithoutSpare) {
-  EquipPrototype weapon = Sword();
-  weapon.set_required_level(160);
-  weapon.clear_shop_price();
-  weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
-  weapon.add_unsupported_upgrades(UPGRADE_CUBE);
-  weapon.add_unsupported_upgrades(UPGRADE_FLAME);
-  Grow(200, weapon);
-  CharacterInstance& character = state_->character;
-  Equip fifteen;
-  fifteen.set_stars(15);
-  character.PickUp(std::make_unique<EquipInstance>(weapon, fifteen));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-  for (int i = character.inventory().size() - 1; i >= 0; --i) {
-    if (character.inventory().equip_instance(i) != nullptr) {
-      character.SellEquip(i);
-    }
-  }
-  character.AddMeso(1'000'000'000'000LL);
-  GearPlan plan;
-  plan.star_ceiling = 20;
-  plan.cubes = false;
-  plan.flames = false;
-  GearShopper shopper(plan);
-  shopper.Spend(*state_);
-  EXPECT_EQ(shopper.last_shelf().star_slots_blocked_no_spare, 1);
-
-  EquipPrototype ring;
-  ring.set_name("Shop Ring");
-  ring.set_equip_slot(EQUIP_SLOT_RING);
-  ring.set_required_level(160);
-  ring.set_shop_price(1000);
-  ring.add_unsupported_upgrades(UPGRADE_SCROLL);
-  ring.add_unsupported_upgrades(UPGRADE_CUBE);
-  ring.add_unsupported_upgrades(UPGRADE_FLAME);
-  ring.mutable_base_stats()->set_str(10);
-  character.PickUp(std::make_unique<EquipInstance>(ring));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-  character.SpendMeso(character.meso());
-  shopper.Shelf(*state_);  // sets power_per_meso > 0 from Shop Ring
-  shopper.Spend(*state_);
-  EXPECT_EQ(shopper.last_shelf().star_slots_penalized_no_spare, 1);
 }
 
 TEST_F(GearPlanTest, FixBagOverflowSellsMaxedSymbolsAndObsoleteGear) {
@@ -924,32 +735,22 @@ TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
   EXPECT_TRUE(character.ConsumableActive(CONSUMABLE_TYPE_OTHER_CONSUMABLES));
 }
 
-TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
-  PolicyConfig legacy;
-  legacy.safe_stars = false;
-  ScopedPolicy scoped(legacy);
+TEST_F(GearPlanTest, RecoverWaitingBuysTheCopyBeforeOutfitBuysAFreshPiece) {
+  constexpr int64_t kPrice = 2'000'000'000;
   EquipPrototype eternal_hat = Sword();
   eternal_hat.set_name("Eternal Hat");
   eternal_hat.set_equip_slot(EQUIP_SLOT_HAT);
   eternal_hat.set_required_level(250);
-  eternal_hat.clear_shop_price();
+  eternal_hat.set_shop_price(kPrice);
   eternal_hat.add_unsupported_upgrades(UPGRADE_SCROLL);
   eternal_hat.add_unsupported_upgrades(UPGRADE_CUBE);
-  TokenPrice* price = eternal_hat.add_token_prices();
-  price->set_token_item("kalos_token");
-  price->set_count(10);
 
   Grow(260);
   CharacterInstance& character = state_->character;
-  ItemPrototype token;
-  token.set_name("Kalos Token");
-  token.set_kind(ITEM_KIND_TOKEN);
-  token.set_currency_mark("K");
-  state_->items["kalos_token"] = token;
   state_->equips["eternal_hat"] = eternal_hat;
 
-  // Equip a 20* Eternal Hat with a Legendary potential and boom it with no
-  // spares so the trace waits in the bag and shopper.waiting() tracks it.
+  // Boom a 20* Legendary hat with too little meso for a copy, so the trace
+  // waits in the bag and shopper.waiting() tracks it.
   Equip twenty;
   twenty.set_stars(20);
   twenty.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
@@ -960,27 +761,20 @@ TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
       character.SellEquip(i);
     }
   }
-  character.AddMeso(1'000'000'000'000'000LL);
   GearShopper shopper{GearPlan()};
-  GearShopper::Candidate offer;
-  offer.slot = EQUIP_SLOT_HAT;
-  offer.gear = kBossGear;
-  offer.star = true;
-  offer.star_to = 30;
-  GearSpend boom_spend;
-  ASSERT_TRUE(shopper.Buy(*state_, offer, boom_spend));
+  BoomWithoutACopy(shopper, EQUIP_SLOT_HAT, kPrice);
   ASSERT_EQ(character.WornAt(kFarmGear, EQUIP_SLOT_HAT), nullptr);
   ASSERT_EQ(shopper.waiting().size(), 1);
 
-  // When 10 tokens arrive, RecoverWaiting before Outfit must spend them on
-  // restoring the starred/Legendary trace rather than letting Outfit craft a
-  // fresh 0* piece.
-  character.AddItem(state_->items.at("kalos_token"), 10);
+  // The meso for one copy goes to restoring the trace, not to Outfit's fresh
+  // piece.
+  character.SpendMeso(character.meso());
+  character.AddMeso(kPrice);
   GearSpend recovered = shopper.RecoverWaiting(*state_);
   EXPECT_EQ(recovered.booms, 1);
   EXPECT_EQ(shopper.life().booms, 1);
   EXPECT_TRUE(shopper.waiting().empty());
-  EXPECT_EQ(character.CountItem(state_->items.at("kalos_token")), 0);
+  EXPECT_EQ(character.meso(), 0);
 
   Outfit(*state_, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
   const EquipInstance* worn = character.WornAt(kFarmGear, EQUIP_SLOT_HAT);
@@ -995,16 +789,13 @@ TEST_F(GearPlanTest, RecoverWaitingClaimsTokensBeforeOutfitCraftsFreshPiece) {
   }
   EXPECT_EQ(traces, 0);
 
-  // Subsequent tokens must not cause Outfit to craft a duplicate hat.
-  character.AddItem(state_->items.at("kalos_token"), 10);
+  // Another copy's meso must not buy a duplicate hat.
+  character.AddMeso(kPrice);
   Outfit(*state_, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
-  EXPECT_EQ(character.CountItem(state_->items.at("kalos_token")), 10);
+  EXPECT_EQ(character.meso(), kPrice);
 }
 
 TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
-  PolicyConfig legacy;
-  legacy.safe_stars = false;
-  ScopedPolicy scoped(legacy);
   auto boom_into_waiting = [this](const EquipPrototype& proto, int stars) {
     CharacterInstance& character = state_->character;
     Equip eq;
@@ -1016,16 +807,8 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
         character.SellEquip(i);
       }
     }
-    character.AddMeso(1'000'000'000'000'000LL);
     auto shopper = std::make_unique<GearShopper>(GearPlan());
-    GearShopper::Candidate offer;
-    offer.slot = proto.equip_slot();
-    offer.gear = kBossGear;
-    offer.star = true;
-    offer.star_to = 30;
-    GearSpend spend;
-    EXPECT_TRUE(shopper->Buy(*state_, offer, spend));
-    EXPECT_EQ(shopper->waiting().size(), 1);
+    BoomWithoutACopy(*shopper, proto.equip_slot(), proto.shop_price());
     return shopper;
   };
 
@@ -1033,24 +816,17 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
   arcane_hat.set_name("Arcane Hat");
   arcane_hat.set_equip_slot(EQUIP_SLOT_HAT);
   arcane_hat.set_required_level(200);
-  arcane_hat.clear_shop_price();
+  // Priced past the purse, so a boom leaves the trace waiting.
+  arcane_hat.set_shop_price(2'000'000'000);
   arcane_hat.add_unsupported_upgrades(UPGRADE_SCROLL);
   arcane_hat.add_unsupported_upgrades(UPGRADE_CUBE);
 
   EquipPrototype eternal_hat = arcane_hat;
   eternal_hat.set_name("Eternal Hat");
   eternal_hat.set_required_level(250);
-  TokenPrice* price = eternal_hat.add_token_prices();
-  price->set_token_item("kalos_token");
-  price->set_count(10);
 
   // Case 1: trace removed from bag -> waiting_ entry is pruned.
   Grow(260);
-  ItemPrototype token;
-  token.set_name("Kalos Token");
-  token.set_kind(ITEM_KIND_TOKEN);
-  token.set_currency_mark("K");
-  state_->items["kalos_token"] = token;
   {
     std::unique_ptr<GearShopper> shopper = boom_into_waiting(eternal_hat, 20);
     for (int i = state_->character.inventory().size() - 1; i >= 0; --i) {
@@ -1065,7 +841,6 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
   // Case 2: strictly higher-level gear already worn -> stale lower-tier entry
   // is pruned instead of overwriting the higher-level piece.
   Grow(260);
-  state_->items["kalos_token"] = token;
   {
     std::unique_ptr<GearShopper> shopper = boom_into_waiting(arcane_hat, 20);
     state_->character.PickUp(std::make_unique<EquipInstance>(eternal_hat));
@@ -1081,9 +856,8 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
   }
 
   // Case 3: same-name replacement already worn at >= trace recovery stars ->
-  // stale entry is pruned without spending tokens or downgrading stars.
+  // stale entry is pruned without spending a copy or downgrading stars.
   Grow(260);
-  state_->items["kalos_token"] = token;
   {
     std::unique_ptr<GearShopper> shopper = boom_into_waiting(eternal_hat, 20);
     int trace_recovery = 0;
@@ -1101,24 +875,23 @@ TEST_F(GearPlanTest, RecoverWaitingPrunesStaleEntries) {
         std::make_unique<EquipInstance>(eternal_hat, replacement));
     ASSERT_TRUE(
         state_->character.Equip(state_->character.inventory().size() - 1));
-    state_->character.AddItem(state_->items.at("kalos_token"), 10);
+    state_->character.PickUp(std::make_unique<EquipInstance>(eternal_hat));
     shopper->RecoverWaiting(*state_);
     EXPECT_TRUE(shopper->waiting().empty());
-    EXPECT_EQ(state_->character.CountItem(state_->items.at("kalos_token")), 10);
+    EXPECT_EQ(state_->character.inventory().size(), 2)
+        << "the trace and the copy both stay";
     EXPECT_EQ(state_->character.WornAt(kFarmGear, EQUIP_SLOT_HAT)->stars(),
               replacement_stars);
   }
 }
 
 TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
-  PolicyConfig legacy;
-  legacy.safe_stars = false;
-  ScopedPolicy scoped(legacy);
   EquipPrototype face = Sword();
   face.set_name("Berserked");
   face.set_equip_slot(EQUIP_SLOT_FACE_ACCESSORY);
   face.set_required_level(160);
-  face.clear_shop_price();
+  // Priced past the purse, so a boom leaves the trace waiting.
+  face.set_shop_price(2'000'000'000);
   face.add_unsupported_upgrades(UPGRADE_SCROLL);
   face.add_unsupported_upgrades(UPGRADE_CUBE);
 
@@ -1143,15 +916,8 @@ TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
   // Boom the boss preset's own copy with no spares. kBossGear now inherits
   // kFarmGear's 19* copy, so RecoverWaiting must NOT treat the kBossGear
   // entry as stale.
-  character.AddMeso(1'000'000'000'000'000LL);
   GearShopper shopper{GearPlan()};
-  GearShopper::Candidate offer;
-  offer.slot = EQUIP_SLOT_FACE_ACCESSORY;
-  offer.gear = kBossGear;
-  offer.star = true;
-  offer.star_to = 30;
-  GearSpend spend;
-  ASSERT_TRUE(shopper.Buy(*state_, offer, spend));
+  BoomWithoutACopy(shopper, EQUIP_SLOT_FACE_ACCESSORY, face.shop_price());
   ASSERT_TRUE(character.InheritsSlot(kBossGear, EQUIP_SLOT_FACE_ACCESSORY));
   ASSERT_EQ(shopper.waiting().size(), 1);
 
@@ -1171,7 +937,7 @@ TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
             POTENTIAL_RANK_LEGENDARY);
 }
 
-TEST_F(GearPlanTest, PolicySafeStarsCountsBoxAndPickBoxSparesAndRecoversBoom) {
+TEST_F(GearPlanTest, CountsBoxAndPickBoxSparesAndRecoversBoom) {
   EquipPrototype helm = Sword();
   helm.set_name("Eternal Archer Hat");
   helm.set_equip_slot(EQUIP_SLOT_HAT);
@@ -1246,8 +1012,7 @@ TEST_F(GearPlanTest, PolicySafeStarsCountsBoxAndPickBoxSparesAndRecoversBoom) {
   EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_HAT)->stars(), 22);
 }
 
-TEST_F(GearPlanTest,
-       PolicySacredForceOffersSacredSymbolsForBossAndGrandIncome) {
+TEST_F(GearPlanTest, OffersSacredSymbolsForBossAndGrandIncome) {
   Grow(260);
   CharacterInstance& character = state_->character;
   Boss seren;
@@ -1294,38 +1059,27 @@ TEST_F(GearPlanTest,
     return 100'000.0 * (1.0 + meso_bonus + 0.5 * drop_pct);
   };
 
-  auto check_shelf = [&](bool enabled) {
-    PolicyConfig cfg;
-    cfg.sacred_force = enabled;
-    ScopedPolicy scoped(cfg);
-    GearShopper shopper{GearPlan()};
-    shopper.yardstick().Aim({"seren", 0});
-    shopper.SetIncome(income);
-    bool has_force_run = false;
-    double grand_gain = 0.0;
-    double cernium_gain = 0.0;
-    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-      if (!offer.symbol_run.empty()) {
-        has_force_run = true;
-      } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
-        grand_gain = offer.gain;
-      } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_CERNIUM) {
-        cernium_gain = offer.gain;
-      }
+  GearShopper shopper{GearPlan()};
+  shopper.yardstick().Aim({"seren", 0});
+  shopper.SetIncome(income);
+  bool has_force_run = false;
+  double grand_gain = 0.0;
+  double cernium_gain = 0.0;
+  for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+    if (!offer.symbol_run.empty()) {
+      has_force_run = true;
+    } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
+      grand_gain = offer.gain;
+    } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_CERNIUM) {
+      cernium_gain = offer.gain;
     }
-    return std::tuple{has_force_run, grand_gain, cernium_gain};
-  };
-
-  const auto [base_run, base_grand, base_cernium] = check_shelf(false);
-  const auto [fix_run, fix_grand, fix_cernium] = check_shelf(true);
-  EXPECT_FALSE(base_run);
-  EXPECT_EQ(base_grand, 0.0);
-  EXPECT_TRUE(fix_run);
-  EXPECT_GT(fix_grand, 0.0);
-  EXPECT_GT(fix_cernium, base_cernium * 1.5);
+  }
+  EXPECT_TRUE(has_force_run);
+  EXPECT_GT(grand_gain, 0.0);
+  EXPECT_GT(cernium_gain, 0.0);
 }
 
-TEST_F(GearPlanTest, PolicyUnblock23StarAvoidsDeadlockOnUnstarrable21Star) {
+TEST_F(GearPlanTest, The23rdStarAvoidsDeadlockOnUnstarrable21Star) {
   Grow(260);
   CharacterInstance& character = state_->character;
   EquipPrototype hat = Sword();
@@ -1362,11 +1116,7 @@ TEST_F(GearPlanTest, PolicyUnblock23StarAvoidsDeadlockOnUnstarrable21Star) {
   character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
   character.AddMeso(1'000'000'000'000LL);
 
-  auto has_23_belt = [&](bool unblock) {
-    PolicyConfig cfg;
-    cfg.safe_stars = true;
-    cfg.unblock_23star = unblock;
-    ScopedPolicy scoped(cfg);
+  auto has_23_belt = [&]() {
     GearShopper shopper{GearPlan()};
     for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
       if (offer.star && offer.slot == EQUIP_SLOT_BELT && offer.star_to >= 23) {
@@ -1375,18 +1125,17 @@ TEST_F(GearPlanTest, PolicyUnblock23StarAvoidsDeadlockOnUnstarrable21Star) {
     }
     return false;
   };
-  EXPECT_FALSE(has_23_belt(false));
-  EXPECT_TRUE(has_23_belt(true));
+  EXPECT_TRUE(has_23_belt());
 
   // Once the 21* hat has enough spares to attempt 21->22*, 23* on the belt
   // waits until the hat finishes 22*.
   for (int i = 0; i < 4; ++i) {
     character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
   }
-  EXPECT_FALSE(has_23_belt(true));
+  EXPECT_FALSE(has_23_belt());
 }
 
-TEST_F(GearPlanTest, PolicyRoiBudgetCapsFarmStarsAt10AndKeepsShelfRateNonZero) {
+TEST_F(GearPlanTest, FarmStarsStopAt10AndTheShelfRateStaysNonZero) {
   EquipPrototype fixed_weapon = Sword();
   fixed_weapon.add_unsupported_upgrades(UPGRADE_SCROLL);
   fixed_weapon.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
@@ -1424,32 +1173,21 @@ TEST_F(GearPlanTest, PolicyRoiBudgetCapsFarmStarsAt10AndKeepsShelfRateNonZero) {
     return 100'000.0 * (1.0 + meso_bonus + 0.5 * drop_pct);
   };
 
-  auto check = [&](bool enabled) {
-    PolicyConfig cfg;
-    cfg.roi_budget = enabled;
-    ScopedPolicy scoped(cfg);
-    GearShopper shopper{GearPlan()};
-    shopper.SetIncome(income);
-    bool farm_star_offered = false;
-    bool boss_cube_offered = false;
-    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-      if (offer.star && offer.gear == kFarmGear) {
-        farm_star_offered = true;
-      }
-      if (offer.cube && offer.gear == kBossGear) {
-        boss_cube_offered = true;
-      }
+  GearShopper shopper{GearPlan()};
+  shopper.SetIncome(income);
+  bool farm_star_offered = false;
+  bool boss_cube_offered = false;
+  for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
+    if (offer.star && offer.gear == kFarmGear) {
+      farm_star_offered = true;
     }
-    return std::tuple{farm_star_offered, boss_cube_offered,
-                      shopper.power_per_meso()};
-  };
-
-  const auto [off_farm_star, off_boss_cube, off_ppm] = check(false);
-  const auto [on_farm_star, on_boss_cube, on_ppm] = check(true);
-  EXPECT_TRUE(off_farm_star);
-  EXPECT_FALSE(on_farm_star);
-  EXPECT_TRUE(on_boss_cube);
-  EXPECT_GT(on_ppm, 0.0);
+    if (offer.cube && offer.gear == kBossGear) {
+      boss_cube_offered = true;
+    }
+  }
+  EXPECT_FALSE(farm_star_offered);
+  EXPECT_TRUE(boss_cube_offered);
+  EXPECT_GT(shopper.power_per_meso(), 0.0);
 }
 
 }  // namespace

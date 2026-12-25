@@ -21,7 +21,6 @@
 #include <utility>
 #include <vector>
 
-#include "analysis/fidelity.h"
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/flame_plan.h"
 #include "analysis/yardstick.h"
@@ -67,11 +66,6 @@ struct GearPlan {
   // is left open for instead of traced. Unset, every slot is traced. A held
   // slot holds off the piece's stars too, since stars wait for full slots.
   std::function<bool(const std::string&)> holds;
-  // Counterfactual switches (off by default).
-  bool free_star_replacement = false;
-  bool unlimited_meso = false;
-  // Caps rolls/attempts per offer within one Spend pass when > 0.
-  int max_rolls_per_offer = 0;
 };
 
 // What the shopper expected a kind of run to cost when it chose it, against
@@ -140,16 +134,6 @@ struct GearSpend {
   // Booms restored from a copy the character held rather than one bought, by
   // the piece's name: the dropped copies star force used up.
   std::map<std::string, int> held_spares_used;
-  // Counterfactual verification and bottleneck counters.
-  int free_replacements = 0;
-  int free_replacements_no_spare = 0;
-  int free_replacements_bag_full = 0;
-  int meso_refused_offers = 0;
-  int roll_cap_hits = 0;
-  int weapon_star_stops_no_spare = 0;
-  int booms_unrecovered_no_spare = 0;
-  int booms_unrecovered_bag_full = 0;
-  int64_t unlimited_meso_refilled = 0;
   RunQuotes star_quotes;
   RunQuotes cube_quotes;
   RunQuotes flame_quotes;
@@ -200,15 +184,6 @@ struct GearSpend {
     for (const auto& [name, count] : other.held_spares_used) {
       held_spares_used[name] += count;
     }
-    free_replacements += other.free_replacements;
-    free_replacements_no_spare += other.free_replacements_no_spare;
-    free_replacements_bag_full += other.free_replacements_bag_full;
-    meso_refused_offers += other.meso_refused_offers;
-    roll_cap_hits += other.roll_cap_hits;
-    weapon_star_stops_no_spare += other.weapon_star_stops_no_spare;
-    booms_unrecovered_no_spare += other.booms_unrecovered_no_spare;
-    booms_unrecovered_bag_full += other.booms_unrecovered_bag_full;
-    unlimited_meso_refilled += other.unlimited_meso_refilled;
   }
 };
 
@@ -218,10 +193,6 @@ struct GearSpend {
 class GearShopper {
  public:
   explicit GearShopper(const GearPlan& plan) : plan_(plan) {
-  }
-
-  void SetTraceRestore(TraceRestorePool* pool) {
-    trace_restore_ = pool;
   }
 
   // Time left in the run and the current income, which decide what a %meso or
@@ -341,24 +312,6 @@ class GearShopper {
   const CubeIncome& income() const {
     return income_;
   }
-
-  // Summary of the final fresh shelf from the most recent Spend() call.
-  struct ShelfSnapshot {
-    bool has_positive_offer = false;
-    bool has_unaffordable_offer = false;
-    int waiting_traces = 0;
-    int star_slots_blocked_no_spare = 0;
-    int star_slots_capped_no_spare = 0;
-    int star_slots_penalized_no_spare = 0;
-    int star_slots_blocked_by_meso = 0;
-  };
-  const ShelfSnapshot& last_shelf() const {
-    return last_shelf_;
-  }
-  int waiting_count() const {
-    return static_cast<int>(waiting_.size());
-  }
-  int waiting_with_spare_count(const GameState& state) const;
 
  private:
   // The character as they are now, which every offer is measured against.
@@ -506,16 +459,6 @@ class GearShopper {
   std::map<std::string, const Scroll*> chosen_;
   // SplitOffers' result for the current Spend, cleared by a split.
   std::optional<std::vector<Candidate>> splits_;
-  // Offers skipped for the rest of the current Spend pass after hitting
-  // max_rolls_per_offer: (slot, gear, kind) where kind is 0=star, 1=main cube,
-  // 2=bonus cube, 3=flame.
-  std::vector<std::array<int, 3>> capped_this_pass_;
-  // Diagnostics populated by Offers() and finalized when Spend() finishes.
-  int pending_star_blocked_no_spare_ = 0;
-  int pending_star_capped_no_spare_ = 0;
-  int pending_star_penalized_no_spare_ = 0;
-  ShelfSnapshot last_shelf_;
-  TraceRestorePool* trace_restore_ = nullptr;
 };
 
 }  // namespace ms

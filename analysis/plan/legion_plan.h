@@ -22,7 +22,7 @@ namespace ms {
 struct LegionWorth {
   double per_point[LegionStat_ARRAYSIZE] = {};
   // Maximum Crit Rate points that still increase effective Crit Rate (below
-  // 100%). Used when Policy().hexa_ia_legion avoids overcapping Crit Rate.
+  // 100%). Avoids overcapping Crit Rate.
   int crit_cap = 40;
 };
 

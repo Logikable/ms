@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/inner_ability.h"
 #include "src/character/stat_preset.h"
@@ -60,8 +59,7 @@ UniqueTargets UniqueTargetsFor(const AbilityWorth& worth,
     return {};
   }
   std::sort(values.rbegin(), values.rend());
-  const int k = std::min<int>(Policy().endgame_tuning ? 2 : 3,
-                              static_cast<int>(values.size()));
+  const int k = std::min<int>(2, static_cast<int>(values.size()));
   UniqueTargets out;
   out.needed = std::min<int>(2, static_cast<int>(values.size()));
   out.threshold = values[k - 1] * 0.999;
@@ -72,7 +70,7 @@ UniqueTargets UniqueTargetsFor(const AbilityWorth& worth,
 // never locked, since its slot is better spent rolling for something useful.
 std::vector<int> BestSlots(const AbilityPreset& preset,
                            const AbilityWorth& worth) {
-  if (Policy().hexa_ia_legion && preset.rank() >= ABILITY_RANK_LEGENDARY) {
+  if (preset.rank() >= ABILITY_RANK_LEGENDARY) {
     const UniqueTargets targets =
         UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
     std::vector<int> slots;
@@ -132,7 +130,7 @@ bool Settled(const AbilityPreset& preset, AbilityRank climb_to,
   if (!BasicSettled(preset, climb_to, worth)) {
     return false;
   }
-  if (Policy().hexa_ia_legion && climb_to >= ABILITY_RANK_LEGENDARY) {
+  if (climb_to >= ABILITY_RANK_LEGENDARY) {
     const UniqueTargets targets =
         UniqueTargetsFor(worth, BestTypeAt(worth, preset.rank()));
     int good_unique = 0;

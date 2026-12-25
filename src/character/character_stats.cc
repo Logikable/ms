@@ -23,7 +23,6 @@
 #include "src/character/skill_placement.h"
 #include "src/combat/constants.h"
 #include "src/combat/damage.h"
-#include "src/fidelity_config.h"
 #include "src/item/equip_stats.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -1341,9 +1340,6 @@ void AddPotentials(const CharacterInstance& character, Activity activity,
                    StatPreset worn, bool with_familiars,
                    PassiveTotals& totals) {
   PotentialTotals potential = character.potential_totals(worn);
-  if (GetFidelityConfig().equip_drop_cap) {
-    potential.item_drop_pct = std::min(potential.item_drop_pct, 2.00);
-  }
   if (with_familiars) {
     const FamiliarTotals familiars = character.familiar_totals(activity);
     AddPotentialTotals(familiars.lines, potential);
@@ -1691,9 +1687,7 @@ void AddDropAndMesoRates(const CharacterInstance& character,
   // from both. It works only when farming, not in boss fights.
   if (preset == Activity::kFarming &&
       character.ConsumableInEffect(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION)) {
-    if (!GetFidelityConfig().fix_wap_meso) {
-      stats.meso_pct += kWealthPotionMesoPct;
-    }
+    stats.meso_pct += kWealthPotionMesoPct;
     stats.item_drop_pct += kWealthPotionDropPct;
     stats.meso_final_mult *= kWealthPotionMesoMult;
   }
@@ -1752,68 +1746,24 @@ void AddMesoStrike(const PassiveTotals& passives, DerivedStats& stats) {
   stats.final_attacks.push_back(meso);
 }
 
-}  // namespace
-
-namespace {
-
-void AddPowerBonusPreStat(const PowerBonus& bonus, PassiveTotals& totals) {
-  if (bonus.empty()) {
-    return;
-  }
-  totals.str += bonus.flat_stat[0];
-  totals.dex += bonus.flat_stat[1];
-  totals.int_ += bonus.flat_stat[2];
-  totals.luk += bonus.flat_stat[3];
-  totals.stat_pct += bonus.all_stat_pct;
-}
-
-void AddPowerBonusPostStat(const PowerBonus& bonus, PassiveTotals& totals) {
-  if (bonus.empty()) {
-    return;
-  }
-  totals.str += bonus.final_stat[0];
-  totals.dex += bonus.final_stat[1];
-  totals.int_ += bonus.final_stat[2];
-  totals.luk += bonus.final_stat[3];
-  totals.attack += bonus.attack;
-  totals.magic_attack += bonus.attack;
-  totals.attack_pct += bonus.attack_pct;
-  totals.magic_attack_pct += bonus.attack_pct;
-  totals.damage_pct += bonus.damage_pct;
-  totals.boss_pct += bonus.boss_pct;
-  totals.normal_pct += bonus.normal_pct;
-  totals.crit_rate += bonus.crit_rate;
-  totals.crit_dmg += bonus.crit_dmg;
-  totals.ied = CombineIgnoredDefense(totals.ied, bonus.ied);
-  totals.final_dmg_pct =
-      (1.0 + totals.final_dmg_pct) * (1.0 + bonus.final_dmg_pct) - 1.0;
-  totals.buff_duration_pct += bonus.buff_duration_pct;
-}
-
 void AddOtherConsumables(const CharacterInstance& character, Activity preset,
                          PassiveTotals& totals) {
   if (preset != Activity::kBossing ||
       !character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES)) {
     return;
   }
-  const bool strip_vip = character.boss_power_bonus().exclude_vip;
-  const int final_stat = kOtherConsumablesFinalStat - (strip_vip ? 15 : 0);
-  const int attack = kOtherConsumablesAttack - (strip_vip ? 15 : 0);
-  const double boss_pct = kOtherConsumablesBossPct - (strip_vip ? 0.15 : 0.0);
-  totals.str += final_stat;
-  totals.dex += final_stat;
-  totals.int_ += final_stat;
-  totals.luk += final_stat;
-  totals.attack += attack;
-  totals.magic_attack += attack;
+  totals.str += kOtherConsumablesFinalStat;
+  totals.dex += kOtherConsumablesFinalStat;
+  totals.int_ += kOtherConsumablesFinalStat;
+  totals.luk += kOtherConsumablesFinalStat;
+  totals.attack += kOtherConsumablesAttack;
+  totals.magic_attack += kOtherConsumablesAttack;
   totals.attack_pct += kOtherConsumablesAttackPct;
   totals.magic_attack_pct += kOtherConsumablesAttackPct;
-  totals.boss_pct += boss_pct;
+  totals.boss_pct += kOtherConsumablesBossPct;
   totals.crit_dmg += kOtherConsumablesCritDmg;
   totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedA);
-  if (!strip_vip) {
-    totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedB);
-  }
+  totals.ied = CombineIgnoredDefense(totals.ied, kOtherConsumablesIedB);
 }
 
 // Everything DerivedStatsFor does once the passives are summed.
@@ -1827,16 +1777,6 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   if (character.legion_unlocked()) {
     legion = character.legion_summary();
     AddLegionPoints(character, *legion, preset, passives);
-  }
-  const bool apply_boss_buffs = with_buffs && preset == Activity::kBossing;
-  const bool suppress_power_consumables =
-      character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
-  AddPowerBonusPreStat(character.always_power_bonus(), passives);
-  if (apply_boss_buffs) {
-    AddPowerBonusPreStat(character.boss_power_bonus(), passives);
-    if (!suppress_power_consumables) {
-      AddPowerBonusPreStat(character.consumables_power_bonus(), passives);
-    }
   }
   // Maple Warrior first: GMS counts its grant with the stats %stat multiplies.
   FoldApStats(allocated, passives);
@@ -1854,13 +1794,6 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   }
   if (with_buffs) {
     AddOtherConsumables(character, preset, passives);
-  }
-  AddPowerBonusPostStat(character.always_power_bonus(), passives);
-  if (apply_boss_buffs) {
-    AddPowerBonusPostStat(character.boss_power_bonus(), passives);
-    if (!suppress_power_consumables) {
-      AddPowerBonusPostStat(character.consumables_power_bonus(), passives);
-    }
   }
   // Last of all, because it uses crit rate once nothing more will add to it. It
   // reads the rate uncapped and with the base rate included, as the stats page
@@ -1896,10 +1829,6 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   AddSymbolRates(character, worn, stats);
   AddDropAndMesoRates(character, equipped, preset, stats);
   AddMesoStrike(passives, stats);
-  if (GetFidelityConfig().heroic_fd) {
-    const double hfd = HeroicFinalDamage(proto.level());
-    stats.final_dmg_pct = (1.0 + stats.final_dmg_pct) * (1.0 + hfd) - 1.0;
-  }
   return stats;
 }
 

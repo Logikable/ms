@@ -60,12 +60,7 @@ enum class PotentialGroup {
   kGloves,
   kArmor,
   kAccessory,
-  kEmblem,
 };
-
-inline bool IsWeaponryGroup(PotentialGroup group) {
-  return group == PotentialGroup::kWeaponry || group == PotentialGroup::kEmblem;
-}
 
 // The pool an item worn in `slot` rolls from. kNone for slots that take no
 // potential: the projectile, the six symbols, the badge, the medal and the

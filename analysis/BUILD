@@ -94,45 +94,11 @@ cc_library(
 )
 
 cc_library(
-    name = "policy_config",
-    srcs = ["policy_config.cc"],
-    hdrs = ["policy_config.h"],
-)
-
-cc_library(
-    name = "fidelity",
-    srcs = ["fidelity.cc"],
-    hdrs = ["fidelity.h"],
-    deps = [
-        "//src:fidelity_config",
-        "//src/protos:boss_proto_cc",
-        "//src/protos:equip_proto_cc",
-        "//src/protos:equip_set_proto_cc",
-        "//src/protos:mob_proto_cc",
-    ],
-)
-
-cc_test(
-    name = "fidelity_test",
-    size = "small",
-    srcs = ["fidelity_test.cc"],
-    deps = [
-        ":fidelity",
-        "//src:fidelity_config",
-        "//src/item/upgrade:potential",
-        "//src/protos:boss_proto_cc",
-        "//src/protos:mob_proto_cc",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_library(
     name = "yardstick",
     srcs = ["yardstick.cc"],
     hdrs = ["yardstick.h"],
     deps = [
         ":exact",
-        ":policy_config",
         ":sim_boss",
         "//src:game_state",
         "//src/character:character_stats",
@@ -175,7 +141,6 @@ cc_test(
     size = "small",
     srcs = ["sim_gear_test.cc"],
     deps = [
-        ":policy_config",
         ":sim_gear",
         "//src:game_state",
         "//src/character",
@@ -197,7 +162,6 @@ cc_test(
     size = "small",
     srcs = ["yardstick_test.cc"],
     deps = [
-        ":policy_config",
         ":yardstick",
         "//src:game_state",
         "//src/character:character_stats",
@@ -257,7 +221,6 @@ cc_library(
     srcs = ["sim_boss.cc"],
     hdrs = ["sim_boss.h"],
     deps = [
-        ":policy_config",
         "//src:game_state",
         "//src:spawn",
         "//src/combat/boss:boss_run",
@@ -288,7 +251,6 @@ cc_test(
     size = "small",
     srcs = ["sim_boss_test.cc"],
     deps = [
-        ":policy_config",
         ":sim_boss",
         "//src:game_state",
         "//src/combat/boss:liberation",
@@ -307,7 +269,6 @@ cc_library(
     srcs = ["sim_gear.cc"],
     hdrs = ["sim_gear.h"],
     deps = [
-        ":policy_config",
         "//src:game_state",
         "//src/character",
         "//src/character:progression",
@@ -433,59 +394,6 @@ cc_test(
 )
 
 cc_library(
-    name = "power_ablation",
-    srcs = ["power_ablation.cc"],
-    hdrs = ["power_ablation.h"],
-    deps = [
-        ":sim_boss",
-        "//analysis/plan:alt_plan",
-        "//analysis/plan:legion_plan",
-        "//src:game_state",
-        "//src:map_force",
-        "//src/character",
-        "//src/character:character_stats",
-        "//src/character:consumables",
-        "//src/character:exp_table",
-        "//src/character:job_branch",
-        "//src/character:stat_preset",
-        "//src/character/account:guild",
-        "//src/character/account:legion",
-        "//src/character/account:link",
-        "//src/character/account:noblesse_plan",
-        "//src/character/matrix:hexa_matrix",
-        "//src/combat:constants",
-        "//src/combat:damage",
-        "//src/combat:encounter",
-        "//src/combat:measure",
-        "//src/item:equip_instance",
-        "//src/protos:boss_proto_cc",
-        "//src/protos:character_proto_cc",
-        "//src/protos:equip_proto_cc",
-        "//src/protos:skill_proto_cc",
-        "@abseil-cpp//absl/log",
-        "@abseil-cpp//absl/strings",
-        "@abseil-cpp//absl/strings:str_format",
-    ],
-)
-
-cc_test(
-    name = "power_ablation_test",
-    size = "small",
-    srcs = ["power_ablation_test.cc"],
-    deps = [
-        ":power_ablation",
-        ":sim_world",
-        "//src/character:character_stats",
-        "//src/character/account:legion",
-        "//src/combat:damage",
-        "//src/item:equip_instance",
-        "//src/protos:character_proto_cc",
-        "//src/protos:equip_proto_cc",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_library(
     name = "run_stats",
     srcs = ["run_stats.cc"],
     hdrs = ["run_stats.h"],
@@ -498,30 +406,6 @@ cc_test(
     srcs = ["run_stats_test.cc"],
     deps = [
         ":run_stats",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_library(
-    name = "econ_config",
-    srcs = ["econ_config.cc"],
-    hdrs = ["econ_config.h"],
-    deps = [
-        "//src/protos:boss_proto_cc",
-        "//src/protos:item_proto_cc",
-        "//src/protos:mob_proto_cc",
-        "@abseil-cpp//absl/strings",
-    ],
-)
-
-cc_test(
-    name = "econ_config_test",
-    size = "small",
-    srcs = ["econ_config_test.cc"],
-    deps = [
-        ":econ_config",
-        "//src/protos:boss_proto_cc",
-        "//src/protos:item_proto_cc",
         "@googletest//:gtest_main",
     ],
 )

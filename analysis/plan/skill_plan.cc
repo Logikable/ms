@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "analysis/exact.h"
-#include "analysis/policy_config.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -243,7 +242,7 @@ constexpr double kMatrixSolErda = 1672.0;
 
 double HexaCost(const HexaPrice& price,
                 const CharacterInstance* character = nullptr) {
-  if (Policy().hexa_ia_legion && character != nullptr &&
+  if (character != nullptr &&
       character->sol_erda_energy() >= price.energy * 2 &&
       character->sol_erda_energy() >= 3 * kEnergyPerSolErda) {
     return static_cast<double>(price.fragments);
@@ -311,7 +310,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
   const int room = MaxHexaNodeLevel(offer->skill->hexa_node()) -
                    character.skill_level(*offer->skill);
   const int affordable = character.LevelsAffordable(*offer->skill);
-  if (Policy().hexa_ia_legion && room > 0 && affordable == 0 &&
+  if (room > 0 && affordable == 0 &&
       character.MeetsSkillRequirement(*offer->skill)) {
     const HexaPrice next_price = character.HexaNodePriceFor(*offer->skill, 1);
     if (next_price.fragments <= character.sol_erda_fragments() + 600 &&
@@ -779,9 +778,6 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
     return;
   }
   const SkillRate& srate = stat_rate != nullptr ? *stat_rate : rate;
-  if (!Policy().hexa_ia_legion) {
-    SpendHexaStats(state, srate);
-  }
   std::vector<Offer> offers;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
     // Unreachable nodes too: a purchase can meet another's requirement. One
@@ -789,21 +785,6 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
     if (entry.second.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
       offers.push_back({&entry.second});
     }
-  }
-  if (!Policy().hexa_ia_legion) {
-    SpendGreedily(
-        state, rate, offers,
-        [&rate](GameState& inner, double held, Offer* offer) {
-          PriceHexaNode(inner, held, rate, offer);
-        },
-        [bought](GameState& inner, const Offer& offer) {
-          inner.character.LearnSkill(*offer.skill, offer.levels);
-          if (bought != nullptr) {
-            bought->push_back({offer.skill, offer.levels, offer.rate});
-          }
-        },
-        memo);
-    return;
   }
   const double stat_roi = EstimateHexaStatRoi(state, srate);
   const bool saving_skill = SpendGreedily(

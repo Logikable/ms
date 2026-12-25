@@ -1194,7 +1194,7 @@ Potential MaxPotentialFor(EquipSlot slot, const MaxGear& gear,
     return potential;
   }
   potential.set_rank(recipe.rank);
-  const bool weaponry = IsWeaponryGroup(group);
+  const bool weaponry = group == PotentialGroup::kWeaponry;
   for (int i = 0; i < kPotentialLines; ++i) {
     const PotentialRank rank =
         i < recipe.prime ? recipe.rank : PreviousPotentialRank(recipe.rank);

@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-#include "analysis/policy_config.h"
 #include "src/combat/boss/liberation.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
@@ -129,7 +128,7 @@ TEST(FightLiberationTest, ALossEndsTheRunAndCountsWhatWasLeft) {
   EXPECT_LT(outcome.left, 3.0 / kLiberationMissionCount);
 }
 
-TEST(AimedFightTest, PolicyBossTrackingTargetsNextUnclearedProgressionBoss) {
+TEST(AimedFightTest, TargetsNextUnclearedProgressionBoss) {
   std::unique_ptr<GameState> state = WallState();
   state->mobs["mid"] = MakeMob("Mid", 100'000'000LL);
   state->mobs["hard"] = MakeMob("Hard", 10'000'000'000'000LL);
@@ -151,17 +150,12 @@ TEST(AimedFightTest, PolicyBossTrackingTargetsNextUnclearedProgressionBoss) {
   state->bosses["boss_a"] = easy_hard;
 
   std::pair<std::string, int> fight;
-  {
-    PolicyConfig cfg;
-    cfg.boss_tracking = true;
-    ScopedPolicy scoped(cfg);
-    ASSERT_TRUE(AimedFight(*state, &fight));
-    EXPECT_EQ(fight.second, 0);  // Easy (lowest HP uncleared)
-    // Clearing Normal also counts Easy as cleared; next target is Hard.
-    state->character.RecordBossClear("boss_a", "Normal", 1000);
-    ASSERT_TRUE(AimedFight(*state, &fight));
-    EXPECT_EQ(fight.second, 2);  // Hard
-  }
+  ASSERT_TRUE(AimedFight(*state, &fight));
+  EXPECT_EQ(fight.second, 0);  // Easy (lowest HP uncleared)
+  // Clearing Normal also counts Easy as cleared; next target is Hard.
+  state->character.RecordBossClear("boss_a", "Normal", 1000);
+  ASSERT_TRUE(AimedFight(*state, &fight));
+  EXPECT_EQ(fight.second, 2);  // Hard
 }
 
 }  // namespace

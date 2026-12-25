@@ -8,7 +8,6 @@
 #include <string>
 #include <utility>
 
-#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/progression.h"
 #include "src/game_state.h"
@@ -526,14 +525,6 @@ TEST(OutfitTest, FixAccessoryOverwritePreservesDropBisEmblemAndMedal) {
   ASSERT_NE(owner->character.WornAt(kBossGear, EQUIP_SLOT_MEDAL), nullptr);
   EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_MEDAL)->name(),
             "Immortal Legacy");
-
-  // Turning the flag off reproduces the pre-fix overwrite bug.
-  PolicyConfig off;
-  off.fix_accessory_overwrite = false;
-  ScopedPolicy scoped(off);
-  Outfit(*owner, /*budget=*/true, EQUIP_TYPE_ONE_HANDED_SWORD);
-  EXPECT_EQ(owner->character.WornAt(kBossGear, EQUIP_SLOT_EMBLEM)->name(),
-            "Gold Maple Leaf Emblem");
 }
 
 TEST(ArcaneSymbolUnlockTest,
@@ -590,10 +581,7 @@ TEST(ArcaneSymbolUnlockTest,
   EXPECT_TRUE(MissingArcaneSymbolSlots(*owner).empty());
 }
 
-TEST(WearBestFromBagTest, PolicySmartEquipReplacesWeakestRingNotFirstSlot) {
-  PolicyConfig cfg;
-  cfg.smart_equip = true;
-  ScopedPolicy scoped(cfg);
+TEST(WearBestFromBagTest, ReplacesWeakestRingNotFirstSlot) {
   std::mt19937 rng(1);
   Character proto;
   proto.set_level(260);
@@ -630,11 +618,7 @@ TEST(WearBestFromBagTest, PolicySmartEquipReplacesWeakestRingNotFirstSlot) {
             "Kanna's Treasure");
 }
 
-TEST(OutfitTest,
-     PolicySmartEquipWaitsForSparesBeforeReplacingHighStarBossGear) {
-  PolicyConfig cfg;
-  cfg.smart_equip = true;
-  ScopedPolicy scoped(cfg);
+TEST(OutfitTest, WaitsForSparesBeforeReplacingHighStarBossGear) {
   EquipPrototype arcane = Accessory("Arcane Umbra Cape", 200, EQUIP_SLOT_CAPE);
   EquipPrototype eternal = Accessory("Eternal Cape", 250, EQUIP_SLOT_CAPE);
   TokenPrice* tp = eternal.add_token_prices();
@@ -669,8 +653,7 @@ TEST(OutfitTest,
             "Eternal Cape");
 }
 
-TEST(OpenBoxesTest,
-     PolicySafeStarsOpensMultiSlotPickBoxAndLifeRingBoxForGrindstone) {
+TEST(OpenBoxesTest, OpensMultiSlotPickBoxAndLifeRingBoxForGrindstone) {
   EquipPrototype hat = Accessory("Eternal Knight Helm", 250, EQUIP_SLOT_HAT);
   EquipPrototype top = Accessory("Eternal Knight Armor", 250, EQUIP_SLOT_TOP);
   EquipPrototype mitra_str =

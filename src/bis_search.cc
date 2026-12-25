@@ -77,7 +77,7 @@ Potential DefaultPotential(EquipSlot slot, StatField primary,
   if (group == PotentialGroup::kNone) {
     return potential;
   }
-  const PotentialLineType type = IsWeaponryGroup(group)
+  const PotentialLineType type = group == PotentialGroup::kWeaponry
                                      ? AttackPctLine(primary)
                                      : StatPctLine(primary, track);
   potential.set_rank(POTENTIAL_RANK_LEGENDARY);

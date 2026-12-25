@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include "analysis/policy_config.h"
 #include "gtest/gtest.h"
 #include "src/character/account/legion.h"
 #include "src/character/character_stats.h"
@@ -81,10 +80,7 @@ TEST(LegionPlanTest, AShortPurseGoesToTheBest) {
   EXPECT_EQ(PointsIn(state.character, StatPreset::kFirst, LEGION_STAT_LUK), 0);
 }
 
-TEST(LegionPlanTest, PolicyHexaIaLegionCapsCritRateAtCritCap) {
-  PolicyConfig cfg;
-  cfg.hexa_ia_legion = true;
-  ScopedPolicy scoped(cfg);
+TEST(LegionPlanTest, CapsCritRateAtCritCap) {
   GameState state({}, {}, {}, {}, {});
   Account(state, 50);
   LegionWorth worth;

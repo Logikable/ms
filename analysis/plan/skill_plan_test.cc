@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-#include "analysis/policy_config.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -220,10 +219,7 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
   }
 }
 
-TEST(SpendHexaMatrixTest, PolicyHexaIaLegionSavesForHigherRoiSkillOverJunk) {
-  PolicyConfig cfg;
-  cfg.hexa_ia_legion = true;
-  ScopedPolicy scoped(cfg);
+TEST(SpendHexaMatrixTest, SavesForHigherRoiSkillOverJunk) {
   Skill cheap = MasteryNode("cheap");
   Skill big = MasteryNode("big");
   big.set_hexa_node(HEXA_NODE_KIND_ENHANCEMENT);

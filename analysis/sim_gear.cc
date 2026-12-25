@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include "analysis/policy_config.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
 #include "src/combat/encounter.h"
@@ -514,7 +513,7 @@ void WearBestOfFamily(CharacterInstance& character, EquipSlot family,
   }
 }
 
-// Whether `proto` is ready to replace `worn` under --policy_smart_equip:
+// Whether `proto` is ready to replace `worn`:
 // never swap off a starred piece for an unscrollable piece (e.g. Lv250 Gloves
 // while SpellTraceCost==0), and never rip off a >=17* boss piece for a 0-spare
 // token-bought piece (require >=3 copies total: 1 worn + >=2 spares so it can
@@ -574,93 +573,23 @@ bool ReadyToReplaceStarred(const GameState& state, const EquipInstance* worn,
 void BuyAccessories(GameState& state, bool budget) {
   std::map<EquipSlot, std::vector<const EquipPrototype*>> by_family;
   std::vector<std::string> shelf = EquipShelf(state);
-  if (Policy().fix_bag_overflow) {
-    int pet_slots_needed = 0;
-    for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
-      if (state.character.WornAt(kFarmGear, pet_slot) == nullptr) {
-        ++pet_slots_needed;
-      }
-    }
-    if (pet_slots_needed > 0) {
-      for (const std::string& pet : ShopPetStock(state.equips)) {
-        const EquipPrototype& proto = state.equips.at(pet);
-        if (state.character.IsWearing(proto.name())) {
-          continue;
-        }
-        shelf.push_back(pet);
-        if (--pet_slots_needed <= 0) {
-          break;
-        }
-      }
-    }
-  } else {
-    for (const std::string& pet : ShopPetStock(state.equips)) {
-      shelf.push_back(pet);
+  int pet_slots_needed = 0;
+  for (EquipSlot pet_slot : SlotFamily(EQUIP_SLOT_PET)) {
+    if (state.character.WornAt(kFarmGear, pet_slot) == nullptr) {
+      ++pet_slots_needed;
     }
   }
-  if (Policy().fix_accessory_overwrite) {
-    for (const std::string& key : shelf) {
-      const EquipPrototype& proto = state.equips.at(key);
-      if (proto.equip_slot() == EQUIP_SLOT_SECONDARY ||
-          !state.character.MeetsLevel(proto) ||
-          !state.character.MeetsJob(proto)) {
+  if (pet_slots_needed > 0) {
+    for (const std::string& pet : ShopPetStock(state.equips)) {
+      const EquipPrototype& proto = state.equips.at(pet);
+      if (state.character.IsWearing(proto.name())) {
         continue;
       }
-      by_family[BaseSlot(proto.equip_slot())].push_back(&proto);
-    }
-    for (std::pair<const EquipSlot, std::vector<const EquipPrototype*>>& entry :
-         by_family) {
-      std::vector<const EquipPrototype*>& candidates = entry.second;
-      std::sort(candidates.begin(), candidates.end(),
-                [](const EquipPrototype* a, const EquipPrototype* b) {
-                  if (a->required_level() != b->required_level()) {
-                    return a->required_level() > b->required_level();
-                  }
-                  return a->name() < b->name();
-                });
-      const std::vector<EquipSlot> slots = SlotFamily(entry.first);
-      for (const EquipPrototype* proto : candidates) {
-        if (state.character.IsWearing(proto->name())) {
-          continue;
-        }
-        EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
-        int weakest_level = std::numeric_limits<int>::max();
-        for (EquipSlot s : slots) {
-          const EquipInstance* farm = state.character.WornAt(kFarmGear, s);
-          const EquipInstance* boss = state.character.WornAt(kBossGear, s);
-          if (farm == nullptr && boss == nullptr) {
-            target = s;
-            weakest_level = -1;
-            break;
-          }
-          if ((farm != nullptr && farm->prototype().has_equipment_skill()) ||
-              (boss != nullptr && boss->prototype().has_equipment_skill())) {
-            continue;
-          }
-          const int slot_level = std::max(
-              farm == nullptr ? 0 : farm->prototype().required_level(),
-              boss == nullptr ? 0 : boss->prototype().required_level());
-          if (slot_level < proto->required_level() &&
-              slot_level < weakest_level) {
-            target = s;
-            weakest_level = slot_level;
-          }
-        }
-        if (target == EQUIP_SLOT_UNSPECIFIED) {
-          continue;
-        }
-        if (Policy().smart_equip && budget &&
-            !ReadyToReplaceStarred(
-                state, state.character.WornAt(kBossGear, target), *proto)) {
-          continue;
-        }
-        if (budget && (!CanPayFor(state, *proto) || !BuyOne(state, *proto))) {
-          continue;
-        }
-        WearCopyInSlot(state.character, *proto, target);
+      shelf.push_back(pet);
+      if (--pet_slots_needed <= 0) {
+        break;
       }
     }
-    return;
   }
   for (const std::string& key : shelf) {
     const EquipPrototype& proto = state.equips.at(key);
@@ -669,17 +598,59 @@ void BuyAccessories(GameState& state, bool budget) {
         !state.character.MeetsJob(proto)) {
       continue;
     }
-    // A piece bought on an earlier pass stays a candidate: left out, the best
-    // of the rest would displace it, and the next pass would swap it back.
-    if (budget && !state.character.IsWearing(proto.name()) &&
-        (!CanPayFor(state, proto) || !BuyOne(state, proto))) {
-      continue;
-    }
     by_family[BaseSlot(proto.equip_slot())].push_back(&proto);
   }
   for (std::pair<const EquipSlot, std::vector<const EquipPrototype*>>& entry :
        by_family) {
-    WearBestOfFamily(state.character, entry.first, entry.second);
+    std::vector<const EquipPrototype*>& candidates = entry.second;
+    std::sort(candidates.begin(), candidates.end(),
+              [](const EquipPrototype* a, const EquipPrototype* b) {
+                if (a->required_level() != b->required_level()) {
+                  return a->required_level() > b->required_level();
+                }
+                return a->name() < b->name();
+              });
+    const std::vector<EquipSlot> slots = SlotFamily(entry.first);
+    for (const EquipPrototype* proto : candidates) {
+      if (state.character.IsWearing(proto->name())) {
+        continue;
+      }
+      EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
+      int weakest_level = std::numeric_limits<int>::max();
+      for (EquipSlot s : slots) {
+        const EquipInstance* farm = state.character.WornAt(kFarmGear, s);
+        const EquipInstance* boss = state.character.WornAt(kBossGear, s);
+        if (farm == nullptr && boss == nullptr) {
+          target = s;
+          weakest_level = -1;
+          break;
+        }
+        if ((farm != nullptr && farm->prototype().has_equipment_skill()) ||
+            (boss != nullptr && boss->prototype().has_equipment_skill())) {
+          continue;
+        }
+        const int slot_level =
+            std::max(farm == nullptr ? 0 : farm->prototype().required_level(),
+                     boss == nullptr ? 0 : boss->prototype().required_level());
+        if (slot_level < proto->required_level() &&
+            slot_level < weakest_level) {
+          target = s;
+          weakest_level = slot_level;
+        }
+      }
+      if (target == EQUIP_SLOT_UNSPECIFIED) {
+        continue;
+      }
+      if (budget &&
+          !ReadyToReplaceStarred(
+              state, state.character.WornAt(kBossGear, target), *proto)) {
+        continue;
+      }
+      if (budget && (!CanPayFor(state, *proto) || !BuyOne(state, *proto))) {
+        continue;
+      }
+      WearCopyInSlot(state.character, *proto, target);
+    }
   }
 }
 
@@ -851,58 +822,37 @@ void WearBestFromBag(CharacterInstance& character, bool empty_only) {
           WearsCopyOf(character, gear, proto)) {
         continue;
       }
-      if (Policy().smart_equip) {
-        EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
-        int weakest_level = std::numeric_limits<int>::max();
-        int weakest_stars = std::numeric_limits<int>::max();
-        for (EquipSlot slot : SlotFamily(proto.equip_slot())) {
-          const EquipInstance* worn = character.WornAt(gear, slot);
-          if (worn == nullptr) {
-            target = slot;
-            weakest_level = -1;
-            break;
-          }
-          if (worn->prototype().has_equipment_skill()) {
-            continue;
-          }
-          const int lv = worn->prototype().required_level();
-          const int st = worn->stars();
-          if (lv < weakest_level ||
-              (lv == weakest_level && st < weakest_stars)) {
-            target = slot;
-            weakest_level = lv;
-            weakest_stars = st;
-          }
-        }
-        if (target == EQUIP_SLOT_UNSPECIFIED) {
-          continue;
-        }
-        if (empty_only && weakest_level >= 0) {
-          continue;
-        }
-        if (weakest_level >= 0 && proto.required_level() <= weakest_level) {
-          continue;
-        }
-        if (character.Equip(i, gear, target)) {
-          moved = true;
+      EquipSlot target = EQUIP_SLOT_UNSPECIFIED;
+      int weakest_level = std::numeric_limits<int>::max();
+      int weakest_stars = std::numeric_limits<int>::max();
+      for (EquipSlot slot : SlotFamily(proto.equip_slot())) {
+        const EquipInstance* worn = character.WornAt(gear, slot);
+        if (worn == nullptr) {
+          target = slot;
+          weakest_level = -1;
           break;
         }
+        if (worn->prototype().has_equipment_skill()) {
+          continue;
+        }
+        const int lv = worn->prototype().required_level();
+        const int st = worn->stars();
+        if (lv < weakest_level || (lv == weakest_level && st < weakest_stars)) {
+          target = slot;
+          weakest_level = lv;
+          weakest_stars = st;
+        }
+      }
+      if (target == EQUIP_SLOT_UNSPECIFIED) {
         continue;
       }
-      WornGear::const_iterator worn =
-          character.equipped(gear).find(proto.equip_slot());
-      if (worn != character.equipped(gear).end() &&
-          worn->second->prototype().required_level() >=
-              proto.required_level()) {
+      if (empty_only && weakest_level >= 0) {
         continue;
       }
-      const EquipInstance* displaced =
-          character.WornAt(gear, character.SlotToFill(proto, gear));
-      if (displaced != nullptr &&
-          displaced->prototype().has_equipment_skill()) {
+      if (weakest_level >= 0 && proto.required_level() <= weakest_level) {
         continue;
       }
-      if (character.Equip(i, gear)) {
+      if (character.Equip(i, gear, target)) {
         moved = true;
         break;
       }
@@ -1051,7 +1001,7 @@ const EquipPrototype* BoxPick(const GameState& state,
   }
   const EquipPrototype* best = nullptr;
   bool single_slot = box.has_pick_box();
-  if (Policy().safe_stars && single_slot && !offered.empty()) {
+  if (single_slot && !offered.empty()) {
     const EquipSlot first_slot = offered.front()->equip_slot();
     for (const EquipPrototype* piece : offered) {
       if (piece->equip_slot() != first_slot) {
@@ -1086,8 +1036,7 @@ const EquipPrototype* BoxPick(const GameState& state,
          worn->prototype().equip_type() != piece->equip_type())) {
       continue;
     }
-    if (Policy().smart_equip &&
-        !ReadyToReplaceStarred(
+    if (!ReadyToReplaceStarred(
             state, character.WornAt(kBossGear, piece->equip_slot()), *piece)) {
       continue;
     }
@@ -1200,8 +1149,7 @@ int OpenBoxes(GameState& state) {
         if (!skill.empty() &&
             state.character.OpenRingBox(box, skill, state.equips) != nullptr) {
           again = true;
-        } else if (Policy().safe_stars && skill.empty() &&
-                   !box.ring_box().items().empty()) {
+        } else if (skill.empty() && !box.ring_box().items().empty()) {
           // Once every skill ring from the box is already at top level, extract
           // Grindstones of Life (or other polishing items) to upgrade Lv4->Lv5.
           for (const std::string& item_key : box.ring_box().items()) {
@@ -1345,13 +1293,11 @@ void WearSkillRings(GameState& state,
     return;
   }
   std::string key = std::to_string(held);
-  if (Policy().smart_equip) {
-    key += ":" + std::to_string(character.proto().job_stage());
-  }
+  key += ":" + std::to_string(character.proto().job_stage());
   for (EquipSlot slot : SlotFamily(EQUIP_SLOT_RING)) {
     const EquipInstance* ring = character.WornAt(gear, slot);
     key += "," + (ring == nullptr ? std::string() : ring->name());
-    if (Policy().smart_equip && ring != nullptr) {
+    if (ring != nullptr) {
       key += "*" + std::to_string(ring->stars());
     }
   }

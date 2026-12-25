@@ -5,7 +5,6 @@
 
 #include "absl/types/span.h"
 #include "analysis/meso_rate.h"
-#include "analysis/policy_config.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
 #include "src/character/consumables.h"
@@ -88,10 +87,7 @@ bool RaisesTheStage(GameState& state) {
                             kGreenPotionAttackSpeed) >
            AttackSpeedStage(base, derived.attack_speed_bonus, 0);
   };
-  if (Policy().boss_tracking) {
-    return helps(Activity::kFarming) || helps(Activity::kBossing);
-  }
-  return helps(Activity::kFarming);
+  return helps(Activity::kFarming) || helps(Activity::kBossing);
 }
 
 // Switches `type` to `on`. Does nothing if it's already there.

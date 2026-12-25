@@ -141,7 +141,6 @@ cc_library(
         ":encounter",
         ":fight",
         ":loot",
-        "//src:fidelity_config",
         "//src:game_state",
         "//src/character",
         "//src/character:consumables",

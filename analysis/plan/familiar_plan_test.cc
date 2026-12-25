@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-#include "analysis/policy_config.h"
 #include "gtest/gtest.h"
 #include "src/character/account/familiar.h"
 #include "src/character/character_stats.h"
@@ -159,10 +158,6 @@ TEST(SpendFamiliarsTest,
   }
   state.character.set_familiars(book);
   state.character.AddMeso(20 * kFamiliarCubeMeso);
-
-  PolicyConfig cfg;
-  cfg.familiar_guard = true;
-  ScopedPolicy scoped(cfg);
 
   // Zero power_per_meso must not burn cubes chasing an infinite-cost reserve.
   FamiliarPrices zero_price;

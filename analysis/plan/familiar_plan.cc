@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "analysis/policy_config.h"
 #include "src/character/account/familiar.h"
 #include "src/character/stat_preset.h"
 #include "src/game_state.h"
@@ -30,7 +29,6 @@ struct RankWorths {
 
 // Rolls sampled to value a Legendary familiar. Few price a run short of what it
 // takes, as they once did cube runs (see kCubeSamples).
-constexpr int kRollSamples = 64;
 
 // Cubes one look may buy on one familiar, so a rule that never stops can't
 // hang a run.
@@ -190,36 +188,6 @@ double CubePrice(const FamiliarPrices& prices) {
   return prices.power_per_meso * static_cast<double>(kFamiliarCubeMeso);
 }
 
-// Fresh Legendary rolls on `name`, kRollSamples of them, each measured with
-// both lines in place over the familiar with none. Measured together, as the
-// held lines are, so two boss lines past the cap count once on both sides of
-// the rule.
-std::vector<double> SampledRolls(GameState& state, const FamiliarBook& book,
-                                 const std::string& name,
-                                 const std::function<double(GameState&)>& power,
-                                 const FamiliarPrices& prices) {
-  FamiliarBook probe = book;
-  Familiar& familiar = EntryFor(probe, name);
-  familiar.set_level(kFamiliarMaxLevel);
-  familiar.clear_lines();
-  const double without = PowerWith(state, probe, power);
-  const bool drop_counts = DropCounts(book, name);
-  std::vector<double> worths;
-  for (int i = 0; i < kRollSamples; ++i) {
-    familiar.clear_lines();
-    for (FamiliarLine& line :
-         RollFamiliarLines(POTENTIAL_RANK_LEGENDARY, state.rng)) {
-      *familiar.add_lines() = std::move(line);
-    }
-    double worth = PowerWith(state, probe, power) - without;
-    if (drop_counts && HoldsDrop(familiar)) {
-      worth += prices.drop_line_power;
-    }
-    worths.push_back(worth);
-  }
-  return worths;
-}
-
 struct RollDist {
   std::vector<double> values;
   std::vector<double> odds;
@@ -302,31 +270,6 @@ double StoppingChance(const RollDist& dist, double reserve) {
   return p;
 }
 
-double CubeReserve(const std::vector<double>& rolls,
-                   const FamiliarPrices& prices) {
-  const std::vector<double> odds(rolls.size(),
-                                 1.0 / static_cast<double>(rolls.size()));
-  return FamiliarReserve(rolls, odds, CubePrice(prices));
-}
-
-// Fresh Legendary rolls on the drop familiar, each worth the drop line or
-// nothing.
-std::vector<double> DropRolls(GameState& state, const FamiliarBook& book,
-                              const FamiliarPrices& prices) {
-  const bool counts = DropCounts(book, DropFamiliar());
-  std::vector<double> worths;
-  for (int i = 0; i < kRollSamples; ++i) {
-    Familiar rolled;
-    for (FamiliarLine& line :
-         RollFamiliarLines(POTENTIAL_RANK_LEGENDARY, state.rng)) {
-      *rolled.add_lines() = std::move(line);
-    }
-    worths.push_back(counts && HoldsDrop(rolled) ? prices.drop_line_power
-                                                 : 0.0);
-  }
-  return worths;
-}
-
 // What the drop familiar holds now: the line, if it counts.
 double DropHeld(const FamiliarBook& book, const FamiliarPrices& prices) {
   const Familiar* familiar = FindFamiliar(book, DropFamiliar());
@@ -351,23 +294,13 @@ double DropRate(GameState& state, const FamiliarBook& book,
   for (int next = level + 1; next <= kFamiliarMaxLevel; ++next) {
     run_cost += FamiliarLevelCost(next);
   }
-  if (Policy().familiar_guard) {
-    const RollDist dist = ExactDropRolls(book, prices);
-    const double reserve =
-        FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
-    double expected = 0.0;
-    for (std::size_t i = 0; i < dist.values.size(); ++i) {
-      expected += dist.odds[i] * std::max(dist.values[i], reserve);
-    }
-    return (expected - DropHeld(book, prices)) / static_cast<double>(run_cost);
-  }
-  const std::vector<double> rolls = DropRolls(state, book, prices);
-  const double reserve = CubeReserve(rolls, prices);
+  const RollDist dist = ExactDropRolls(book, prices);
+  const double reserve =
+      FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
   double expected = 0.0;
-  for (double roll : rolls) {
-    expected += std::max(roll, reserve);
+  for (std::size_t i = 0; i < dist.values.size(); ++i) {
+    expected += dist.odds[i] * std::max(dist.values[i], reserve);
   }
-  expected /= static_cast<double>(rolls.size());
   return (expected - DropHeld(book, prices)) / static_cast<double>(run_cost);
 }
 
@@ -381,24 +314,14 @@ double ReachedWorth(GameState& state, const FamiliarBook& book,
   if (level < kFamiliarMaxLevel) {
     return MeanRoll(WorthsAt(state, book, name, level, power, prices), level);
   }
-  if (Policy().familiar_guard) {
-    const RollDist dist = ExactMainRolls(state, book, name, power, prices);
-    const double reserve =
-        FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
-    double expected = 0.0;
-    for (std::size_t i = 0; i < dist.values.size(); ++i) {
-      expected += dist.odds[i] * std::max(dist.values[i], reserve);
-    }
-    return expected;
-  }
-  const std::vector<double> rolls =
-      SampledRolls(state, book, name, power, prices);
-  const double reserve = CubeReserve(rolls, prices);
+  const RollDist dist = ExactMainRolls(state, book, name, power, prices);
+  const double reserve =
+      FamiliarReserve(dist.values, dist.odds, CubePrice(prices));
   double expected = 0.0;
-  for (double roll : rolls) {
-    expected += std::max(roll, reserve);
+  for (std::size_t i = 0; i < dist.values.size(); ++i) {
+    expected += dist.odds[i] * std::max(dist.values[i], reserve);
   }
-  return expected / static_cast<double>(rolls.size());
+  return expected;
 }
 
 double WorthOf(const RankWorths& worths, const Familiar& familiar) {
@@ -547,7 +470,7 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
                const FamiliarPrices& prices) {
   int cubes = 0;
   const double cube_price = CubePrice(prices);
-  if (Policy().familiar_guard && cube_price <= 0.0) {
+  if (cube_price <= 0.0) {
     return 0;
   }
   for (const std::string& main : Mains()) {
@@ -556,39 +479,31 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
     }
     double reserve = 0.0;
     double p_stop = 1.0;
-    if (Policy().familiar_guard) {
-      const RollDist dist = ExactMainRolls(state, state.character.familiars(),
-                                           main, power, prices);
-      reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
-      p_stop = StoppingChance(dist, reserve);
-    } else {
-      reserve = CubeReserve(
-          SampledRolls(state, state.character.familiars(), main, power, prices),
-          prices);
-    }
+    const RollDist dist =
+        ExactMainRolls(state, state.character.familiars(), main, power, prices);
+    reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
+    p_stop = StoppingChance(dist, reserve);
     // The held lines are measured together rather than summed, so two boss
     // lines past the cap count once.
     FamiliarBook bare = state.character.familiars();
     EntryFor(bare, main).clear_lines();
     const double without = PowerWith(state, bare, power);
-    if (Policy().familiar_guard) {
-      const FamiliarBook& book0 = state.character.familiars();
-      double held0 = PowerWith(state, book0, power) - without;
-      if (DropCounts(book0, main) && HoldsDrop(*FindFamiliar(book0, main))) {
-        held0 += prices.drop_line_power;
-      }
-      if (held0 >= reserve) {
+    const FamiliarBook& book0 = state.character.familiars();
+    double held0 = PowerWith(state, book0, power) - without;
+    if (DropCounts(book0, main) && HoldsDrop(*FindFamiliar(book0, main))) {
+      held0 += prices.drop_line_power;
+    }
+    if (held0 >= reserve) {
+      continue;
+    }
+    if (held0 > 0.0) {
+      if (p_stop <= 0.0) {
         continue;
       }
-      if (held0 > 0.0) {
-        if (p_stop <= 0.0) {
-          continue;
-        }
-        const int64_t need =
-            static_cast<int64_t>(std::ceil(1.5 / p_stop)) * kFamiliarCubeMeso;
-        if (state.character.meso() - prices.meso_reserve < need) {
-          continue;
-        }
+      const int64_t need =
+          static_cast<int64_t>(std::ceil(1.5 / p_stop)) * kFamiliarCubeMeso;
+      if (state.character.meso() - prices.meso_reserve < need) {
+        continue;
       }
     }
     for (int rolled = 0; rolled < kMaxCubesPerLook; ++rolled) {
@@ -608,13 +523,8 @@ int SpendCubes(GameState& state, const std::function<double(GameState&)>& power,
   if (FamiliarLevel(state.character.familiars(), DropFamiliar()) ==
       kFamiliarMaxLevel) {
     double reserve = 0.0;
-    if (Policy().familiar_guard) {
-      const RollDist dist = ExactDropRolls(state.character.familiars(), prices);
-      reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
-    } else {
-      reserve = CubeReserve(
-          DropRolls(state, state.character.familiars(), prices), prices);
-    }
+    const RollDist dist = ExactDropRolls(state.character.familiars(), prices);
+    reserve = FamiliarReserve(dist.values, dist.odds, cube_price);
     for (int rolled = 0; rolled < kMaxCubesPerLook; ++rolled) {
       if (DropHeld(state.character.familiars(), prices) >= reserve ||
           state.character.meso() - kFamiliarCubeMeso < prices.meso_reserve ||

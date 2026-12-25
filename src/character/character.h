@@ -45,43 +45,6 @@
 
 namespace ms {
 
-struct PowerBonus {
-  std::array<int, 4> flat_stat{};
-  std::array<int, 4> final_stat{};
-  int attack = 0;
-  double all_stat_pct = 0.0;
-  double attack_pct = 0.0;
-  double damage_pct = 0.0;
-  double boss_pct = 0.0;
-  double normal_pct = 0.0;
-  double crit_rate = 0.0;
-  double crit_dmg = 0.0;
-  double ied = 0.0;
-  double final_dmg_pct = 0.0;
-  double buff_duration_pct = 0.0;
-  bool exclude_vip = false;
-
-  bool operator==(const PowerBonus& o) const {
-    return flat_stat == o.flat_stat && final_stat == o.final_stat &&
-           attack == o.attack && all_stat_pct == o.all_stat_pct &&
-           attack_pct == o.attack_pct && damage_pct == o.damage_pct &&
-           boss_pct == o.boss_pct && normal_pct == o.normal_pct &&
-           crit_rate == o.crit_rate && crit_dmg == o.crit_dmg && ied == o.ied &&
-           final_dmg_pct == o.final_dmg_pct &&
-           buff_duration_pct == o.buff_duration_pct &&
-           exclude_vip == o.exclude_vip;
-  }
-
-  bool empty() const {
-    return flat_stat == std::array<int, 4>{} &&
-           final_stat == std::array<int, 4>{} && attack == 0 &&
-           all_stat_pct == 0.0 && attack_pct == 0.0 && damage_pct == 0.0 &&
-           boss_pct == 0.0 && normal_pct == 0.0 && crit_rate == 0.0 &&
-           crit_dmg == 0.0 && ied == 0.0 && final_dmg_pct == 0.0 &&
-           buff_duration_pct == 0.0 && !exclude_vip;
-  }
-};
-
 // The gear one preset wears: its own item in a slot where it has one, and the
 // first preset's item everywhere else. It points into the character's worn
 // items, so it is only valid until something is equipped or taken off.
@@ -638,21 +601,6 @@ class CharacterInstance {
   const std::vector<LegionMember>& legion_roster() const {
     return legion_roster_;
   }
-  void set_power_bonus(const PowerBonus& always, const PowerBonus& boss,
-                       const PowerBonus& consumables = PowerBonus{}) {
-    always_power_bonus_ = always;
-    boss_power_bonus_ = boss;
-    consumables_power_bonus_ = consumables;
-  }
-  const PowerBonus& always_power_bonus() const {
-    return always_power_bonus_;
-  }
-  const PowerBonus& boss_power_bonus() const {
-    return boss_power_bonus_;
-  }
-  const PowerBonus& consumables_power_bonus() const {
-    return consumables_power_bonus_;
-  }
   bool legion_unlocked() const {
     return account_max_level() >= kLegionLevel;
   }
@@ -1125,9 +1073,6 @@ class CharacterInstance {
   // Copies of the account's Legion; see legion().
   Legion legion_;
   std::vector<LegionMember> legion_roster_;
-  PowerBonus always_power_bonus_;
-  PowerBonus boss_power_bonus_;
-  PowerBonus consumables_power_bonus_;
 
   // The level of a skill nobody buys: the account's highest level divided by
   // the levels each skill level costs, capped. See

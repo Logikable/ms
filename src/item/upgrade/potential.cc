@@ -8,7 +8,6 @@
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/types/span.h"
-#include "src/fidelity_config.h"
 #include "src/protos/equip.pb.h"
 
 namespace ms {
@@ -257,7 +256,6 @@ int RankIndex(PotentialRank rank) {
 int GroupBitOf(PotentialGroup group) {
   switch (group) {
     case PotentialGroup::kWeaponry:
-    case PotentialGroup::kEmblem:
       return kWeaponryBit;
     case PotentialGroup::kHat:
       return kHatBit;
@@ -309,10 +307,8 @@ PotentialGroup PotentialGroupOf(EquipSlot slot) {
   switch (slot) {
     case EQUIP_SLOT_PRIMARY_WEAPON:
     case EQUIP_SLOT_SECONDARY:
-      return PotentialGroup::kWeaponry;
     case EQUIP_SLOT_EMBLEM:
-      return GetFidelityConfig().emblem_no_boss ? PotentialGroup::kEmblem
-                                                : PotentialGroup::kWeaponry;
+      return PotentialGroup::kWeaponry;
     case EQUIP_SLOT_HAT:
       return PotentialGroup::kHat;
     case EQUIP_SLOT_GLOVES:
@@ -500,13 +496,6 @@ std::vector<PotentialLineType> PotentialPool(PotentialTrack track,
         rank > spec.max_rank) {
       continue;
     }
-    if (group == PotentialGroup::kEmblem &&
-        (spec.type == POTENTIAL_LINE_TYPE_BOSS_DAMAGE_30 ||
-         spec.type == POTENTIAL_LINE_TYPE_BOSS_DAMAGE_35 ||
-         spec.type == POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40 ||
-         spec.type == POTENTIAL_LINE_TYPE_BONUS_BOSS_DAMAGE)) {
-      continue;
-    }
     pool.push_back(spec.type);
   }
   return pool;
@@ -519,7 +508,7 @@ const std::vector<PotentialLineType>& CachedPool(PotentialTrack track,
                                                  PotentialGroup group,
                                                  PotentialRank rank) {
   constexpr int kTracks = 2;
-  constexpr int kGroups = static_cast<int>(PotentialGroup::kEmblem) + 1;
+  constexpr int kGroups = static_cast<int>(PotentialGroup::kAccessory) + 1;
   using Table = std::array<std::array<std::array<std::vector<PotentialLineType>,
                                                  PotentialRank_ARRAYSIZE>,
                                       kGroups>,

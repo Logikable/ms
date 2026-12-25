@@ -8,7 +8,6 @@
 
 #include "absl/strings/str_cat.h"
 #include "analysis/exact.h"
-#include "analysis/policy_config.h"
 #include "analysis/sim_boss.h"
 #include "src/character/character_stats.h"
 #include "src/character/progression.h"
@@ -140,7 +139,7 @@ std::vector<Strand> StrandsFor(const GameState& state, const Mob& target,
   const Character& proto = state.character.proto();
   Fight aimed_fight;
   const Activity activity =
-      (Policy().boss_tracking && AimOrDefault(state, aim, &aimed_fight) &&
+      (AimOrDefault(state, aim, &aimed_fight) &&
        state.bosses.find(aimed_fight.first) != state.bosses.end())
           ? Activity::kBossing
           : Activity::kFarming;

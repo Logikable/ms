@@ -17,7 +17,6 @@
 #include "src/combat/encounter.h"
 #include "src/combat/fight.h"
 #include "src/combat/loot.h"
-#include "src/fidelity_config.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/protos/equip.pb.h"
@@ -95,13 +94,7 @@ RewardTally AwardCombatRewards(GameState& state, const CombatParams& params,
     // Bosses pay EXP and meso once per clear, from their own table, so a boss
     // kill here pays neither.
     if (!mob.boss()) {
-      if (GetFidelityConfig().exp_level_mult) {
-        const double exp_mult =
-            ExpLevelMultiplier(params.player_level - mob.level());
-        exp_gained += static_cast<int64_t>(kills[i] * mob.exp() * exp_mult);
-      } else {
-        exp_gained += kills[i] * mob.exp();
-      }
+      exp_gained += kills[i] * mob.exp();
       tally.familiar_exp += character.AddFamiliarExp(kills[i]);
       // Applying the meso bonus to the total is the same as applying it to each
       // drop.

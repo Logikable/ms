@@ -145,8 +145,6 @@ std::string GroupName(PotentialGroup group) {
   switch (group) {
     case PotentialGroup::kWeaponry:
       return "Weaponry";
-    case PotentialGroup::kEmblem:
-      return "Emblem";
     case PotentialGroup::kHat:
       return "Hat";
     case PotentialGroup::kGloves:

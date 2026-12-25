@@ -6,7 +6,6 @@
 #include <memory>
 #include <string>
 
-#include "analysis/policy_config.h"
 #include "src/character/character_stats.h"
 #include "src/character/skill_placement.h"
 #include "src/game_state.h"
@@ -232,7 +231,7 @@ TEST(HeldYardstickTest, AnAimedFightIsJudgedInsteadOfTheDefault) {
       << "a held yardstick taken before the aim must be retaken";
 }
 
-TEST(YardstickForTest, PolicyBossTrackingUsesBossingGearForStrandRate) {
+TEST(YardstickForTest, UsesBossingGearForStrandRate) {
   std::unique_ptr<GameState> state = ArmedOnAField(ATTACK_SPEED_AVERAGE, 100);
   state->character.set_autoswap_presets(true);
   state->bosses["open"] = OneBodyBoss(*state, "Open Body", 1);
@@ -241,24 +240,19 @@ TEST(YardstickForTest, PolicyBossTrackingUsesBossingGearForStrandRate) {
       Sword(ATTACK_SPEED_AVERAGE, 500, "Boss Sword")));
   ASSERT_TRUE(state->character.Equip(state->character.inventory().size() - 1,
                                      StatPreset::kSecond));
-  PolicyConfig base_cfg;
-  base_cfg.boss_tracking = false;
-  Yardstick base_yard;
-  {
-    ScopedPolicy scoped_base(base_cfg);
-    base_yard = YardstickFor(*state);
-  }
-  PolicyConfig cfg;
-  cfg.boss_tracking = true;
-  ScopedPolicy scoped(cfg);
-  Yardstick boss_yard = YardstickFor(*state);
-  ASSERT_FALSE(base_yard.strands.empty());
-  ASSERT_FALSE(boss_yard.strands.empty());
-  // Under farming gear (100 ATT), played boss damage (500 ATT) divided by
-  // farming closed-form damage artificially inflates per_second ~5x. With
-  // boss_tracking, both use the Bossing preset so per_second is realistic.
-  EXPECT_LT(boss_yard.strands.front().per_second,
-            base_yard.strands.front().per_second * 0.5);
+  const Yardstick split = YardstickFor(*state);
+  // Worn for everything, the same sword must price a swing the same way.
+  ASSERT_TRUE(
+      state->character.Unequip(EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kSecond));
+  ASSERT_TRUE(state->character.Equip(state->character.inventory().size() - 1));
+  const Yardstick shared = YardstickFor(*state);
+  ASSERT_FALSE(split.strands.empty());
+  ASSERT_FALSE(shared.strands.empty());
+  // Read under the farming gear instead, the played damage of 500 ATT over the
+  // closed form of 100 would be about five times this.
+  EXPECT_NEAR(split.strands.front().per_second,
+              shared.strands.front().per_second,
+              shared.strands.front().per_second * 0.05);
 }
 
 }  // namespace
