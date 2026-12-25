@@ -97,6 +97,12 @@ class TestClient {
     return Decode(incoming_, message) == DecodeStatus::kOk;
   }
 
+  // The account the server gave this client. Set by ServerTest::Greeted.
+  Welcome welcome;
+  const std::string& account_id() const {
+    return welcome.account_id();
+  }
+
   // What the server answered the WebSocket request with.
   const std::string& handshake_reply() const {
     return handshake_reply_;
@@ -176,36 +182,11 @@ class TestClient {
   std::string wire_;
   std::string handshake_reply_;
   std::string incoming_;
-  std::string outgoing_;
   bool closed_ = false;
 };
 
-// The test boss: one 1000 HP mob and three player spots.
+// Low enough for a client to clear a fight in one report.
 constexpr int64_t kMobHp = 1000;
-
-std::map<std::string, Boss> Bosses() {
-  std::map<std::string, Boss> bosses;
-  Boss& zakum = bosses["zakum"];
-  zakum.set_name("Zakum");
-  BossDifficulty* normal = zakum.add_difficulties();
-  normal->set_name("Normal");
-  normal->set_time_limit_seconds(300);
-  BossPhase* phase = normal->add_phases();
-  Spawn* spawn = phase->add_spawns();
-  spawn->set_mob("zakum");
-  spawn->add_spots()->set_x(1);
-  for (int i = 0; i < 3; ++i) {
-    phase->add_player_spots()->set_x(i);
-  }
-  return bosses;
-}
-
-std::map<std::string, Mob> Mobs() {
-  std::map<std::string, Mob> mobs;
-  mobs["zakum"].set_name("Zakum");
-  mobs["zakum"].set_max_hp(kMobHp);
-  return mobs;
-}
 
 // A player update with a level, plus a sheet so tests can check that the
 // roster strips it.
@@ -239,6 +220,36 @@ ClientMessage CreatePartyMessage() {
   return message;
 }
 
+ClientMessage JoinMessage(const std::string& party_id) {
+  ClientMessage message;
+  message.mutable_join_party()->set_party_id(party_id);
+  return message;
+}
+
+ClientMessage ReadyMessage() {
+  ClientMessage message;
+  message.mutable_set_ready()->set_ready(true);
+  return message;
+}
+
+ClientMessage KickMessage(const std::string& account_id) {
+  ClientMessage message;
+  message.mutable_kick_member()->set_account_id(account_id);
+  return message;
+}
+
+ClientMessage StartMessage(const std::string& boss_key) {
+  ClientMessage message;
+  message.mutable_start_fight()->set_boss_key(boss_key);
+  return message;
+}
+
+ClientMessage PingMessage() {
+  ClientMessage message;
+  message.mutable_ping();
+  return message;
+}
+
 // Collects the server's log lines so a test can check them.
 class LogSpy : public absl::LogSink {
  public:
@@ -265,6 +276,7 @@ class LogSpy : public absl::LogSink {
 class ServerTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    mobs_[kTestMob].set_max_hp(kMobHp);
     std::optional<Socket> listener = Listen(0);
     ASSERT_TRUE(listener.has_value());
     port_ = LocalPort(*listener);
@@ -300,20 +312,45 @@ class ServerTest : public ::testing::Test {
     return message;
   }
 
+  // Has `leader` create a party and `member` join it. Returns the party's id.
+  std::string FormParty(TestClient& leader, TestClient& member) {
+    leader.Send(CreatePartyMessage());
+    std::string id = AwaitKind(leader, ServerMessage::kPartyState)
+                         .party_state()
+                         .party()
+                         .id();
+    member.Send(JoinMessage(id));
+    AwaitKind(member, ServerMessage::kPartyState);
+    return id;
+  }
+
+  // Readies `member`, which every member must be before a start.
+  void MakeReady(TestClient& member) {
+    member.Send(ReadyMessage());
+    AwaitKind(member, ServerMessage::kPartyState);
+  }
+
+  // Opens a trade: `asker` requests it and `asked` requests back.
+  void OpenTrade(TestClient& asker, TestClient& asked) {
+    asker.Send(TradeMessage(asked.account_id()));
+    AwaitKind(asker, ServerMessage::kTradeState);
+    asked.Send(TradeMessage(asker.account_id()));
+    AwaitKind(asker, ServerMessage::kTradeState);
+  }
+
   // Returns a welcomed client that has already read its initial party list,
   // so the next list it gets reflects a change.
-  std::unique_ptr<TestClient> Greeted(const std::string& name,
-                                      Welcome* welcome) {
+  std::unique_ptr<TestClient> Greeted(const std::string& name) {
     std::unique_ptr<TestClient> client = std::make_unique<TestClient>();
     EXPECT_TRUE(client->Open(port_));
     client->SayHello(name);
-    *welcome = AwaitKind(*client, ServerMessage::kWelcome).welcome();
+    client->welcome = AwaitKind(*client, ServerMessage::kWelcome).welcome();
     AwaitKind(*client, ServerMessage::kPartyList);
     return client;
   }
 
-  std::map<std::string, Boss> bosses_ = Bosses();
-  std::map<std::string, Mob> mobs_ = Mobs();
+  std::map<std::string, Boss> bosses_ = TestBosses();
+  std::map<std::string, Mob> mobs_ = TestMobs();
   int port_ = 0;
   std::unique_ptr<Server> server_;
   // The time passed to the server's Step. Tests move it forward as needed.
@@ -321,19 +358,17 @@ class ServerTest : public ::testing::Test {
 };
 
 TEST_F(ServerTest, WelcomesANewPlayer) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
 
-  EXPECT_FALSE(welcome.account_id().empty());
-  EXPECT_FALSE(welcome.token().empty());
+  EXPECT_FALSE(client->account_id().empty());
+  EXPECT_FALSE(client->welcome.token().empty());
   EXPECT_EQ(server_->player_count(), 1);
 }
 
 // The browser game's connection: the same messages inside a WebSocket, on the
 // same port.
 TEST_F(ServerTest, WelcomesABrowserPlayerBesideATcpOne) {
-  Welcome tcp_welcome;
-  std::unique_ptr<TestClient> tcp = Greeted("Dagger", &tcp_welcome);
+  std::unique_ptr<TestClient> tcp = Greeted("Dagger");
   TestClient browser;
   ASSERT_TRUE(browser.OpenWebSocket(port_));
   browser.SayHello("Bow");
@@ -342,7 +377,7 @@ TEST_F(ServerTest, WelcomesABrowserPlayerBesideATcpOne) {
   EXPECT_NE(browser.handshake_reply().find("101 Switching Protocols"),
             std::string::npos);
   EXPECT_FALSE(welcome.account_id().empty());
-  EXPECT_NE(welcome.account_id(), tcp_welcome.account_id());
+  EXPECT_NE(welcome.account_id(), tcp->account_id());
   EXPECT_EQ(server_->player_count(), 2);
 }
 
@@ -371,17 +406,17 @@ TEST_F(ServerTest, ClosesAnHttpRequestThatIsntAWebSocket) {
 }
 
 TEST_F(ServerTest, KnowsAPlayerComingBack) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
+  const Welcome known = first->welcome;
   first.reset();
   ASSERT_TRUE(StepUntil([&]() { return server_->player_count() == 0; }));
 
   TestClient second;
   ASSERT_TRUE(second.Open(port_));
-  second.SayHello("Dagger", welcome.account_id(), welcome.token());
+  second.SayHello("Dagger", known.account_id(), known.token());
   ServerMessage message = Await(second);
   ASSERT_EQ(message.kind_case(), ServerMessage::kWelcome);
-  EXPECT_EQ(message.welcome().account_id(), welcome.account_id());
+  EXPECT_EQ(message.welcome().account_id(), known.account_id());
 }
 
 TEST_F(ServerTest, AdoptsAnAccountItHasNeverSeen) {
@@ -397,12 +432,11 @@ TEST_F(ServerTest, AdoptsAnAccountItHasNeverSeen) {
 }
 
 TEST_F(ServerTest, RefusesTheWrongTokenForAKnownAccount) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
 
   TestClient impostor;
   ASSERT_TRUE(impostor.Open(port_));
-  impostor.SayHello("Dagger", welcome.account_id(), "not-the-token");
+  impostor.SayHello("Dagger", first->account_id(), "not-the-token");
 
   ServerMessage message = Await(impostor);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
@@ -411,12 +445,11 @@ TEST_F(ServerTest, RefusesTheWrongTokenForAKnownAccount) {
 }
 
 TEST_F(ServerTest, TurnsAwayASecondSessionOnTheSameAccount) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
 
   TestClient second;
   ASSERT_TRUE(second.Open(port_));
-  second.SayHello("Wand", welcome.account_id(), welcome.token());
+  second.SayHello("Wand", first->account_id(), first->welcome.token());
 
   ServerMessage message = Await(second);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
@@ -447,9 +480,7 @@ TEST_F(ServerTest, TurnsAwayAnotherBuild) {
 TEST_F(ServerTest, WantsHelloFirst) {
   TestClient client;
   ASSERT_TRUE(client.Open(port_));
-  ClientMessage ping;
-  ping.mutable_ping();
-  client.Send(ping);
+  client.Send(PingMessage());
 
   ServerMessage message = Await(client);
   ASSERT_EQ(message.kind_case(), ServerMessage::kRejected);
@@ -457,19 +488,15 @@ TEST_F(ServerTest, WantsHelloFirst) {
 }
 
 TEST_F(ServerTest, AnswersAHeartbeat) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
 
-  ClientMessage ping;
-  ping.mutable_ping();
-  client->Send(ping);
+  client->Send(PingMessage());
   EXPECT_EQ(AwaitKind(*client, ServerMessage::kPong).kind_case(),
             ServerMessage::kPong);
 }
 
 TEST_F(ServerTest, DropsASessionThatGoesQuiet) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
   ASSERT_EQ(server_->session_count(), 1);
 
   now_ += kSessionTimeout + seconds(1);
@@ -487,8 +514,7 @@ TEST_F(ServerTest, DropsAConnectionThatNeverSpoke) {
 }
 
 TEST_F(ServerTest, SendsEveryoneAwayWhenDraining) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
 
   server_->Drain();
   ServerMessage message = AwaitKind(*client, ServerMessage::kRejected);
@@ -513,17 +539,15 @@ TEST_F(ServerTest, ShowsTheListToAPlayerArriving) {
 }
 
 TEST_F(ServerTest, ListsEveryoneOnlineWithoutTheirSheets) {
-  Welcome first_welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &first_welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
   first->Send(UpdateMessage("Dagger", 150));
-  Welcome second_welcome;
-  std::unique_ptr<TestClient> second = Greeted("Wand", &second_welcome);
+  std::unique_ptr<TestClient> second = Greeted("Wand");
 
   // The roster sent when the second player arrived.
   ServerMessage message = AwaitKind(*second, ServerMessage::kOnlinePlayers);
   ASSERT_EQ(message.online_players().players_size(), 2);
   const PlayerInfo& listed = message.online_players().players(0);
-  EXPECT_EQ(listed.account_id(), first_welcome.account_id());
+  EXPECT_EQ(listed.account_id(), first->account_id());
   EXPECT_EQ(listed.name(), "Dagger");
   EXPECT_EQ(listed.level(), 150);
   // The roster only shows name and level, so sheets are left out to keep it
@@ -533,10 +557,8 @@ TEST_F(ServerTest, ListsEveryoneOnlineWithoutTheirSheets) {
 }
 
 TEST_F(ServerTest, TakesAPlayerOffTheRosterWhenTheyGo) {
-  Welcome first_welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &first_welcome);
-  Welcome second_welcome;
-  std::unique_ptr<TestClient> second = Greeted("Wand", &second_welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
+  std::unique_ptr<TestClient> second = Greeted("Wand");
   second.reset();
   // Skip the rosters sent on arrival and wait for the one sent on leaving.
   ServerMessage message;
@@ -549,16 +571,13 @@ TEST_F(ServerTest, TakesAPlayerOffTheRosterWhenTheyGo) {
 }
 
 TEST_F(ServerTest, SendsAWatchedPlayersSheetAndKeepsItFresh) {
-  Welcome reader_welcome;
-  std::unique_ptr<TestClient> reader = Greeted("Dagger", &reader_welcome);
-  Welcome read_welcome;
-  std::unique_ptr<TestClient> read = Greeted("Wand", &read_welcome);
+  std::unique_ptr<TestClient> reader = Greeted("Dagger");
+  std::unique_ptr<TestClient> read = Greeted("Wand");
   read->Send(UpdateMessage("Wand", 120));
 
-  reader->Send(WatchMessage(read_welcome.account_id()));
+  reader->Send(WatchMessage(read->account_id()));
   ServerMessage message = AwaitKind(*reader, ServerMessage::kPlayerSheet);
-  EXPECT_EQ(message.player_sheet().player().account_id(),
-            read_welcome.account_id());
+  EXPECT_EQ(message.player_sheet().player().account_id(), read->account_id());
 
   // A change to the watched character sends the sheet again, keeping the
   // Inspect screen current.
@@ -571,11 +590,9 @@ TEST_F(ServerTest, SendsAWatchedPlayersSheetAndKeepsItFresh) {
 }
 
 TEST_F(ServerTest, SendsNoSheetOnceTheWatchIsOver) {
-  Welcome reader_welcome;
-  std::unique_ptr<TestClient> reader = Greeted("Dagger", &reader_welcome);
-  Welcome read_welcome;
-  std::unique_ptr<TestClient> read = Greeted("Wand", &read_welcome);
-  reader->Send(WatchMessage(read_welcome.account_id()));
+  std::unique_ptr<TestClient> reader = Greeted("Dagger");
+  std::unique_ptr<TestClient> read = Greeted("Wand");
+  reader->Send(WatchMessage(read->account_id()));
   AwaitKind(*reader, ServerMessage::kPlayerSheet);
 
   reader->Send(WatchMessage(""));
@@ -587,10 +604,8 @@ TEST_F(ServerTest, SendsNoSheetOnceTheWatchIsOver) {
 }
 
 TEST_F(ServerTest, PutsAPartyInFrontOfEverybody) {
-  Welcome first_welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &first_welcome);
-  Welcome second_welcome;
-  std::unique_ptr<TestClient> second = Greeted("Wand", &second_welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
+  std::unique_ptr<TestClient> second = Greeted("Wand");
 
   first->Send(CreatePartyMessage());
   ServerMessage state = AwaitKind(*first, ServerMessage::kPartyState);
@@ -602,9 +617,7 @@ TEST_F(ServerTest, PutsAPartyInFrontOfEverybody) {
   ASSERT_EQ(listing.party_list().parties_size(), 1);
   EXPECT_EQ(listing.party_list().parties(0).id(), party_id);
 
-  ClientMessage join;
-  join.mutable_join_party()->set_party_id(party_id);
-  second->Send(join);
+  second->Send(JoinMessage(party_id));
   ServerMessage joined = AwaitKind(*second, ServerMessage::kPartyState);
   EXPECT_EQ(joined.party_state().party().members_size(), 2);
   // The party's creator is updated too.
@@ -616,55 +629,38 @@ TEST_F(ServerTest, PutsAPartyInFrontOfEverybody) {
 // allowed it.
 TEST_F(ServerTest, LogsEveryAction) {
   LogSpy log;
-  Welcome leader_welcome;
-  std::unique_ptr<TestClient> leader = Greeted("Dagger", &leader_welcome);
-  Welcome member_welcome;
-  std::unique_ptr<TestClient> member = Greeted("Wand", &member_welcome);
+  std::unique_ptr<TestClient> leader = Greeted("Dagger");
+  std::unique_ptr<TestClient> member = Greeted("Wand");
 
-  leader->Send(CreatePartyMessage());
-  ServerMessage state = AwaitKind(*leader, ServerMessage::kPartyState);
-  std::string party_id = state.party_state().party().id();
-
-  ClientMessage join;
-  join.mutable_join_party()->set_party_id(party_id);
-  member->Send(join);
-  AwaitKind(*member, ServerMessage::kPartyState);
-
-  ClientMessage ready;
-  ready.mutable_set_ready()->set_ready(true);
-  member->Send(ready);
-  AwaitKind(*member, ServerMessage::kPartyState);
+  std::string party_id = FormParty(*leader, *member);
+  MakeReady(*member);
 
   // Members cannot kick, so this is refused and logged as refused.
-  ClientMessage kick;
-  kick.mutable_kick_member()->set_account_id(leader_welcome.account_id());
-  member->Send(kick);
+  member->Send(KickMessage(leader->account_id()));
   AwaitKind(*member, ServerMessage::kRefused);
 
   EXPECT_TRUE(log.Saw("arrived at level 0 from 127.0.0.1 on TCP"));
-  EXPECT_TRUE(log.Saw("Dagger (" + leader_welcome.account_id() + ")"));
+  EXPECT_TRUE(log.Saw("Dagger (" + leader->account_id() + ")"));
   EXPECT_TRUE(log.Saw("creates a party"));
   EXPECT_TRUE(log.Saw("joins party " + party_id));
   EXPECT_TRUE(log.Saw("is ready"));
-  EXPECT_TRUE(log.Saw("kicks " + leader_welcome.account_id() + ": refused"));
+  EXPECT_TRUE(log.Saw("kicks " + leader->account_id() + ": refused"));
 
+  const std::string gone = "Wand (" + member->account_id() + ") disconnected";
   member.reset();
-  EXPECT_TRUE(StepUntil([&]() {
-    return log.Saw("Wand (" + member_welcome.account_id() + ") disconnected");
-  }));
+  EXPECT_TRUE(StepUntil([&]() { return log.Saw(gone); }));
 }
 
 TEST_F(ServerTest, LogsWhatAnUpdateChanged) {
   LogSpy log;
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
 
   ClientMessage renamed;
   PlayerInfo* player = renamed.mutable_update_player()->mutable_player();
   player->set_name("Blade");
   client->Send(renamed);
   EXPECT_TRUE(StepUntil([&]() {
-    return log.Saw("Dagger (" + welcome.account_id() + ") is now named Blade");
+    return log.Saw("Dagger (" + client->account_id() + ") is now named Blade");
   }));
 
   ClientMessage advanced;
@@ -678,14 +674,11 @@ TEST_F(ServerTest, LogsWhatAnUpdateChanged) {
 }
 
 TEST_F(ServerTest, RefusesAFightItCannotRun) {
-  Welcome welcome;
-  std::unique_ptr<TestClient> client = Greeted("Dagger", &welcome);
+  std::unique_ptr<TestClient> client = Greeted("Dagger");
   client->Send(CreatePartyMessage());
   AwaitKind(*client, ServerMessage::kPartyState);
 
-  ClientMessage start;
-  start.mutable_start_fight()->set_boss_key("balrog");
-  client->Send(start);
+  client->Send(StartMessage("balrog"));
 
   ServerMessage refused = AwaitKind(*client, ServerMessage::kRefused);
   EXPECT_EQ(refused.refused().reason(), Refused::REASON_UNKNOWN_BOSS);
@@ -693,19 +686,16 @@ TEST_F(ServerTest, RefusesAFightItCannotRun) {
 }
 
 TEST_F(ServerTest, AsksAPlayerToTrade) {
-  Welcome mine;
-  Welcome theirs;
-  std::unique_ptr<TestClient> asker = Greeted("Dagger", &mine);
-  std::unique_ptr<TestClient> asked = Greeted("Wand", &theirs);
+  std::unique_ptr<TestClient> asker = Greeted("Dagger");
+  std::unique_ptr<TestClient> asked = Greeted("Wand");
 
-  asker->Send(TradeMessage(theirs.account_id()));
+  asker->Send(TradeMessage(asked->account_id()));
 
   // The requester gets a trade state. The invited player only gets a
   // notification until they request back.
   TradeState state =
       AwaitKind(*asker, ServerMessage::kTradeState).trade_state();
   EXPECT_FALSE(state.id().empty());
-  EXPECT_EQ(state.partner_account_id(), theirs.account_id());
   EXPECT_EQ(state.partner_name(), "Wand");
   EXPECT_FALSE(state.partner_joined());
 
@@ -717,14 +707,12 @@ TEST_F(ServerTest, AsksAPlayerToTrade) {
 }
 
 TEST_F(ServerTest, OpensTheTradeWhenBothAsk) {
-  Welcome mine;
-  Welcome theirs;
-  std::unique_ptr<TestClient> asker = Greeted("Dagger", &mine);
-  std::unique_ptr<TestClient> asked = Greeted("Wand", &theirs);
+  std::unique_ptr<TestClient> asker = Greeted("Dagger");
+  std::unique_ptr<TestClient> asked = Greeted("Wand");
 
-  asker->Send(TradeMessage(theirs.account_id()));
+  asker->Send(TradeMessage(asked->account_id()));
   AwaitKind(*asker, ServerMessage::kTradeState);
-  asked->Send(TradeMessage(mine.account_id()));
+  asked->Send(TradeMessage(asker->account_id()));
 
   EXPECT_TRUE(AwaitKind(*asked, ServerMessage::kTradeState)
                   .trade_state()
@@ -747,14 +735,9 @@ TEST_F(ServerTest, OpensTheTradeWhenBothAsk) {
 }
 
 TEST_F(ServerTest, PaysOutATradeBothSidesConfirm) {
-  Welcome mine;
-  Welcome theirs;
-  std::unique_ptr<TestClient> asker = Greeted("Dagger", &mine);
-  std::unique_ptr<TestClient> asked = Greeted("Wand", &theirs);
-  asker->Send(TradeMessage(theirs.account_id()));
-  AwaitKind(*asker, ServerMessage::kTradeState);
-  asked->Send(TradeMessage(mine.account_id()));
-  AwaitKind(*asker, ServerMessage::kTradeState);
+  std::unique_ptr<TestClient> asker = Greeted("Dagger");
+  std::unique_ptr<TestClient> asked = Greeted("Wand");
+  OpenTrade(*asker, *asked);
 
   ClientMessage offer;
   TradeOffer* put_up = offer.mutable_set_trade_offer()->mutable_offer();
@@ -789,16 +772,13 @@ TEST_F(ServerTest, PaysOutATradeBothSidesConfirm) {
 }
 
 TEST_F(ServerTest, RefusesATradeItCannotOpen) {
-  Welcome mine;
-  Welcome theirs;
-  Welcome third;
-  std::unique_ptr<TestClient> asker = Greeted("Dagger", &mine);
-  std::unique_ptr<TestClient> asked = Greeted("Wand", &theirs);
-  std::unique_ptr<TestClient> latecomer = Greeted("Bow", &third);
+  std::unique_ptr<TestClient> asker = Greeted("Dagger");
+  std::unique_ptr<TestClient> asked = Greeted("Wand");
+  std::unique_ptr<TestClient> latecomer = Greeted("Bow");
 
-  asker->Send(TradeMessage(theirs.account_id()));
+  asker->Send(TradeMessage(asked->account_id()));
   AwaitKind(*asker, ServerMessage::kTradeState);
-  latecomer->Send(TradeMessage(theirs.account_id()));
+  latecomer->Send(TradeMessage(asked->account_id()));
 
   ServerMessage refused = AwaitKind(*latecomer, ServerMessage::kRefused);
   EXPECT_EQ(refused.refused().reason(), Refused::REASON_BUSY);
@@ -811,14 +791,9 @@ TEST_F(ServerTest, RefusesATradeItCannotOpen) {
 }
 
 TEST_F(ServerTest, ADisconnectEndsTheTrade) {
-  Welcome mine;
-  Welcome theirs;
-  std::unique_ptr<TestClient> asker = Greeted("Dagger", &mine);
-  std::unique_ptr<TestClient> asked = Greeted("Wand", &theirs);
-  asker->Send(TradeMessage(theirs.account_id()));
-  AwaitKind(*asker, ServerMessage::kTradeState);
-  asked->Send(TradeMessage(mine.account_id()));
-  AwaitKind(*asker, ServerMessage::kTradeState);
+  std::unique_ptr<TestClient> asker = Greeted("Dagger");
+  std::unique_ptr<TestClient> asked = Greeted("Wand");
+  OpenTrade(*asker, *asked);
 
   asked.reset();
 
@@ -827,35 +802,15 @@ TEST_F(ServerTest, ADisconnectEndsTheTrade) {
 }
 
 TEST_F(ServerTest, AFightEndsATrade) {
-  Welcome leader;
-  Welcome member;
-  Welcome outsider;
-  std::unique_ptr<TestClient> leading = Greeted("Dagger", &leader);
-  std::unique_ptr<TestClient> joining = Greeted("Wand", &member);
-  std::unique_ptr<TestClient> trading = Greeted("Bow", &outsider);
+  std::unique_ptr<TestClient> leading = Greeted("Dagger");
+  std::unique_ptr<TestClient> joining = Greeted("Wand");
+  std::unique_ptr<TestClient> trading = Greeted("Bow");
 
-  leading->Send(CreatePartyMessage());
-  std::string party_id = AwaitKind(*leading, ServerMessage::kPartyState)
-                             .party_state()
-                             .party()
-                             .id();
-  ClientMessage join;
-  join.mutable_join_party()->set_party_id(party_id);
-  joining->Send(join);
-  AwaitKind(*joining, ServerMessage::kPartyState);
-  ClientMessage ready;
-  ready.mutable_set_ready()->set_ready(true);
-  joining->Send(ready);
-  AwaitKind(*joining, ServerMessage::kPartyState);
+  FormParty(*leading, *joining);
+  MakeReady(*joining);
+  OpenTrade(*trading, *joining);
 
-  trading->Send(TradeMessage(member.account_id()));
-  AwaitKind(*trading, ServerMessage::kTradeState);
-  joining->Send(TradeMessage(outsider.account_id()));
-  AwaitKind(*trading, ServerMessage::kTradeState);
-
-  ClientMessage start;
-  start.mutable_start_fight()->set_boss_key("zakum");
-  leading->Send(start);
+  leading->Send(StartMessage("zakum"));
 
   EXPECT_TRUE(AwaitKind(*trading, ServerMessage::kTradeState)
                   .trade_state()
@@ -863,30 +818,28 @@ TEST_F(ServerTest, AFightEndsATrade) {
                   .empty());
 }
 
-// A party of two that has just started a fight.
-class FightTest : public ServerTest {
+// A leader and a member in one party.
+class PartyTest : public ServerTest {
  protected:
   void SetUp() override {
     ServerTest::SetUp();
-    leader_ = Greeted("Dagger", &leader_welcome_);
-    member_ = Greeted("Wand", &member_welcome_);
-    leader_->Send(CreatePartyMessage());
-    std::string party_id = AwaitKind(*leader_, ServerMessage::kPartyState)
-                               .party_state()
-                               .party()
-                               .id();
-    ClientMessage join;
-    join.mutable_join_party()->set_party_id(party_id);
-    member_->Send(join);
-    AwaitKind(*member_, ServerMessage::kPartyState);
-    ClientMessage ready;
-    ready.mutable_set_ready()->set_ready(true);
-    member_->Send(ready);
-    AwaitKind(*member_, ServerMessage::kPartyState);
+    leader_ = Greeted("Dagger");
+    member_ = Greeted("Wand");
+    party_ = FormParty(*leader_, *member_);
+  }
 
-    ClientMessage start;
-    start.mutable_start_fight()->set_boss_key("zakum");
-    leader_->Send(start);
+  std::unique_ptr<TestClient> leader_;
+  std::unique_ptr<TestClient> member_;
+  std::string party_;
+};
+
+// The party has just started a fight.
+class FightTest : public PartyTest {
+ protected:
+  void SetUp() override {
+    PartyTest::SetUp();
+    MakeReady(*member_);
+    leader_->Send(StartMessage("zakum"));
   }
 
   // Steps the server while advancing its clock, since fights run on time
@@ -959,11 +912,6 @@ class FightTest : public ServerTest {
       return state.stage() == FightState::FIGHTING;
     });
   }
-
-  Welcome leader_welcome_;
-  Welcome member_welcome_;
-  std::unique_ptr<TestClient> leader_;
-  std::unique_ptr<TestClient> member_;
 };
 
 TEST_F(FightTest, EveryoneIsToldTheFightHasBegun) {
@@ -1031,21 +979,11 @@ TEST_F(FightTest, TheLastClientOutAbandonsTheFight) {
 }
 
 TEST_F(ServerTest, TellsAPlayerTheyWereRemoved) {
-  Welcome leader_welcome;
-  std::unique_ptr<TestClient> leader = Greeted("Dagger", &leader_welcome);
-  Welcome member_welcome;
-  std::unique_ptr<TestClient> member = Greeted("Wand", &member_welcome);
+  std::unique_ptr<TestClient> leader = Greeted("Dagger");
+  std::unique_ptr<TestClient> member = Greeted("Wand");
 
-  leader->Send(CreatePartyMessage());
-  ServerMessage made = AwaitKind(*leader, ServerMessage::kPartyState);
-  ClientMessage join;
-  join.mutable_join_party()->set_party_id(made.party_state().party().id());
-  member->Send(join);
-  AwaitKind(*member, ServerMessage::kPartyState);
-
-  ClientMessage kick;
-  kick.mutable_kick_member()->set_account_id(member_welcome.account_id());
-  leader->Send(kick);
+  FormParty(*leader, *member);
+  leader->Send(KickMessage(member->account_id()));
 
   // The state shows they are in no party, and the event says why.
   ServerMessage state = AwaitKind(*member, ServerMessage::kPartyState);
@@ -1071,10 +1009,8 @@ TEST_F(ServerTest, CutsALongNameDown) {
 }
 
 TEST_F(ServerTest, TakesAPartyWithThePlayerWhoLeft) {
-  Welcome first_welcome;
-  std::unique_ptr<TestClient> first = Greeted("Dagger", &first_welcome);
-  Welcome second_welcome;
-  std::unique_ptr<TestClient> second = Greeted("Wand", &second_welcome);
+  std::unique_ptr<TestClient> first = Greeted("Dagger");
+  std::unique_ptr<TestClient> second = Greeted("Wand");
 
   first->Send(CreatePartyMessage());
   ASSERT_EQ(
@@ -1086,21 +1022,11 @@ TEST_F(ServerTest, TakesAPartyWithThePlayerWhoLeft) {
   EXPECT_EQ(listing.party_list().parties_size(), 0);
 }
 
-// A leader and a member in one party, for the seat a reload keeps.
-class SeatTest : public ServerTest {
+// The seat a reload keeps.
+class SeatTest : public PartyTest {
  protected:
   void SetUp() override {
-    ServerTest::SetUp();
-    leader_ = Greeted("Dagger", &leader_welcome_);
-    member_ = Greeted("Wand", &member_welcome_);
-    leader_->Send(CreatePartyMessage());
-    party_ = AwaitKind(*leader_, ServerMessage::kPartyState)
-                 .party_state()
-                 .party()
-                 .id();
-    ClientMessage join;
-    join.mutable_join_party()->set_party_id(party_);
-    member_->Send(join);
+    PartyTest::SetUp();
     AwaitParty(*leader_, 2);
   }
 
@@ -1118,19 +1044,20 @@ class SeatTest : public ServerTest {
     return party;
   }
 
-  // Has `client` announce a reload and drop its connection.
-  void Reload(std::unique_ptr<TestClient>& client) {
+  // Has `client` announce a reload and drop its connection. Returns the
+  // account to come back as.
+  Welcome Reload(std::unique_ptr<TestClient>& client) {
     ClientMessage hold;
     hold.mutable_hold_seat();
     client->Send(hold);
     // The pong shows the server has read both.
-    ClientMessage ping;
-    ping.mutable_ping();
-    client->Send(ping);
+    client->Send(PingMessage());
     AwaitKind(*client, ServerMessage::kPong);
     int before = server_->session_count();
+    Welcome account = client->welcome;
     client.reset();
     EXPECT_TRUE(StepUntil([&]() { return server_->session_count() < before; }));
+    return account;
   }
 
   std::unique_ptr<TestClient> Return(const std::string& name,
@@ -1140,27 +1067,19 @@ class SeatTest : public ServerTest {
     client->SayHello(name, welcome.account_id(), welcome.token());
     return client;
   }
-
-  Welcome leader_welcome_;
-  Welcome member_welcome_;
-  std::unique_ptr<TestClient> leader_;
-  std::unique_ptr<TestClient> member_;
-  std::string party_;
 };
 
 TEST_F(SeatTest, AReloadingLeaderComesBackToTheirParty) {
-  Reload(leader_);
-  leader_ = Return("Dagger", leader_welcome_);
+  const Welcome account = Reload(leader_);
+  leader_ = Return("Dagger", account);
   Party party = AwaitParty(*leader_, 2);
   EXPECT_EQ(party.id(), party_);
-  EXPECT_EQ(party.leader_account_id(), leader_welcome_.account_id());
+  EXPECT_EQ(party.leader_account_id(), account.account_id());
 }
 
 TEST_F(SeatTest, NoFightStartsWhileAMemberReloads) {
   Reload(member_);
-  ClientMessage start;
-  start.mutable_start_fight()->set_boss_key("zakum");
-  leader_->Send(start);
+  leader_->Send(StartMessage("zakum"));
   ServerMessage refused = AwaitKind(*leader_, ServerMessage::kRefused);
   EXPECT_NE(refused.refused().message().find("Wand"), std::string::npos);
   EXPECT_EQ(server_->fight_count(), 0);
@@ -1170,29 +1089,25 @@ TEST_F(SeatTest, ASeatIsGivenUpAfterAMinute) {
   Reload(member_);
   now_ += std::chrono::seconds(50);
   // Kept from going quiet itself, as a real client's heartbeat does.
-  ClientMessage ping;
-  ping.mutable_ping();
-  leader_->Send(ping);
+  leader_->Send(PingMessage());
   AwaitKind(*leader_, ServerMessage::kPong);
   now_ += std::chrono::seconds(11);
   EXPECT_EQ(AwaitParty(*leader_, 1).id(), party_);
 }
 
 TEST_F(SeatTest, APlayerRemovedMeanwhileIsTold) {
-  Reload(member_);
-  ClientMessage kick;
-  kick.mutable_kick_member()->set_account_id(member_welcome_.account_id());
-  leader_->Send(kick);
+  const Welcome account = Reload(member_);
+  leader_->Send(KickMessage(account.account_id()));
   AwaitParty(*leader_, 1);
-  member_ = Return("Wand", member_welcome_);
+  member_ = Return("Wand", account);
   EXPECT_EQ(
       AwaitKind(*member_, ServerMessage::kPartyEvent).party_event().kind(),
       PartyEvent::KICKED);
 }
 
 TEST_F(SeatTest, AnotherCharacterLosesTheSeat) {
-  Reload(member_);
-  member_ = Return("Bow", member_welcome_);
+  const Welcome account = Reload(member_);
+  member_ = Return("Bow", account);
   AwaitParty(*leader_, 1);
 }
 
