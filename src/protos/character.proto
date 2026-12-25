@@ -6,10 +6,7 @@ import "src/protos/equip.proto";
 import "src/protos/familiar.proto";
 import "src/protos/item.proto";
 
-// The character's job, named after the first advancement (Swordman, Archer,
-// ...). One Job covers every stage of its line; job_stage says which stage the
-// character has reached. JobAdvancement has the finer-grained stages that
-// skills belong to.
+// Saved on disk by tag number: never renumber.
 enum Job {
   JOB_UNSPECIFIED = 0;
   JOB_BEGINNER = 1;
@@ -17,66 +14,40 @@ enum Job {
   JOB_ARCHER = 3;
   JOB_MAGICIAN = 4;
   JOB_ROGUE = 5;
-  // The warrior's 2nd advancements. They are separate Jobs, not stages of
-  // JOB_SWORDMAN, because they are a branch: a Swordman becomes one of the
-  // three and the other two are closed off, which a job_stage on one Job can't
-  // express.
   JOB_FIGHTER = 6;
   JOB_PAGE = 7;
   JOB_SPEARMAN = 8;
-  // The archer's 2nd advancements, a branch for the same reason: one masters
-  // the bow and the other the crossbow, and the weapon the character holds
-  // doesn't decide which.
   JOB_HUNTER = 9;
   JOB_CROSSBOWMAN = 10;
-  // The magician's 2nd advancements. The two elemental ones are named for the
-  // elements they cast; the game shortens them to "I/L Wizard" and "F/P Wizard"
-  // wherever the full name won't fit. The Cleric's name always fits.
   JOB_ICE_LIGHTNING_WIZARD = 11;
   JOB_FIRE_POISON_WIZARD = 12;
   JOB_CLERIC = 13;
-  // The rogue's 2nd advancements. One throws stars from a claw and the other
-  // stabs with a dagger. The weapon the character holds doesn't decide which,
-  // since a Rogue is given both.
   JOB_ASSASSIN = 14;
   JOB_BANDIT = 15;
-  // The warrior's 3rd advancements. The 3rd job continues a line instead of
-  // branching, so each 2nd job has exactly one: Fighter -> Crusader -> Hero,
-  // Spearman -> Berserker -> Dark Knight, Page -> White Knight -> Paladin.
   JOB_BERSERKER = 16;
   JOB_CRUSADER = 17;
   JOB_WHITE_KNIGHT = 18;
   JOB_RANGER = 19;
   JOB_SNIPER = 20;
-  // The magician's 3rd advancements, shortened to "I/L Mage" and "F/P Mage"
-  // where the full name won't fit, like the wizards before them.
   JOB_ICE_LIGHTNING_MAGE = 21;
   JOB_FIRE_POISON_MAGE = 22;
   JOB_PRIEST = 23;
-  // The rogue's 3rd advancements.
   JOB_HERMIT = 24;
   JOB_CHIEF_BANDIT = 25;
-  // The 4th advancements. Like the 3rd, each 3rd job has exactly one.
   JOB_DARK_KNIGHT = 26;
   JOB_PALADIN = 27;
   JOB_HERO = 28;
   JOB_BOW_MASTER = 29;
   JOB_MARKSMAN = 30;
-  // The magician's 4th advancements, shortened to "I/L Arch Mage" and "F/P Arch
-  // Mage" where the full name won't fit, like the wizards and mages. The
-  // Bishop's name always fits, as the Cleric's and Priest's do.
   JOB_ICE_LIGHTNING_ARCH_MAGE = 31;
   JOB_FIRE_POISON_ARCH_MAGE = 32;
   JOB_BISHOP = 33;
-  // The rogue's 4th advancements.
   JOB_NIGHT_LORD = 34;
   JOB_SHADOWER = 35;
 }
 
-// A single advancement stage, finer than Job. A Job moves through several of
-// these as the character advances (Swordman, then Fighter, ...), one per job
-// stage. Each skill belongs to exactly one, and the skills tab shows a page for
-// each advancement the character has reached.
+// Skill-book stage identifier (includes V, VI, Common, Beginner, and Link
+// books).
 enum JobAdvancement {
   JOB_ADVANCEMENT_UNSPECIFIED = 0;
   JOB_ADVANCEMENT_SWORDMAN = 1;
@@ -93,7 +64,6 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_CLERIC = 12;
   JOB_ADVANCEMENT_ASSASSIN = 13;
   JOB_ADVANCEMENT_BANDIT = 14;
-  // The 3rd advancements, at level 60.
   JOB_ADVANCEMENT_BERSERKER = 15;
   JOB_ADVANCEMENT_CRUSADER = 16;
   JOB_ADVANCEMENT_WHITE_KNIGHT = 17;
@@ -104,7 +74,6 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_PRIEST = 22;
   JOB_ADVANCEMENT_HERMIT = 23;
   JOB_ADVANCEMENT_CHIEF_BANDIT = 24;
-  // The 4th advancements, at level 100.
   JOB_ADVANCEMENT_DARK_KNIGHT = 25;
   JOB_ADVANCEMENT_PALADIN = 26;
   JOB_ADVANCEMENT_HERO = 27;
@@ -115,9 +84,6 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_BISHOP = 32;
   JOB_ADVANCEMENT_NIGHT_LORD = 33;
   JOB_ADVANCEMENT_SHADOWER = 34;
-  // The 5th advancements, at level 200. The job name doesn't change (a Dark
-  // Knight stays a Dark Knight and opens another book), so these exist only to
-  // give 5th job skills a place to be written.
   JOB_ADVANCEMENT_DARK_KNIGHT_V = 35;
   JOB_ADVANCEMENT_PALADIN_V = 36;
   JOB_ADVANCEMENT_HERO_V = 37;
@@ -128,20 +94,11 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_BISHOP_V = 42;
   JOB_ADVANCEMENT_NIGHT_LORD_V = 43;
   JOB_ADVANCEMENT_SHADOWER_V = 44;
-  // Not an advancement any character takes. It holds the V Matrix's common
-  // nodes, which every job has. They belong to no job's book, so they are all
-  // listed in this one instead of naming ten placements on each.
+  // Synthetic books not tied to an advancement: V common nodes, universal
+  // beginner skills, and link skills.
   JOB_ADVANCEMENT_COMMON = 45;
-  // Also not an advancement any character takes: the book every character
-  // starts with and keeps. Its one skill isn't bought and costs no SP, so no
-  // job stage owns it. See Skill.account_levels_per_level.
   JOB_ADVANCEMENT_BEGINNER = 46;
-  // Also not a real advancement: the link skills, which belong to no job and
-  // are held by whichever character the account equips them on. They share one
-  // book for the same reason the common nodes do. See Skill.link_line.
   JOB_ADVANCEMENT_LINK = 47;
-  // The 6th advancements, at level 260. Like the 5th, they change no job name
-  // and exist to give HEXA nodes a place to be written.
   JOB_ADVANCEMENT_DARK_KNIGHT_VI = 48;
   JOB_ADVANCEMENT_PALADIN_VI = 49;
   JOB_ADVANCEMENT_HERO_VI = 50;
@@ -154,7 +111,6 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_SHADOWER_VI = 57;
 }
 
-// A stat the player can spend AP on through AllocateStat.
 enum StatField {
   STAT_FIELD_UNSPECIFIED = 0;
   STAT_FIELD_STR = 1;
@@ -165,12 +121,9 @@ enum StatField {
   STAT_FIELD_MP = 6;
 }
 
-// One Hyper Stat the player can put points into, in the order the Hyper tab
-// lists them. Every job is offered the same fourteen.
+// Display order on the Hyper tab. Saved by tag number.
 enum HyperStatField {
-  // 6 was Max MP, which GMS offers and this game doesn't: no fight here is
-  // decided by a mage running out of MP.
-  reserved 6;
+  reserved 6;  // Max MP (unused here)
 
   HYPER_STAT_FIELD_UNSPECIFIED = 0;
   HYPER_STAT_FIELD_STR = 1;
@@ -186,38 +139,24 @@ enum HyperStatField {
   HYPER_STAT_FIELD_NORMAL_DAMAGE = 12;
   HYPER_STAT_FIELD_ATTACK = 13;
   HYPER_STAT_FIELD_EXP = 14;
-  // Only useful to a character wearing an Arcane Symbol, so it stays locked
-  // until level 200. See HyperStatUnlocked.
   HYPER_STAT_FIELD_ARCANE_FORCE = 15;
 }
 
-// One Hyper Stat allocation: the level of each stat, keyed by HyperStatField
-// (int32 because of a proto3 map limitation). A missing or zero entry means no
-// points spent. The cost isn't stored; it is the cost table summed over these
-// levels, so the pool and the spending can't get out of sync.
 message HyperStatPreset {
+  // Keyed by HyperStatField (int32 for proto3 map key); missing/0 means 0.
   map<int32, int32> levels = 1;
 }
 
-// The allocations a character keeps, one per preset slot (see
-// //src/character:stat_preset). A repeated field, not named fields, because
-// with Autoswap Presets off the player decides what each slot is for.
 message HyperStats {
-  // The layout from before the third slot: one allocation each for farming and
-  // bossing. A save that still has these has them moved into `presets` on load
-  // and cleared. See MigrateHyperStats.
+  // Migrated into `presets` by MigrateHyperStats on load.
   HyperStatPreset legacy_farming = 1 [deprecated = true];
   HyperStatPreset legacy_bossing = 2 [deprecated = true];
 
   repeated HyperStatPreset presets = 3;
-
-  // The preset in use, as an index into `presets`. Only read while Autoswap
-  // Presets is off; an out-of-range index means the first slot.
+  // Index into `presets`, read only while Autoswap Presets is off.
   int32 active = 4;
 }
 
-// A stat a HEXA Stat node can raise, in the order GMS's screen lists them.
-// Attack is ATT or Magic ATT, whichever the job fights with.
 enum HexaStat {
   HEXA_STAT_UNSPECIFIED = 0;
   HEXA_STAT_CRIT_DAMAGE = 1;
@@ -228,8 +167,6 @@ enum HexaStat {
   HEXA_STAT_MAIN_STAT = 6;
 }
 
-// One HEXA Stat node: a primary stat and two additional ones, three different
-// stats, each with its own level.
 message HexaStatNode {
   HexaStat primary = 1;
   HexaStat first = 2;
@@ -239,14 +176,11 @@ message HexaStatNode {
   int32 second_level = 6;
 }
 
-// The character's HEXA Stat nodes, at most kHexaStatNodes, in unlock order.
 message HexaStats {
   repeated HexaStatNode nodes = 1;
 }
 
-// A buff the player keeps active, paid per second, per fight, or once
-// permanently. AllConsumables() lists them in unlock order; new entries take
-// the next unused tag to stay compatible with saved characters.
+// Saved on disk by tag number; AllConsumables() sets display/unlock order.
 enum ConsumableType {
   CONSUMABLE_TYPE_UNSPECIFIED = 0;
   CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION = 1;
@@ -256,21 +190,13 @@ enum ConsumableType {
   CONSUMABLE_TYPE_OTHER_CONSUMABLES = 5;
 }
 
-// Which consumables are switched on and which are paid for. Two lists instead
-// of one entry each, because a pot is owned or rented and on or off
-// independently: an owned pot that is switched off costs nothing and does
-// nothing.
 message Consumables {
-  // Bought permanently. The recurring price is never charged for these.
+  // Permanent unlocks (never charged recurring fees).
   repeated ConsumableType owned = 1;
-  // Switched on. Anything missing from this list is off, so a character who
-  // hasn't unlocked any has two empty lists.
+  // Toggled on (independent of `owned`).
   repeated ConsumableType active = 2;
 }
 
-// The rank of one Inner Ability line, and of the ability as a whole. A line
-// never outranks its ability, and a reset can raise the ability's rank but
-// never lower it.
 enum AbilityRank {
   ABILITY_RANK_UNSPECIFIED = 0;
   ABILITY_RANK_RARE = 1;
@@ -279,11 +205,6 @@ enum AbilityRank {
   ABILITY_RANK_LEGENDARY = 4;
 }
 
-// What one Inner Ability line can grant: the part of GMS's 45 that some stat
-// here uses. The remaining lines keep their relative weights, so trimming the
-// list only makes the useful lines more likely. Attack and Magic Attack are two
-// types, as in GMS, so every character has one line type that does nothing for
-// them.
 enum AbilityLineType {
   ABILITY_LINE_TYPE_UNSPECIFIED = 0;
   ABILITY_LINE_TYPE_STR = 1;
@@ -304,44 +225,29 @@ enum AbilityLineType {
   ABILITY_LINE_TYPE_ATTACK_SPEED = 16;
 }
 
-// One line of a character's Inner Ability. Its value isn't stored: a reset
-// always rolls the top of GMS's range, so AbilityLineValue computes it from the
-// type and rank.
+// Value is computed by AbilityLineValue from (type, rank).
 message AbilityLine {
   AbilityLineType type = 1;
   AbilityRank rank = 2;
-  // Whether a reset keeps this line unchanged. A line of any rank can be
-  // locked, at most two at a time.
   bool locked = 3;
 }
 
-// One Inner Ability setup: three lines and an overall rank. The first line
-// always has that rank; the other two roll one or more ranks lower.
 message AbilityPreset {
   AbilityRank rank = 1;
   repeated AbilityLine lines = 2;
 }
 
-// The setups a character keeps, one per preset slot, selected the same way as
-// Hyper Stat presets. They are independent, but resetting any of them spends
-// from the same honor pool.
 message InnerAbility {
-  // The layout from before the third slot. See HyperStats above.
+  // Migrated into `presets` by MigrateInnerAbility on load.
   AbilityPreset legacy_farming = 1 [deprecated = true];
   AbilityPreset legacy_bossing = 2 [deprecated = true];
 
   repeated AbilityPreset presets = 3;
-
-  // The preset in use. It has its own field, separate from Hyper Stats',
-  // because the two are chosen separately: a character can use Hyper 1 and
-  // Ability 3 at the same time.
   int32 active = 4;
 }
 
-// A character's base stats, before equipment or skills. STR/DEX/INT/LUK come
-// only from AP; hp and mp also include what each level-up granted for the job
-// held at the time. Equipment and skill bonuses are added separately; see
-// DerivedStatsFor in character_stats.h.
+// Base stats before gear/skills: STR/DEX/INT/LUK from AP; HP/MP also include
+// level-up gains.
 message AllocatedStats {
   int32 str = 1;
   int32 dex = 2;
@@ -351,211 +257,104 @@ message AllocatedStats {
   int32 mp = 6;
 }
 
-// Unequipped items in the character's equip bag, indexed by position (0-based).
-// Order is preserved and duplicates are allowed. CharacterInstance::PickUp
-// appends here.
 message Inventory {
   repeated Equip equip_tab = 1;
 }
 
-// One sale the shop can undo. Buying it back costs exactly what the sale paid,
-// and an equip comes back unchanged (stars, scrolls, used slots, trace flag),
-// since its sell price never paid for any of that.
 message BuyBackEntry {
   oneof sold {
     Equip equip = 1;
     StackableStack stack = 2;
   }
-  // What one copy sold for. For an equip this is the whole price; a stackable
-  // row is worth this times its count, and buying back part of one costs this
-  // per copy.
   int64 unit_price = 3;
 }
 
-// One preset's worn items, keyed by EquipSlot (int32 because of a proto3 map
-// limitation). The first preset holds every worn slot; the others hold only the
-// slots that differ and inherit the rest. That lets one item be worn in all
-// three presets. Three copies would diverge as soon as one was cubed.
+// Keyed by EquipSlot (int32 for proto3 map key). Preset 0 holds all worn slots;
+// presets 1..2 store only overrides and inherit the rest so shared items stay
+// in sync when upgraded.
 message EquipPreset {
   map<int32, Equip> equipped = 1;
 }
 
-// The character's three gear setups: Farm, Boss and Drop.
 message EquipPresets {
-  // Always kNumStatPresets long after migration. See EquipPreset for why the
-  // first one is special.
   repeated EquipPreset presets = 1;
-
-  // The preset worn while Autoswap Presets is off, as an index into `presets`.
-  // With the switch on, the activity picks instead, except for the boss drop
-  // roll, which always uses the third.
+  // Index into `presets`, read only while Autoswap Presets is off.
   int32 active = 2;
 }
 
-// One preset's link skills, by display name, at most kMaxEquippedLinkSkills.
-// The character's own line's skill is never listed: it is always held and takes
-// no slot, as in GMS.
+// Equipped link skills by display name (excludes own branch's free link skill).
 message LinkPreset {
   repeated string skills = 1;
 }
 
-// The character's three sets of link skills, selected the same way as Hyper
-// Stat presets.
 message LinkSkills {
-  // Always kNumStatPresets long once the character has opened them.
   repeated LinkPreset presets = 1;
-
-  // The preset in use, read only while Autoswap Presets is off. It has its own
-  // field for the same reason as InnerAbility.active.
   int32 active = 2;
 }
 
+// Saved on disk by tag number: never renumber.
 message Character {
-  // The character's name: alphanumeric, at most kMaxUsernameLength characters.
-  // Never empty once saved; an unnamed character has kDefaultUsername, which
-  // prompts the player to set one. Multiplayer shows other players this name.
   string name = 1;
   int32 level = 2;
-  // EXP toward the next level. Always < ExpToNextLevel(level).
-  int64 exp = 3;
+  int64 exp = 3;  // always < ExpToNextLevel(level)
   Job job = 4;
   int32 job_stage = 5;
   int32 ap = 6;
   AllocatedStats allocated_stats = 7;
 
-  // Unequipped items in the equip bag, indexed by list position. Use
-  // CharacterInstance::Equip(slot, index) to move an item from here into a
-  // slot, and Unequip(slot) to move it back.
+  // Unequipped bag items; moved via CharacterInstance::Equip / Unequip.
   Inventory inventory = 8;
 
-  // The layout from before equip presets: a single worn map. A save that still
-  // has it has it moved into the first preset on load and cleared. See
-  // MigrateEquipPresets.
+  // Migrated into equip_presets[0] by MigrateEquipPresets on load.
   map<int32, Equip> legacy_equipped = 9 [deprecated = true];
-
-  // The character's worn gear, as three presets.
   EquipPresets equip_presets = 25;
 
-  // Meso, the character's spending money. Earned by farming and spent on
-  // upgrades. Never negative.
   int64 meso = 10;
-
-  // Unspent skill points, keyed by job stage (1 = 1st job, 2 = 2nd job, ...). A
-  // stage earns SP only while the character levels through that stage's band (3
-  // per level, e.g. 1st job over levels 11-30), plus a bonus on advancing into
-  // it, and its SP can only be spent on that stage's skills. Leveling past a
-  // band's top level stops its SP, whether or not the character advanced.
+  // Unspent SP keyed by job stage (1..4).
   map<int32, int32> sp_by_stage = 11;
-
-  // Unspent Hyper SP, a separate pool spent only on Hyper Skills. It isn't a
-  // stage in the map above, which is banded by advancement level: Hyper SP is
-  // earned once every five levels from 140 to 195, a band inside the 4th job's,
-  // and would need a stage the game doesn't have.
   int32 hyper_sp = 18;
-  // Noblesse SP spent, summed over the Noblesse skills' levels. The pool is the
-  // account's (see Account.solo_clears), so this character keeps only what it
-  // took from it.
+  // Spent from the account's Noblesse SP pool (see Account.solo_clears).
   int32 noblesse_sp_spent = 30;
 
-  // This character's familiars and the EXP their kills have banked for them,
-  // and the ones summoned, as three presets. See
-  // //src/character/account:familiar.
   FamiliarBook familiars = 32;
   SummonedFamiliars summoned_familiars = 31;
 
-  // Learned skill levels, keyed by the skill's display name (Skill.name).
-  // Missing or zero means not learned. Raised by spending that stage's SP.
+  // Keyed by Skill.name.
   map<string, int32> skill_levels = 12;
-
-  // The Etc tab, one entry per stack, in display order. Currencies aren't
-  // stored here; see `currencies`.
+  // Non-currency Etc stacks; currencies live in `currencies`.
   repeated StackableStack stacks = 13;
-
-  // Currencies (spell traces, shop tokens and boss soul shards) by item name.
-  // They are balances, not stacks: they take no slot on the Etc tab and have no
-  // limit. The prototype decides which items are currencies; see ItemKind.
-  // Filled from `stacks` when loading a format version 2 save.
+  // Unlimited balances (spell traces, tokens, soul shards) by display name.
   map<string, int64> currencies = 27;
-
-  // Scrolls the player pinned to the top of the scroll list, by the keys
-  // ScrollPanel::PinKey builds. A pin names a stat, a rate and a kind of
-  // equipment, not one scroll file, so it still applies when the character
-  // moves up a tier and finds the same scroll there.
+  // Pin keys built by ScrollPanel::PinKey.
   repeated string pinned_scrolls = 16;
-
-  // The shop's buy-back list: this character's most recent sales, newest first,
-  // at most kBuyBackSlots. One entry per sale, not per item, so selling 300 of
-  // something in two batches gives two rows and buying them back takes two
-  // purchases. The oldest entry drops off the end.
+  // Most recent sales, newest first, capped at kBuyBackSlots.
   repeated BuyBackEntry buy_backs = 15;
-
-  // Boss clears that still count against the reset timer, one per boss and
-  // difficulty. The time of the clear is stored and its expiry is computed from
-  // the difficulty's reset period, so changing a boss from daily to weekly also
-  // applies to clears already recorded.
+  // Active boss reset lockouts; expiry is computed dynamically from reset rule.
   repeated BossClear boss_clears = 17;
-
-  // Toggle skills the player has switched on, by display name. Anything missing
-  // is off, so a character who never learned one has an empty list. See
-  // Skill.toggle.
+  // Toggled-on skill display names; see Skill.toggle.
   repeated string active_skill = 19;
 
-  // The Hyper Stat presets, spent from a pool that opens at level 140. The
-  // player fills all of them; the activity decides which is used (see
-  // StatPreset).
   HyperStats hyper_stats = 20;
-
-  // The Inner Ability presets, which open at level 160. All start with the
-  // three Rare All Stats lines every character is given.
   InnerAbility inner_ability = 21;
-
-  // Honor, the currency Inner Ability resets cost. It is a per-character pool
-  // like AP and SP, shared by all the presets.
   int64 honor = 22;
-
-  // V Points, which level up the nodes of the 5th job's V Matrix. A
-  // per-character pool like honor. Only characters who have taken the 5th
-  // advancement earn them; see v_matrix.h.
   int64 v_points = 24;
-
-  // The 6th job's HEXA currencies, per character like V Points and banked
-  // before the advancement; see sol_erda.h. Energy counts Sol Erda in
-  // thousandths: 1000 is one Sol Erda. 33 is held for HEXA Stats.
+  // Energy is stored in thousandths of a Sol Erda (1000 == 1 Sol Erda).
   int64 sol_erda_energy = 34;
   int64 sol_erda_fragments = 35;
-
-  // When this character last claimed the dailies, as a Unix time, or 0 for
-  // never. Uses the boss reset clock; see boss_reset.h.
+  // Unix timestamp of last daily claim (0 == never).
   int64 dailies_claimed_unix_seconds = 26;
-
-  // The potions and the totem, which unlock at level 170. Per character because
-  // meso is: a permanent unlock is paid from one character's meso.
   Consumables consumables = 23;
-
-  // The link skills this character uses, as three presets. Per character on
-  // purpose: the account shares what it has unlocked, and each character picks
-  // what to bring. See //src/character/account:link.
   LinkSkills link_skills = 28;
-
-  // Every boss this character has ever cleared, by file stem, at any
-  // difficulty. Unlike boss_clears this never expires: it is what
-  // Skill.unlock_boss reads. A Practice run doesn't count.
+  // Permanent clear history by boss file stem (excludes Practice); read by
+  // Skill.unlock_boss.
   repeated string bosses_defeated = 29;
-
-  // The HEXA Stat nodes; see //src/character/matrix:hexa_stat.
   HexaStats hexa_stats = 33;
 
-  // Tabs opened and gold trails walked. Since format version 2 the account
-  // keeps these, so something shown once is shown to all of the player's
-  // characters. See Account.seen_keys.
-  reserved 14;
+  reserved 14;  // moved to Account.seen_keys in save v2
 }
 
-// One boss clear at one difficulty, and when it happened. The boss is named by
-// its data file stem and the difficulty by its name, like every other catalog
-// reference in a save.
 message BossClear {
-  string boss = 1;
+  string boss = 1;  // file stem
   string difficulty = 2;
   int64 cleared_unix_seconds = 3;
 }

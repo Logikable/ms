@@ -2,336 +2,190 @@ syntax = "proto3";
 
 package ms;
 
-// One item a mob can drop, with its chance per kill.
 message MobDrop {
-  // The item that drops, by data file stem. An equip drops one at a time into
-  // the equip tab. If the tab is full the drop is lost, because a hidden queue
-  // is worse than a drop the player can be told about.
+  // Catalog file stem; full equip tabs drop equip loot silently.
   oneof drop {
-    string item = 1;   // an ItemPrototype
-    string equip = 2;  // an EquipPrototype
+    string item = 1;
+    string equip = 2;
   }
-  // Chance per kill, e.g. 0.4 for 40% or 0.00025 for one in four thousand. A
-  // rate above one drops the whole part every kill and rolls for the remainder.
+  // Chance per kill; values > 1 guarantee floor(per_kill) copies plus remainder
+  // roll.
   double per_kill = 3;
-  // Separate rolls of `per_kill` each kill or clear; unset means one. A boss
-  // whose rate would be too coarse as one chance rolls it several times
-  // instead, so two rolls at 10% can pay none, one or two.
+  // Independent rolls per kill/clear; 0 means 1.
   int32 rolls = 4;
-  // Boss drops only. The kill of the boss, counted across its difficulties and
-  // the whole account, that pays exactly one copy without a roll; unset means
-  // none. With `pity_copies` (unset means one) the kills from `pity` on pay so
-  // many times over, so pity 1 with pity_copies 5 pays each of the first five
-  // kills. Every other kill rolls `per_kill`. See //src/combat:pity.
+  // Boss drops only: account-wide kill count guaranteeing 1 copy (or
+  // pity_copies consecutive kills from `pity` onward). See //src/combat:pity.
   int32 pity = 5;
   int32 pity_copies = 6;
 }
 
-// Where one monster stands in a boss arena: a cell on a grid `arena_width`
-// cells wide and `arena_height` tall. These aren't screen columns; the arena
-// stretches to fit the screen, so they only set how far apart the bars are
-// relative to each other. The dragon's legs are under his wings because his
-// sprite has them there, and these numbers encode that.
 message ArenaSpot {
   int32 x = 1;
   int32 y = 2;
 }
 
-// How a monster moves around a boss arena. Each step is derived from the
-// fight's clock, not rolled, so every client draws it in the same place without
-// sending anything. It is only visual: a cell blocks nothing. A step never
-// lands on a cell the player can stand on, since the arena draws one bar per
-// cell.
+// Visual-only boss movement derived deterministically from fight clock (never
+// lands on player spots).
 message ArenaWalk {
-  // Milliseconds between steps. 0 means it stands still, as does an unset walk.
-  int32 interval_ms = 1;
-  // How far one step can move it.
+  int32 interval_ms = 1;  // 0 == stationary
   enum Range {
     RANGE_UNSPECIFIED = 0;
-    // Any other cell in the row it spawned on, reached instantly instead of
-    // walked to. Only Vellum uses this; he blinks along his floor.
-    RANGE_ROW = 1;
-    // One cell up, down, left or right. Papulatus roams his whole room.
-    RANGE_STEP = 2;
-    // One cell left or right along the row it spawned on. Damien and Lotus pace
-    // the row above the player and never come down to the floor.
-    RANGE_ROW_STEP = 3;
-    // The cell directly above a player, picked as a fall picks one, reached
-    // instantly. Verus Hilla teleports to whoever she hunts.
-    RANGE_ABOVE_PLAYER = 4;
-    // The cell in its own row over a player's column, picked and reached as
-    // above. Kaling's last phase keeps her on the top row, over her Perils.
-    RANGE_OVER_PLAYER = 5;
+    RANGE_ROW = 1;           // instant blink to any cell on spawn row
+    RANGE_STEP = 2;          // 1 cell orthogonally
+    RANGE_ROW_STEP = 3;      // 1 cell left/right on spawn row
+    RANGE_ABOVE_PLAYER = 4;  // instant blink directly above a player
+    RANGE_OVER_PLAYER = 5;   // instant blink on own row over a player's column
   }
   Range range = 2;
-  // An occasional rush across the arena, replacing one ordinary step. Unset
-  // means it never dashes.
   ArenaDash dash = 3;
-  // A jump off its row and back. Unset means it never jumps; only the Guardian
-  // Angel Slime jumps.
   ArenaJump jump = 4;
-  // Takes turns between the dash and the fall at random, in place of the
-  // dash's own interval. Darknell's.
+  // Alternates dash and fall randomly instead of dash's own interval.
   ArenaSpecials specials = 5;
-  // A blink to the cell in its own row over a player's column, picked as a fall
-  // picks one, between its ordinary steps. Unset means it never teleports.
   ArenaTeleport teleport = 6;
-  // Milliseconds between returns to the cell it spawned on, from the phase's
-  // start. GMS's Black Mage knights go back at every Shrieking Wall. 0 means
-  // never.
+  // Interval for returning to spawn cell (0 == never).
   int32 home_interval_ms = 7;
-  // Flies about the arena while its spawn's invulnerable window is open.
-  // Unset means it never does.
+  // Diagonal bounce during spawn's invulnerable window.
   ArenaBounce bounce = 8;
 }
 
-// GMS's Bellona's Rampage Pendulum: she flies corner to corner of a dome,
-// unhittable. Here she leaves her row diagonally, up first, turns off every
-// wall, the top row and her own row, and drops back to her row as the window
-// shuts. Nothing else moves her meanwhile.
 message ArenaBounce {
-  // Milliseconds per cell.
   int32 step_ms = 1;
 }
 
-// GMS's Lotus teleports to a random player every 8 seconds.
 message ArenaTeleport {
-  // Milliseconds between teleports. 0 means never.
-  int32 interval_ms = 1;
-  // A monster of the phase, by data file stem: the blink lands in the free
-  // column nearest it instead of over a player. GMS's Black Mage knights dive
-  // onto each other.
+  int32 interval_ms = 1;  // 0 == never
+  // Optional phase mob stem; blinks beside it instead of over a player.
   string beside = 2;
 }
 
-// A fall: the monster vanishes from its row, appears on the top row over a
-// player picked at random, and drops a row at a time back to the row it walks.
-// The player is picked from the positions the server last reported, so every
-// client aims at the same column unless the player moved in the meantime.
 message ArenaFall {
-  // Milliseconds per row. The screen redraws every 30ms, so 60 shows each
-  // row for about two frames.
   int32 step_ms = 1;
 }
 
-// One special move, the dash or the fall, every `min_interval_ms` to
-// `max_interval_ms`. The wait and the choice are drawn from the fight's clock,
-// so every client makes the same one.
 message ArenaSpecials {
   int32 min_interval_ms = 1;
   int32 max_interval_ms = 2;
-  // A drop from the top row onto a player. Unset means every special is the
-  // dash.
   ArenaFall fall = 3;
 }
 
-// A jump off the row the monster walks and back down to the cell it left. It
-// stays where it landed for `hang_ms` and doesn't walk up there, so the cell
-// below is always free when it comes back down. Walking resumes one full
-// interval after it lands.
 message ArenaJump {
-  // Milliseconds between jumps. 0 means it never jumps, as does an unset jump.
-  // Must be longer than `hang_ms`, or the next jump is due before this one
-  // lands.
-  int32 interval_ms = 1;
-  // The row it jumps to. Rows count downwards.
-  int32 y = 2;
-  // Milliseconds it stays up.
+  int32 interval_ms = 1;  // must exceed hang_ms; 0 == never
+  int32 y = 2;            // target row (rows count downwards)
   int32 hang_ms = 3;
 }
 
-// A dash: several cells in one direction, much faster than the walk it
-// interrupts. It stops early at anything it can't enter (the arena edge or a
-// cell the player can stand on), and walking resumes one interval after the
-// last cell it reached.
 message ArenaDash {
-  // Milliseconds between dashes. 0 means it dashes only as a special, or never
-  // without `specials`.
-  int32 interval_ms = 1;
-  // How many cells one dash covers, unless a wall stops it.
+  int32 interval_ms = 1;  // 0 == specials-only or never
   int32 cells = 2;
-  // Milliseconds per cell. The arena is redrawn every kFightPublishInterval, so
-  // a cell faster than that would look like a jump instead of a run.
   int32 step_ms = 3;
 }
 
-// A mob type and how many of it appear in one encounter. Used by maps, where
-// the count is the map's spawn points, and by boss phases, where it is how many
-// appear at once.
 message Spawn {
-  string mob = 1;  // Mob data file, by filename stem.
-  // How many appear. Maps set this; a boss phase lists one spot per monster
-  // below and leaves this unset.
+  string mob = 1;  // data/mobs file stem
+  // Set on hunting maps; boss phases derive count from `spots`.
   int32 count = 2;
-  // Where each monster stands, one spot per monster. The spots are the count,
-  // so a phase can't disagree with itself. Empty on a map, which has no arena.
   repeated ArenaSpot spots = 3;
-  // How this monster moves around its arena. Unset means it stands still, which
-  // is true of most monsters.
   ArenaWalk walk = 4;
-  // Drawn twice as tall and half again as wide as a usual bar, covering two of
-  // the arena's rows. Leave the cells around it free of spots.
+  // Drawn 2 rows tall and 1.5x wide; surrounding cells must stay clear.
   bool giant = 5;
-  // Its HP drawn as this many bars of equal HP, the first emptied first, each
-  // in its own colour. Empty means one bar in the usual red.
+  // Multi-bar HP colors emptied in order; empty uses a single red bar.
   repeated HpBarColor hp_bars = 6;
-  // Marks at these percents of its HP, as GMS draws Kaling's quarters. Drawn
-  // on the screen's top bar, which then shows this spawn alone; its own box
-  // is too narrow to show them past its name.
+  // Percent HP divider marks drawn on top HP bar (forces single-spawn bar).
   repeated int32 hp_dividers = 7;
-  // The phase's zone it stands in, counting from 1: only a player standing in
-  // that zone reaches it. 0 means anyone does. See BossPhase.zones.
+  // 1-based phase zone index (0 == reachable from anywhere).
   int32 zone = 8;
-  // When it can't be hit at all. GMS's Hundun hides for 12s of every minute.
   SpawnWindow invulnerable = 9;
-  // Percents of max HP it can't be pushed below, each until one more of the
-  // phase's other monsters has died: Kaling holds at 75, 50 and 25% until her
-  // Perils fall.
+  // HP% floors each unlocked as another phase monster dies.
   repeated int32 hp_steps = 10;
-  // While it lives, it shields other monsters on its own clock.
   SpawnShield shield = 11;
-  // Milliseconds from its phase's start in which it can't be hit: GMS's Hard
-  // Lucid spends 4.52s entering her last phase while its clock runs.
   int32 entry_invulnerable_ms = 12;
-  // Cuts every hit on it except while it is open.
   SpawnGuard guard = 13;
-  // A shield it raises over itself on its own clock.
   SelfShield self_shield = 14;
-  // When it leaves the fight, alive or not; the phase can end without it.
+  // Leaves the fight early; phase may end without killing it.
   SpawnVanish vanish = 15;
-  // Another of the phase's monsters, by data file stem, whose HP this one
-  // shares: a hit on either takes from both, so a hit on both counts twice,
-  // and they die together. The pool is counted once, under the named one. GMS's
-  // Black Mage knights.
+  // Data file stem of another phase mob sharing this HP pool (counted once
+  // under the named mob).
   string shares_hp = 16;
-  // How many cells it covers, its spot being the bottom cell of its middle
-  // column. Unset is one cell. Every cell must stay clear of player spots.
+  // Multi-cell footprint anchored at bottom-middle (`width` must be odd).
   SpawnSize size = 17;
 }
 
-// A monster drawn over several cells. The width must be odd, so the spot is its
-// middle column.
 message SpawnSize {
   int32 width = 1;
   int32 height = 2;
 }
 
-// Another of the phase's monsters falling to `hp_pct` percent of its max HP, or
-// dying: GMS's Zakum's arms need not die, and leave at 20%.
+// Triggers vanish when `mob` drops to <= hp_pct% HP or dies.
 message SpawnVanish {
-  string mob = 1;  // That monster's data file, by filename stem.
+  string mob = 1;  // file stem
   int32 hp_pct = 2;
 }
 
-// A span that opens every `interval_ms` from its phase's start, for `open_ms`:
-// GMS's First Adversary restarts his Power Cycle each phase. 0 means never, as
-// does an unset message.
+// Opens every interval_ms from phase start for open_ms (0 == never).
 message SpawnWindow {
   int32 interval_ms = 1;
   int32 open_ms = 2;
 }
 
-// A guard over a monster: hits deal `damage_pct` percent while it is up. GMS's
-// Gloom covers its eye with tentacles (1/10) except for the ~30s after each
-// strike, which comes every 55s and at once when its HP falls to 70% and 40%.
-// A strike due while it is open waits until 5s after it shuts (the user's
-// rule; kGuardStrikeGapSeconds).
+// Damage scaling guard: hits deal damage_pct% while up and open_damage_pct%
+// (0 == 100%) while open. Strikes due while open wait kGuardStrikeGapSeconds.
 message SpawnGuard {
   int32 damage_pct = 1;
-  // It opens every `interval_ms` after its last interval strike, the first one
-  // interval after the countdown, and stays open for `open_ms`.
   int32 interval_ms = 2;
   int32 open_ms = 3;
-  // It also opens when its HP falls to each of these percents of max, highest
-  // first, one strike each, on a clock apart from the interval's.
+  // HP% thresholds (descending) that trigger an extra opening.
   repeated int32 hp_opens = 4;
-  // Or open while the phase's form of this name holds, in place of the
-  // interval and the HP marks: GMS's Bellona in Insane Mode.
+  // Open whenever this phase form is active (replaces interval and hp_opens).
   string form = 5;
-  // Hits deal this percent while it is open; 0 means 100. Above 100, the
-  // opening is a weakness rather than a gap in a guard: Bellona takes 30% more
-  // in Insane Mode, and `damage_pct` 100 leaves her whole the rest of the time.
   int32 open_damage_pct = 6;
 }
 
-// A shield a monster raises over itself, soaking hits before its HP; what is
-// left when it ends heals it, up to its max HP. GMS's Lotus raises 0.5% of his
-// HP every 40s for 20s and takes 90% less while it holds; Chosen Seren raises
-// 10% as Dawn begins and it grows until Noon. A shield raised while one holds
-// tops it up to `percent` instead of adding to it, as GMS's Black Mage's does.
+// Periodic self-shield soaking hits before HP; unspent shield heals the boss on
+// expiry unless `vanishes` is true. Re-raising tops up to `percent`.
 message SelfShield {
-  // Percent of max HP raised, fractions allowed.
   double percent = 1;
-  // Raised every `interval_ms` of fight time, the first one interval after the
-  // countdown, and ended `duration_ms` later. No duration holds it until it
-  // is broken.
   int32 interval_ms = 2;
-  int32 duration_ms = 3;
-  // Or raised as the phase's form of this name begins, and ended with it.
+  int32 duration_ms = 3;  // 0 holds until broken
+  // Raised for the duration of this phase form instead of interval/duration.
   string form = 4;
-  // Percent of max HP it grows by each second it holds.
   double percent_per_second = 5;
-  // Hits deal this percent while it holds; 0 means it doesn't cut them.
-  int32 damage_pct = 6;
-  // What is left when it ends is lost instead of healing it: GMS's Black Mage.
+  int32 damage_pct = 6;  // 0 == no cut
   bool vanishes = 7;
 }
 
-// Every `interval_ms` of fight time, measured from the end of the countdown,
-// each living monster named in `mobs` gains `percent` of its max HP, which may
-// take it past max. GMS's Taowu shields the other Perils.
+// Periodically adds `percent`% max HP shield to each living mob in `mobs`.
 message SpawnShield {
   int32 interval_ms = 1;
   int32 percent = 2;
   repeated string mobs = 3;
 }
 
-// The colours of a boss split over several HP bars, after the hues of GMS's
-// gauge art (UI/UIWindow2.img/MobGage/Gage). The screen mutes them to its own
-// palette.
 enum HpBarColor {
   HP_BAR_COLOR_UNSPECIFIED = 0;
   HP_BAR_COLOR_RED = 1;
   HP_BAR_COLOR_PINK = 2;
   HP_BAR_COLOR_YELLOW = 3;
   HP_BAR_COLOR_GREEN = 4;
-  // Seren's four forms, after the decals on her clock
-  // (UI/UIWindow7.img/SerenSecondUI/Decal).
   HP_BAR_COLOR_GOLD = 5;
   HP_BAR_COLOR_ORANGE = 6;
   HP_BAR_COLOR_BLUE = 7;
   HP_BAR_COLOR_VIOLET = 8;
-  // Kaling's three Perils in her last phase, after their HP badges
-  // (UI/UIWindow7.img/MobHPRatioInfo).
   HP_BAR_COLOR_AMBER = 9;
   HP_BAR_COLOR_TEAL = 10;
   HP_BAR_COLOR_PURPLE = 11;
-  // Black's empty part is grey on a dark arena, so the bar still reads.
   HP_BAR_COLOR_WHITE = 12;
   HP_BAR_COLOR_BLACK = 13;
 }
 
-// The definition of a monster type, loaded from data/mobs at startup and shared
-// read-only by every spawn of that type.
+// Static monster definition loaded from data/mobs.
 message Mob {
   string name = 1;
   int32 level = 2;
   int32 attack = 3;
   int64 max_hp = 4;
   int64 exp = 5;
-  // Items this mob can drop.
   repeated MobDrop drops = 6;
-  // Physical defense rate as a whole percent (PDR). It reduces incoming damage
-  // unless the attacker ignores it, and matches the percents in EquipStats.
-  // Every mob file sets at least the standard 10, snails included, so IED is
-  // worth something everywhere and not only against bosses. Bosses set higher
-  // values.
-  int32 pdr = 7;
-  // True for bosses: they take half elemental damage at base and boss% applies
-  // to them.
-  bool boss = 8;
-  // The bestiary text, adapted from the wiki's archive entry. Empty for a mob
-  // the wiki says nothing about; the inspect panel then shows no description
-  // instead of an invented one.
+  int32 pdr = 7;   // whole percent physical defense rate
+  bool boss = 8;   // applies 50% base elemental resist and boss_damage
   string description = 9;
 }

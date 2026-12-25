@@ -2,15 +2,10 @@ syntax = "proto3";
 
 package ms;
 
-// What a browser page's automatic reload carries from the old game to the new
-// one, beside the save. Lives for seconds in the tab's session storage, and is
-// never part of a save.
+// Ephemeral browser reload state in sessionStorage (never saved to disk).
 
-// A Battle Analysis between two games. The measurement picks up at the first
-// respawn after the reload, from its totals at the last one before.
 message AnalysisProgress {
-  // At most one of these. Neither means the tool was stopped, and the totals
-  // are its result.
+  // At most one set; neither means stopped.
   bool waiting = 1;
   bool running = 2;
 
@@ -23,14 +18,9 @@ message AnalysisProgress {
 }
 
 message ReloadNote {
-  // When it was written, in seconds since the Unix epoch. An old note is
-  // ignored: the player closed the game rather than updated it.
-  int64 written_unix_seconds = 1;
-
-  // Who was in play: their save slot, and enough to know it still holds them.
+  int64 written_unix_seconds = 1;  // stale notes are ignored
   int32 slot = 2;
   string character_name = 3;
   int64 character_created_unix_seconds = 4;
-
   AnalysisProgress analysis = 5;
 }

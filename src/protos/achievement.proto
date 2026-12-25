@@ -2,9 +2,7 @@ syntax = "proto3";
 
 package ms;
 
-// Every achievement, in the order the tab lists them. The numbers are on disk
-// in every save that has earned one, so they never change; see
-// //src/achievement.h for what each one asks.
+// Saved on disk by tag number: never renumber. Rules live in //src/achievement.
 enum Achievement {
   ACHIEVEMENT_UNSPECIFIED = 0;
   ACHIEVEMENT_STARS_17 = 1;
@@ -26,8 +24,6 @@ enum Achievement {
   ACHIEVEMENT_ACCOUNT_3_YEARS = 17;
 }
 
-// One achievement the account has, and when it was first met, in seconds since
-// the Unix epoch. Never removed: losing the stars or spending the meso keeps it.
 message EarnedAchievement {
   Achievement achievement = 1;
   int64 earned_unix_seconds = 2;
