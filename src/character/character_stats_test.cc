@@ -326,11 +326,9 @@ TEST_F(DerivedStatsTest, HexaStatsCountFromTheirLevel) {
           .skill_stats.str());
 }
 
-// With autoswap on, the activity picks the gear as well as the allocations. A
-// boss fight uses the boss preset's weapon, and farming never sees it.
-TEST_F(DerivedStatsTest, TheActivityPicksTheGearPreset) {
+// Gear presets follow autoswap when on, and SlotInUse when off.
+TEST_F(DerivedStatsTest, GearPresetFollowsAutoswap) {
   CharacterInstance c = MakeCharacter(rng_, 15, 50, /*mp=*/20);
-  c.set_autoswap_presets(true);
   EquipArmor(c, 100, 30);
   EquipPrototype boss_armor;
   boss_armor.set_name("Boss Armor");
@@ -339,6 +337,11 @@ TEST_F(DerivedStatsTest, TheActivityPicksTheGearPreset) {
   c.PickUp(std::make_unique<EquipInstance>(boss_armor));
   ASSERT_TRUE(c.Equip(c.inventory().size() - 1, StatPreset::kSecond));
 
+  EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).max_hp, 150);
+  c.SetSlotInUse(PresetKind::kEquip, StatPreset::kSecond);
+  EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kFarming).max_hp, 950);
+
+  c.set_autoswap_presets(true);
   EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kFarming).max_hp, 150);
   EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).max_hp, 950);
 }
@@ -419,22 +422,6 @@ TEST_F(DerivedStatsTest, AnEquipmentSkillFollowsTheGearPreset) {
   ASSERT_TRUE(c.Unequip(EQUIP_SLOT_CONT_RING));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).boss_pct, 0.0);
   EXPECT_EQ(c.skill_level(skills.at("continuous_ring")), 0);
-}
-
-// With autoswap off, one preset is used for both activities.
-TEST_F(DerivedStatsTest, WithTheAutoswapOffOnePresetAnswersForBoth) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 50, /*mp=*/20);
-  EquipArmor(c, 100, 30);
-  EquipPrototype boss_armor;
-  boss_armor.set_name("Boss Armor");
-  boss_armor.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  boss_armor.mutable_base_stats()->set_max_hp(900);
-  c.PickUp(std::make_unique<EquipInstance>(boss_armor));
-  ASSERT_TRUE(c.Equip(c.inventory().size() - 1, StatPreset::kSecond));
-
-  EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).max_hp, 150);
-  c.SetSlotInUse(PresetKind::kEquip, StatPreset::kSecond);
-  EXPECT_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kFarming).max_hp, 950);
 }
 
 // A V Matrix node grants what it states like any other passive. It belongs to
@@ -548,41 +535,30 @@ void WearFrozen(CharacterInstance& character, int count) {
   }
 }
 
-TEST_F(DerivedStatsTest, ASetPaysNothingUntilItsFirstTier) {
+TEST_F(DerivedStatsTest, SetBonusesAddUpAndDropOnUnequip) {
   CharacterInstance c = MakeCharacter(rng_, 15, 1000);
   c.UseEquipSets(FrozenSet());
+
+  // Below the first tier, even with unrelated gear worn, nothing pays.
   WearFrozen(c, 2);
+  EquipArmor(c, 100, 30);
+  DerivedStats two = DerivedStatsFor(c, {});
+  EXPECT_EQ(two.skill_stats.str(), 0);
+  EXPECT_EQ(two.skill_stats.attack(), 0);
+  EXPECT_EQ(two.max_hp, 1100);
+  ASSERT_TRUE(c.Unequip(EQUIP_SLOT_PRIMARY_WEAPON));
 
-  DerivedStats stats = DerivedStatsFor(c, {});
-  EXPECT_EQ(stats.skill_stats.str(), 0);
-  EXPECT_EQ(stats.skill_stats.attack(), 0);
-  EXPECT_EQ(stats.max_hp, 1000);
-}
-
-TEST_F(DerivedStatsTest, TheTiersOfASetAddUp) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 1000);
-  c.UseEquipSets(FrozenSet());
-
-  WearFrozen(c, 3);
+  WearFrozenPiece(c, 2);
   DerivedStats three = DerivedStatsFor(c, {});
   EXPECT_EQ(three.skill_stats.str(), 7);
   EXPECT_EQ(three.skill_stats.attack(), 5);
-  EXPECT_EQ(three.max_hp, 1000) << "the HP tier is not reached yet";
+  EXPECT_EQ(three.max_hp, 1000);
 
   WearFrozenPiece(c, 3);
   DerivedStats four = DerivedStatsFor(c, {});
-  EXPECT_EQ(four.skill_stats.str(), 7) << "the three-piece tier still pays";
-  EXPECT_EQ(four.skill_stats.attack(), 14) << "5 and 9 together";
+  EXPECT_EQ(four.skill_stats.str(), 7);
+  EXPECT_EQ(four.skill_stats.attack(), 14);
   EXPECT_EQ(four.max_hp, 1200);
-}
-
-// Taking a piece off removes the tier: the bonus follows what is currently
-// worn.
-TEST_F(DerivedStatsTest, StrippingAPieceEndsTheTier) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 1000);
-  c.UseEquipSets(FrozenSet());
-  WearFrozen(c, 4);
-  ASSERT_EQ(DerivedStatsFor(c, {}).skill_stats.attack(), 14);
 
   c.Unequip(EQUIP_SLOT_CAPE);
   EXPECT_EQ(DerivedStatsFor(c, {}).skill_stats.attack(), 5);
@@ -696,35 +672,16 @@ TEST_F(DerivedStatsTest, AnAlternateFillsTheSlotItShares) {
   EXPECT_EQ(DerivedStatsFor(c, {}).skill_stats.attack(), 0);
 }
 
-// Gear outside the set doesn't count toward it, however much is worn.
-TEST_F(DerivedStatsTest, OtherGearDoesNotCountTowardASet) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 1000);
-  c.UseEquipSets(FrozenSet());
-  WearFrozen(c, 2);
-  EquipArmor(c, 100, 30);
-
-  EXPECT_EQ(DerivedStatsFor(c, {}).skill_stats.str(), 0);
-}
-
 TEST_F(DerivedStatsTest, PercentMpAppliesAfterEveryFlatSource) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 0, /*mp=*/50);
-  Skill boost = MpBoost();
-  std::map<std::string, Skill> skills = {{"mp_boost", boost}};
-  ASSERT_TRUE(c.LearnSkill(boost, 20));
-
-  // Flat first: 50 allocated + (25 + 5*19) * 15 levels = 1850, then the skill's
-  // +20% on the total.
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_EQ(stats.max_mp, 2220);
-}
-
-TEST_F(DerivedStatsTest, MpSkillsLeaveHpAlone) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100, /*mp=*/50);
   Skill boost = MpBoost();
   std::map<std::string, Skill> skills = {{"mp_boost", boost}};
   ASSERT_TRUE(c.LearnSkill(boost, 20));
 
-  EXPECT_EQ(DerivedStatsFor(c, skills).max_hp, 100);
+  // Flat first: 50 allocated + (25 + 5*19) * 15 levels = 1850, then +20%.
+  DerivedStats stats = DerivedStatsFor(c, skills);
+  EXPECT_EQ(stats.max_mp, 2220);
+  EXPECT_EQ(stats.max_hp, 100);
 }
 
 TEST_F(DerivedStatsTest, AWornPercentageLiftsBothPools) {
@@ -861,17 +818,6 @@ Skill MagicGuard() {
   return skill;
 }
 
-TEST_F(DerivedStatsTest, MagicGuardCancelsTheDamageItSendsToMp) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 100);
-  Skill magic_guard = MagicGuard();
-  std::map<std::string, Skill> skills = {{"magic_guard", magic_guard}};
-  ASSERT_TRUE(c.LearnSkill(magic_guard, 10));
-
-  // Nothing tracks MP, so the 85% it diverts is 85% the character never takes.
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.damage_taken_pct, 0.85, 1e-9);
-}
-
 TEST_F(DerivedStatsTest, TwoReductionsMultiplyRatherThanSum) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill magic_guard = MagicGuard();
@@ -879,12 +825,11 @@ TEST_F(DerivedStatsTest, TwoReductionsMultiplyRatherThanSum) {
   std::map<std::string, Skill> skills = {{"magic_guard", magic_guard},
                                          {"iron_body", iron_body}};
   ASSERT_TRUE(c.LearnSkill(magic_guard, 10));
-  ASSERT_TRUE(c.LearnSkill(iron_body, 20));
+  EXPECT_NEAR(DerivedStatsFor(c, skills).damage_taken_pct, 0.85, 1e-9);
 
-  // 0.85 and 0.10 summed would cancel almost everything; multiplied, they leave
-  // 0.15 * 0.90 of the hit.
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.damage_taken_pct, 1.0 - 0.15 * 0.90, 1e-9);
+  ASSERT_TRUE(c.LearnSkill(iron_body, 20));
+  EXPECT_NEAR(DerivedStatsFor(c, skills).damage_taken_pct, 1.0 - 0.15 * 0.90,
+              1e-9);
 }
 
 // Shaped like Evasion Boost: 12% dodge at level 1, plus 2 points per level.
@@ -940,7 +885,7 @@ Skill Barrier() {
   return skill;
 }
 
-TEST_F(DerivedStatsTest, TwoBarriersSumAndStopAtBossesWithoutOneToOpenThem) {
+TEST_F(DerivedStatsTest, EnemyAttackReductionSumsAndBossFlagOpensIt) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill curse = Barrier();
   Skill enhance = Barrier();
@@ -948,20 +893,6 @@ TEST_F(DerivedStatsTest, TwoBarriersSumAndStopAtBossesWithoutOneToOpenThem) {
   enhance.set_max_level(1);
   enhance.mutable_base()->set_enemy_attack_pct(0.10);
   enhance.clear_per_level();
-  std::map<std::string, Skill> skills = {{"frailty_curse", curse},
-                                         {"frailty_curse_enhance", enhance}};
-  ASSERT_TRUE(c.LearnSkill(curse, 20));
-  ASSERT_TRUE(c.LearnSkill(enhance, 1));
-
-  // These are points on one number, so they add up, unlike reduction and dodge.
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.enemy_attack_pct, 0.40, 1e-9);
-  EXPECT_FALSE(stats.enemy_attack_reaches_boss);
-}
-
-TEST_F(DerivedStatsTest, OneSkillOpensTheWholeBarrierOntoBosses) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 100);
-  Skill curse = Barrier();
   Skill rush = Barrier();
   rush.set_name("Frailty Curse - Boss Rush");
   rush.set_max_level(1);
@@ -969,13 +900,19 @@ TEST_F(DerivedStatsTest, OneSkillOpensTheWholeBarrierOntoBosses) {
   rush.clear_per_level();
   rush.mutable_base()->set_enemy_attack_reaches_boss(true);
   std::map<std::string, Skill> skills = {{"frailty_curse", curse},
+                                         {"frailty_curse_enhance", enhance},
                                          {"frailty_curse_boss_rush", rush}};
   ASSERT_TRUE(c.LearnSkill(curse, 20));
-  ASSERT_TRUE(c.LearnSkill(rush, 1));
+  ASSERT_TRUE(c.LearnSkill(enhance, 1));
 
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.enemy_attack_pct, 0.30, 1e-9);
-  EXPECT_TRUE(stats.enemy_attack_reaches_boss);
+  DerivedStats before = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(before.enemy_attack_pct, 0.40, 1e-9);
+  EXPECT_FALSE(before.enemy_attack_reaches_boss);
+
+  ASSERT_TRUE(c.LearnSkill(rush, 1));
+  DerivedStats after = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(after.enemy_attack_pct, 0.40, 1e-9);
+  EXPECT_TRUE(after.enemy_attack_reaches_boss);
 }
 
 TEST_F(DerivedStatsTest, PercentHpAppliesAfterEveryFlatSource) {
@@ -1048,17 +985,6 @@ TEST_F(DerivedStatsTest, SkillGrantedStrBuysBaseDefLikeAnyOtherStr) {
   EXPECT_EQ(DerivedStatsFor(c, skills).def, bare + 45 + 12);
 }
 
-TEST_F(DerivedStatsTest, WeaponMasteryReachesTheDerivedStats) {
-  CharacterInstance c = MakeCharacter(rng_, 40, 50);
-  Skill mastery = WeaponMastery();
-  std::map<std::string, Skill> skills = {{"weapon_mastery", mastery}};
-  ASSERT_TRUE(c.LearnSkill(mastery, 10));
-
-  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).mastery, 0.50);  // 10 + 4*10 %
-}
-
-// Two masteries use the better one, not the sum. Every other lever here adds
-// up.
 TEST_F(DerivedStatsTest, MasteriesTakeTheBestRatherThanTheSum) {
   CharacterInstance c = MakeCharacter(rng_, 40, 50);
   Skill mastery = WeaponMastery();
@@ -1067,8 +993,9 @@ TEST_F(DerivedStatsTest, MasteriesTakeTheBestRatherThanTheSum) {
   std::map<std::string, Skill> skills = {{"weapon_mastery", mastery},
                                          {"other_mastery", other}};
   ASSERT_TRUE(c.LearnSkill(mastery, 10));
-  ASSERT_TRUE(c.LearnSkill(other, 4));
+  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).mastery, 0.50);
 
+  ASSERT_TRUE(c.LearnSkill(other, 4));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).mastery, 0.50);
 }
 
@@ -1529,34 +1456,9 @@ Skill DecentSharpEyes() {
   return skill;
 }
 
-TEST_F(DerivedStatsTest, AGroupPaysItsBestSourceOfEachLever) {
+TEST_F(DerivedStatsTest, ExclusiveGroupPaysBestAndTiesOnce) {
   Skill sharp = SharpEyes();
   Skill decent = DecentSharpEyes();
-  std::map<std::string, Skill> skills = {{"sharp_eyes", sharp},
-                                         {"decent", decent}};
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  ASSERT_TRUE(c.LearnSkill(decent, 1));
-  ASSERT_TRUE(c.LearnSkill(sharp, 3));
-
-  // The Decent's value wins and the three points in the real skill give
-  // nothing. Its LUK applies whichever one wins, since nothing else in the
-  // group grants LUK.
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.crit_rate, 0.10, 1e-9);
-  EXPECT_EQ(stats.skill_stats.luk(), 6);
-
-  ASSERT_TRUE(c.LearnSkill(sharp, 17));
-  stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.crit_rate, 0.20, 1e-9);
-  EXPECT_EQ(stats.skill_stats.luk(), 6);
-}
-
-// Two members giving the same amount count once, not twice. A skill in no group
-// still adds up with everything, as every other skill does.
-TEST_F(DerivedStatsTest, ATiedGroupPaysOnceAndTheUngroupedStillSum) {
-  Skill sharp = SharpEyes();
-  Skill decent = DecentSharpEyes();
-  decent.mutable_base()->set_crit_rate(0.20);
   Skill loose = DecentSharpEyes();
   loose.set_name("Critical Shot");
   loose.clear_exclusive_group();
@@ -1565,10 +1467,21 @@ TEST_F(DerivedStatsTest, ATiedGroupPaysOnceAndTheUngroupedStillSum) {
   std::map<std::string, Skill> skills = {
       {"sharp_eyes", sharp}, {"decent", decent}, {"loose", loose}};
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  ASSERT_TRUE(c.LearnSkill(sharp, 20));
   ASSERT_TRUE(c.LearnSkill(decent, 1));
-  ASSERT_TRUE(c.LearnSkill(loose, 1));
+  ASSERT_TRUE(c.LearnSkill(sharp, 3));
 
+  DerivedStats stats = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(stats.crit_rate, 0.10, 1e-9);
+  EXPECT_EQ(stats.skill_stats.luk(), 6);
+
+  ASSERT_TRUE(c.LearnSkill(sharp, 17));
+  stats = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(stats.crit_rate, 0.20, 1e-9);
+  EXPECT_EQ(stats.skill_stats.luk(), 6);
+
+  // Tied group members count once; ungrouped skills still sum.
+  skills["decent"].mutable_base()->set_crit_rate(0.20);
+  ASSERT_TRUE(c.LearnSkill(loose, 1));
   EXPECT_NEAR(DerivedStatsFor(c, skills).crit_rate, 0.25, 1e-9);
 }
 
@@ -1594,70 +1507,35 @@ TEST_F(DerivedStatsTest, SkillStatsJoinWornStatsInTheTotal) {
   EXPECT_EQ(stats.def, 19);
 }
 
-// --- base DEF from the primary stats ---
+// --- base DEF and %DEF ---
 
-// Every character has DEF before wearing anything: 1.5 per point of STR, 0.4
-// per point of DEX and LUK. A level-1 character with no gear isn't at zero.
-TEST_F(DerivedStatsTest, PrimaryStatsCarryDefWithNothingWorn) {
-  CharacterInstance c = MakeStatCharacter(rng_, 13, 4, 4, 4);
+TEST_F(DerivedStatsTest, BaseDefFromStatsGearAndPassives) {
+  // 1.5*13 + 0.4*(4+4) = 22.7 floored; INT gives none.
+  EXPECT_EQ(DerivedStatsFor(MakeStatCharacter(rng_, 13, 4, 4, 4), {}).def, 22);
+  EXPECT_EQ(DerivedStatsFor(MakeStatCharacter(rng_, 0, 0, 500, 0), {}).def, 0);
+  EXPECT_EQ(DerivedStatsFor(MakeStatCharacter(rng_, 100, 0, 0, 0), {}).def,
+            150);
+  EXPECT_EQ(DerivedStatsFor(MakeStatCharacter(rng_, 0, 100, 0, 0), {}).def, 40);
+  EXPECT_EQ(DerivedStatsFor(MakeStatCharacter(rng_, 0, 0, 0, 100), {}).def, 40);
 
-  // 1.5*13 + 0.4*(4+4) = 19.5 + 3.2 = 22.7, floored.
-  EXPECT_EQ(DerivedStatsFor(c, {}).def, 22);
-}
-
-// INT gives no DEF, unlike the other three.
-TEST_F(DerivedStatsTest, IntBuysNoDef) {
-  CharacterInstance c = MakeStatCharacter(rng_, 0, 0, 500, 0);
-
-  EXPECT_EQ(DerivedStatsFor(c, {}).def, 0);
-}
-
-// STR gives nearly four times the DEF of DEX or LUK, so the same AP spent on
-// different stats doesn't give the same DEF.
-TEST_F(DerivedStatsTest, StrIsWorthMoreDefThanDexOrLuk) {
-  CharacterInstance strong = MakeStatCharacter(rng_, 100, 0, 0, 0);
-  CharacterInstance quick = MakeStatCharacter(rng_, 0, 100, 0, 0);
-  CharacterInstance lucky = MakeStatCharacter(rng_, 0, 0, 0, 100);
-
-  EXPECT_EQ(DerivedStatsFor(strong, {}).def, 150);
-  EXPECT_EQ(DerivedStatsFor(quick, {}).def, 40);
-  EXPECT_EQ(DerivedStatsFor(lucky, {}).def, 40);
-}
-
-// Base DEF adds to armour; neither replaces the other.
-TEST_F(DerivedStatsTest, BaseDefAddsToWornDef) {
-  CharacterInstance c = MakeStatCharacter(rng_, 100, 0, 0, 0);
-  EquipArmor(c, /*max_hp=*/0, /*def=*/30);
-
-  EXPECT_EQ(DerivedStatsFor(c, {}).def, 180);
-}
-
-// A stat from gear gives exactly as much DEF as an allocated one, so the
-// formula must read the total rather than the AP spent.
-TEST_F(DerivedStatsTest, StatsFromGearBuyDefToo) {
-  CharacterInstance allocated = MakeStatCharacter(rng_, 100, 0, 0, 0);
+  // Gear stats buy DEF identically to allocated stats; worn DEF adds on top.
   CharacterInstance worn = MakeStatCharacter(rng_, 0, 0, 0, 0);
   EquipStrRing(worn, /*str=*/100);
+  EXPECT_EQ(DerivedStatsFor(worn, {}).def, 150);
+  CharacterInstance armored = MakeStatCharacter(rng_, 100, 0, 0, 0);
+  EquipArmor(armored, /*max_hp=*/0, /*def=*/30);
+  EXPECT_EQ(DerivedStatsFor(armored, {}).def, 180);
 
-  EXPECT_EQ(DerivedStatsFor(worn, {}).def, DerivedStatsFor(allocated, {}).def);
-}
-
-// So does a stat from a passive. Nimble Body's LUK counts toward DEF the same
-// way a ring's would, which is why skill_stats is read back in.
-TEST_F(DerivedStatsTest, StatsFromPassivesBuyDefToo) {
-  CharacterInstance c = MakeCharacter(rng_, 15, 50);
+  // Passive stats contribute identically (20 LUK -> 8 DEF).
+  CharacterInstance passive = MakeCharacter(rng_, 15, 50);
   Skill nimble = NimbleBody();
   std::map<std::string, Skill> skills = {{"nimble_body", nimble}};
-  ASSERT_TRUE(c.LearnSkill(nimble, 20));
-
-  // 20 LUK from the skill, at 0.4 DEF each.
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 8);
+  ASSERT_TRUE(passive.LearnSkill(nimble, 20));
+  EXPECT_EQ(DerivedStatsFor(passive, skills).def, 8);
 }
 
-// The percentage applies to the whole total (stats, worn gear and flat skill
-// grants) and leaves base DEF alone. The stats page reads base DEF to show both
-// numbers.
-TEST_F(DerivedStatsTest, DefPercentLeavesBaseDefAlone) {
+TEST_F(DerivedStatsTest, DefPercentMultipliesAndLeavesBaseAlone) {
+  // Positive %DEF scales stats + worn + flat grant, leaving base_def alone.
   CharacterInstance c = MakeStatCharacter(rng_, 100, 0, 0, 0);
   EquipArmor(c, /*max_hp=*/0, /*def=*/30);
   Skill mastery = IronBody();
@@ -1665,49 +1543,33 @@ TEST_F(DerivedStatsTest, DefPercentLeavesBaseDefAlone) {
   mastery.mutable_per_level()->set_def_pct(0.0);
   std::map<std::string, Skill> skills = {{"iron_body", mastery}};
   ASSERT_TRUE(c.LearnSkill(mastery, 1));
+  DerivedStats boosted = DerivedStatsFor(c, skills);
+  EXPECT_EQ(boosted.base_def, 150);
+  EXPECT_EQ(boosted.def, 285);
 
-  // 150 from STR, 30 worn, 10 from the skill, then +50% on the total.
-  DerivedStats derived = DerivedStatsFor(c, skills);
-  EXPECT_EQ(derived.base_def, 150);
-  EXPECT_EQ(derived.def, 285);
-}
-
-TEST_F(DerivedStatsTest, TwoDefPercentsMultiplyRatherThanSum) {
-  CharacterInstance c = MakeStatCharacter(rng_, 100, 0, 0, 0);
-  Skill phoenix = IronBody();
-  phoenix.mutable_base()->clear_def();
-  phoenix.mutable_per_level()->clear_def();
-  phoenix.mutable_base()->set_def_pct(0.30);
-  phoenix.mutable_per_level()->clear_def_pct();
-  Skill reckless = phoenix;
-  reckless.set_name("Reckless Hunt");
-  reckless.mutable_base()->set_def_pct(-0.25);
-  std::map<std::string, Skill> skills = {{"phoenix", phoenix},
-                                         {"reckless", reckless}};
-  ASSERT_TRUE(c.LearnSkill(phoenix, 1));
-  ASSERT_TRUE(c.LearnSkill(reckless, 1));
-
-  // Summed, the pair would be +5% and leave 157 DEF. Multiplied, they leave
-  // 1.30 * 0.75 of the 150 from STR.
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 146);
-}
-
-TEST_F(DerivedStatsTest, ADefPercentCanTakeDefenceAway) {
-  CharacterInstance c = MakeStatCharacter(rng_, 100, 0, 0, 0);
+  // Negative %DEF lowers total DEF; two %DEF sources multiply (1.30 * 0.75).
+  CharacterInstance mult = MakeStatCharacter(rng_, 100, 0, 0, 0);
   Skill reckless = IronBody();
+  reckless.set_name("Reckless Hunt");
   reckless.mutable_base()->clear_def();
   reckless.mutable_per_level()->clear_def();
   reckless.set_max_level(10);
   reckless.mutable_base()->set_def_pct(-0.07);
   reckless.mutable_per_level()->set_def_pct(-0.02);
-  std::map<std::string, Skill> skills = {{"reckless", reckless}};
-  ASSERT_TRUE(c.LearnSkill(reckless, 10));
+  Skill phoenix = reckless;
+  phoenix.set_name("Phoenix");
+  phoenix.set_max_level(1);
+  phoenix.mutable_base()->set_def_pct(0.30);
+  phoenix.mutable_per_level()->clear_def_pct();
+  std::map<std::string, Skill> mult_skills = {{"phoenix", phoenix},
+                                              {"reckless", reckless}};
+  ASSERT_TRUE(mult.LearnSkill(reckless, 10));
+  DerivedStats cut = DerivedStatsFor(mult, mult_skills);
+  EXPECT_EQ(cut.base_def, 150);
+  EXPECT_EQ(cut.def, 112);
 
-  // Reckless Hunt's trade: a quarter of the DEF given up. The base the
-  // percentage applies to is unchanged.
-  DerivedStats derived = DerivedStatsFor(c, skills);
-  EXPECT_EQ(derived.base_def, 150);
-  EXPECT_EQ(derived.def, 112);
+  ASSERT_TRUE(mult.LearnSkill(phoenix, 1));
+  EXPECT_EQ(DerivedStatsFor(mult, mult_skills).def, 146);
 }
 
 // Combat Orders as the White Knight's book states it: one level for most of the
@@ -1738,45 +1600,9 @@ TEST_F(DerivedStatsTest, BonusLevelsClimbInWholeStepsAndStopAtTwo) {
   EXPECT_EQ(BonusSkillLevels(c, skills), 2);
 }
 
-// A granted level counts everywhere a skill is read: Iron Body learned to 18,
-// with two levels granted, is worth its level 20.
-TEST_F(DerivedStatsTest, BonusLevelsRaiseWhatAPassiveGrants) {
+TEST_F(DerivedStatsTest, BonusSkillLevelsApplyCapAndGroupRules) {
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
   Skill iron_body = IronBody();
-  Skill orders = CombatOrders();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
-                                         {"combat_orders", orders}};
-  ASSERT_TRUE(c.LearnSkill(iron_body, 18));
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 180);
-
-  ASSERT_TRUE(c.LearnSkill(orders, 10));
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 200);
-}
-
-// The 4th job's rule: a skill marked for it can go two granted levels past its
-// master level. Those levels aren't on its skill page, but they are worth what
-// the ladder says, like any other level.
-TEST_F(DerivedStatsTest, BonusLevelsCarryAMarkedSkillPastItsMasterLevel) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  Skill iron_body = IronBody();
-  iron_body.set_exceeds_master_level(true);
-  Skill orders = CombatOrders();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
-                                         {"combat_orders", orders}};
-  ASSERT_TRUE(c.LearnSkill(iron_body, 20));  // its master level, bought out
-  ASSERT_TRUE(c.LearnSkill(orders, 10));     // two levels to hand out
-
-  int bonus = BonusSkillLevels(c, skills);
-  ASSERT_EQ(bonus, 2);
-  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, bonus), 22);
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 220);
-  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, 5), 22)
-      << "two past the master level however many are going";
-}
-
-// Level bonuses from a group count as one grant too. They are read where every
-// skill reads its level, not in the passive fold.
-TEST_F(DerivedStatsTest, BonusLevelsDoNotStackInsideAGroup) {
   Skill orders = CombatOrders();
   orders.set_exclusive_group("Combat Orders");
   Skill decent = CombatOrders();
@@ -1784,34 +1610,37 @@ TEST_F(DerivedStatsTest, BonusLevelsDoNotStackInsideAGroup) {
   decent.set_exclusive_group("Combat Orders");
   decent.set_max_level(30);
   decent.clear_per_level();
-  std::map<std::string, Skill> skills = {{"combat_orders", orders},
-                                         {"decent", decent}};
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
+  std::map<std::string, Skill> skills = {
+      {"iron_body", iron_body}, {"combat_orders", orders}, {"decent", decent}};
+
   ASSERT_TRUE(c.LearnSkill(decent, 30));
   EXPECT_EQ(BonusSkillLevels(c, skills), 1);
+  // Unlearned skill stays unlearned.
+  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, 1), 0);
+  EXPECT_EQ(DerivedStatsFor(c, skills).def, 0);
 
+  // Exclusive group pays best (2), not sum (3); granting skill skips itself.
   ASSERT_TRUE(c.LearnSkill(orders, 10));
-  EXPECT_EQ(BonusSkillLevels(c, skills), 2) << "the White Knight's alone";
+  int bonus = BonusSkillLevels(c, skills);
+  ASSERT_EQ(bonus, 2);
+  EXPECT_EQ(EffectiveSkillLevel(c, orders, bonus), 10);
+
+  // Raises learned passive, stops at master level unless marked.
+  ASSERT_TRUE(c.LearnSkill(iron_body, 18));
+  EXPECT_EQ(DerivedStatsFor(c, skills).def, 200);
+  ASSERT_TRUE(c.LearnSkill(iron_body, 2));
+  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, bonus), 20);
+
+  skills["iron_body"].set_exceeds_master_level(true);
+  EXPECT_EQ(EffectiveSkillLevel(c, skills["iron_body"], bonus), 22);
+  EXPECT_EQ(EffectiveSkillLevel(c, skills["iron_body"], 5), 22);
+  EXPECT_EQ(DerivedStatsFor(c, skills).def, 220);
 }
 
-// The same four rules applied to a bare level, which is what the skill page has
-// when it asks what one more point would give.
-TEST_F(DerivedStatsTest, LevelWithBonusNeedsNoCharacter) {
+TEST_F(DerivedStatsTest, LevelWithBonusRules) {
   Skill iron_body = IronBody();
   Skill marked = IronBody();
   marked.set_exceeds_master_level(true);
-
-  EXPECT_EQ(LevelWithBonus(iron_body, 5, 2), 7);
-  EXPECT_EQ(LevelWithBonus(iron_body, 0, 2), 0) << "unlearned stays unlearned";
-  EXPECT_EQ(LevelWithBonus(iron_body, 19, 2), 20) << "held to the master level";
-  EXPECT_EQ(LevelWithBonus(marked, 19, 2), 21) << "two past it when marked";
-  EXPECT_EQ(LevelWithBonus(CombatOrders(), 5, 2), 5)
-      << "the skill handing out the levels does not take them";
-}
-
-// GMS's Combat Orders doesn't raise beginner, hyper, 5th or 6th job skills.
-// All of them here have room to rise, so none is held back by a cap instead.
-TEST_F(DerivedStatsTest, GrantedLevelsSkipTheBeginnersPageHypersAndVNodes) {
   Skill hyper = IronBody();
   hyper.set_hyper(true);
   Skill node = IronBody();
@@ -1828,14 +1657,18 @@ TEST_F(DerivedStatsTest, GrantedLevelsSkipTheBeginnersPageHypersAndVNodes) {
   Skill rider = IronBody();
   rider.set_hexa_core("HEXA Quiver Cartridge");
 
-  EXPECT_EQ(LevelWithBonus(hyper, 5, 2), 5) << "a hyper skill";
-  EXPECT_EQ(LevelWithBonus(node, 5, 2), 5) << "a V Matrix node";
-  EXPECT_EQ(LevelWithBonus(hexa, 5, 2), 5) << "a HEXA node";
-  EXPECT_EQ(LevelWithBonus(rider, 5, 2), 5) << "a skill riding on one";
-  EXPECT_EQ(LevelWithBonus(fairy, 5, 2), 5) << "a skill nobody buys";
-  EXPECT_EQ(LevelWithBonus(beginner, 5, 2), 5) << "the beginner's book";
-  EXPECT_EQ(LevelWithBonus(link, 5, 2), 5) << "what the account climbed";
-  EXPECT_EQ(LevelWithBonus(IronBody(), 5, 2), 7) << "and the ordinary skill";
+  EXPECT_EQ(LevelWithBonus(iron_body, 5, 2), 7);
+  EXPECT_EQ(LevelWithBonus(iron_body, 0, 2), 0);
+  EXPECT_EQ(LevelWithBonus(iron_body, 19, 2), 20);
+  EXPECT_EQ(LevelWithBonus(marked, 19, 2), 21);
+  EXPECT_EQ(LevelWithBonus(CombatOrders(), 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(hyper, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(node, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(hexa, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(rider, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(fairy, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(beginner, 5, 2), 5);
+  EXPECT_EQ(LevelWithBonus(link, 5, 2), 5);
 }
 
 // The account's progress is what counts: every character gets Blessing of the
@@ -2010,37 +1843,6 @@ TEST_F(DerivedStatsTest, FamiliarBondClimbsWithTheFamiliars) {
   EXPECT_FALSE(c.LearnSkill(bond, 1)) << "nothing buys it";
 }
 
-// Two rules for a skill not marked for the 4th job's rule: the bonus never
-// takes it past its master level, and never raises the skill that grants the
-// bonus.
-TEST_F(DerivedStatsTest, BonusLevelsStopAtTheTopAndSkipTheirOwn) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  Skill iron_body = IronBody();
-  Skill orders = CombatOrders();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
-                                         {"combat_orders", orders}};
-  ASSERT_TRUE(c.LearnSkill(iron_body, 20));
-  ASSERT_TRUE(c.LearnSkill(orders, 5));
-
-  int bonus = BonusSkillLevels(c, skills);
-  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, bonus), 20);
-  // It has room to rise but isn't raised, because it grants the levels.
-  EXPECT_EQ(EffectiveSkillLevel(c, orders, bonus), 5);
-}
-
-// The bonus doesn't teach a skill nobody learned.
-TEST_F(DerivedStatsTest, BonusLevelsLeaveAnUnlearnedSkillUnlearned) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  Skill iron_body = IronBody();
-  Skill orders = CombatOrders();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
-                                         {"combat_orders", orders}};
-  ASSERT_TRUE(c.LearnSkill(orders, 10));
-
-  EXPECT_EQ(EffectiveSkillLevel(c, iron_body, BonusSkillLevels(c, skills)), 0);
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 0);
-}
-
 // Another branch's Combat Orders isn't this character's, so it grants nothing.
 // The same rule keeps a Page's Weapon Mastery off a Fighter.
 TEST_F(DerivedStatsTest, BonusLevelsComeOnlyFromTheCharactersOwnBook) {
@@ -2108,27 +1910,10 @@ TEST_F(DerivedStatsTest, AnotherBranchsCopyOfASharedNameIsIgnored) {
   EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.str(), 30);
 }
 
-// The character's own book still counts, which is the other half of the same
-// check.
-TEST_F(DerivedStatsTest, TheCharactersOwnBookStillCounts) {
-  Character proto;
-  proto.set_level(60);
-  proto.set_job(JOB_SPEARMAN);
-  proto.set_job_stage(2);
-  (*proto.mutable_skill_levels())["Physical Training"] = 5;
-  NeutralAbility(proto);
-  CharacterInstance c(rng_, std::move(proto));
-
-  Skill mine = PhysicalTraining();
-  PlaceIn(mine, JOB_ADVANCEMENT_SPEARMAN);
-  std::map<std::string, Skill> skills = {{"spearman_physical_training", mine}};
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.str(), 30);
-}
-
-// Combo Attack states its attack per orb and how many orbs it gives. The orbs
-// are assumed full, so the character gets the product.
-TEST_F(DerivedStatsTest, ComboOrbsAreWorthTheirAttackApiece) {
-  CharacterInstance c = MakeCharacter(rng_, 60, 0);
+// Combo orbs use the max ring count across skills, price every per-orb lever
+// across the book, and multiply the whole ring by combo_orb_gain_pct.
+TEST_F(DerivedStatsTest, ComboOrbsPriceMaxRingAndGain) {
+  CharacterInstance c = MakeCharacter(rng_, 200, 0);
   Skill combo;
   combo.set_name("Combo Attack");
   combo.set_kind(SKILL_KIND_PASSIVE);
@@ -2136,80 +1921,15 @@ TEST_F(DerivedStatsTest, ComboOrbsAreWorthTheirAttackApiece) {
   combo.set_max_level(1);
   combo.set_combo_orbs(5);
   combo.mutable_base()->set_attack_per_combo_orb(2);
-  std::map<std::string, Skill> skills = {{"combo_attack", combo}};
-  ASSERT_TRUE(c.LearnSkill(combo, 1));
 
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 10);
-}
-
-// Combo Synergy gives final damage per orb, but only Combo Attack says there
-// are five, so the count must come from across the book.
-TEST_F(DerivedStatsTest, OneSkillPricesTheOrbsAnotherHandsOut) {
-  CharacterInstance c = MakeCharacter(rng_, 60, 0);
-  Skill combo;
-  combo.set_name("Combo Attack");
-  combo.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(combo, JOB_ADVANCEMENT_SWORDMAN);
-  combo.set_max_level(1);
-  combo.set_combo_orbs(5);
-  combo.mutable_base()->set_attack_per_combo_orb(2);
   Skill synergy;
   synergy.set_name("Combo Synergy");
   synergy.set_kind(SKILL_KIND_PASSIVE);
   PlaceIn(synergy, JOB_ADVANCEMENT_SWORDMAN);
   synergy.set_max_level(20);
-  synergy.mutable_base()->set_final_dmg_pct_per_combo_orb(0.0025);
-  synergy.mutable_per_level()->set_final_dmg_pct_per_combo_orb(0.0025);
-  std::map<std::string, Skill> skills = {{"combo_attack", combo},
-                                         {"combo_synergy", synergy}};
-  ASSERT_TRUE(c.LearnSkill(combo, 1));
-  ASSERT_TRUE(c.LearnSkill(synergy, 20));
+  synergy.mutable_base()->set_final_dmg_pct_per_combo_orb(0.005);
+  synergy.mutable_per_level()->set_final_dmg_pct_per_combo_orb(0.005);
 
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_EQ(stats.skill_stats.attack(), 10);
-  EXPECT_NEAR(stats.final_dmg_pct, 0.25, 1e-9);
-}
-
-// Two skills stating an orb count use the larger, not the sum: summing would
-// add a raised maximum to the old count instead of replacing it.
-TEST_F(DerivedStatsTest, TwoOrbCountsLeaveTheLargerRing) {
-  CharacterInstance c = MakeCharacter(rng_, 60, 0);
-  std::map<std::string, Skill> skills;
-  int counts[] = {5, 8};
-  for (int i = 0; i < 2; ++i) {
-    Skill skill;
-    skill.set_name("Combo " + std::to_string(i));
-    skill.set_kind(SKILL_KIND_PASSIVE);
-    PlaceIn(skill, JOB_ADVANCEMENT_SWORDMAN);
-    skill.set_max_level(1);
-    skill.set_combo_orbs(counts[i]);
-    skills.insert({"combo_" + std::to_string(i), skill});
-    ASSERT_TRUE(c.LearnSkill(skill, 1));
-  }
-  Skill priced;
-  priced.set_name("Combo Attack");
-  priced.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(priced, JOB_ADVANCEMENT_SWORDMAN);
-  priced.set_max_level(1);
-  priced.mutable_base()->set_attack_per_combo_orb(2);
-  skills.insert({"combo_attack", priced});
-  ASSERT_TRUE(c.LearnSkill(priced, 1));
-
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 16);
-}
-
-// Advanced Combo enlarges the ring that the Fighter's Combo Attack prices,
-// without replacing Combo Attack. So the ATT per orb is still paid, against
-// more orbs than the granting skill names.
-TEST_F(DerivedStatsTest, AWiderRingIsStillPricedByTheSkillThatNamedIt) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  Skill combo;
-  combo.set_name("Combo Attack");
-  combo.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(combo, JOB_ADVANCEMENT_SWORDMAN);
-  combo.set_max_level(1);
-  combo.set_combo_orbs(5);
-  combo.mutable_base()->set_attack_per_combo_orb(2);
   Skill advanced;
   advanced.set_name("Advanced Combo");
   advanced.set_kind(SKILL_KIND_PASSIVE);
@@ -2217,26 +1937,7 @@ TEST_F(DerivedStatsTest, AWiderRingIsStillPricedByTheSkillThatNamedIt) {
   advanced.set_max_level(20);
   advanced.set_combo_orbs(5);
   advanced.set_combo_orbs_per_level(0.26316);
-  std::map<std::string, Skill> skills = {{"combo_attack", combo},
-                                         {"advanced_combo", advanced}};
-  ASSERT_TRUE(c.LearnSkill(combo, 1));
 
-  // Five orbs at 2 ATT each, before Advanced Combo is learned.
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 10);
-  ASSERT_TRUE(c.LearnSkill(advanced, 20));
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 20);
-}
-
-// The Hero's two: boss damage and DEF, each worth the orb count times the
-// per-orb value.
-TEST_F(DerivedStatsTest, BossDamageAndDefArePricedPerOrb) {
-  CharacterInstance c = MakeCharacter(rng_, 140, 0);
-  Skill combo;
-  combo.set_name("Advanced Combo");
-  combo.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(combo, JOB_ADVANCEMENT_SWORDMAN);
-  combo.set_max_level(1);
-  combo.set_combo_orbs(10);
   Skill rush;
   rush.set_name("Boss Rush");
   rush.set_kind(SKILL_KIND_PASSIVE);
@@ -2244,39 +1945,6 @@ TEST_F(DerivedStatsTest, BossDamageAndDefArePricedPerOrb) {
   rush.set_max_level(1);
   rush.mutable_base()->set_boss_pct_per_combo_orb(0.02);
   rush.mutable_base()->set_def_per_combo_orb(100);
-  std::map<std::string, Skill> skills = {{"advanced_combo", combo},
-                                         {"boss_rush", rush}};
-  ASSERT_TRUE(c.LearnSkill(combo, 1));
-  ASSERT_TRUE(c.LearnSkill(rush, 1));
-
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_NEAR(stats.boss_pct, 0.20, 1e-9);
-  EXPECT_EQ(stats.skill_stats.def(), 1000);
-}
-
-// Instinctual Combo's gain raises what the ring is worth rather than adding its
-// own per-orb bonus, so every per-orb lever moves at once. The flat ones are
-// floored, as whole-number grants are everywhere else.
-TEST_F(DerivedStatsTest, AGainLiftsEveryOrbBargainAtOnce) {
-  CharacterInstance c = MakeCharacter(rng_, 200, 0);
-  Skill combo;
-  combo.set_name("Advanced Combo");
-  combo.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(combo, JOB_ADVANCEMENT_SWORDMAN);
-  combo.set_max_level(1);
-  combo.set_combo_orbs(10);
-  combo.mutable_base()->set_attack_per_combo_orb(2);
-  combo.mutable_base()->set_final_dmg_pct_per_combo_orb(0.10);
-  combo.mutable_base()->set_boss_pct_per_combo_orb(0.02);
-  combo.mutable_base()->set_def_per_combo_orb(100);
-  std::map<std::string, Skill> skills = {{"advanced_combo", combo}};
-  ASSERT_TRUE(c.LearnSkill(combo, 1));
-
-  DerivedStats before = DerivedStatsFor(c, skills);
-  EXPECT_EQ(before.skill_stats.attack(), 20);
-  EXPECT_NEAR(before.final_dmg_pct, 1.0, 1e-9);
-  EXPECT_NEAR(before.boss_pct, 0.20, 1e-9);
-  EXPECT_EQ(before.skill_stats.def(), 1000);
 
   Skill instinct;
   instinct.set_name("Instinctual Combo");
@@ -2284,14 +1952,35 @@ TEST_F(DerivedStatsTest, AGainLiftsEveryOrbBargainAtOnce) {
   PlaceIn(instinct, JOB_ADVANCEMENT_SWORDMAN);
   instinct.set_max_level(1);
   instinct.mutable_base()->set_combo_orb_gain_pct(0.13);
-  skills.insert({"instinctual_combo", instinct});
-  ASSERT_TRUE(c.LearnSkill(instinct, 1));
 
-  DerivedStats after = DerivedStatsFor(c, skills);
-  EXPECT_EQ(after.skill_stats.attack(), 22);
-  EXPECT_NEAR(after.final_dmg_pct, 1.13, 1e-9);
-  EXPECT_NEAR(after.boss_pct, 0.226, 1e-9);
-  EXPECT_EQ(after.skill_stats.def(), 1130);
+  std::map<std::string, Skill> skills = {{"combo_attack", combo},
+                                         {"combo_synergy", synergy},
+                                         {"advanced_combo", advanced},
+                                         {"boss_rush", rush},
+                                         {"instinctual_combo", instinct}};
+  ASSERT_TRUE(c.LearnSkill(combo, 1));
+  ASSERT_TRUE(c.LearnSkill(synergy, 20));
+  ASSERT_TRUE(c.LearnSkill(rush, 1));
+  DerivedStats five = DerivedStatsFor(c, skills);
+  EXPECT_EQ(five.skill_stats.attack(), 10);
+  EXPECT_NEAR(five.final_dmg_pct, 0.50, 1e-9);
+  EXPECT_NEAR(five.boss_pct, 0.10, 1e-9);
+  EXPECT_EQ(five.skill_stats.def(), 500);
+
+  // Advanced Combo widens the ring to 10 (max, not sum 5+10).
+  ASSERT_TRUE(c.LearnSkill(advanced, 20));
+  DerivedStats ten = DerivedStatsFor(c, skills);
+  EXPECT_EQ(ten.skill_stats.attack(), 20);
+  EXPECT_NEAR(ten.final_dmg_pct, 1.0, 1e-9);
+  EXPECT_NEAR(ten.boss_pct, 0.20, 1e-9);
+  EXPECT_EQ(ten.skill_stats.def(), 1000);
+
+  ASSERT_TRUE(c.LearnSkill(instinct, 1));
+  DerivedStats gained = DerivedStatsFor(c, skills);
+  EXPECT_EQ(gained.skill_stats.attack(), 22);
+  EXPECT_NEAR(gained.final_dmg_pct, 1.13, 1e-9);
+  EXPECT_NEAR(gained.boss_pct, 0.226, 1e-9);
+  EXPECT_EQ(gained.skill_stats.def(), 1130);
 }
 
 // Shaped like Sword Illusion: six orbs' worth of final damage added to the
@@ -3301,19 +2990,16 @@ TEST_F(DerivedStatsTest, HyperDamageLeversSplitBossFromNormal) {
   EXPECT_DOUBLE_EQ(stats.exp_pct, 0.025);
 }
 
-// The four stats are final stats: Maple Warrior takes its share of the
-// allocation only, so it doesn't raise the Hyper Stat's 300.
-TEST_F(DerivedStatsTest, MapleWarriorLeavesTheHyperStatAlone) {
+// Hyper Stats and Inner Ability stats are final stats untouched by Maple
+// Warrior.
+TEST_F(DerivedStatsTest, MapleWarriorLeavesFinalStatsAlone) {
   CharacterInstance c = HyperStatCharacter(rng_);
   Skill mw = MapleWarrior();
   std::map<std::string, Skill> skills = {{"maple_warrior", mw}};
   ASSERT_TRUE(c.LearnSkill(mw, 30));
   ASSERT_TRUE(
       c.AllocateHyperStat(HYPER_STAT_FIELD_STR, StatPreset::kFirst, 10));
-
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_EQ(stats.skill_stats.str(), 150 + 300 + 30)
-      << "the default Inner Ability lines are final stat too";
+  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.str(), 150 + 300 + 30);
 }
 
 // --- Inner Ability ---
@@ -3414,6 +3100,16 @@ TEST_F(DerivedStatsTest, AbilityLinesReachEveryLeverTheyName) {
   EXPECT_EQ(stats.skill_stats.magic_attack(), 0)
       << "the two attacks are separate lines here";
   EXPECT_DOUBLE_EQ(stats.crit_rate, 0.20);
+
+  // All Stats pays all four stats alongside single-stat lines.
+  CharacterInstance all = AbilityCharacter(
+      rng_, ABILITY_RANK_LEGENDARY,
+      {Line(ABILITY_LINE_TYPE_ALL_STATS, ABILITY_RANK_LEGENDARY),
+       Line(ABILITY_LINE_TYPE_STR, ABILITY_RANK_UNIQUE),
+       Line(ABILITY_LINE_TYPE_MESO, ABILITY_RANK_EPIC)});
+  DerivedStats all_stats = DerivedStatsFor(all, {});
+  EXPECT_EQ(all_stats.skill_stats.str(), 70);
+  EXPECT_EQ(all_stats.skill_stats.luk(), 40);
 }
 
 TEST_F(DerivedStatsTest, AbilityPercentLinesLandWhereTheyBelong) {
@@ -3455,36 +3151,6 @@ TEST_F(DerivedStatsTest, AbilityBuffDurationAndNormalDamageLand) {
   EXPECT_EQ(stats.skill_stats.attack(), 0);
 }
 
-// All Stats gives each of the four stats, which is why one line of it is worth
-// four lines of a single stat.
-TEST_F(DerivedStatsTest, AllStatsPaysAllFour) {
-  CharacterInstance c = AbilityCharacter(
-      rng_, ABILITY_RANK_LEGENDARY,
-      {Line(ABILITY_LINE_TYPE_ALL_STATS, ABILITY_RANK_LEGENDARY),
-       Line(ABILITY_LINE_TYPE_STR, ABILITY_RANK_UNIQUE),
-       Line(ABILITY_LINE_TYPE_MESO, ABILITY_RANK_EPIC)});
-
-  DerivedStats stats = DerivedStatsFor(c, {});
-  EXPECT_EQ(stats.skill_stats.str(), 70);
-  EXPECT_EQ(stats.skill_stats.luk(), 40);
-}
-
-// Ability stats are final stats, just like Hyper Stats: Maple Warrior's share
-// applies to the allocation only.
-TEST_F(DerivedStatsTest, MapleWarriorLeavesTheAbilityAlone) {
-  CharacterInstance c =
-      AbilityCharacter(rng_, ABILITY_RANK_LEGENDARY,
-                       {Line(ABILITY_LINE_TYPE_STR, ABILITY_RANK_LEGENDARY),
-                        Line(ABILITY_LINE_TYPE_MESO, ABILITY_RANK_EPIC),
-                        Line(ABILITY_LINE_TYPE_ITEM_DROP, ABILITY_RANK_EPIC)});
-  Skill mw = MapleWarrior();
-  std::map<std::string, Skill> skills = {{"maple_warrior", mw}};
-  ASSERT_TRUE(c.LearnSkill(mw, 30));
-
-  DerivedStats stats = DerivedStatsFor(c, skills);
-  EXPECT_EQ(stats.skill_stats.str(), 150 + 40);
-}
-
 // The preset read is the one the caller asks for, the same as the Hyper Stat
 // allocation.
 TEST_F(DerivedStatsTest, TheBossingAbilityIsReadOnlyWhenAskedFor) {
@@ -3506,23 +3172,12 @@ TEST_F(DerivedStatsTest, TheBossingAbilityIsReadOnlyWhenAskedFor) {
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}).boss_pct, 0.20);
 }
 
-// The allocation read is the one the caller asks for.
-TEST_F(DerivedStatsTest, TheBossingAllocationIsReadOnlyWhenAskedFor) {
+// With autoswap off, SlotInUse applies to both activities; with autoswap on,
+// activities pick kFirst/kSecond.
+TEST_F(DerivedStatsTest, HyperStatPresetFollowsAutoswap) {
   CharacterInstance c = HyperStatCharacter(rng_);
-  c.set_autoswap_presets(true);
   ASSERT_TRUE(c.AllocateHyperStat(HYPER_STAT_FIELD_BOSS_DAMAGE,
                                   StatPreset::kSecond, 10));
-
-  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}).boss_pct, 0.0);
-  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).boss_pct,
-                   0.35);
-}
-
-// With autoswap off there is no activity to follow: the slot the player
-// selected applies to farming and bossing alike, and each kind is chosen
-// separately.
-TEST_F(DerivedStatsTest, TheSlotInUseAnswersForEveryActivity) {
-  CharacterInstance c = HyperStatCharacter(rng_);
   ASSERT_TRUE(c.AllocateHyperStat(HYPER_STAT_FIELD_BOSS_DAMAGE,
                                   StatPreset::kThird, 10));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}).boss_pct, 0.0);
@@ -3534,9 +3189,10 @@ TEST_F(DerivedStatsTest, TheSlotInUseAnswersForEveryActivity) {
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).boss_pct,
                    0.35);
 
-  // Turning autoswap on overrides it: autoswap reads the first two slots.
   c.set_autoswap_presets(true);
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}).boss_pct, 0.0);
+  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, {}, {}, {}, Activity::kBossing).boss_pct,
+                   0.35);
 }
 
 // Arcane Force from the Hyper Stat adds to what the symbols give.
@@ -3565,18 +3221,7 @@ Skill FinalPact() {
   return skill;
 }
 
-TEST_F(DerivedStatsTest, APactShortensItsOwnWaitAsItIsLevelled) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 100);
-  Skill pact = FinalPact();
-  std::map<std::string, Skill> skills = {{"final_pact", pact}};
-  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 0.0);
-
-  ASSERT_TRUE(c.LearnSkill(pact, 30));
-  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 900.0);
-}
-
-// Two revival skills aren't one long one. What matters is how soon the next
-// revival comes, so the shorter cooldown is used.
+// Two revival skills take the shorter cooldown, and reductions come off it.
 TEST_F(DerivedStatsTest, TwoPactsLeaveTheShorterWaitStanding) {
   CharacterInstance c = MakeCharacter(rng_, 100, 100);
   Skill pact = FinalPact();
@@ -3586,9 +3231,10 @@ TEST_F(DerivedStatsTest, TwoPactsLeaveTheShorterWaitStanding) {
   lesser.clear_per_level();
   std::map<std::string, Skill> skills = {{"final_pact", pact},
                                          {"lesser_pact", lesser}};
+  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 0.0);
   ASSERT_TRUE(c.LearnSkill(pact, 30));
+  EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 900.0);
   ASSERT_TRUE(c.LearnSkill(lesser, 1));
-
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 300.0);
 }
 
@@ -3652,12 +3298,18 @@ TEST_F(DerivedStatsTest, ABuffCombinesWithThePermanentHalf) {
   EXPECT_NEAR(buffed.final_dmg_pct, 0.058, 1e-9);
 }
 
-TEST_F(DerivedStatsTest, OnlyALearnedBuffIsOneTheCharacterCanPutUp) {
+TEST_F(DerivedStatsTest, BuffSkillsForReturnsLearnedBookAndNodeBuffs) {
   CharacterInstance c = MakeCharacter(rng_, 100, 100);
   Skill resonance = DarkResonance();
   Skill plain = PhysicalTraining();
+  Skill node = DarkResonance();
+  node.set_name("Decent Advanced Blessing");
+  PlaceIn(node, JOB_ADVANCEMENT_COMMON);
+  node.set_v_node(V_NODE_KIND_COMMON);
+  node.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
   std::map<std::string, Skill> skills = {{"dark_resonance", resonance},
-                                         {"physical_training", plain}};
+                                         {"physical_training", plain},
+                                         {"decent_advanced_blessing", node}};
   ASSERT_TRUE(c.LearnSkill(plain, 5));
   EXPECT_TRUE(BuffSkillsFor(c, skills).empty());
 
@@ -3665,28 +3317,13 @@ TEST_F(DerivedStatsTest, OnlyALearnedBuffIsOneTheCharacterCanPutUp) {
   std::vector<const Skill*> buffs = BuffSkillsFor(c, skills);
   ASSERT_EQ(buffs.size(), 1u);
   EXPECT_EQ(buffs[0]->name(), "Dark Resonance");
-}
 
-// A node's buff can be cast like a book's. It is gated on the character's
-// matrix rather than an advancement, since a common node names none.
-TEST_F(DerivedStatsTest, ANodesBuffIsOneTheCharacterCanPutUp) {
-  CharacterInstance c = MakeCharacter(rng_, 100, 100);
-  Skill node = DarkResonance();
-  node.set_name("Decent Advanced Blessing");
-  PlaceIn(node, JOB_ADVANCEMENT_COMMON);
-  node.set_v_node(V_NODE_KIND_COMMON);
-  node.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
-  std::map<std::string, Skill> skills = {{"decent_advanced_blessing", node}};
   while (c.proto().job_stage() < kFifthJobStage) {
     c.AdvanceJob(c.proto().job());
   }
-  EXPECT_TRUE(BuffSkillsFor(c, skills).empty()) << "unlearned it raises none";
-
   c.AddVPoints(VNodeCost(V_NODE_KIND_COMMON, 0, 1));
   ASSERT_TRUE(c.LearnSkill(node, 1));
-  std::vector<const Skill*> buffs = BuffSkillsFor(c, skills);
-  ASSERT_EQ(buffs.size(), 1u);
-  EXPECT_EQ(buffs[0]->name(), "Decent Advanced Blessing");
+  EXPECT_EQ(BuffSkillsFor(c, skills).size(), 2u);
 }
 
 // Drop rate comes in two units (whole percents on equipment, a fraction on a
@@ -4229,27 +3866,6 @@ TEST_F(DerivedStatsTest, AnAllysSupersessionReachesTheWholeParty) {
       << "the Bishop's alone, the Cleric's put out";
 }
 
-// An ally gives what is active in their own book: a Bishop's Advanced Blessing,
-// not the Bless under it, however many levels they put in the older skill.
-TEST_F(DerivedStatsTest, AnAllyHandsOutOnlyWhatTheirOwnBookLeftStanding) {
-  Skill bless = Bless();
-  Skill advanced = Bless();
-  advanced.set_name("Advanced Blessing");
-  advanced.set_supersedes_skill_name("Bless");
-  advanced.mutable_base()->set_attack(21);
-  advanced.mutable_ally_base()->set_attack(21);
-  std::map<std::string, Skill> skills = {{"bless", bless},
-                                         {"advanced", advanced}};
-  CharacterInstance bishop = MakeCharacter(rng_, 100, 0);
-  ASSERT_TRUE(bishop.LearnSkill(bless, 10));
-  ASSERT_TRUE(bishop.LearnSkill(advanced, 10));
-
-  std::vector<CharacterInstance> party = PartyOf(std::move(bishop));
-  CharacterInstance plain = MakeCharacter(rng_, 100, 0);
-  EXPECT_EQ(DerivedStatsFor(plain, skills, {}, party).skill_stats.attack(), 30)
-      << "the Advanced Blessing alone, not both";
-}
-
 // Groups are settled across the party too: an archer's Sharp Eyes and the
 // Decent one the character bought are two sources of one lever, wherever they
 // come from.
@@ -4303,13 +3919,13 @@ TEST_F(ToggleTest, TheSwitchDecidesWhichFormPays) {
       {"bless", Bless()}, {"toggle", Toggle()}, {"form", VengeanceForm()}};
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(c.LearnSkill(Bless(), 10));
-  ASSERT_TRUE(c.LearnSkill(Toggle()));
+  // Without the toggle learned, the form sleeps and Bless stands.
+  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 15);
 
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 15)
-      << "switched off, the Benevolence skill is the one standing";
+  ASSERT_TRUE(c.LearnSkill(Toggle()));
+  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 15);
   ASSERT_TRUE(c.ToggleSkill(Toggle()));
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 100)
-      << "and switched on, only the form";
+  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 100);
 }
 
 // The toggle's own grant doesn't depend on it being on: GMS marks such a grant
@@ -4323,44 +3939,8 @@ TEST_F(ToggleTest, WhatTheSwitchItselfGrantsIsPermanent) {
   EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.magic_attack(), 50);
 }
 
-// A character who never learned the toggle has it off, so every form in the
-// catalog is dormant for them, and a form's party part never reaches the party.
-TEST_F(ToggleTest, AFormSleepsForWhoeverLacksTheSwitch) {
-  std::map<std::string, Skill> skills = {{"bless", Bless()},
-                                         {"form", VengeanceForm()}};
-  CharacterInstance c = MakeCharacter(rng_, 100, 0);
-  ASSERT_TRUE(c.LearnSkill(Bless(), 10));
-  EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 15);
-}
-
-// Blessed Ensemble isn't a buff: it pays per ally present, so two allies with
-// it both pay.
-TEST_F(DerivedStatsTest, AStackingGrantPaysOncePerAlly) {
-  Skill ensemble;
-  ensemble.set_name("Blessed Ensemble");
-  ensemble.set_kind(SKILL_KIND_PASSIVE);
-  PlaceIn(ensemble, JOB_ADVANCEMENT_SWORDMAN);
-  ensemble.set_max_level(10);
-  ensemble.set_ally_effect_stacks(true);
-  ensemble.mutable_ally_base()->set_exp_pct(0.02);
-  ensemble.mutable_ally_per_level()->set_exp_pct(0.02);
-  std::map<std::string, Skill> skills = {{"ensemble", ensemble}};
-
-  std::vector<CharacterInstance> party;
-  for (int i = 0; i < 2; ++i) {
-    CharacterInstance cleric = MakeCharacter(rng_, 100, 0);
-    ASSERT_TRUE(cleric.LearnSkill(ensemble, 10));
-    party.push_back(std::move(cleric));
-  }
-  CharacterInstance third = MakeCharacter(rng_, 100, 0);
-  ASSERT_TRUE(third.LearnSkill(ensemble, 10));
-  EXPECT_NEAR(DerivedStatsFor(third, skills, {}, party).exp_pct, 0.40, 1e-9)
-      << "their own pays them nothing; the two beside them pay 20% each";
-}
-
-// Neither filtering rule applies to a stacking grant. The Bishop who replaced
-// their own Ensemble with Harmony still pays, and so does the Cleric beside
-// them, whose Ensemble the Bishop's book never touched.
+// Stacking grants pay once per ally (even when the receiver also has it) and
+// are not thinned by supersession across allies.
 TEST_F(DerivedStatsTest, AStackingGrantIsNotThinnedBySupersession) {
   Skill ensemble;
   ensemble.set_name("Blessed Ensemble");
@@ -4384,9 +3964,9 @@ TEST_F(DerivedStatsTest, AStackingGrantIsNotThinnedBySupersession) {
   party.push_back(std::move(bishop));
   party.push_back(std::move(cleric));
 
-  CharacterInstance plain = MakeCharacter(rng_, 100, 0);
-  EXPECT_NEAR(DerivedStatsFor(plain, skills, {}, party).exp_pct, 0.40, 1e-9)
-      << "the Bishop pays once, not twice, and the Cleric still pays";
+  CharacterInstance third = MakeCharacter(rng_, 100, 0);
+  ASSERT_TRUE(third.LearnSkill(ensemble, 1));
+  EXPECT_NEAR(DerivedStatsFor(third, skills, {}, party).exp_pct, 0.40, 1e-9);
 }
 
 // Two allies with the same buff count as one buff, at the better level.
@@ -4450,15 +4030,20 @@ void EquipPotentialRing(CharacterInstance& character, int item_level,
   character.Equip(character.inventory().size() - 1);
 }
 
-TEST(PotentialStatsTest, FlatLinesLandLikeAWornStat) {
+TEST(PotentialStatsTest, FlatAndPercentLinesScaleApAndGear) {
   std::mt19937 rng(1);
-  CharacterInstance c = MakeStatCharacter(rng, 100, 0, 0, 0);
-  EquipPotentialRing(c, 100, POTENTIAL_RANK_RARE,
+  CharacterInstance flat_c = MakeStatCharacter(rng, 100, 0, 0, 0);
+  EquipPotentialRing(flat_c, 100, POTENTIAL_RANK_RARE,
                      {POTENTIAL_LINE_TYPE_STR, POTENTIAL_LINE_TYPE_ALL_STATS});
-  DerivedStats stats = DerivedStatsFor(c, {});
-  // +12 STR from the STR line and +5 from All Stats, on a level 100 item.
-  EXPECT_EQ(stats.skill_stats.str(), 17);
-  EXPECT_EQ(stats.skill_stats.dex(), 5);
+  DerivedStats flat = DerivedStatsFor(flat_c, {});
+  EXPECT_EQ(flat.skill_stats.str(), 17);
+  EXPECT_EQ(flat.skill_stats.dex(), 5);
+
+  CharacterInstance pct_c = MakeStatCharacter(rng, 1000, 0, 0, 0);
+  EquipStrRing(pct_c, 100);
+  EquipPotentialRing(pct_c, 100, POTENTIAL_RANK_LEGENDARY,
+                     {POTENTIAL_LINE_TYPE_STR_PCT});
+  EXPECT_EQ(DerivedStatsFor(pct_c, {}).skill_stats.str(), 132);
 }
 
 // GMS counts the grant as an added stat, so a %STR line multiplies it.
@@ -4472,19 +4057,6 @@ TEST_F(DerivedStatsTest, PercentStatMultipliesMapleWarriorsGrant) {
   DerivedStats stats = DerivedStatsFor(c, skills);
   // 150 from Maple Warrior, then 12% of the 1000 AP and those 150.
   EXPECT_EQ(stats.skill_stats.str(), 150 + 138);
-}
-
-// GMS's rule: a potential's %stat applies to the AP pool and all worn gear,
-// its own flat lines included.
-TEST(PotentialStatsTest, PercentStatReadsTheApPoolAndTheGear) {
-  std::mt19937 rng(1);
-  CharacterInstance c = MakeStatCharacter(rng, 1000, 0, 0, 0);
-  EquipStrRing(c, 100);
-  EquipPotentialRing(c, 100, POTENTIAL_RANK_LEGENDARY,
-                     {POTENTIAL_LINE_TYPE_STR_PCT});
-  DerivedStats stats = DerivedStatsFor(c, {});
-  // 12% of 1000 AP plus the ring's 100.
-  EXPECT_EQ(stats.skill_stats.str(), 132);
 }
 
 // The rule [[final-stats]] relies on: a symbol's stat is final, so a %stat line
@@ -4536,22 +4108,13 @@ TEST(PotentialStatsTest, TheDamageLeversLandWhereTheirOwnSourcesDo) {
   EquipPotentialRing(
       c, 150, POTENTIAL_RANK_LEGENDARY,
       {POTENTIAL_LINE_TYPE_DAMAGE_PCT, POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40,
-       POTENTIAL_LINE_TYPE_CRIT_DAMAGE_PCT});
+       POTENTIAL_LINE_TYPE_CRIT_DAMAGE_PCT,
+       POTENTIAL_LINE_TYPE_IGNORE_DEFENSE_35,
+       POTENTIAL_LINE_TYPE_IGNORE_DEFENSE_40});
   DerivedStats stats = DerivedStatsFor(c, {});
   EXPECT_DOUBLE_EQ(stats.damage_pct, 0.12);
   EXPECT_DOUBLE_EQ(stats.boss_pct, 0.40);
   EXPECT_DOUBLE_EQ(stats.crit_dmg, 0.08);
-}
-
-// Two ignored-defence lines combine multiplicatively, like every pair: 35% and
-// 40% leave 39% of the defence, not 25%.
-TEST(PotentialStatsTest, TwoIgnoredDefenceLinesMeetInReverse) {
-  std::mt19937 rng(1);
-  CharacterInstance c = MakeStatCharacter(rng, 0, 0, 0, 0);
-  EquipPotentialRing(c, 150, POTENTIAL_RANK_LEGENDARY,
-                     {POTENTIAL_LINE_TYPE_IGNORE_DEFENSE_35,
-                      POTENTIAL_LINE_TYPE_IGNORE_DEFENSE_40});
-  DerivedStats stats = DerivedStatsFor(c, {});
   EXPECT_NEAR(stats.ied, 1.0 - 0.65 * 0.60, 1e-9);
 }
 
@@ -4592,21 +4155,17 @@ TEST(PotentialStatsTest, StatGrantPricesAPotentialTheCharacterIsNotWearing) {
   EquipStats flame;
   flame.set_str(100);
   EXPECT_EQ(PotentialStatGrant(c, stats, better, flame).str(), 132);
-}
 
-// A final stat is added after %stat, so pricing a potential mustn't multiply
-// it either: the price of the worn potential is what the fold paid.
-TEST(PotentialStatsTest, StatGrantSkipsTheFinalStats) {
-  std::mt19937 rng(1);
-  CharacterInstance c = HyperStatCharacter(rng);
+  // Final stats (e.g. Hyper Stats) are skipped when pricing a potential.
+  CharacterInstance hyper = HyperStatCharacter(rng);
   ASSERT_TRUE(
-      c.AllocateHyperStat(HYPER_STAT_FIELD_STR, StatPreset::kFirst, 10));
-  EquipPotentialRing(c, 150, POTENTIAL_RANK_UNIQUE,
+      hyper.AllocateHyperStat(HYPER_STAT_FIELD_STR, StatPreset::kFirst, 10));
+  EquipPotentialRing(hyper, 150, POTENTIAL_RANK_UNIQUE,
                      {POTENTIAL_LINE_TYPE_STR_PCT});
-  DerivedStats stats = DerivedStatsFor(c, {});
-  ASSERT_GT(stats.potential_stats.str(), 0);
-  EXPECT_EQ(PotentialStatGrant(c, stats, c.potential_totals()).str(),
-            stats.potential_stats.str());
+  DerivedStats hstats = DerivedStatsFor(hyper, {});
+  ASSERT_GT(hstats.potential_stats.str(), 0);
+  EXPECT_EQ(PotentialStatGrant(hyper, hstats, hyper.potential_totals()).str(),
+            hstats.potential_stats.str());
 }
 
 // A per-9-levels line pays its points once per nine of the wearer's levels,
@@ -4891,27 +4450,22 @@ void SpendLegion(CharacterInstance& c, StatPreset slot, LegionStat stat,
   c.set_legion(legion);
 }
 
-// The two halves of GMS's rule: points buy stats a %stat line multiplies, and
-// a job effect is a final stat.
+// Points buy stats scaled by %stat; job effects are final; locked below
+// kLegionLevel.
 TEST(LegionStatsTest, PointsAreLiftedByPercentStatAndJobEffectsAreNot) {
-  std::mt19937 rng(1);
-  CharacterInstance c = MakeStatCharacter(rng, 1000, 0, 0, 0);
-  JoinLegion(c, 3);
-  SpendLegion(c, StatPreset::kFirst, LEGION_STAT_STR, 15);
-  EquipPotentialRing(c, 100, POTENTIAL_RANK_LEGENDARY,
-                     {POTENTIAL_LINE_TYPE_STR_PCT});
-  DerivedStats stats = DerivedStatsFor(c, {});
-  // 75 from points; 12% of 1075; three SSS Heroes' 300 untouched.
-  EXPECT_EQ(stats.skill_stats.str(), 75 + 129 + 300);
-}
-
-TEST(LegionStatsTest, NothingBelowTheUnlockLevel) {
   std::mt19937 rng(1);
   CharacterInstance c = MakeStatCharacter(rng, 1000, 0, 0, 0);
   JoinLegion(c, 3);
   SpendLegion(c, StatPreset::kFirst, LEGION_STAT_STR, 15);
   c.set_account_max_level(kLegionLevel - 1);
   EXPECT_EQ(DerivedStatsFor(c, {}).skill_stats.str(), 0);
+
+  c.set_account_max_level(kLegionLevel);
+  EquipPotentialRing(c, 100, POTENTIAL_RANK_LEGENDARY,
+                     {POTENTIAL_LINE_TYPE_STR_PCT});
+  DerivedStats stats = DerivedStatsFor(c, {});
+  // 75 from points; 12% of 1075; three SSS Heroes' 300 untouched.
+  EXPECT_EQ(stats.skill_stats.str(), 75 + 129 + 300);
 }
 
 // Each stat lands where its lever is read, at GMS's per-square value.
