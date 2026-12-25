@@ -23,31 +23,24 @@ class EquipTraceTest : public ::testing::Test {
   }
 };
 
-// A trace carries the item it was made from: its name with the suffix, its
-// prototype, and the star cap for that prototype's level.
+// A trace carries the item it was made from: suffixed name, prototype, star
+// cap, stars, and base + scroll stats.
 TEST_F(EquipTraceTest, CarriesTheItemItWasMadeFrom) {
-  EquipTrace trace(MakeSword(), Equip());
-  EXPECT_EQ(trace.name(), "Sword Trace");
-  EXPECT_EQ(trace.prototype().name(), "Sword");
-  EXPECT_EQ(trace.prototype().required_level(), 10);
-  EXPECT_EQ(trace.max_stars(), 5);
-}
-
-TEST_F(EquipTraceTest, CarriesTheStarsItWasMadeWith) {
-  Equip state;
-  state.set_stars(3);
-  EquipTrace trace(MakeSword(), state);
-  EXPECT_EQ(trace.equip_state().stars(), 3);
-  EXPECT_EQ(trace.stars(), 3);
-}
-
-TEST_F(EquipTraceTest, StatsReflectsBaseAndScrollStats) {
   EquipPrototype proto = MakeSword();
   proto.mutable_base_stats()->set_str(5);
   Equip state;
   state.mutable_scroll_stats()->set_str(3);
   EquipTrace trace(proto, state);
+  EXPECT_EQ(trace.name(), "Sword Trace");
+  EXPECT_EQ(trace.prototype().name(), "Sword");
+  EXPECT_EQ(trace.prototype().required_level(), 10);
+  EXPECT_EQ(trace.max_stars(), 5);
   EXPECT_EQ(trace.stats().str(), 8);
+
+  state.set_stars(3);
+  EquipTrace starred(proto, state);
+  EXPECT_EQ(starred.equip_state().stars(), 3);
+  EXPECT_EQ(starred.stars(), 3);
 }
 
 TEST_F(EquipTraceTest, StarForceStatGainsInherited) {
@@ -71,40 +64,34 @@ class StackableItemTest : public ::testing::Test {
   }
 };
 
-TEST_F(StackableItemTest, ExposesNameCountAndPrototype) {
+// An explicit max_stack is used; a blank one falls back to 200.
+TEST_F(StackableItemTest, ExposesFieldsAndDefaultMaxStack) {
   StackableItem stack(MakeShell(), 37);
   EXPECT_EQ(stack.name(), "Green Snail Shell");
   EXPECT_EQ(stack.count(), 37);
   EXPECT_EQ(stack.prototype().name(), "Green Snail Shell");
-}
+  EXPECT_EQ(stack.max_stack(), 200);
 
-// An explicit max_stack is used; a blank one falls back to 200.
-TEST_F(StackableItemTest, MaxStackTakesTheItemsOrTheDefault) {
   ItemPrototype explicit_stack = MakeShell();
   explicit_stack.set_max_stack(50);
   EXPECT_EQ(StackableItem(explicit_stack, 1).max_stack(), 50);
-
-  EXPECT_EQ(StackableItem(MakeShell(), 1).max_stack(), 200);
-}
-
-TEST(UpgradeSlotsTest, AShelfIsSlotsPlusTheBuiltInTwo) {
-  EquipPrototype proto;
-  proto.set_upgrade_slots(7);
-  EXPECT_EQ(TotalUpgradeSlots(proto), 9);
 }
 
 TEST(UpgradeSlotsTest, AShelfNeedsScrollsAndSlots) {
   EquipPrototype proto;
   proto.set_upgrade_slots(7);
   EXPECT_TRUE(TakesUpgradeSlots(proto));
+  EXPECT_EQ(TotalUpgradeSlots(proto), 9);
 
   EquipPrototype slotless = proto;
   slotless.set_upgrade_slots(0);
   EXPECT_FALSE(TakesUpgradeSlots(slotless));
+  EXPECT_EQ(TotalUpgradeSlots(slotless), 0);
 
   EquipPrototype refuses = proto;
   refuses.add_unsupported_upgrades(UPGRADE_SCROLL);
   EXPECT_FALSE(TakesUpgradeSlots(refuses));
+  EXPECT_EQ(TotalUpgradeSlots(refuses), 7);
 }
 
 // A fresh copy opens every slot, less the ones dropped_as already spent, and

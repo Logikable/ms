@@ -64,21 +64,14 @@ TEST_F(EquipInstanceTest, TheChanceDecidesTheStatsAndTheSlotGoesRegardless) {
   EXPECT_EQ(won.Scroll(MakeScroll(100, 2), rng_), kScrollSuccess);
   EXPECT_EQ(won.stats().attack(), 2);
   EXPECT_EQ(won.equip_state().remaining_upgrade_slots(), 2);
+  EXPECT_EQ(won.Scroll(MakeScroll(100, 2), rng_), kScrollSuccess);
+  EXPECT_EQ(won.stats().attack(), 4);
+  EXPECT_EQ(won.equip_state().remaining_upgrade_slots(), 1);
 
   EquipInstance lost(proto);
   EXPECT_EQ(lost.Scroll(MakeScroll(0, 2), rng_), kScrollFail);
   EXPECT_EQ(lost.stats().attack(), 0);
   EXPECT_EQ(lost.equip_state().remaining_upgrade_slots(), 2);
-}
-
-TEST_F(EquipInstanceTest, StatsAccumulateAcrossScrolls) {
-  EquipPrototype proto = MakeEquip(3);
-  EquipInstance item(proto);
-  item.Scroll(MakeScroll(100, 2), rng_);
-  item.Scroll(MakeScroll(100, 2), rng_);
-  item.Scroll(MakeScroll(100, 2), rng_);
-  EXPECT_EQ(item.stats().attack(), 6);
-  EXPECT_EQ(item.equip_state().remaining_upgrade_slots(), 2);
 }
 
 // A scroll below 100% produces both successes and failures over enough trials
@@ -98,25 +91,13 @@ TEST_F(EquipInstanceTest, SeededRngProducesBothOutcomes) {
 
 // --- Built-in slots ---
 
-// Every item that takes scrolls has two slots past its prototype's, and an
-// item with none gets none: there is nothing to widen.
-TEST_F(EquipInstanceTest, ScrollableItemsHaveTwoBuiltInSlots) {
-  EquipPrototype proto = MakeEquip(1);
-  EXPECT_EQ(TotalUpgradeSlots(proto), 3);
-  EXPECT_EQ(EquipInstance(proto).equip_state().remaining_upgrade_slots(), 3);
-  EXPECT_EQ(TotalUpgradeSlots(MakeEquip(0)), 0);
-
-  EquipPrototype refuses = MakeEquip(3);
-  refuses.add_unsupported_upgrades(UPGRADE_SCROLL);
-  EXPECT_EQ(TotalUpgradeSlots(refuses), 3);
-}
-
 TEST_F(EquipInstanceTest, CleanSlateRestoresABuiltInSlot) {
   ms::Scroll slate;
   slate.set_success_rate(100);
   slate.set_scroll_category(SCROLL_CATEGORY_CLEAN_SLATE);
 
   EquipInstance item(MakeEquip(1));
+  ASSERT_EQ(item.equip_state().remaining_upgrade_slots(), 3);
   for (int i = 0; i < 3; ++i) {
     ASSERT_EQ(item.Scroll(MakeScroll(0, 2), rng_), kScrollFail);
   }
@@ -154,6 +135,7 @@ TEST_F(EquipInstanceTest, InnocenceUndoesEveryScrollButNotTheStars) {
 TEST_F(EquipInstanceTest, StarForceSuccessIncrementsStars) {
   EquipPrototype proto = MakeEquip(0);
   EquipInstance item(proto);
+  EXPECT_TRUE(item.CanStarForce());
   // At 0★ success is 9975 (99.75%). Keep trying until one succeeds.
   StarForceOutcome outcome = kStarForceFail;
   for (int i = 0; i < 100 && outcome != kStarForceSuccess; ++i) {
@@ -169,24 +151,15 @@ TEST_F(EquipInstanceTest, StarForceAtMaxReturnsFailWithoutChange) {
   Equip state;
   state.set_stars(5);
   EquipInstance item(proto, state);
+  EXPECT_FALSE(item.CanStarForce());
   EXPECT_EQ(item.StarForce(rng_), kStarForceFail);
   EXPECT_EQ(item.stars(), 5);
-}
-
-// Star force needs every slot scrolled and a star still available.
-TEST_F(EquipInstanceTest, CanStarForceUntilTheStarsRunOut) {
-  EXPECT_TRUE(EquipInstance(MakeEquip(0)).CanStarForce());
-
-  Equip maxed;
-  maxed.set_stars(5);
-  EXPECT_FALSE(EquipInstance(MakeEquip(0), maxed).CanStarForce());
-
-  EXPECT_FALSE(EquipInstance(MakeEquip(/*upgrade_slots=*/7)).CanStarForce());
 }
 
 TEST_F(EquipInstanceTest, StarForceFailsWithSlotsRemaining) {
   EquipPrototype proto = MakeEquip(/*upgrade_slots=*/7);
   EquipInstance item(proto);
+  EXPECT_FALSE(item.CanStarForce());
   EXPECT_EQ(item.StarForce(rng_), kStarForceFail);
   EXPECT_EQ(item.stars(), 0);
 }
@@ -203,16 +176,8 @@ TEST_F(EquipInstanceTest, AnItemThatRefusesStarForceCannotStarForce) {
   EXPECT_EQ(item.stars(), 0);
 }
 
-// Refusing one upgrade type doesn't affect the other.
-TEST_F(EquipInstanceTest, RefusingScrollsLeavesStarForceAlone) {
-  EquipPrototype proto = MakeEquip(/*upgrade_slots=*/0);
-  proto.add_unsupported_upgrades(UPGRADE_SCROLL);
-  EquipInstance item(proto);
-  EXPECT_TRUE(item.CanStarForce());
-  EXPECT_EQ(item.Scroll(MakeScroll(100, 2), rng_), kScrollNoSlots);
-}
-
-// A data file could have both slots and the refusal, and the refusal must win.
+// Refusing scrolls beats remaining slots and leaves star force alone when no
+// slots remain.
 TEST_F(EquipInstanceTest, RefusingScrollsBeatsRemainingSlots) {
   EquipPrototype proto = MakeEquip(/*upgrade_slots=*/7);
   proto.add_unsupported_upgrades(UPGRADE_SCROLL);
@@ -220,6 +185,12 @@ TEST_F(EquipInstanceTest, RefusingScrollsBeatsRemainingSlots) {
   EXPECT_EQ(item.Scroll(MakeScroll(100, 2), rng_), kScrollNoSlots);
   EXPECT_EQ(item.stats().attack(), 0);
   EXPECT_EQ(item.equip_state().remaining_upgrade_slots(), 7);
+
+  EquipPrototype slotless = MakeEquip(/*upgrade_slots=*/0);
+  slotless.add_unsupported_upgrades(UPGRADE_SCROLL);
+  EquipInstance ready(slotless);
+  EXPECT_TRUE(ready.CanStarForce());
+  EXPECT_EQ(ready.Scroll(MakeScroll(100, 2), rng_), kScrollNoSlots);
 }
 
 // The catch on every attempt, and the event's 30% off destruction below 21★.
@@ -292,21 +263,16 @@ TEST_F(EquipInstanceTest, AStatTheItemDoesNotShowGainsNothing) {
       << "and an item with no defense gains none";
 }
 
-TEST_F(EquipInstanceTest, StarForceStatGainsWeaponAtkFormula) {
-  // base_att=100: gain = floor(100/50)+1 = 3 at 1★, and stats() carries it.
+TEST_F(EquipInstanceTest, StarForceStatGainsWeaponAtk) {
+  // base_att=100: each of the first three stars adds floor(att/50)+1 = 3.
   Equip state;
   state.set_stars(1);
   EquipInstance item(MakeWeapon(100), state);
   EXPECT_EQ(item.StarForceStatGains().attack(), 3);
   EXPECT_EQ(item.stats().attack(), 103);
-}
-
-TEST_F(EquipInstanceTest, StarForceStatGainsWeaponAtkAccumulates) {
-  // base_att=100: each of the first three stars adds floor(att/50)+1 = 3.
-  Equip state;
   state.set_stars(3);
-  EquipInstance item(MakeWeapon(100), state);
-  EXPECT_EQ(item.StarForceStatGains().attack(), 9);
+  EXPECT_EQ(EquipInstance(MakeWeapon(100), state).StarForceStatGains().attack(),
+            9);
 }
 
 TEST_F(EquipInstanceTest, StarForceStatGainsMultiJobUnion) {
@@ -349,10 +315,6 @@ TEST_F(EquipInstanceTest, ArmourGainsStatAndAttackPastFifteen) {
   EXPECT_EQ(gains.magic_attack(), 9);
   EXPECT_EQ(gains.def(), 119) << "defense stops climbing at 15★";
 }
-
-// --- MaxStarsForLevel ---
-
-// --- RecoveryStars ---
 
 TEST_F(EquipInstanceTest, EverySlotNamesTheScrollsItTakes) {
   EXPECT_EQ(TargetForSlot(EQUIP_SLOT_PRIMARY_WEAPON), SCROLL_TARGET_WEAPON);
