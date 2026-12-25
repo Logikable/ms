@@ -70,6 +70,8 @@ TEST_F(ClientTest, ConnectsAndIsWelcomed) {
   EXPECT_FALSE(snapshot.token.empty());
   EXPECT_TRUE(snapshot.message.empty());
   EXPECT_EQ(snapshot.parties.parties_size(), 0);
+  EXPECT_EQ(snapshot.server_protocol_version, 0)
+      << "a welcome carries no version to report";
 }
 
 TEST_F(ClientTest, ComesBackAsTheSameAccount) {
@@ -110,29 +112,6 @@ TEST_F(ClientTest, MakesAPartyEveryoneCanSee) {
   ASSERT_TRUE(WaitFor(guest, [](const MultiplayerSnapshot& snapshot) {
     return snapshot.party.members_size() == 2;
   }));
-
-  guest.LeaveParty();
-  ASSERT_TRUE(WaitFor(guest, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.id().empty();
-  }));
-  EXPECT_TRUE(WaitFor(host, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.party.members_size() == 1;
-  }));
-}
-
-TEST_F(ClientTest, ShowsAPartyWhoItsMembersAreNow) {
-  MultiplayerClient host("127.0.0.1", server_.port());
-  host.Start(Player("Dagger"), "");
-  ASSERT_TRUE(WaitUntilConnected(host));
-  MultiplayerClient guest("127.0.0.1", server_.port());
-  guest.Start(Player("Wand"), "");
-  ASSERT_TRUE(WaitUntilConnected(guest));
-
-  host.CreateParty();
-  ASSERT_TRUE(WaitFor(guest, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.parties.parties_size() == 1;
-  }));
-  guest.JoinParty(guest.Snapshot().parties.parties(0).id());
   ASSERT_TRUE(WaitFor(host, [](const MultiplayerSnapshot& snapshot) {
     return snapshot.party.members_size() == 2;
   }));
@@ -143,6 +122,14 @@ TEST_F(ClientTest, ShowsAPartyWhoItsMembersAreNow) {
   EXPECT_TRUE(WaitFor(host, [](const MultiplayerSnapshot& snapshot) {
     return snapshot.party.members_size() == 2 &&
            snapshot.party.members(1).player().level() == 200;
+  }));
+
+  guest.LeaveParty();
+  ASSERT_TRUE(WaitFor(guest, [](const MultiplayerSnapshot& snapshot) {
+    return snapshot.party.id().empty();
+  }));
+  EXPECT_TRUE(WaitFor(host, [](const MultiplayerSnapshot& snapshot) {
+    return snapshot.party.members_size() == 1;
   }));
 }
 
@@ -338,17 +325,6 @@ TEST_F(ClientTest, CarriesATradeFromEndToEnd) {
   EXPECT_TRUE(WaitFor(asker, [](const MultiplayerSnapshot& snapshot) {
     return snapshot.trade.id().empty();
   }));
-}
-
-TEST_F(ClientTest, SaysNothingAboutAVersionUntilTheServerRefuses) {
-  MultiplayerClient client("127.0.0.1", server_.port());
-  client.Start(Player("Dagger"), "");
-
-  ASSERT_TRUE(WaitFor(client, [](const MultiplayerSnapshot& snapshot) {
-    return snapshot.state == ConnectionState::kConnected;
-  }));
-  EXPECT_EQ(client.Snapshot().server_protocol_version, 0)
-      << "a welcome carries no version to report";
 }
 
 }  // namespace
