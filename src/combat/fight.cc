@@ -22,21 +22,17 @@ constexpr double kHealBelowFraction = 0.25;
 // floating point.
 constexpr double kCountEpsilon = 1e-9;
 
-// Whether there's a fight to advance. The basic attack is always first, so
-// check its interval.
 // The damage taken over `seconds` from `from`, in seconds at full damage:
 // the guard's open factor a second while it is open, its cut while shut.
 double GuardCover(const GuardTimes& guard, double from, double seconds) {
   const double to = from + seconds;
   double open = std::max(0.0, std::min(to, guard.open_left) - from);
-  if (std::isfinite(guard.opens_in) && guard.open_seconds > 0.0) {
-    for (double start = guard.opens_in; start < to;
-         start += guard.interval_seconds) {
-      open += std::max(0.0, std::min(to, start + guard.open_seconds) -
-                                std::max(from, start));
-      if (guard.interval_seconds <= 0.0) {
-        break;
-      }
+  for (double start = guard.opens_in; start < to;
+       start += guard.interval_seconds) {
+    open += std::max(
+        0.0, std::min(to, start + guard.open_seconds) - std::max(from, start));
+    if (guard.interval_seconds <= 0.0) {
+      break;
     }
   }
   return guard.cut * seconds + (guard.open - guard.cut) * open;
@@ -55,8 +51,7 @@ double GuardMean(const GuardTimes& guard) {
 // then at its mean. The estimate measures nothing, so it must see the cut, or a
 // shut boss looks dead before its first opening and nothing is saved for it.
 double GuardedSeconds(double hp, double rate, const GuardTimes& guard) {
-  if (guard.cut >= guard.open || guard.open_left > 0.0 ||
-      !std::isfinite(guard.opens_in)) {
+  if (guard.cut >= guard.open || guard.open_left > 0.0) {
     return hp / (rate * GuardMean(guard));
   }
   const double shut = rate * guard.cut * guard.opens_in;
@@ -64,11 +59,6 @@ double GuardedSeconds(double hp, double rate, const GuardTimes& guard) {
     return hp / (rate * guard.cut);
   }
   return guard.opens_in + (hp - shut) / (rate * GuardMean(guard));
-}
-
-bool CanFight(const CombatParams& params) {
-  return params.active && !params.types.empty() && !params.attacks.empty() &&
-         params.attacks.front().swing_seconds > 0.0;
 }
 
 // Average per-enemy multiplier for an attack gaining `gain` per enemy pierced
@@ -84,9 +74,7 @@ double PierceMean(double gain, int hit) {
 // Whether `attack` lands as its empowered form every so many attacks or
 // seconds, the form taking the attack's place.
 bool ReplacingForm(const AttackOption& attack) {
-  return attack.empowered != nullptr && !attack.brands_enemies &&
-         (attack.empowered_every > 0 ||
-          attack.empowered_cooldown_seconds > 0.0);
+  return attack.empowered != nullptr && !attack.brands_enemies;
 }
 
 // The share of `attack`'s swings its replacing form takes. A timed form is
@@ -95,9 +83,8 @@ double FormShare(const AttackOption& attack) {
   if (attack.empowered_every > 0) {
     return 1.0 / attack.empowered_every;
   }
-  return std::min(
-      1.0, attack.swing_seconds / std::max(attack.empowered_cooldown_seconds,
-                                           attack.swing_seconds));
+  return attack.swing_seconds /
+         std::max(attack.empowered_cooldown_seconds, attack.swing_seconds);
 }
 
 }  // namespace
@@ -143,42 +130,16 @@ void CombatSim::AimAtHealthiest(const CombatParams& params) {
       [](const QueuedMob& a, const QueuedMob& b) { return a.hp > b.hp; });
 }
 
-int CombatSim::PerSwingFinalAttackTargets(const AttackOption& attack,
-                                          int hit) const {
-  if (hit <= 0 || attack.per_swing_final_attack_damage.empty()) {
-    return 0;
-  }
-  return std::min(std::max(1, attack.per_swing_final_attack_enemies),
-                  static_cast<int>(queue_.size()));
-}
-
 int CombatSim::ReachTargets(int reach) const {
   return std::min(std::max(1, reach), static_cast<int>(queue_.size()));
 }
 
-double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack,
-                                           int hit) const {
+double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack) const {
   double total = 0.0;
-  if (attack.per_swing_final_attack_rolls.empty()) {
-    for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
-      int type = queue_[j].type;
-      if (type <
-          static_cast<int>(attack.per_swing_final_attack_damage.size())) {
-        total += attack.per_swing_final_attack_damage[type];
-      }
-    }
-    return total;
-  }
-  if (hit <= 0) {
-    return 0.0;
-  }
   for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
     double each = 0.0;
     for (int j = 0; j < ReachTargets(roll.max_enemies); ++j) {
-      int type = queue_[j].type;
-      if (type < static_cast<int>(roll.damage.size())) {
-        each += roll.damage[type];
-      }
+      each += roll.damage[queue_[j].type];
     }
     total += each * roll.chance * roll.count;
     if (roll.extra_every <= 0) {
@@ -186,10 +147,7 @@ double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack,
     }
     double strike = 0.0;
     for (int j = 0; j < ReachTargets(roll.extra_max_enemies); ++j) {
-      int type = queue_[j].type;
-      if (type < static_cast<int>(roll.extra_damage.size())) {
-        strike += roll.extra_damage[type];
-      }
+      strike += roll.extra_damage[queue_[j].type];
     }
     total += strike * roll.chance * roll.count / roll.extra_every;
   }
@@ -198,17 +156,6 @@ double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack,
 
 void CombatSim::LandPerSwingFinalAttacks(const AttackOption& attack, int hit) {
   if (hit <= 0) {
-    return;
-  }
-  // The front of the queue works as well as any.
-  if (attack.per_swing_final_attack_rolls.empty()) {
-    for (int j = 0; j < PerSwingFinalAttackTargets(attack, hit); ++j) {
-      double freeze = StateBoost(attack, queue_[j]);
-      Hurt(queue_[j],
-           RolledFinalAttack({}, attack.per_swing_final_attack_damage,
-                             queue_[j].type, LandingAt(j, freeze)) *
-               freeze);
-    }
     return;
   }
   for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
@@ -243,9 +190,6 @@ void CombatSim::LandFinalAttackHits(const AttackOption& attack,
                                     double hits) {
   for (int j = 0; j < ReachTargets(reach); ++j) {
     int type = queue_[j].type;
-    if (type >= static_cast<int>(damage.size())) {
-      continue;
-    }
     double freeze = StateBoost(attack, queue_[j]);
     Landing filed = LandingAt(j, freeze);
     filed.credit = ledger_.Credit(credit);
@@ -258,8 +202,7 @@ int CombatSim::WideHitTargets(const AttackOption& attack, int hit) const {
   if (hit <= 0 || attack.wide_hit_damage.empty()) {
     return 0;
   }
-  return std::min(std::max(1, attack.wide_hit_enemies),
-                  static_cast<int>(queue_.size()));
+  return ReachTargets(attack.wide_hit_enemies);
 }
 
 // Only increased for DoT Punisher, which summons an orb per burn stack already
@@ -276,8 +219,7 @@ int CombatSim::ScatterHits(const AttackOption& attack) const {
 }
 
 int CombatSim::Reached(const AttackOption& attack) const {
-  int hit = std::min(std::max(1, attack.max_enemies),
-                     static_cast<int>(queue_.size()));
+  int hit = ReachTargets(attack.max_enemies);
   int hits = ScatterHits(attack);
   if (hits > 0) {
     hit = std::min(hit, hits);
@@ -286,7 +228,7 @@ int CombatSim::Reached(const AttackOption& attack) const {
 }
 
 int CombatSim::ExtraLines(const AttackOption& attack) const {
-  if (attack.extra_line == nullptr || attack.lines_per_extra_enemy <= 0) {
+  if (attack.extra_line == nullptr) {
     return 0;
   }
   return std::min(attack.max_extra_lines, attack.lines_per_extra_enemy *
@@ -336,14 +278,14 @@ std::vector<int> CombatSim::PierceOrder(const AttackOption& attack, int hit) {
 
 std::vector<int> CombatSim::LeadTargets(const AttackOption& attack,
                                         int hit) const {
-  if (attack.lead_damage.empty() || hit <= 0) {
+  if (attack.lead_damage.empty()) {
     return {};
   }
   std::vector<int> reached(hit);
   for (int j = 0; j < hit; ++j) {
     reached[j] = j;
   }
-  int want = std::min(std::max(1, attack.lead_enemies), hit);
+  int want = std::min(attack.lead_enemies, hit);
   std::partial_sort(
       reached.begin(), reached.begin() + want, reached.end(),
       [this](int a, int b) { return queue_[a].hp > queue_[b].hp; });
@@ -363,56 +305,42 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
   std::vector<double> shares = ScatterShares(attack, hit);
   for (int j = 0; j < hit; ++j) {
     int type = queue_[j].type;
-    if (type < static_cast<int>(attack.damage_per_hit.size())) {
-      // What releasing early gives up. The dropped pulses are the last ones,
-      // which are worth more on a hold that grows.
-      double dropped =
-          pulses > 0 ? HeldPulseDamage(attack, type, attack.channel.pulses) -
-                           HeldPulseDamage(attack, type, pulses)
-                     : 0.0;
-      double extra =
-          extras > 0 && type < static_cast<int>(
-                                   attack.extra_line->damage_per_hit.size())
-              ? extras * attack.extra_line->damage_per_hit[type]
-              : 0.0;
-      total += (attack.damage_per_hit[type] - dropped + extra) *
-               (shares.empty() ? 1.0 : shares[j]);
-    }
+    // What releasing early gives up. The dropped pulses are the last ones,
+    // which are worth more on a hold that grows.
+    double dropped =
+        pulses > 0 ? HeldPulseDamage(attack, type, attack.channel.pulses) -
+                         HeldPulseDamage(attack, type, pulses)
+                   : 0.0;
+    double extra =
+        extras > 0 ? extras * attack.extra_line->damage_per_hit[type] : 0.0;
+    total += (attack.damage_per_hit[type] - dropped + extra) *
+             (shares.empty() ? 1.0 : shares[j]);
   }
   total *= PierceMean(attack.pierce_gain_pct, hit);
   for (int lead : LeadTargets(attack, hit)) {
-    if (queue_[lead].type < static_cast<int>(attack.lead_damage.size())) {
-      total += attack.lead_damage[queue_[lead].type];
+    total += attack.lead_damage[queue_[lead].type];
+  }
+  if (!attack.final_attack_damage.empty()) {
+    for (int j = 0; j < hit; ++j) {
+      total += attack.final_attack_damage[queue_[j].type];
     }
   }
-  for (int j = 0; j < hit; ++j) {
-    int type = queue_[j].type;
-    if (type < static_cast<int>(attack.final_attack_damage.size())) {
-      total += attack.final_attack_damage[type];
-    }
-  }
-  total += PerSwingFinalAttackValue(attack, hit);
+  total += PerSwingFinalAttackValue(attack);
   // Each follow-up is an attack of its own, so it carries its own riders.
-  if (attack.follow_up != nullptr && attack.follow_ups > 0) {
+  if (attack.follow_up != nullptr) {
     total += attack.follow_ups *
              StrikeDamage(*attack.follow_up, Reached(*attack.follow_up));
   }
   // The attack chooser must count the wide part, or an attack whose current is
   // most of its value would look like the orb alone.
   for (int j = 0; j < WideHitTargets(attack, hit); ++j) {
-    int type = queue_[j].type;
-    if (type < static_cast<int>(attack.wide_hit_damage.size())) {
-      total += attack.wide_hit_damage[type];
-    }
+    total += attack.wide_hit_damage[queue_[j].type];
   }
   // A proc hits one enemy, so count it once however wide the attack, as a share
   // of that enemy's damage.
-  if (hit > 0 &&
-      queue_[0].type < static_cast<int>(attack.damage_per_hit.size())) {
-    for (const ProcRoll& proc : attack.procs) {
-      total +=
-          attack.damage_per_hit[queue_[0].type] * proc.chance * proc.damage_pct;
-    }
+  for (const ProcRoll& proc : attack.procs) {
+    total +=
+        attack.damage_per_hit[queue_[0].type] * proc.chance * proc.damage_pct;
   }
   return total;
 }
@@ -422,9 +350,6 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
 // pick something else until the burn is nearly over.
 double CombatSim::BurnCredit(const DotApplication& burn, const QueuedMob& mob,
                              double cadence) const {
-  if (mob.type >= static_cast<int>(burn.damage.size())) {
-    return 0.0;
-  }
   double left = 0.0;
   double stacks = 0.0;
   if (burn.slot >= 0 && burn.slot < static_cast<int>(mob.dots.size())) {
@@ -443,9 +368,6 @@ double CombatSim::BurnDamage(const AttackOption& attack, int hit) const {
   double total = 0.0;
   double cadence = std::max(attack.swing_seconds, attack.cooldown_seconds);
   for (const DotApplication& burn : attack.dots) {
-    if (burn.interval_seconds <= 0.0) {
-      continue;
-    }
     for (int j = 0; j < hit; ++j) {
       total += BurnCredit(burn, queue_[j], cadence);
     }
@@ -458,8 +380,7 @@ double CombatSim::BurnDamage(const AttackOption& attack, int hit) const {
 // another was never pressed and its strike never went off (Dark Bident).
 double CombatSim::SideStrikeDamage(const AttackOption& attack,
                                    int index) const {
-  if (attack.side == nullptr || index < 0 ||
-      index >= static_cast<int>(attack_clocks_.size()) ||
+  if (attack.side == nullptr ||
       attack_clocks_[index].side_cooldown_left > 0.0) {
     return 0.0;
   }
@@ -471,13 +392,14 @@ double CombatSim::SideStrikeDamage(const AttackOption& attack,
 // attack carrying it only while a charge is available, and value it bare once
 // the charge is spent.
 double CombatSim::LoadedDamage(const AttackOption& attack) const {
-  if (attack.loaded == nullptr || attack.loaded_attack < 0 ||
-      attack.loaded_attack >= static_cast<int>(attack_clocks_.size()) ||
-      attack_clocks_[attack.loaded_attack].charges_left <= 0) {
+  if (attack.loaded == nullptr) {
     return 0.0;
   }
   const AttackOption& load = *attack.loaded;
   int left = attack_clocks_[attack.loaded_attack].charges_left;
+  if (left <= 0) {
+    return 0.0;
+  }
   int hit = Reached(load);
   const int presses = 1 + attack.follow_ups;
   double worth = (StrikeDamage(load, hit) + BurnDamage(load, hit)) *
@@ -485,8 +407,7 @@ double CombatSim::LoadedDamage(const AttackOption& attack) const {
   // A self-recharged charge is worth its share of the time to the next press,
   // like a side strike on a cooldown. Charges from raising the buff count in
   // full, since those go out as fast as the player can press.
-  if (load.recharge_seconds > 0.0 && left <= load.recharge_max &&
-      attack.swing_seconds > 0.0) {
+  if (load.recharge_seconds > 0.0 && left <= load.recharge_max) {
     worth *= attack.swing_seconds /
              std::max(load.recharge_seconds, attack.swing_seconds);
   }
@@ -497,12 +418,12 @@ double CombatSim::LoadedDamage(const AttackOption& attack) const {
 // cut short by the next cast of the same skill: a cooldown away if it has one,
 // otherwise one attack away.
 double CombatSim::BarrageStrikes(const AttackOption& attack) const {
-  int strikes = std::max(1, attack.strikes_in_sequence);
-  if (strikes == 1 || attack.cast_interval_seconds <= 0.0) {
+  if (attack.strikes_in_sequence <= 1) {
     return 1.0;
   }
   double again = std::max(SwingSecondsAgainst(attack), attack.cooldown_seconds);
-  return std::min<double>(strikes, 1.0 + again / attack.cast_interval_seconds);
+  return std::min<double>(attack.strikes_in_sequence,
+                          1.0 + again / attack.cast_interval_seconds);
 }
 
 double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
@@ -523,16 +444,13 @@ double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
     total += (SwingDamage(*attack.empowered, -1) - total) * FormShare(attack);
     return total + side;
   }
-  if (attack.empowered != nullptr && attack.empowered_every > 0) {
+  if (attack.empowered != nullptr) {
     // With marking, each mob hit triggers once every N hits rather than the
     // attack triggering, and takes the full form on top. Averaged over the
     // cycle as above.
     for (int j = 0; j < hit; ++j) {
-      int type = queue_[j].type;
-      if (type < static_cast<int>(attack.empowered->damage_per_hit.size())) {
-        total +=
-            attack.empowered->damage_per_hit[type] / attack.empowered_every;
-      }
+      total += attack.empowered->damage_per_hit[queue_[j].type] /
+               attack.empowered_every;
     }
   }
   return total + side;
@@ -540,40 +458,30 @@ double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
 
 double CombatSim::TriggeredSwingDamage(const CombatParams& params,
                                        const AttackOption& attack) const {
-  if (queue_.empty()) {
-    return 0.0;
-  }
   const double weight =
       attack.held ? 0.0 : attack.count_weight * (1 + attack.follow_ups);
-  int freeze_spent = 0;
-  if (attack.freeze_spends && FreezeCap(params) > 0 && freeze_stacks_ > 0) {
-    const int lines = std::max(1, attack.lines);
-    freeze_spent = std::min(
-        freeze_stacks_,
-        std::max(1, lines / std::max(1, attack.freeze_lines_per_spend)));
-  }
-  if (weight <= 0.0 && freeze_spent <= 0) {
-    return 0.0;
-  }
+  const int freeze_spent = attack.freeze_spends
+                               ? std::min(freeze_stacks_, FreezeSpentBy(attack))
+                               : 0;
   double total = 0.0;
   for (const AttackOption& cast : TriggeredAttacks(params)) {
     double hits = 0.0;
-    if (weight > 0.0 && cast.attacks_per_cast > 0) {
-      if (!(cast.silent_while_buff && cast.needs_buff >= 0 &&
-            (buff_mask_ & (1 << cast.needs_buff)) != 0)) {
-        hits += (weight / cast.attacks_per_cast) * cast.strikes_per_pulse;
-      }
+    if (cast.attacks_per_cast > 0 && !SilentNow(cast)) {
+      hits += (weight / cast.attacks_per_cast) * cast.strikes_per_pulse;
     }
-    if (freeze_spent > 0 && cast.freeze_spent_per_cast > 0) {
+    if (cast.freeze_spent_per_cast > 0) {
       hits += static_cast<double>(freeze_spent) / cast.freeze_spent_per_cast;
-    }
-    if (hits <= 0.0) {
-      continue;
     }
     total +=
         hits * StrikeDamage(cast, Reached(cast)) * StateBoost(cast, FrontMob());
   }
   return total;
+}
+
+// Something that only fires while its buff is down, with that buff up.
+bool CombatSim::SilentNow(const AttackOption& cast) const {
+  return cast.silent_while_buff && cast.needs_buff >= 0 &&
+         BuffOn(cast.needs_buff);
 }
 
 // Per second, not per attack: a skill that hits 50% harder but takes twice as
@@ -590,14 +498,7 @@ double CombatSim::SwingRate(const CombatParams& params,
 // Only attacks that can actually be used now: a skill two minutes from its next
 // cast isn't what the fight will spend Freeze Stacks on.
 bool CombatSim::OnOffer(const CombatParams& params, int index) const {
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (index < 0 || index >= static_cast<int>(options.size())) {
-    return false;
-  }
-  const AttackOption& attack = options[index];
-  if (attack.swing_seconds <= 0.0) {
-    return false;  // not an attack; auto-firing skills aren't chosen
-  }
+  const AttackOption& attack = Attacks(params)[index];
   if (attack.heal_fraction > 0.0) {
     return false;  // chosen by need, not rate; see HealToCast
   }
@@ -612,7 +513,10 @@ bool CombatSim::OnOffer(const CombatParams& params, int index) const {
   // A hold is valued by its pulse over its pulse time regardless of length, so
   // one charge rates the same as a full set and the chooser uses it as soon as
   // a charge is ready.
-  return !Recharging(index) && Loaded(params, index) && Charged(params, index);
+  const AttackClock& clock = attack_clocks_[index];
+  return clock.cooldown_left <= 0.0 &&
+         (attack.charges <= 0 || clock.charges_left > 0) &&
+         (attack.channel.charge_seconds <= 0.0 || clock.hold_charges >= 1.0);
 }
 
 bool CombatSim::Releasing(const CombatParams& params) const {
@@ -626,9 +530,7 @@ bool CombatSim::Releasing(const CombatParams& params) const {
   if (release_at_once_ || released_ > 1) {
     return true;
   }
-  int count = std::min(static_cast<int>(buffs_.size()),
-                       static_cast<int>(params.buffs.size()));
-  for (int i = 0; i < count; ++i) {
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
     if (buffs_[i].left > 0.0 &&
         params.buffs[i].cooldown_seconds >= kBurstCooldownSeconds) {
       return false;
@@ -651,10 +553,7 @@ int CombatSim::TopAttack(const CombatParams& params,
   const std::vector<AttackOption>& options = Attacks(params);
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     const AttackOption& attack = options[i];
-    if (i < static_cast<int>(held.size()) && held[i]) {
-      continue;
-    }
-    if (!OnOffer(params, i)) {
+    if (held[i] || !OnOffer(params, i)) {
       continue;
     }
     double rate = SwingRate(params, attack, i);
@@ -692,35 +591,29 @@ CombatSim::ComingWindow CombatSim::NextWindow(
   ComingWindow window;
   window.seconds = std::numeric_limits<double>::infinity();
   window.mask = buff_mask_;
-  int count = std::min(static_cast<int>(buffs_.size()),
-                       static_cast<int>(params.buffs.size()));
+  // Shields are raised when needed, not on their cooldown (see ShieldWanted),
+  // so waiting for one could stall the fight on a window that never opens.
+  auto foreseen = [](const BuffOption& buff) {
+    return buff.laid_by_attack < 0 && buff.charge_lines <= 0 &&
+           buff.shield_hits <= 0;
+  };
+  const int count = static_cast<int>(buffs_.size());
   for (int i = 0; i < count; ++i) {
-    const BuffOption& buff = params.buffs[i];
-    // Shields are raised when needed, not on their cooldown (see ShieldWanted),
-    // so waiting for one could stall the fight on a window that never opens.
-    if (buffs_[i].left > 0.0 || buff.laid_by_attack >= 0 ||
-        buff.charge_lines > 0 || buff.shield_hits > 0 ||
-        buff.duration_seconds <= 0.0) {
-      continue;
+    if (buffs_[i].left <= 0.0 && foreseen(params.buffs[i])) {
+      window.seconds = std::min(window.seconds, ReadyIn(params, i));
     }
-    window.seconds = std::min(window.seconds, ReadyIn(params, i));
   }
   if (!std::isfinite(window.seconds)) {
     return window;
   }
   // The mask at that time: buffs coming up are set, buffs ending are cleared.
   for (int i = 0; i < count; ++i) {
-    const BuffOption& buff = params.buffs[i];
-    const BuffClock& clock = buffs_[i];
-    if (clock.left > 0.0) {
-      if (clock.left <= window.seconds) {
+    if (buffs_[i].left > 0.0) {
+      if (buffs_[i].left <= window.seconds) {
         window.mask &= ~(1 << i);
       }
-      continue;
-    }
-    if (buff.laid_by_attack < 0 && buff.charge_lines <= 0 &&
-        buff.shield_hits <= 0 && buff.duration_seconds > 0.0 &&
-        ReadyIn(params, i) <= window.seconds) {
+    } else if (foreseen(params.buffs[i]) &&
+               ReadyIn(params, i) <= window.seconds) {
       window.mask |= 1 << i;
     }
   }
@@ -733,11 +626,7 @@ double CombatSim::ReadyIn(const CombatParams& params, int i) const {
 
 bool CombatSim::HoldSaves(const CombatParams& params, int index,
                           const ComingWindow& window) const {
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (index < 0 || index >= static_cast<int>(options.size())) {
-    return false;
-  }
-  const AttackOption& attack = options[index];
+  const AttackOption& attack = Attacks(params)[index];
   // An attack that would land inside the window anyway gains nothing by
   // waiting: it lands at the end of its remaining animation, since the attack
   // timer carries over to whatever replaces it. Subtract this step, which the
@@ -751,10 +640,9 @@ bool CombatSim::HoldSaves(const CombatParams& params, int index,
   if (hold.charge_seconds > 0.0) {
     // Charges cost nothing to hold. Waiting only wastes a charge that would
     // fill past the maximum.
-    double banked = index < static_cast<int>(attack_clocks_.size())
-                        ? attack_clocks_[index].hold_charges
-                        : 0.0;
-    return banked + window.seconds / hold.charge_seconds <= hold.max_charges;
+    return attack_clocks_[index].hold_charges +
+               window.seconds / hold.charge_seconds <=
+           hold.max_charges;
   }
   // A cooldown that's back before the window opens is free to use now, since
   // both uses happen. Only a cooldown longer than the wait means choosing when
@@ -772,12 +660,6 @@ bool CombatSim::HoldPays(const CombatParams& params, int index, int filler,
   // bursting buff it is.
   const std::vector<AttackOption>& now = params.Attacks(buff_mask_);
   const std::vector<AttackOption>& then = params.Attacks(window.mask);
-  if (index >= static_cast<int>(now.size()) ||
-      filler >= static_cast<int>(now.size()) ||
-      index >= static_cast<int>(then.size()) ||
-      filler >= static_cast<int>(then.size())) {
-    return false;
-  }
   // What one use of this attack gains over the filler in the same time. A
   // difference of rates, so what both share cancels out.
   double seconds = SwingSecondsAgainst(now[index]);
@@ -810,11 +692,14 @@ int CombatSim::BestAttack(const CombatParams& params) const {
   }
   std::vector<bool> held(Attacks(params).size(), false);
   int best = TopAttack(params, held);
+  if (best < 0) {
+    return -1;
+  }
   ComingWindow window = NextWindow(params);
   // Nothing coming, nothing new in it, or the fight ends before it opens.
-  if (best >= 0 && window.seconds > 0.0 && window.mask != buff_mask_ &&
+  if (window.seconds > 0.0 && window.mask != buff_mask_ &&
       window.seconds < SecondsLeft(params)) {
-    while (best >= 0 && HoldSaves(params, best, window)) {
+    while (HoldSaves(params, best, window)) {
       held[best] = true;
       int filler = TopAttack(params, held);
       if (!HoldPays(params, best, filler, window)) {
@@ -829,7 +714,7 @@ int CombatSim::BestAttack(const CombatParams& params) const {
     return best;
   }
   const ComingWindow opening = {wait, buff_mask_};
-  while (best >= 0 && HoldSaves(params, best, opening)) {
+  while (HoldSaves(params, best, opening)) {
     held[best] = true;
     int filler = TopAttack(params, held);
     if (!GuardHoldPays(params, best, filler, wait)) {
@@ -856,12 +741,9 @@ bool CombatSim::GuardHolds(const CombatParams& params, int index) const {
 }
 
 double CombatSim::GuardWait(const CombatParams& params) const {
-  if (queue_.empty()) {
-    return 0.0;
-  }
   const GuardTimes& guard = queue_.front().guard;
   if (guard.cut >= guard.open || guard.open_left > 0.0 ||
-      !std::isfinite(guard.opens_in) || guard.opens_in >= SecondsLeft(params)) {
+      guard.opens_in >= SecondsLeft(params)) {
     return 0.0;
   }
   return guard.opens_in;
@@ -870,8 +752,7 @@ double CombatSim::GuardWait(const CombatParams& params) const {
 bool CombatSim::GuardHoldPays(const CombatParams& params, int index, int filler,
                               double wait) const {
   const std::vector<AttackOption>& options = Attacks(params);
-  if (filler < 0 || index >= static_cast<int>(options.size()) ||
-      filler >= static_cast<int>(options.size())) {
+  if (filler < 0) {
     return false;  // nothing else to use, and the fight never idles
   }
   if (SwingRate(params, options[index], index) <=
@@ -898,11 +779,8 @@ double CombatSim::BuffGuardWait(const CombatParams& params, int i) const {
     return 0.0;
   }
   const GuardTimes& guard = queue_.front().guard;
-  if (guard.cut >= guard.open || !std::isfinite(guard.opens_in)) {
-    return 0.0;
-  }
   const double wait = guard.opens_in;
-  if (wait >= SecondsLeft(params)) {
+  if (guard.cut >= guard.open || wait >= SecondsLeft(params)) {
     return 0.0;
   }
   const double lasts = BuffWindowSeconds(buff);
@@ -914,79 +792,24 @@ double CombatSim::BuffGuardWait(const CombatParams& params, int i) const {
   return wait;
 }
 
-// Checks size because the timers grow to fit the params, and an attack queried
-// before the first Advance has none yet.
-bool CombatSim::Recharging(int index) const {
-  return index < static_cast<int>(attack_clocks_.size()) &&
-         attack_clocks_[index].cooldown_left > 0.0;
-}
-
-// A magazine's attack is unavailable until its buff loads it. The charges
-// refill fully each time the buff is raised and disappear when it ends, so zero
-// charges means either the buff is down or the charges are spent.
-bool CombatSim::Loaded(const CombatParams& params, int index) const {
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (index >= static_cast<int>(options.size()) ||
-      options[index].charges <= 0) {
-    return true;
-  }
-  return index < static_cast<int>(attack_clocks_.size()) &&
-         attack_clocks_[index].charges_left > 0;
-}
-
-// A charge-based hold is unavailable until a whole charge has filled. Nothing
-// else uses charges, so every other attack returns true.
-bool CombatSim::Charged(const CombatParams& params, int index) const {
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (index >= static_cast<int>(options.size()) ||
-      options[index].channel.charge_seconds <= 0.0) {
-    return true;
-  }
-  return index < static_cast<int>(attack_clocks_.size()) &&
-         attack_clocks_[index].hold_charges >= 1.0;
-}
-
-int CombatSim::ChargedPulses(const CombatParams& params, int index) const {
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (index < 0 || index >= static_cast<int>(options.size())) {
-    return 0;
-  }
-  const ChannelHold& hold = options[index].channel;
-  if (hold.charge_seconds <= 0.0 || hold.pulses_per_charge <= 0) {
-    return hold.pulses;
-  }
-  if (index >= static_cast<int>(attack_clocks_.size())) {
-    return 0;
-  }
-  int banked = static_cast<int>(attack_clocks_[index].hold_charges);
-  return std::min(hold.pulses, banked * hold.pulses_per_charge);
-}
-
 int CombatSim::HealToCast(const CombatParams& params) const {
   // Only mid-fight: an empty map restores HP for free on respawn.
-  if (queue_.empty() || params.max_player_hp <= 0) {
-    return -1;
-  }
-  if (player_hp_ >= kHealBelowFraction * params.max_player_hp) {
+  if (queue_.empty() ||
+      player_hp_ >= kHealBelowFraction * params.max_player_hp) {
     return -1;
   }
   const std::vector<AttackOption>& options = Attacks(params);
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
-    const AttackOption& attack = options[i];
-    if (attack.heal_fraction <= 0.0 || attack.swing_seconds <= 0.0) {
-      continue;
+    if (options[i].heal_fraction > 0.0 &&
+        attack_clocks_[i].cooldown_left <= 0.0) {
+      return i;
     }
-    if (Recharging(i)) {
-      continue;
-    }
-    return i;
   }
   return -1;
 }
 
 int CombatSim::Finisher(const CombatParams& params) const {
-  if (params.respawn_seconds > 0.0 || params.measuring || measuring_ ||
-      queue_.empty()) {
+  if (params.respawn_seconds > 0.0 || params.measuring || queue_.empty()) {
     return -1;
   }
   double standing = 0.0;
@@ -1002,7 +825,6 @@ int CombatSim::Finisher(const CombatParams& params) const {
   std::vector<Try> tries;
   double biggest = 0.0;
   double filler_rate = 0.0;
-  double any_rate = 0.0;
   const std::vector<AttackOption>& options = Attacks(params);
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     if (!OnOffer(params, i)) {
@@ -1010,9 +832,6 @@ int CombatSim::Finisher(const CombatParams& params) const {
     }
     const AttackOption& attack = options[i];
     const double seconds = SwingSecondsAgainst(attack);
-    if (seconds <= 0.0) {
-      continue;
-    }
     // At what the target takes: a guard's cut is ten times as many swings.
     const double damage = SwingDamage(attack, i) *
                           StateBoost(attack, FrontMob()) *
@@ -1021,16 +840,12 @@ int CombatSim::Finisher(const CombatParams& params) const {
                                     : attack.cooldown_seconds;
     tries.push_back({i, damage, seconds, cost});
     biggest = std::max(biggest, damage);
-    any_rate = std::max(any_rate, damage / seconds);
     if (attack.cooldown_seconds <= 0.0 && !attack.held) {
       filler_rate = std::max(filler_rate, damage / seconds);
     }
   }
-  if (biggest < standing || any_rate <= 0.0) {
+  if (biggest < standing) {
     return -1;
-  }
-  if (filler_rate <= 0.0) {
-    filler_rate = any_rate;
   }
   // Each try's time to end the phase: its own swing, then the rest at the best
   // rate that spends no cooldown.
@@ -1062,9 +877,7 @@ int CombatSim::ChooseAttack(const CombatParams& params) const {
   // Index 0 is the basic attack, which is never committed to; see fight.h.
   // A cast whose strikes have begun outlasts the kill too: the press is spent,
   // and the rest lands on whatever comes next (see BeginMapIfChanged).
-  if (aimed_ > 0 && aimed_ < static_cast<int>(Attacks(params).size()) &&
-      Attacks(params)[aimed_].swing_seconds > 0.0 &&
-      (!queue_.empty() || cast_strikes_ > 0)) {
+  if (aimed_ > 0 && (!queue_.empty() || cast_strikes_ > 0)) {
     return aimed_;
   }
   // Checked after the commitment: the heal replaces the next attack rather than
@@ -1096,9 +909,6 @@ void CombatSim::RunCooldowns(const CombatParams& params, double dt) {
     clock.cooldown_left = std::max(0.0, clock.cooldown_left - dt);
     clock.side_cooldown_left = std::max(0.0, clock.side_cooldown_left - dt);
     clock.empowered_ready_in = std::max(0.0, clock.empowered_ready_in - dt);
-    if (i >= options.size()) {
-      continue;
-    }
     // Charges fill on an empty map too, for the same reason.
     const ChannelHold& hold = options[i].channel;
     if (hold.charge_seconds > 0.0) {
@@ -1141,10 +951,7 @@ double CombatSim::Strike(const AttackOption& attack, DamageSource source,
   // Also picked up front: which monsters get the extra flames depends on their
   // HP before the attack.
   std::vector<double> shares = ScatterShares(attack, hit);
-  // A hold not timed by the attack timer decides its length here.
-  int held = attack.channel.pulses > 0
-                 ? (pulses >= 0 ? pulses : ChannelPulses(attack, hit))
-                 : 0;
+  int held = attack.channel.pulses > 0 ? pulses : 0;
   // Before anything lands, so every part of this attack that hits one monster
   // shares one event, which the player sees as one landing.
   ledger_.OpenLandings(queue_.size(), hit, source, attack.credit,
@@ -1160,20 +967,13 @@ double CombatSim::Strike(const AttackOption& attack, DamageSource source,
     // bonus; later parts find the mark gone.
     double freeze =
         StateBoost(attack, queue_[j]) * SpendMark(attack, queue_[j]);
-    double share = (shares.empty() ? 1.0 : shares[j]) * strike_share_;
-    // An in-cast strike rolls only its own group, whole, so its lines read as
-    // the ones GMS shows rather than every line of the press scaled down.
-    const int group = strike_group_ < static_cast<int>(attack.groups.size())
-                          ? strike_group_
-                          : -1;
-    double own = group >= 0 ? (shares.empty() ? 1.0 : shares[j]) : share;
+    double share = shares.empty() ? 1.0 : shares[j];
     double damage =
-        held > 0
-            ? ChannelDamage(attack, queue_[j].type, held,
-                            LandingAt(j, freeze)) *
-                  share
-            : DamageToMob(attack, j, LandingAt(j, gain * freeze * own), group) *
-                  gain * own;
+        held > 0 ? ChannelDamage(attack, queue_[j].type, held,
+                                 LandingAt(j, freeze)) *
+                       share
+                 : DamageToMob(attack, j, LandingAt(j, gain * freeze * share)) *
+                       gain * share;
     // Each rolls separately: the same arrow landing more times, not one
     // stronger arrow.
     for (int line = 0; line < extra; ++line) {
@@ -1292,7 +1092,7 @@ bool CombatSim::Afflicted(const QueuedMob& mob) const {
     return true;
   }
   for (const MobDot& burn : mob.dots) {
-    if (burn.left_seconds > 0.0 && burn.stacks > 0.0) {
+    if (burn.left_seconds > 0.0) {
       return true;
     }
   }
@@ -1317,9 +1117,9 @@ double CombatSim::ScarBoost(const AttackOption& attack,
   double chance = attack.scar_chance;
   double share = mob.scar_odds;
   if (chance > 0.0) {
-    int lines = std::max(1, attack.lines);
-    double unscarred = std::pow(1.0 - chance, static_cast<double>(lines));
-    share = 1.0 - (1.0 - share) * (1.0 - unscarred) / (chance * lines);
+    double unscarred =
+        std::pow(1.0 - chance, static_cast<double>(attack.lines));
+    share = 1.0 - (1.0 - share) * (1.0 - unscarred) / (chance * attack.lines);
   }
   return 1.0 + attack.scar_fd * share;
 }
@@ -1330,7 +1130,7 @@ int CombatSim::BurnsAlight() const {
   int alight = 0;
   for (const QueuedMob& mob : queue_) {
     for (const MobDot& burn : mob.dots) {
-      if (burn.left_seconds > 0.0 && burn.stacks > 0.0) {
+      if (burn.left_seconds > 0.0) {
         ++alight;
       }
     }
@@ -1342,7 +1142,7 @@ int CombatSim::BurnsAlight() const {
 // stored, since the burn count changes: Elemental Fury's spirit lasts twice as
 // long on a group kept poisoned.
 double CombatSim::BuffWindowSeconds(const BuffOption& buff) const {
-  if (buff.duration_seconds_per_dot <= 0.0 || buff.dot_count_cap <= 0) {
+  if (buff.duration_seconds_per_dot <= 0.0) {
     return buff.duration_seconds;
   }
   return buff.duration_seconds +
@@ -1358,7 +1158,7 @@ int CombatSim::BurnStacksAlight() const {
     for (const MobDot& burn : mob.dots) {
       if (burn.left_seconds > 0.0) {
         // Measurement can have fractional stacks; GMS counts whole ones.
-        alight += static_cast<int>(std::lround(std::max(0.0, burn.stacks)));
+        alight += static_cast<int>(std::lround(burn.stacks));
       }
     }
   }
@@ -1372,7 +1172,7 @@ int CombatSim::BurnStacksAlight() const {
 double CombatSim::ConditionBoostFor(const AttackOption& attack, bool afflicted,
                                     int alight) const {
   double gate = afflicted ? 1.0 + attack.fd_when_afflicted : 1.0;
-  if (attack.fd_per_dot <= 0.0 || attack.dot_count_cap <= 0) {
+  if (attack.fd_per_dot <= 0.0) {
     return gate;
   }
   return gate *
@@ -1400,18 +1200,13 @@ double CombatSim::StateBoost(const AttackOption& attack,
          StunBoost(attack, mob) * ConditionBoost(attack, mob);
 }
 
-// Nothing has a position, so no monster is nearer than another. An empty
-// default when the queue is empty, which reads as an unfrozen type-0 mob.
+// Nothing has a position, so no monster is nearer than another.
 const CombatSim::QueuedMob& CombatSim::FrontMob() const {
   static const QueuedMob kNone;
   return queue_.empty() ? kNone : queue_.front();
 }
 
 double CombatSim::PulseDamage(const AttackOption& attack, int type) const {
-  if (attack.groups.empty() ||
-      type >= static_cast<int>(attack.groups.front().damage.size())) {
-    return 0.0;
-  }
   return attack.groups.front().damage[type];
 }
 
@@ -1419,7 +1214,7 @@ double CombatSim::PulseDamage(const AttackOption& attack, int type) const {
 double CombatSim::HeldPulseDamage(const AttackOption& attack, int type,
                                   int pulses) const {
   const ChannelHold& hold = attack.channel;
-  if (type >= static_cast<int>(hold.grown.damage.size())) {
+  if (hold.grown.damage.empty()) {
     return pulses * PulseDamage(attack, type);
   }
   int small = std::min(pulses, hold.small_pulses);
@@ -1430,10 +1225,7 @@ double CombatSim::HeldPulseDamage(const AttackOption& attack, int type,
 double CombatSim::FinishDamage(const AttackOption& attack, int type) const {
   double total = 0.0;
   for (std::size_t i = 1; i < attack.groups.size(); ++i) {
-    const HitGroup& group = attack.groups[i];
-    if (type < static_cast<int>(group.damage.size())) {
-      total += group.damage[type];
-    }
+    total += attack.groups[i].damage[type];
   }
   return total;
 }
@@ -1452,13 +1244,10 @@ int CombatSim::ChannelPulses(const AttackOption& attack, int hit) const {
   // The hold only needs to bring them within range of the finishing strike;
   // pulses beyond that hit something already dead.
   int wanted = hold.min_pulses;
-  for (int j = 0; j < hit && j < static_cast<int>(queue_.size()); ++j) {
+  for (int j = 0; j < hit; ++j) {
     int type = queue_[j].type;
     double freeze = StateBoost(attack, queue_[j]);
     double pulse = PulseDamage(attack, type) * freeze;
-    if (pulse <= 0.0) {
-      continue;
-    }
     double left = queue_[j].hp - FinishDamage(attack, type) * freeze;
     if (left <= 0.0) {
       continue;
@@ -1466,16 +1255,11 @@ int CombatSim::ChannelPulses(const AttackOption& attack, int hit) const {
     // Not a simple division: the weaker opening pulses come first, and only the
     // HP left after them comes off the stronger pulses.
     double opening = HeldPulseDamage(attack, type, hold.small_pulses) * freeze;
-    int need;
-    if (hold.grown.damage.empty() || left <= opening) {
-      need = pulses_for(left, pulse);
-    } else if (type < static_cast<int>(hold.grown.damage.size()) &&
-               hold.grown.damage[type] > 0.0) {
-      need = hold.small_pulses +
-             pulses_for(left - opening, hold.grown.damage[type] * freeze);
-    } else {
-      need = hold.pulses;
-    }
+    int need =
+        hold.grown.damage.empty() || left <= opening
+            ? pulses_for(left, pulse)
+            : hold.small_pulses +
+                  pulses_for(left - opening, hold.grown.damage[type] * freeze);
     wanted = std::max(wanted, need);
   }
   return std::clamp(wanted, hold.min_pulses, hold.pulses);
@@ -1503,9 +1287,7 @@ double CombatSim::HeldSeconds(const AttackOption& attack) const {
   if (attack.channel.pulses <= 0) {
     // The press under way is the aimed attack's, so its count says whether
     // this one lands as the form, as FormToLand will decide.
-    if (ReplacingForm(attack) && !WoundFull(attack) && aimed_ >= 0 &&
-        aimed_ < static_cast<int>(attack_clocks_.size()) &&
-        FormDue(attack, attack_clocks_[aimed_])) {
+    if (ReplacingForm(attack) && FormDue(attack, attack_clocks_[aimed_])) {
       return attack.empowered->swing_seconds;
     }
     return attack.swing_seconds;
@@ -1517,7 +1299,7 @@ double CombatSim::ChannelDamage(const AttackOption& attack, int type,
                                 int pulses, const Landing& landing) {
   double total = 0.0;
   const ChannelHold& hold = attack.channel;
-  bool grows = type < static_cast<int>(hold.grown.damage.size());
+  bool grows = !hold.grown.damage.empty();
   for (int i = 0; i < pulses; ++i) {
     bool grown = grows && i >= hold.small_pulses;
     double pulse = grown ? hold.grown.damage[type] : PulseDamage(attack, type);
@@ -1533,9 +1315,6 @@ double CombatSim::ChannelDamage(const AttackOption& attack, int type,
   // long the hold lasted.
   for (std::size_t i = 1; i < attack.groups.size(); ++i) {
     const HitGroup& group = attack.groups[i];
-    if (type >= static_cast<int>(group.damage.size())) {
-      continue;
-    }
     total += group.damage[type] * Roll(group.rolls);
     ledger_.RecordRolls(landing, group.damage[type] * landing.scale);
   }
@@ -1585,10 +1364,6 @@ double CombatSim::FrozenRate(const CombatParams& params,
   bool afflicted = Afflicted(mob);
   int alight = BurnsAlight();
   for (const AttackOption& other : Attacks(params)) {
-    if (other.swing_seconds <= 0.0 ||
-        mob.type >= static_cast<int>(other.damage_per_hit.size())) {
-      continue;
-    }
     double gain = BoostForStacks(other, freeze_stacks_, mob.type, true) *
                       ConditionBoostFor(other, true, alight) -
                   BoostForStacks(other, freeze_stacks_, mob.type, false) *
@@ -1620,10 +1395,8 @@ double CombatSim::FrozenCredit(const CombatParams& params,
 }
 
 double CombatSim::BurnLeftOn(const QueuedMob& mob, int slot) const {
-  if (slot < 0 || slot >= static_cast<int>(mob.dots.size())) {
-    return 0.0;
-  }
-  return mob.dots[slot].stacks > 0.0 ? mob.dots[slot].left_seconds : 0.0;
+  return slot < static_cast<int>(mob.dots.size()) ? mob.dots[slot].left_seconds
+                                                  : 0.0;
 }
 
 // What one more burning monster is worth per second to the next attack. The
@@ -1636,10 +1409,6 @@ double CombatSim::BurningRate(const CombatParams& params, const QueuedMob& mob,
   double best = 0.0;
   bool afflicted = Afflicted(mob);
   for (const AttackOption& other : Attacks(params)) {
-    if (other.swing_seconds <= 0.0 ||
-        mob.type >= static_cast<int>(other.damage_per_hit.size())) {
-      continue;
-    }
     double gain = ConditionBoostFor(other, true, alight + 1) -
                   ConditionBoostFor(other, afflicted, alight);
     best = std::max(
@@ -1663,9 +1432,6 @@ double CombatSim::BurnStateCredit(const CombatParams& params,
   double credit = 0.0;
   for (int j = 0; j < hit; ++j) {
     for (const DotApplication& burn : attack.dots) {
-      if (burn.interval_seconds <= 0.0) {
-        continue;
-      }
       double gained = std::min(burn.duration_seconds, cadence) -
                       std::min(BurnLeftOn(queue_[j], burn.slot), cadence);
       if (gained > 0.0) {
@@ -1694,14 +1460,16 @@ void CombatSim::CreditFreeze(const CombatParams& params,
   if (attack.freeze_build > 0) {
     freeze_stacks_ = std::min(cap, freeze_stacks_ + FreezeBuilt(attack));
   } else if (attack.freeze_spends) {
-    // One stack per line, or the listed rate, minimum one: a strike that spent
-    // nothing would get the stack bonus for free every time.
-    int lines = std::max(1, attack.lines);
-    int spent = std::max(1, lines / std::max(1, attack.freeze_lines_per_spend));
-    int held = freeze_stacks_;
-    freeze_stacks_ = std::max(0, freeze_stacks_ - spent);
-    CreditFreezeSpent(params, held - freeze_stacks_);
+    int spent = std::min(freeze_stacks_, FreezeSpentBy(attack));
+    freeze_stacks_ -= spent;
+    CreditFreezeSpent(params, spent);
   }
+}
+
+// One stack per line, or the listed rate, minimum one: a strike that spent
+// nothing would get the stack bonus for free every time.
+int CombatSim::FreezeSpentBy(const AttackOption& attack) const {
+  return std::max(1, attack.lines / attack.freeze_lines_per_spend);
 }
 
 void CombatSim::CreditFreezeSpent(const CombatParams& params, int spent) {
@@ -1739,7 +1507,7 @@ void CombatSim::Hurt(QueuedMob& mob, double damage) {
   }
   view_.damage_this_step += damage;
   damage_dealt_ += damage;
-  if (attributing_ >= 0 && attributing_ < static_cast<int>(by_attack_.size())) {
+  if (attributing_ >= 0) {
     AttackTally& tally = by_attack_[attributing_];
     tally.damage += damage;
     // Part of the attack's total, not separate from it: the reader wants the
@@ -1774,9 +1542,6 @@ void CombatSim::ClampRoster(const CombatParams& params,
                             const std::map<int, double>& shield_by_id) {
   for (std::vector<QueuedMob>* mobs : {&queue_, &parked_}) {
     for (QueuedMob& mob : *mobs) {
-      if (mob.type >= static_cast<int>(params.types.size())) {
-        continue;
-      }
       const double max_hp = params.types[mob.type].mob->max_hp();
       std::map<int, double>::const_iterator said = hp_by_id.find(mob.id);
       if (said != hp_by_id.end()) {
@@ -1795,17 +1560,16 @@ void CombatSim::ClampRoster(const CombatParams& params,
 }
 
 void CombatSim::Reap() {
-  for (std::vector<QueuedMob>* mobs : {&queue_, &parked_}) {
-    std::vector<QueuedMob> survivors;
-    survivors.reserve(mobs->size());
-    for (QueuedMob& mob : *mobs) {
-      if (mob.hp <= 0.0) {
-        ++view_.kills_this_step[mob.type];
-      } else {
-        survivors.push_back(std::move(mob));
-      }
+  auto reaped = [this](const QueuedMob& mob) {
+    if (mob.hp > 0.0) {
+      return false;
     }
-    *mobs = std::move(survivors);
+    ++view_.kills_this_step[mob.type];
+    return true;
+  };
+  for (std::vector<QueuedMob>* mobs : {&queue_, &parked_}) {
+    mobs->erase(std::remove_if(mobs->begin(), mobs->end(), reaped),
+                mobs->end());
   }
 }
 
@@ -1889,16 +1653,15 @@ void CombatSim::PutWastedLast() {
 
 void CombatSim::ApplyDots(const AttackOption& attack, int hit) {
   for (const DotApplication& burn : attack.dots) {
-    if (burn.slot < 0 || burn.interval_seconds <= 0.0) {
+    // A stored attack (AttackOption::loaded) is copied before the slots are
+    // numbered, so its burns have none and never light.
+    if (burn.slot < 0) {
       continue;
     }
     for (int j = 0; j < hit; ++j) {
       QueuedMob& mob = queue_[j];
       if (static_cast<int>(mob.dots.size()) <= burn.slot) {
         mob.dots.resize(burn.slot + 1);
-      }
-      if (mob.type >= static_cast<int>(burn.damage.size())) {
-        continue;
       }
       // Rolled per enemy, so a poison only applies to some of the enemies hit.
       // Measurement uses the fraction instead.
@@ -1981,13 +1744,13 @@ void CombatSim::RunMark(double dt) {
 }
 
 void CombatSim::ApplyWound(const AttackOption& attack, int hit) {
-  if (attack.wound_stacks <= 0 || hit <= 0 || queue_.empty()) {
+  if (attack.wound_stacks <= 0 || hit <= 0) {
     return;
   }
   // GMS picks the target by max HP, not current HP, so a worn-down boss part is
   // still the one wounded.
   int want = 0;
-  for (int j = 1; j < hit && j < static_cast<int>(queue_.size()); ++j) {
+  for (int j = 1; j < hit; ++j) {
     if (queue_[j].max_hp > queue_[want].max_hp) {
       want = j;
     }
@@ -2022,8 +1785,8 @@ void CombatSim::RunWound(double dt) {
 }
 
 bool CombatSim::WoundFull(const AttackOption& attack) const {
-  return attack.wound_form != nullptr && attack.wound_max_stacks > 0 &&
-         wound_.mob_id >= 0 && wound_.stacks >= attack.wound_max_stacks;
+  return attack.wound_form != nullptr &&
+         wound_.stacks >= attack.wound_max_stacks;
 }
 
 // One line consumes the mark and deals that much more, applied as a share of
@@ -2034,7 +1797,7 @@ double CombatSim::SpendMark(const AttackOption& attack, QueuedMob& mob) {
     return 1.0;
   }
   mob.marked_left_seconds = 0.0;
-  return 1.0 + mob.mark_lift_pct / std::max(1, attack.lines);
+  return 1.0 + mob.mark_lift_pct / attack.lines;
 }
 
 void CombatSim::RunFreeze(double dt) {
@@ -2044,11 +1807,10 @@ void CombatSim::RunFreeze(double dt) {
 }
 
 void CombatSim::ApplyScar(const AttackOption& attack, int hit) {
-  if (attack.scar_chance <= 0.0 || attack.scar_seconds <= 0.0) {
+  if (attack.scar_chance <= 0.0) {
     return;
   }
-  double unscarred =
-      std::pow(1.0 - attack.scar_chance, std::max(1, attack.lines));
+  double unscarred = std::pow(1.0 - attack.scar_chance, attack.lines);
   for (int j = 0; j < hit; ++j) {
     // The chance a scar was already there or this attack left one. The timer
     // restarts either way, like freeze.
@@ -2072,7 +1834,7 @@ void CombatSim::RunDots(double dt) {
   for (QueuedMob& mob : queue_) {
     for (int slot = 0; slot < static_cast<int>(mob.dots.size()); ++slot) {
       MobDot& dot = mob.dots[slot];
-      if (dot.left_seconds <= 0.0 || dot.interval_seconds <= 0.0) {
+      if (dot.left_seconds <= 0.0) {
         continue;
       }
       // Only the time the burn had left, so a burn ending mid-step deals the
@@ -2114,9 +1876,6 @@ void CombatSim::RunRegen(const CombatParams& params, double dt) {
   regen_phase_.resize(params.regen_pulses.size(), 0.0);
   for (int i = 0; i < static_cast<int>(params.regen_pulses.size()); ++i) {
     const RegenPulse& pulse = params.regen_pulses[i];
-    if (pulse.interval_seconds <= 0.0) {
-      continue;
-    }
     regen_phase_[i] += dt;
     // A step longer than the interval gets every pulse it covered.
     while (regen_phase_[i] >= pulse.interval_seconds) {
@@ -2130,7 +1889,7 @@ void CombatSim::RunRegen(const CombatParams& params, double dt) {
 
 void CombatSim::RunEmergencyHeal(const CombatParams& params, double dt) {
   const EmergencyHeal& heal = params.emergency_heal;
-  if (heal.pct <= 0.0 || params.max_player_hp <= 0) {
+  if (heal.pct <= 0.0) {
     return;
   }
   emergency_cooldown_left_ = std::max(0.0, emergency_cooldown_left_ - dt);
@@ -2162,24 +1921,20 @@ double CombatSim::Chance(double chance) {
 }
 
 double CombatSim::RolledDamage(const AttackOption& attack, int type,
-                               const Landing& landing, int only_group) {
-  if (attack.groups.empty()) {
-    ledger_.RecordLine(landing, attack.damage_per_hit[type] * landing.scale,
-                       false);
-    return attack.damage_per_hit[type];
+                               const Landing& landing) {
+  // An in-cast strike rolls only its own group, whole, so its lines read as
+  // the ones GMS shows rather than every line of the press scaled down.
+  if (strike_group_ >= 0) {
+    return RolledGroup(attack.groups[strike_group_], type, landing);
   }
-  double total = 0.0;
-  for (int g = 0; g < static_cast<int>(attack.groups.size()); ++g) {
-    const HitGroup& group = attack.groups[g];
-    if (only_group >= 0 && g != only_group) {
-      continue;
-    }
-    if (type < static_cast<int>(group.damage.size())) {
-      total += group.damage[type] * Roll(group.rolls);
-      ledger_.RecordRolls(landing, group.damage[type] * landing.scale);
-    }
-  }
-  return total;
+  return RolledGroups(attack.groups, attack.damage_per_hit, type, landing);
+}
+
+double CombatSim::RolledGroup(const HitGroup& group, int type,
+                              const Landing& landing) {
+  double damage = group.damage[type] * Roll(group.rolls);
+  ledger_.RecordRolls(landing, group.damage[type] * landing.scale);
+  return damage;
 }
 
 // Every group rolls its own mastery and crits. `expected` is used when nothing
@@ -2193,10 +1948,7 @@ double CombatSim::RolledGroups(const std::vector<HitGroup>& groups,
   }
   double total = 0.0;
   for (const HitGroup& group : groups) {
-    if (type < static_cast<int>(group.damage.size())) {
-      total += group.damage[type] * Roll(group.rolls);
-      ledger_.RecordRolls(landing, group.damage[type] * landing.scale);
-    }
+    total += RolledGroup(group, type, landing);
   }
   return total;
 }
@@ -2210,9 +1962,6 @@ double CombatSim::RolledFinalAttack(const std::vector<FinalAttackRoll>& sources,
   }
   double total = 0.0;
   for (const FinalAttackRoll& source : sources) {
-    if (type >= static_cast<int>(source.damage.size())) {
-      continue;
-    }
     // The attack's cast, credited to the Final Attack's own name.
     Landing filed = landing;
     filed.credit = ledger_.Credit(source.credit);
@@ -2232,11 +1981,10 @@ double CombatSim::RolledFinalAttack(const std::vector<FinalAttackRoll>& sources,
 }
 
 double CombatSim::DamageToMob(const AttackOption& attack, int index,
-                              const Landing& landing, int only_group) {
+                              const Landing& landing) {
   int type = queue_[index].type;
-  double ordinary = RolledDamage(attack, type, landing, only_group);
-  if (!attack.brands_enemies || attack.empowered == nullptr ||
-      attack.empowered_every <= 0) {
+  double ordinary = RolledDamage(attack, type, landing);
+  if (!attack.brands_enemies) {
     return ordinary;
   }
   // Count before checking, like FormToLand: a mark of five triggers on the
@@ -2259,8 +2007,7 @@ const AttackOption& CombatSim::FormToLand(int& count,
   }
   // A marking form never replaces the attack; DamageToMob decides per mob what
   // triggers on top.
-  if (attack.empowered == nullptr || attack.empowered_every <= 0 ||
-      attack.brands_enemies) {
+  if (!ReplacingForm(attack)) {
     return attack;
   }
   // Count before checking: a period of four is three normal attacks and then
@@ -2282,8 +2029,7 @@ bool CombatSim::FormDue(const AttackOption& attack,
 
 const AttackOption& CombatSim::SwungForm(AttackClock& clock,
                                          const AttackOption& attack) {
-  if (attack.empowered_every > 0 || !ReplacingForm(attack) ||
-      WoundFull(attack)) {
+  if (attack.empowered_every > 0 || !ReplacingForm(attack)) {
     return FormToLand(clock.empowered_count, attack);
   }
   if (clock.empowered_ready_in > 0.0) {
@@ -2323,9 +2069,7 @@ void CombatSim::BeginMapIfChanged(const CombatParams& params) {
   // A cast whose strikes have begun carries on into the next map from where
   // it was, so its cooldown or Ascent use is spent once and no strike lands
   // twice.
-  const bool mid_cast = initialized_ && aimed_ > 0 &&
-                        aimed_ < static_cast<int>(Attacks(params).size()) &&
-                        cast_strikes_ > 0;
+  const bool mid_cast = initialized_ && aimed_ > 0 && cast_strikes_ > 0;
   if (!mid_cast) {
     attack_phase_ = 0.0;
   }
@@ -2401,10 +2145,10 @@ void CombatSim::RespawnBeat(const CombatParams& params, double dt) {
 double CombatSim::BuffDamageTakenFactor(const CombatParams& params) const {
   // Shields block whole hits, so the only reduction here is the one a shield
   // gives against bosses instead; see BlockHit.
-  bool boss = !queue_.empty() && params.types[queue_.front().type].mob->boss();
+  const bool boss = FrontMob().boss;
   double factor = 1.0;
   for (int i = 0; i < static_cast<int>(params.buffs.size()); ++i) {
-    if ((buff_mask_ & (1 << i)) != 0) {
+    if (BuffOn(i)) {
       factor *= 1.0 - params.buffs[i].damage_taken_pct;
       if (boss && buffs_[i].blocks_left > 0) {
         factor *= 1.0 - params.buffs[i].boss_damage_taken_pct;
@@ -2412,11 +2156,10 @@ double CombatSim::BuffDamageTakenFactor(const CombatParams& params) const {
     }
   }
   // A hold's damage reduction lasts exactly as long as the hold.
-  const std::vector<AttackOption>& options = Attacks(params);
-  if (aimed_ >= 0 && aimed_ < static_cast<int>(options.size())) {
-    factor *= 1.0 - options[aimed_].channel.damage_taken_pct;
+  if (aimed_ >= 0) {
+    factor *= 1.0 - Attacks(params)[aimed_].channel.damage_taken_pct;
   }
-  return std::max(0.0, factor);
+  return factor;
 }
 
 // Only one shield blocks each hit, however many are up, so two blocks aren't
@@ -2424,11 +2167,11 @@ double CombatSim::BuffDamageTakenFactor(const CombatParams& params) const {
 // a percentage of max HP); a shield reduces them instead, in
 // BuffDamageTakenFactor.
 bool CombatSim::BlockHit(const CombatParams& params) {
-  if (queue_.empty() || params.types[queue_.front().type].mob->boss()) {
+  if (FrontMob().boss) {
     return false;
   }
   for (int i = 0; i < static_cast<int>(params.buffs.size()); ++i) {
-    if ((buff_mask_ & (1 << i)) == 0 || buffs_[i].blocks_left <= 0) {
+    if (!BuffOn(i) || buffs_[i].blocks_left <= 0) {
       continue;
     }
     if (--buffs_[i].blocks_left == 0) {
@@ -2486,7 +2229,7 @@ bool CombatSim::Revive(const CombatParams& params) {
 
 void CombatSim::Reflect(const CombatParams& params, double damage_taken) {
   // Based on the whole hit, not just the HP a dying player had left.
-  if (params.damage_reflect_pct <= 0.0 || queue_.empty()) {
+  if (params.damage_reflect_pct <= 0.0) {
     return;
   }
   QueuedMob& front = queue_.front();
@@ -2533,10 +2276,8 @@ bool CombatSim::ShieldWanted(const CombatParams& params,
   if (buff.shield_hits <= 0 || params.measuring) {
     return true;
   }
-  if (!queue_.empty() && params.types[queue_.front().type].mob->boss()) {
-    return true;
-  }
-  return player_hp_ < kHealBelowFraction * params.max_player_hp;
+  return FrontMob().boss ||
+         player_hp_ < kHealBelowFraction * params.max_player_hp;
 }
 
 namespace {
@@ -2544,7 +2285,7 @@ namespace {
 // Whether an active buff is granting right now: always, for most buffs; four
 // seconds in five for the angel. See duty_seconds.
 bool Granting(const BuffOption& buff, double duty_phase) {
-  if (buff.duty_seconds <= 0.0 || buff.duty_interval_seconds <= 0.0) {
+  if (buff.duty_seconds <= 0.0) {
     return true;
   }
   return std::fmod(duty_phase, buff.duty_interval_seconds) < buff.duty_seconds;
@@ -2552,7 +2293,7 @@ bool Granting(const BuffOption& buff, double duty_phase) {
 
 // Seconds until a bursting buff next starts or stops granting.
 double NextDutyEdge(const BuffOption& buff, double duty_phase) {
-  if (buff.duty_seconds <= 0.0 || buff.duty_interval_seconds <= 0.0) {
+  if (buff.duty_seconds <= 0.0) {
     return std::numeric_limits<double>::infinity();
   }
   double phase = std::fmod(duty_phase, buff.duty_interval_seconds);
@@ -2561,6 +2302,15 @@ double NextDutyEdge(const BuffOption& buff, double duty_phase) {
 }
 
 }  // namespace
+
+// Fully: leftover charges from the last raise don't carry over.
+void CombatSim::FillMagazine(const CombatParams& params,
+                             const BuffOption& buff) {
+  if (buff.magazine_attack >= 0) {
+    attack_clocks_[buff.magazine_attack].charges_left =
+        Attacks(params)[buff.magazine_attack].charges;
+  }
+}
 
 void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   const BuffOption& buff = params.buffs[i];
@@ -2575,13 +2325,7 @@ void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   clock.triggers_left = buff.final_attack_triggers;
   clock.blocks_left = buff.shield_hits;
   clock.duty_phase = 0.0;
-  // Refill the charges fully; leftover charges from the last raise don't
-  // carry over.
-  if (buff.magazine_attack >= 0 &&
-      buff.magazine_attack < static_cast<int>(attack_clocks_.size())) {
-    attack_clocks_[buff.magazine_attack].charges_left =
-        Attacks(params)[buff.magazine_attack].charges;
-  }
+  FillMagazine(params, buff);
   // Raising it costs its cast time, taken from the attack being charged: a
   // buff is cast instead of attacking, not alongside it. The charge bar
   // draws the cast over the resulting debt.
@@ -2638,8 +2382,8 @@ void CombatSim::RunBuffs(const CombatParams& params, double dt) {
                                        : clock.cooldown_left <= 0.0;
     if (buff.laid_by_attack < 0 && buff.raise_chance <= 0.0 &&
         clock.left <= 0.0 && ready && !queue_.empty() &&
-        buff.duration_seconds > 0.0 && ShieldWanted(params, buff) &&
-        !phase_ending() && BuffGuardWait(params, i) <= 0.0) {
+        ShieldWanted(params, buff) && !phase_ending() &&
+        BuffGuardWait(params, i) <= 0.0) {
       RaiseBuff(params, i);
     }
     if (clock.left > 0.0) {
@@ -2651,8 +2395,7 @@ void CombatSim::RunBuffs(const CombatParams& params, double dt) {
       continue;
     }
     // Ended, so any charges it provided go with it.
-    if (buff.magazine_attack >= 0 &&
-        buff.magazine_attack < static_cast<int>(attack_clocks_.size())) {
+    if (buff.magazine_attack >= 0) {
       attack_clocks_[buff.magazine_attack].charges_left = 0;
     }
   }
@@ -2678,9 +2421,7 @@ double CombatSim::SecondsLeft(const CombatParams& params) const {
   if (params.reference_dps <= 0.0) {
     return std::numeric_limits<double>::infinity();
   }
-  return queue_.empty() ? standing / params.reference_dps
-                        : GuardedSeconds(standing, params.reference_dps,
-                                         queue_.front().guard);
+  return GuardedSeconds(standing, params.reference_dps, queue_.front().guard);
 }
 
 int CombatSim::StanceToRaise(const CombatParams& params,
@@ -2692,20 +2433,11 @@ int CombatSim::StanceToRaise(const CombatParams& params,
   // Deliberately uses the unbuffed table: comparing two forms of one skill,
   // every shared multiplier cancels. A buffed table would also mean reading a
   // mask that is still being built, since this runs inside that loop.
-  const std::vector<AttackOption>& casts = params.auto_attacks;
   int best = 0;
   double best_damage = -1.0;
   for (int i = 0; i < static_cast<int>(buff.stances.size()); ++i) {
     const StanceOption& form = buff.stances[i];
-    if (form.pulse_attack < 0 ||
-        form.pulse_attack >= static_cast<int>(casts.size()) ||
-        form.pulse_interval_seconds <= 0.0) {
-      continue;
-    }
-    const AttackOption& pulse = casts[form.pulse_attack];
-    if (pulse.damage_per_hit.empty()) {
-      continue;
-    }
+    const AttackOption& pulse = params.auto_attacks[form.pulse_attack];
     // Damage the form deals before the fight ends: its rate over whichever runs
     // out first, its duration or the encounter. A short, intense form wins any
     // fight that ends before a long, weak one has finished paying out.
@@ -2735,12 +2467,7 @@ bool CombatSim::LayBuffs(const CombatParams& params, int swung, bool on_cast) {
     buffs_[i].left = BuffWindowSeconds(buff);
     buffs_[i].cooldown_left = buff.cooldown_seconds;
     buffs_[i].triggers_left = buff.final_attack_triggers;
-    // Refill the charges fully, as RunBuffs does.
-    if (buff.magazine_attack >= 0 &&
-        buff.magazine_attack < static_cast<int>(attack_clocks_.size())) {
-      attack_clocks_[buff.magazine_attack].charges_left =
-          Attacks(params)[buff.magazine_attack].charges;
-    }
+    FillMagazine(params, buff);
     // The mask is built before any attacks, so a buff raised mid-attack must
     // update it here or the strike won't include it.
     buffs_[i].duty_phase = 0.0;
@@ -2762,7 +2489,7 @@ void CombatSim::RaiseRolledBuffs(const CombatParams& params, bool afflicted) {
     while (end < count && params.buffs[end].name == buff.name) {
       ++end;
     }
-    if (buff.raise_chance > 0.0 && buff.duration_seconds > 0.0 &&
+    if (buff.raise_chance > 0.0 &&
         (!buff.needs_afflicted_target || afflicted)) {
       RaiseOneWindow(params, first, end);
     }
@@ -2826,11 +2553,8 @@ int CombatSim::BuffToLay(const CombatParams& params) const {
   }
   for (int i = 0; i < static_cast<int>(params.buffs.size()); ++i) {
     const BuffOption& buff = params.buffs[i];
-    if (buff.laid_by_attack < 0 || buff.duration_seconds <= 0.0) {
+    if (buff.laid_by_attack < 0 || buffs_[i].left > 0.0) {
       continue;
-    }
-    if (i < static_cast<int>(buffs_.size()) && buffs_[i].left > 0.0) {
-      continue;  // still active, so nothing to do
     }
     // Never pursued directly: it comes with an attack the fight makes for
     // damage anyway, and pursuing it would waste Trickblade on 1.8 seconds of
@@ -2839,8 +2563,7 @@ int CombatSim::BuffToLay(const CombatParams& params) const {
       continue;
     }
     // On cooldown, so it can't be applied this time.
-    if (buff.laid_by_attack < static_cast<int>(attack_clocks_.size()) &&
-        attack_clocks_[buff.laid_by_attack].cooldown_left > 0.0) {
+    if (attack_clocks_[buff.laid_by_attack].cooldown_left > 0.0) {
       continue;
     }
     // An Origin lays its buff; laying it must not jump the guard's hold.
@@ -2884,7 +2607,7 @@ bool CombatSim::AutoCastHeld(const CombatParams& params, int i) {
   // The timer is paused rather than advanced, so the pulse doesn't fire the
   // instant its buff goes up and again right after. The pulse count resets
   // too, since it's per raise, and so does a wait for an opening.
-  if (cast.needs_buff >= 0 && (buff_mask_ & (1 << cast.needs_buff)) == 0) {
+  if (cast.needs_buff >= 0 && !BuffOn(cast.needs_buff)) {
     clock.pulses = 0;
     if (cast.start_delay_seconds != 0.0) {
       clock.phase = -cast.start_delay_seconds;
@@ -2893,8 +2616,7 @@ bool CombatSim::AutoCastHeld(const CombatParams& params, int i) {
   }
   // Dismissed by another skill's summon: it resumes on the same timing it
   // left with.
-  if (cast.silenced_by_buff >= 0 &&
-      (buff_mask_ & (1 << cast.silenced_by_buff)) != 0) {
+  if (cast.silenced_by_buff >= 0 && BuffOn(cast.silenced_by_buff)) {
     return true;
   }
   // Only the raised form pulses; the other waits.
@@ -2960,10 +2682,7 @@ void CombatSim::RunAutoCasts(const CombatParams& params, double dt) {
   for (int i = 0; i < static_cast<int>(casts.size()); ++i) {
     const AttackOption& cast = casts[i];
     AutoClock& clock = auto_clocks_[i];
-    if (queue_.empty() || cast.interval_seconds <= 0.0) {
-      continue;
-    }
-    if (AutoCastHeld(params, i)) {
+    if (queue_.empty() || AutoCastHeld(params, i)) {
       continue;
     }
     clock.phase += dt;
@@ -2986,10 +2705,8 @@ void CombatSim::CreditSwing(const CombatParams& params, double weight) {
     if (cast.attacks_per_cast <= 0) {
       continue;
     }
-    // Something that only fires while its buff is down doesn't count attacks
-    // while the buff is up. The count so far is kept.
-    if (cast.silent_while_buff && cast.needs_buff >= 0 &&
-        (buff_mask_ & (1 << cast.needs_buff)) != 0) {
+    // Attacks don't count while it is silent. The count so far is kept.
+    if (SilentNow(cast)) {
       continue;
     }
     trigger_count_[i] += weight;
@@ -3021,15 +2738,16 @@ const AttackOption* CombatSim::AimSwing(const CombatParams& params) {
     // Decided once, when the attack is first aimed: a hold in progress is the
     // player's key held down, and re-deciding it every step would flicker.
     if (aimed_ != previous) {
-      SpendCutCast(params, previous);
       cast_strikes_ = 0;
-      held_pulses_ =
-          ChannelPulses(*attack, std::min(std::max(1, attack->max_enemies),
-                                          static_cast<int>(queue_.size())));
+      held_pulses_ = ChannelPulses(*attack, Reached(*attack));
       // The only place charges shorten a hold: the chooser values a hold by its
-      // rate, which its length doesn't change.
+      // rate, which its length doesn't change. A press spends a whole charge
+      // for part of one, as GMS spends a light for every second held.
       if (attack->channel.charge_seconds > 0.0) {
-        held_pulses_ = std::min(held_pulses_, ChargedPulses(params, aimed_));
+        held_pulses_ =
+            std::min(held_pulses_,
+                     static_cast<int>(attack_clocks_[aimed_].hold_charges) *
+                         attack->channel.pulses_per_charge);
       }
     }
     // A cast hits nobody, so the engaged window keeps the last attack's width
@@ -3046,9 +2764,7 @@ const AttackOption* CombatSim::AimSwing(const CombatParams& params) {
 }
 
 void CombatSim::RunBarrage(const CombatParams& params, double dt) {
-  int clocks = static_cast<int>(attack_clocks_.size());
-  int options = static_cast<int>(Attacks(params).size());
-  for (int i = 0; i < std::min(clocks, options); ++i) {
+  for (int i = 0; i < static_cast<int>(attack_clocks_.size()); ++i) {
     if (attack_clocks_[i].strikes_left > 0) {
       RunBarrageOf(params, i, dt);
     }
@@ -3063,17 +2779,14 @@ void CombatSim::RunTrailingStrikes(const CombatParams& params, int index,
   AttackClock& clock = attack_clocks_[index];
   clock.trailing_seconds += dt;
   const AttackOption& landed = Attacks(params)[index];
-  const int strikes = static_cast<int>(
-      std::min(landed.strike_seconds.size(), landed.strike_shares.size()));
-  while (clock.trailing_strike >= 0 && clock.trailing_strike < strikes &&
+  const int strikes = static_cast<int>(landed.strike_seconds.size());
+  while (clock.trailing_strike < strikes &&
          landed.strike_seconds[clock.trailing_strike] <=
              clock.trailing_seconds) {
     attributing_ = index;
-    strike_share_ = landed.strike_shares[clock.trailing_strike];
     strike_group_ = clock.trailing_strike;
     strike_riders_ = false;
     RecoverHp(params, Strike(landed, {DamageOrigin::kSwing, 0}));
-    strike_share_ = 1.0;
     strike_group_ = -1;
     strike_riders_ = true;
     CreditFreeze(params, landed);
@@ -3133,8 +2846,7 @@ void CombatSim::RunSwing(const CombatParams& params, double dt) {
   // A step longer than the attack gets every attack it covered. Without this, a
   // 120ms skill with 150ms frames loses one attack in five and the charge bar
   // stays full, since the phase never drops below one attack.
-  while (attack != nullptr && attack->swing_seconds > 0.0 &&
-         attack_phase_ >= HeldSeconds(*attack)) {
+  while (attack != nullptr && attack_phase_ >= HeldSeconds(*attack)) {
     attack_phase_ -= HeldSeconds(*attack);
     LandCastStrikes(params, HeldSeconds(*attack));
     LandSwing(params, *attack);
@@ -3147,9 +2859,6 @@ void CombatSim::RunSwing(const CombatParams& params, double dt) {
 }
 
 void CombatSim::LandCastStrikes(const CombatParams& params, double phase) {
-  if (aimed_ < 0) {
-    return;
-  }
   while (cast_strikes_ <
              static_cast<int>(Attacks(params)[aimed_].strike_seconds.size()) &&
          Attacks(params)[aimed_].strike_seconds[cast_strikes_] <= phase) {
@@ -3160,20 +2869,15 @@ void CombatSim::LandCastStrikes(const CombatParams& params, double phase) {
     }
     const AttackOption& landed =
         SwungForm(attack_clocks_[swung], Attacks(params)[swung]);
-    if (cast_strikes_ >= static_cast<int>(landed.strike_shares.size())) {
-      break;
-    }
     attributing_ = swung;
-    strike_share_ = landed.strike_shares[cast_strikes_];
     strike_group_ = cast_strikes_;
     strike_riders_ = cast_strikes_ == 0;
     RecoverHp(params, Strike(landed, {DamageOrigin::kSwing, 0}));
-    strike_share_ = 1.0;
     strike_group_ = -1;
     strike_riders_ = true;
     CreditFreeze(params, landed);
     CreditBuffs(params, 0.0,
-                landed.lines / static_cast<int>(landed.strike_shares.size()));
+                landed.lines / static_cast<int>(landed.strike_seconds.size()));
     attributing_ = -1;
     ++cast_strikes_;
   }
@@ -3186,9 +2890,7 @@ void CombatSim::LandSwing(const CombatParams& params,
   // Everything this attack deals is credited to it, including its side strike
   // and stored attack: they come with it rather than happening separately.
   attributing_ = swung;
-  if (swung >= 0 && swung < static_cast<int>(by_attack_.size())) {
-    ++by_attack_[swung].swings;
-  }
+  ++by_attack_[swung].swings;
   if (attack.heal_fraction > 0.0) {
     player_hp_ =
         std::min(static_cast<double>(params.max_player_hp),
@@ -3204,7 +2906,7 @@ void CombatSim::LandSwing(const CombatParams& params,
     // A cast whose strikes landed through it has dealt its damage and raised
     // its on-cast buffs already (LandCastStrikes).
     const bool struck = !attack.strike_seconds.empty();
-    if (struck && swung >= 0 &&
+    if (struck &&
         cast_strikes_ < static_cast<int>(attack.strike_seconds.size())) {
       attack_clocks_[swung].trailing_strike = cast_strikes_;
       attack_clocks_[swung].trailing_seconds = HeldSeconds(attack);
@@ -3225,7 +2927,7 @@ void CombatSim::LandSwing(const CombatParams& params,
     }
     // The rest of a spaced-out attack lands on its own timer while the player
     // keeps attacking, each strike hitting whatever is there at the time.
-    if (landed.strikes_in_sequence > 1 && landed.cast_interval_seconds > 0.0) {
+    if (landed.strikes_in_sequence > 1) {
       attack_clocks_[swung].strikes_left = landed.strikes_in_sequence - 1;
       attack_clocks_[swung].next_strike_seconds = landed.cast_interval_seconds;
     }
@@ -3237,7 +2939,7 @@ void CombatSim::LandSwing(const CombatParams& params,
     attributing_ = -1;
     if (attack.held) {
       // An Ascent counts toward nothing hit-triggered.
-      released_ = std::max(0, released_ - 1);
+      --released_;
       release_at_once_ = release_at_once_ && released_ > 0;
     } else {
       // After the strike, so triggered skills hit what the attack left alive.
@@ -3312,17 +3014,17 @@ void CombatSim::LandFollowUps(const AttackOption& landed,
 void CombatSim::SpendLoad(const AttackOption& cast) {
   // Spent here rather than on the stored attack's own timer, since the press is
   // what uses it.
-  if (cast.loaded != nullptr && cast.loaded_attack >= 0 &&
-      attack_clocks_[cast.loaded_attack].charges_left > 0) {
-    // If fewer charges are left than a press uses, it spends what's there:
-    // GMS's charms go out in twos to fours.
-    int spent = std::min(cast.loaded->charges_per_swing,
-                         attack_clocks_[cast.loaded_attack].charges_left);
-    for (int i = 0; i < spent; ++i) {
-      Strike(*cast.loaded, {DamageOrigin::kLoad, cast.loaded_attack});
-    }
-    attack_clocks_[cast.loaded_attack].charges_left -= spent;
+  if (cast.loaded == nullptr) {
+    return;
   }
+  // If fewer charges are left than a press uses, it spends what's there: GMS's
+  // charms go out in twos to fours.
+  int& left = attack_clocks_[cast.loaded_attack].charges_left;
+  int spent = std::min(cast.loaded->charges_per_swing, left);
+  for (int i = 0; i < spent; ++i) {
+    Strike(*cast.loaded, {DamageOrigin::kLoad, cast.loaded_attack});
+  }
+  left -= spent;
 }
 
 double CombatSim::SwingRecovery(const CombatParams& params,
@@ -3352,25 +3054,14 @@ void CombatSim::SpendSwingClocks(const AttackOption& attack, int swung) {
   // Progress toward the next charge is kept, so charges arrive on their own
   // timer rather than with presses.
   const ChannelHold& hold = attack.channel;
-  if (hold.charge_seconds > 0.0 && hold.pulses_per_charge > 0) {
-    double spent =
+  if (hold.charge_seconds > 0.0) {
+    attack_clocks_[swung].hold_charges -=
         std::ceil(static_cast<double>(held_pulses_) / hold.pulses_per_charge);
-    attack_clocks_[swung].hold_charges =
-        std::max(0.0, attack_clocks_[swung].hold_charges - spent);
   }
 }
 
-void CombatSim::SpendCutCast(const CombatParams& params, int cut) {
-  if (cut < 0 || cut >= static_cast<int>(Attacks(params).size()) ||
-      cast_strikes_ <= 0) {
-    return;
-  }
-  const AttackOption& attack = Attacks(params)[cut];
-  SpendSwingClocks(attack, cut);
-  if (attack.held) {
-    released_ = std::max(0, released_ - 1);
-    release_at_once_ = release_at_once_ && released_ > 0;
-  }
+double CombatSim::HpFraction(const QueuedMob& mob) {
+  return std::clamp(mob.hp / mob.max_hp, 0.0, 1.0);
 }
 
 void CombatSim::MergeEngagedWindow(const CombatParams& params) {
@@ -3379,9 +3070,7 @@ void CombatSim::MergeEngagedWindow(const CombatParams& params) {
   int window = std::min(reach_, static_cast<int>(queue_.size()));
   for (int j = 0; j < window; ++j) {
     const Mob& mob = *params.types[queue_[j].type].mob;
-    double frac = mob.max_hp() > 0
-                      ? std::clamp(queue_[j].hp / mob.max_hp(), 0.0, 1.0)
-                      : 0.0;
+    double frac = HpFraction(queue_[j]);
     std::vector<EngagedGroup>::iterator it = std::find_if(
         view_.engaged_groups.begin(), view_.engaged_groups.end(),
         [&mob](const EngagedGroup& g) { return g.name == mob.name(); });
@@ -3398,14 +3087,9 @@ void CombatSim::PublishRoster(const CombatParams& params) {
   view_.roster.clear();
   for (const std::vector<QueuedMob>* mobs : {&queue_, &parked_}) {
     for (const QueuedMob& queued : *mobs) {
-      const Mob& mob = *params.types[queued.type].mob;
-      double frac = mob.max_hp() > 0
-                        ? std::clamp(queued.hp / mob.max_hp(), 0.0, 1.0)
-                        : 0.0;
-      double shield =
-          mob.max_hp() > 0 ? std::max(0.0, queued.shield / mob.max_hp()) : 0.0;
       view_.roster.push_back(
-          {queued.id, queued.type, mob.name(), frac, shield});
+          {queued.id, queued.type, params.types[queued.type].mob->name(),
+           HpFraction(queued), queued.shield / queued.max_hp});
     }
   }
 }
@@ -3422,9 +3106,8 @@ void CombatSim::PublishPlayer(const CombatParams& params) {
   // Relative to the interval this wait started with, so the bar doesn't jump
   // when a totem is placed mid-cycle.
   view_.respawn_fraction =
-      view_.respawns && respawn_interval_ > 0.0
-          ? std::clamp(respawn_phase_ / respawn_interval_, 0.0, 1.0)
-          : 0.0;
+      view_.respawns ? std::clamp(respawn_phase_ / respawn_interval_, 0.0, 1.0)
+                     : 0.0;
 }
 
 void CombatSim::PublishTarget(const CombatParams& params) {
@@ -3432,8 +3115,8 @@ void CombatSim::PublishTarget(const CombatParams& params) {
   // they're adjacent and share a name.
   view_.buff_count = 0;
   for (int i = 0; i < static_cast<int>(params.buffs.size()); ++i) {
-    bool standing = (buff_mask_ & (1 << i)) != 0;
-    bool same_as_last = i > 0 && (buff_mask_ & (1 << (i - 1))) != 0 &&
+    bool standing = BuffOn(i);
+    bool same_as_last = i > 0 && BuffOn(i - 1) &&
                         params.buffs[i].name == params.buffs[i - 1].name;
     if (standing && !same_as_last) {
       ++view_.buff_count;
@@ -3453,27 +3136,19 @@ void CombatSim::PublishTarget(const CombatParams& params) {
   const Mob& target = *params.types[front.type].mob;
   view_.target_name = target.name();
   view_.target_level = target.level();
-  view_.target_hp_fraction =
-      target.max_hp() > 0 ? std::clamp(front.hp / target.max_hp(), 0.0, 1.0)
-                          : 0.0;
-  view_.attack_fraction =
-      swing_seconds_ > 0.0
-          ? std::clamp(attack_phase_ / swing_seconds_, 0.0, 1.0)
-          : 0.0;
+  view_.target_hp_fraction = HpFraction(front);
+  view_.attack_fraction = std::clamp(attack_phase_ / swing_seconds_, 0.0, 1.0);
   PublishCast();
   MergeEngagedWindow(params);
 }
 
-bool CombatSim::PublishCast() {
+void CombatSim::PublishCast() {
   if (owed_casts_.empty()) {
-    return false;
+    return;
   }
   const OwedCast& cast = owed_casts_.back();
   view_.attack_name = cast.name;
-  view_.attack_fraction =
-      cast.seconds > 0.0 ? std::clamp(1.0 - cast.left / cast.seconds, 0.0, 1.0)
-                         : 1.0;
-  return true;
+  view_.attack_fraction = std::clamp(1.0 - cast.left / cast.seconds, 0.0, 1.0);
 }
 
 void CombatSim::OpenStep(const CombatParams& params) {
@@ -3513,7 +3188,7 @@ void CombatSim::ResetCooldowns(const CombatParams& params) {
 }
 
 void CombatSim::Begin(const CombatParams& params) {
-  if (!CanFight(params)) {
+  if (!params.active) {
     return;
   }
   BeginMapIfChanged(params);
@@ -3522,7 +3197,7 @@ void CombatSim::Begin(const CombatParams& params) {
 
 void CombatSim::Advance(const CombatParams& params, double elapsed_seconds) {
   OpenStep(params);
-  if (!CanFight(params)) {
+  if (!params.active) {
     GoIdle();
     return;
   }
@@ -3534,6 +3209,11 @@ void CombatSim::Advance(const CombatParams& params, double elapsed_seconds) {
                          : std::min(elapsed_seconds,
                                     params.attacks.front().swing_seconds);
   step_seconds_ = dt;
+  // A skill reset or a preset change can shorten the list the last step aimed
+  // into. Every table has the same attacks, so any of them says how many.
+  if (aimed_ >= static_cast<int>(params.attacks.size())) {
+    aimed_ = -1;
+  }
 
   BeginMapIfChanged(params);
   // A level-up raises max HP and fills it, as in GMS. Tracks level rather than
@@ -3571,10 +3251,7 @@ void CombatSim::Advance(const CombatParams& params, double elapsed_seconds) {
   }
   // Before any auto-firing skill: a rain that scales with the crowd uses the
   // attack that called it, aimed last step.
-  const std::vector<AttackOption>& options = Attacks(params);
-  swing_enemies_ = aimed_ >= 0 && aimed_ < static_cast<int>(options.size())
-                       ? Reached(options[aimed_])
-                       : 0;
+  swing_enemies_ = aimed_ >= 0 ? Reached(Attacks(params)[aimed_]) : 0;
   RunAutoCasts(params, dt);
   // Before the attack, so a burn applied last step has ticked and a monster
   // that thawed this step is thawed for this step's attack.
@@ -3603,12 +3280,10 @@ void CombatSim::Advance(const CombatParams& params, double elapsed_seconds) {
 
 double CombatSim::SecondsToNextEvent(const CombatParams& params) const {
   double soonest = std::numeric_limits<double>::infinity();
-  if (aimed_ >= 0 && swing_seconds_ > 0.0) {
+  if (aimed_ >= 0) {
     soonest = swing_seconds_ - attack_phase_;
   }
-  for (int i = 0; i < static_cast<int>(buffs_.size()) &&
-                  i < static_cast<int>(params.buffs.size());
-       ++i) {
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
     const BuffOption& buff = params.buffs[i];
     const BuffClock& clock = buffs_[i];
     if (clock.left > 0.0) {
@@ -3620,8 +3295,7 @@ double CombatSim::SecondsToNextEvent(const CombatParams& params) const {
     // A ready buff that didn't go up is waiting on something else, so it
     // doesn't limit the step; otherwise the step would shrink to nothing.
     if (buff.laid_by_attack < 0 && buff.charge_lines <= 0 &&
-        buff.raise_chance <= 0.0 && buff.duration_seconds > 0.0 &&
-        clock.cooldown_left > 0.0) {
+        buff.raise_chance <= 0.0 && clock.cooldown_left > 0.0) {
       soonest = std::min(soonest, clock.cooldown_left);
     }
   }

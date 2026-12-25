@@ -323,6 +323,8 @@ class CombatSim {
   // After the strike, so an attack is valued on the stacks it started with.
   void CreditFreeze(const CombatParams& params, const AttackOption& attack);
   void CreditFreezeSpent(const CombatParams& params, int spent);
+  // Stacks one strike of `attack` spends, if that many are held.
+  int FreezeSpentBy(const AttackOption& attack) const;
   // Hits that come with a strike rather than being part of it: the opening hit,
   // both Final Attack types, and the wide hit. Rolled after the main strike, so
   // they see the marks it consumed.
@@ -352,9 +354,9 @@ class CombatSim {
   // One pulse of a held attack against `type`: the attack's first group of
   // lines, which the hold repeats.
   double PulseDamage(const AttackOption& attack, int type) const;
-  // The finishing strike of a hold: every group after the first.
   double HeldPulseDamage(const AttackOption& attack, int type,
                          int pulses) const;
+  // The finishing strike of a hold: every group after the first.
   double FinishDamage(const AttackOption& attack, int type) const;
   // A hold of `pulses` on one mob: every pulse rolled separately, then the
   // finishing strike once.
@@ -388,17 +390,15 @@ class CombatSim {
   void RunBarrageOf(const CombatParams& params, int index, double dt);
   // Enemies the wide part of an attack hits. See wide_hit_damage.
   int WideHitTargets(const AttackOption& attack, int hit) const;
+  double RolledGroup(const HitGroup& group, int type, const Landing& landing);
   double RolledGroups(const std::vector<HitGroup>& groups,
                       const std::vector<double>& expected, int type,
                       const Landing& landing);
-  // Enemies the per-attack Final Attack total hits when it has no sources to
-  // roll: the widest reach, limited to the mobs present. 0 without one.
-  int PerSwingFinalAttackTargets(const AttackOption& attack, int hit) const;
   // Enemies `reach` covers among the mobs present.
   int ReachTargets(int reach) const;
   // Expected value of the Final Attacks that roll once per attack, each over
   // its own reach (Split Shot's ten after a Snipe that hit one).
-  double PerSwingFinalAttackValue(const AttackOption& attack, int hit) const;
+  double PerSwingFinalAttackValue(const AttackOption& attack) const;
   // Rolls those once for the attack and lands each that comes up on its own
   // reach.
   void LandPerSwingFinalAttacks(const AttackOption& attack, int hit);
@@ -460,10 +460,8 @@ class CombatSim {
   // Damage `attack` deals to the mob at `index`: its rolled damage, plus its
   // empowered form when that mob's mark count triggers. Advances the mark, so
   // call it exactly once per mob per landed attack.
-  // `only_group` limits the attack's own roll to that hit group (an in-cast
-  // strike); -1 rolls them all.
   double DamageToMob(const AttackOption& attack, int index,
-                     const Landing& landing, int only_group = -1);
+                     const Landing& landing);
   // The random multiplier for this hit: rolled in a played fight, exactly 1
   // when measuring. The roll averages 1, so measurement compares builds without
   // dice noise.
@@ -474,26 +472,13 @@ class CombatSim {
   // Damage `attack` deals to one mob of `type`: each hit group with its own
   // roll, or the plain expected damage for an attack with no groups.
   double RolledDamage(const AttackOption& attack, int type,
-                      const Landing& landing, int only_group = -1);
+                      const Landing& landing);
   // Damage a set of Final Attack sources deals to one mob: one roll per source,
   // per line for per-line sources. `expected` is used when there is nothing to
   // roll.
   double RolledFinalAttack(const std::vector<FinalAttackRoll>& sources,
                            const std::vector<double>& expected, int type,
                            const Landing& landing);
-  bool Recharging(int index) const;
-  // Whether the attack at `index` has a charge to spend. True for every attack
-  // no buff loads; see AttackOption::charges.
-  bool Loaded(const CombatParams& params, int index) const;
-
-  // Whether a charge-based hold has a charge available. True for attacks
-  // without charges.
-  bool Charged(const CombatParams& params, int index) const;
-
-  // Pulses the charges will pay for, or the full hold without charges. A press
-  // spends a whole charge for part of one, as GMS spends a light for every
-  // second held.
-  int ChargedPulses(const CombatParams& params, int index) const;
   // The healing skill to use for this attack, or -1: HP isn't low enough,
   // there's nothing to fight, or there's no such skill. An empty map heals for
   // free on respawn.
@@ -503,6 +488,7 @@ class CombatSim {
   bool OnOffer(const CombatParams& params, int index) const;
   // Whether a released Ascent may land now. See Release.
   bool Releasing(const CombatParams& params) const;
+  bool SilentNow(const AttackOption& cast) const;
   // Value of hit-triggered and freeze-spent skills (CreditSwing,
   // CreditFreezeSpent) one press of `attack` earns on average. Zero for
   // Ascent skills, which trigger nothing.
@@ -596,6 +582,7 @@ class CombatSim {
   // Counts buff timers down, raises buffs that are ready, and computes the
   // mask. Runs before attacks, so a buff raised now applies to this attack.
   void RunBuffs(const CombatParams& params, double dt);
+  void FillMagazine(const CombatParams& params, const BuffOption& buff);
   // Puts buff `i` up now: its form, timers, charges and cast time.
   void RaiseBuff(const CombatParams& params, int i);
   // The form of `buff` worth the most over the rest of this fight, or -1 for
@@ -658,10 +645,6 @@ class CombatSim {
   // The aimed attack's in-cast strikes (AttackOption::strike_seconds) due by
   // `phase` seconds into its swing.
   void LandCastStrikes(const CombatParams& params, double phase);
-  // Spends the cooldown (or Ascent use) of the attack at `cut` when it is
-  // dropped after its in-cast strikes began: the press happened, so choosing
-  // it again must not land its opening strikes twice.
-  void SpendCutCast(const CombatParams& params, int cut);
   // The side strike and stored attack a press triggers. Both use the aimed
   // attack rather than any form that replaced it, since they belong to the
   // skill. They hit whatever the attack left alive.
@@ -693,8 +676,8 @@ class CombatSim {
   void PublishPlayer(const CombatParams& params);
   void PublishTarget(const CombatParams& params);
   // Shows the buff being cast on the charge bar, filling over its animation.
-  // Returns true if a cast is using the bar.
-  bool PublishCast();
+  void PublishCast();
+  static double HpFraction(const QueuedMob& mob);
   void MergeEngagedWindow(const CombatParams& params);
   void PublishRoster(const CombatParams& params);
 
@@ -758,6 +741,9 @@ class CombatSim {
     int triggers_left = 0;
   };
   std::vector<BuffClock> buffs_;
+  bool BuffOn(int i) const {
+    return (buff_mask_ & (1 << i)) != 0;
+  }
   // Which buffs are up, and which of those are currently granting. They differ
   // only during a duty-cycled buff's off time: the angel keeps attacking then,
   // so its pulse checks the first mask and the damage tables use the second.
@@ -876,11 +862,9 @@ class CombatSim {
   // In-cast strikes the aimed attack has landed. A count, not a time: a swing
   // restarted by a map change lands the rest later, never the first again.
   int cast_strikes_ = 0;
-  // What Strike lands of the attack it is given: a share of its damage, and
-  // whether its Final Attacks, procs and states come too. Set around each
-  // in-cast strike.
-  double strike_share_ = 1.0;
-  // The hit group an in-cast strike rolls, or -1 for the whole attack.
+  // What Strike lands of the attack it is given, set around each in-cast
+  // strike: the hit group it rolls (-1 for the whole attack), and whether the
+  // Final Attacks, procs and states come too.
   int strike_group_ = -1;
   bool strike_riders_ = true;
   // The level at the last step, to detect level-ups.

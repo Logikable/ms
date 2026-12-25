@@ -155,6 +155,26 @@ TEST(CombatSimTest, AFinalAttackRollsPerEnemyAndPaysItsAverage) {
   EXPECT_NEAR(kills[1] / kills[0], 1.0, 0.01);
 }
 
+// A per-attack Final Attack that always lands, on one mob type.
+FinalAttackRoll CertainFinalAttack(double damage, int max_enemies) {
+  FinalAttackRoll roll;
+  roll.chance = 1.0;
+  roll.max_enemies = max_enemies;
+  roll.damage = {damage};
+  return roll;
+}
+
+// Makes `attack` a cast whose strikes land through it, each (seconds, damage).
+void LandThrough(AttackOption& attack,
+                 const std::vector<std::pair<double, double>>& strikes) {
+  for (const std::pair<double, double>& strike : strikes) {
+    attack.strike_seconds.push_back(strike.first);
+    HitGroup group;
+    group.damage = {strike.second};
+    attack.groups.push_back(group);
+  }
+}
+
 // The burn a hand-built attack leaves: the one slot such an attack needs, the
 // damage per tick to one mob type, and its timing.
 DotApplication MakeBurn(double damage, double interval, double duration) {
@@ -179,7 +199,6 @@ TEST(CombatSimTest, ABurnIsWeighedAtTheRateItCanBeRelit) {
   smoulder.name = "Smoulder";
   smoulder.damage_per_hit.assign(1, 10.0);
   smoulder.dots.push_back(MakeBurn(10.0, 1.0, 30.0));
-  params.dot_count = 1;
   params.attacks.push_back(std::move(smoulder));
 
   CombatSim sim;
@@ -204,7 +223,6 @@ TEST(CombatSimTest, ABurnAlreadyStandingIsNotWorthRelighting) {
   smoulder.name = "Smoulder";
   smoulder.damage_per_hit.assign(1, 0.0);
   smoulder.dots.push_back(MakeBurn(400.0, 1.0, 10.0));
-  params.dot_count = 1;
   params.attacks.push_back(std::move(smoulder));
 
   CombatSim sim;
@@ -230,7 +248,6 @@ TEST(CombatSimTest, APileWithRoomIsStillWorthTopping) {
     DotApplication burn = MakeBurn(400.0, 1.0, 10.0);
     burn.max_stacks = run == 0 ? 1 : 3;
     smoulder.dots.push_back(burn);
-    params.dot_count = 1;
     params.attacks.push_back(std::move(smoulder));
 
     CombatSim sim;
@@ -250,7 +267,6 @@ TEST(CombatSimTest, APileWithRoomIsStillWorthTopping) {
 TEST(CombatSimTest, ABurnAfflictsTheMonsterTheIceWouldHave) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 100.0, 1)});
-  params.dot_count = 1;
   params.attacks[0].fd_when_afflicted = 0.5;
 
   CombatSim cold;
@@ -272,7 +288,6 @@ TEST(CombatSimTest, ABurnAfflictsTheMonsterTheIceWouldHave) {
 TEST(CombatSimTest, TheDrainCountsEveryBurningMonsterUpToItsCap) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 100.0, 8)}, 8);
-  params.dot_count = 1;
   params.attacks[0].dots.push_back(MakeBurn(0.0, 1.0, 10.0));
   params.attacks[0].fd_per_dot = 0.1;
 
@@ -297,7 +312,6 @@ TEST(CombatSimTest, ABurnTicksForItsDurationAndNoLonger) {
   Mob mob = MakeMob("Snail", 10000);
   // A slow attack, so one cast's burn ends well before the next one applies it.
   CombatParams params = MakeParams(10.0, 1e9, {MakeType(&mob, 0.0, 1)});
-  params.dot_count = 1;
   params.attacks[0].dots.push_back(MakeBurn(100.0, 1.0, 5.0));
 
   CombatSim sim;
@@ -323,7 +337,6 @@ TEST(CombatSimTest, ABurnDoesNotStackWithItself) {
   for (int run = 0; run < 2; ++run) {
     CombatParams params =
         MakeParams(run == 0 ? 1.0 : 0.5, 1e9, {MakeType(&mob, 0.0, 1)});
-    params.dot_count = 1;
     params.attacks[0].dots.push_back(MakeBurn(100.0, 1.0, 5.0));
     CombatSim sim;
     for (int step = 0; step < 400; ++step) {
@@ -391,7 +404,6 @@ TEST(CombatSimTest, APoisonPilesUpToItsLimit) {
   double taken[2] = {0.0, 0.0};
   for (int run = 0; run < 2; ++run) {
     CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 1)});
-    params.dot_count = 1;
     DotApplication burn = MakeBurn(100.0, 1.0, 5.0);
     burn.max_stacks = run == 0 ? 1 : 3;
     params.attacks[0].dots.push_back(burn);
@@ -413,7 +425,6 @@ TEST(CombatSimTest, APoisonPilesUpToItsLimit) {
 TEST(CombatSimTest, APoisonIsRolledForPerEnemy) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 8)}, 8);
-  params.dot_count = 1;
   DotApplication burn = MakeBurn(100.0, 1.0, 1.0);
   burn.chance = 0.5;
   params.attacks[0].dots.push_back(burn);
@@ -435,7 +446,6 @@ TEST(CombatSimTest, APoisonIsRolledForPerEnemy) {
 TEST(CombatSimTest, ABurnKeepsTheDamageItWasLitWith) {
   Mob mob = MakeMob("Snail", 10000);
   CombatParams params = MakeParams(10.0, 1e9, {MakeType(&mob, 0.0, 1)});
-  params.dot_count = 1;
   params.attacks[0].dots.push_back(MakeBurn(100.0, 1.0, 5.0));
 
   CombatSim sim;
@@ -463,10 +473,12 @@ TEST(CombatSimTest, ASingleEnemyFinalAttackDoesNotScaleWithTheReach) {
     for (int reach = 1; reach <= 4; reach += 3) {
       CombatParams params =
           MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 40)}, reach);
-      std::vector<double>& bank =
-          single == 1 ? params.attacks[0].per_swing_final_attack_damage
-                      : params.attacks[0].final_attack_damage;
-      bank.assign(params.types.size(), 100.0);
+      if (single == 1) {
+        params.attacks[0].per_swing_final_attack_rolls = {
+            CertainFinalAttack(100.0, /*max_enemies=*/1)};
+      } else {
+        params.attacks[0].final_attack_damage = {100.0};
+      }
       CombatSim sim;
       for (int step = 0; step < 5; ++step) {
         sim.Advance(params, 1.0);
@@ -494,9 +506,8 @@ TEST(CombatSimTest, AFinalAttackWithItsOwnReachIgnoresTheSwings) {
   for (int i = 0; i < 3; ++i) {
     CombatParams params =
         MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 40)}, kSwing[i]);
-    params.attacks[0].per_swing_final_attack_damage.assign(params.types.size(),
-                                                           100.0);
-    params.attacks[0].per_swing_final_attack_enemies = kOwn[i];
+    params.attacks[0].per_swing_final_attack_rolls = {
+        CertainFinalAttack(100.0, kOwn[i])};
     CombatSim sim;
     for (int step = 0; step < 5; ++step) {
       sim.Advance(params, 1.0);
@@ -2019,8 +2030,8 @@ TEST(CombatSimTest, ASequencedSwingClearsTheDeadBetweenItsStrikes) {
 TEST(CombatSimTest, ACastLandsItsStrikesThroughIt) {
   Mob boss = MakeMob("Boss", 1000);
   CombatParams params = MakeParams(4.0, 1e9, {MakeType(&boss, 400.0, 1)});
-  params.attacks[0].strike_seconds = {1.0, 2.0, 2.5, 3.0};
-  params.attacks[0].strike_shares = {0.25, 0.25, 0.25, 0.25};
+  LandThrough(params.attacks[0],
+              {{1.0, 100.0}, {2.0, 100.0}, {2.5, 100.0}, {3.0, 100.0}});
   CombatSim sim;
   sim.Advance(params, 0.9);
   EXPECT_DOUBLE_EQ(sim.view().target_hp_fraction, 1.0);
@@ -2041,8 +2052,7 @@ TEST(CombatSimTest, ACastLandsItsStrikesThroughIt) {
 TEST(CombatSimTest, AStrikePastTheCastLandsAfterIt) {
   Mob boss = MakeMob("Boss", 1000);
   CombatParams params = MakeParams(2.0, 1e9, {MakeType(&boss, 400.0, 1)});
-  params.attacks[0].strike_seconds = {1.0, 3.0};
-  params.attacks[0].strike_shares = {0.25, 0.75};
+  LandThrough(params.attacks[0], {{1.0, 100.0}, {3.0, 300.0}});
   CombatSim sim;
   for (int step = 0; step < 21; ++step) {
     sim.Advance(params, 0.1);
@@ -2060,8 +2070,8 @@ TEST(CombatSimTest, AStrikePastTheCastLandsAfterIt) {
 TEST(CombatSimTest, ALongStepLandsEveryStrikeOfACastOnce) {
   Mob boss = MakeMob("Boss", 100000);
   CombatParams params = MakeParams(4.0, 1e9, {MakeType(&boss, 400.0, 1)});
-  params.attacks[0].strike_seconds = {1.0, 2.0, 2.5, 3.0};
-  params.attacks[0].strike_shares = {0.25, 0.25, 0.25, 0.25};
+  LandThrough(params.attacks[0],
+              {{1.0, 100.0}, {2.0, 100.0}, {2.5, 100.0}, {3.0, 100.0}});
   CombatSim sim;
   sim.Advance(params, 3.5);
   EXPECT_NEAR(sim.view().target_hp_fraction, 1.0 - 400.0 / 100000.0, 1e-9);
@@ -2078,7 +2088,6 @@ TEST(CombatSimTest, AnInCastStrikeRecordsOnlyItsOwnLines) {
   CombatParams params = MakeParams(4.0, 1e9, {MakeType(&boss, 400.0, 1)});
   params.record_damage_lines = true;
   params.attacks[0].strike_seconds = {1.0, 2.0};
-  params.attacks[0].strike_shares = {0.75, 0.25};
   for (const std::pair<double, int> spec :
        {std::pair<double, int>{300.0, 3}, {100.0, 1}}) {
     HitGroup group;
@@ -2113,8 +2122,7 @@ TEST(CombatSimTest, ACastCarriesOnIntoTheNextPhase) {
       MakeParams(1.0, 0.0, {MakeType(&arm, 1.0, 1)}, 1, "phase 1");
   AttackOption origin = MakeSkill("Origin", 400.0, 360.0);
   origin.swing_seconds = 4.0;
-  origin.strike_seconds = {1.0, 2.0, 2.5, 3.0};
-  origin.strike_shares = {0.25, 0.25, 0.25, 0.25};
+  LandThrough(origin, {{1.0, 100.0}, {2.0, 100.0}, {2.5, 100.0}, {3.0, 100.0}});
   first.attacks.push_back(origin);
   CombatParams second =
       MakeParams(1.0, 0.0, {MakeType(&boss, 1.0, 1)}, 1, "phase 2");
@@ -2133,6 +2141,21 @@ TEST(CombatSimTest, ACastCarriesOnIntoTheNextPhase) {
   }
   // The last two strikes, then only the basic attack.
   EXPECT_NEAR(sim.view().target_hp_fraction, 0.8, 0.01);
+}
+
+// A preset change or a skill reset mid-swing can leave the aimed attack past
+// the end of the list; the fight picks another.
+TEST(CombatSimTest, AListThatShrinksMidSwingIsReaimed) {
+  Mob boss = MakeMob("Boss", 1000);
+  CombatParams params = MakeParams(1.0, 1e9, {MakeType(&boss, 10.0, 1)});
+  CombatParams longer = params;
+  longer.attacks.push_back(MakeSkill("Origin", 400.0, 360.0));
+  CombatSim sim;
+  sim.Advance(longer, 0.5);
+  ASSERT_EQ(sim.view().attack_name, "Origin");
+  sim.Advance(params, 1.0);
+  EXPECT_NE(sim.view().attack_name, "Origin");
+  EXPECT_NEAR(sim.view().target_hp_fraction, 0.99, 1e-9);
 }
 
 // A sequenced attack is valued at what one press really lands: the strikes that
@@ -2468,7 +2491,6 @@ TEST(CombatSimTest, AScatteredSwingWidensWithTheBurnsAlreadyAlight) {
   // limit.
   burn.max_stacks = 6;
   params.attacks[0].dots.push_back(burn);
-  params.dot_count = 1;
 
   double taken[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   double left = 1.0;
@@ -3474,17 +3496,8 @@ TEST(CombatSimTest, ADutyCycledBuffGrantsInBursts) {
 TEST(CombatSimTest, PerAttackFinalAttacksKeepTheirOwnReach) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 10)}, 10);
-  FinalAttackRoll narrow;
-  narrow.chance = 1.0;
-  narrow.max_enemies = 1;
-  narrow.damage.assign(params.types.size(), 100.0);
-  FinalAttackRoll wide = narrow;
-  wide.max_enemies = 10;
-  wide.damage.assign(params.types.size(), 1.0);
-  AttackOption& attack = params.attacks[0];
-  attack.per_swing_final_attack_rolls = {narrow, wide};
-  attack.per_swing_final_attack_damage.assign(params.types.size(), 101.0);
-  attack.per_swing_final_attack_enemies = 10;
+  params.attacks[0].per_swing_final_attack_rolls = {
+      CertainFinalAttack(100.0, 1), CertainFinalAttack(1.0, 10)};
 
   CombatSim sim;
   // Ten swings: 100 on one enemy and 1 on each of ten.
@@ -3496,17 +3509,12 @@ TEST(CombatSimTest, PerAttackFinalAttacksKeepTheirOwnReach) {
 TEST(CombatSimTest, AFinalAttackFiresItsExtraOnEveryNthLanding) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 1)});
-  FinalAttackRoll revenge;
-  revenge.chance = 1.0;
-  revenge.max_enemies = 10;
+  FinalAttackRoll revenge = CertainFinalAttack(10.0, 10);
   revenge.credit = "Revenge";
-  revenge.damage.assign(params.types.size(), 10.0);
   revenge.extra_every = 3;
   revenge.extra_credit = "Punishment";
   revenge.extra_damage.assign(params.types.size(), 100.0);
   params.attacks[0].per_swing_final_attack_rolls = {revenge};
-  params.attacks[0].per_swing_final_attack_damage.assign(params.types.size(),
-                                                         10.0);
 
   CombatSim sim;
   // Nine swings: nine landings and three strikes.
@@ -3523,15 +3531,10 @@ TEST(CombatSimTest, ACappedBuffStopsGrantingOnceItsTriggersAreSpent) {
   params.attacks[0].damage_per_hit.assign(params.types.size(), 10.0);
   GiveBuff(params, /*duration=*/100.0, /*cooldown=*/1000.0, /*factor=*/1.0);
   params.buffs.back().name = "Split Shot";
-  FinalAttackRoll split;
-  split.chance = 1.0;
-  split.max_enemies = 1;
+  FinalAttackRoll split = CertainFinalAttack(100.0, 1);
   split.credit = "Split Shot";
-  split.damage.assign(params.types.size(), 100.0);
   AttackOption& carried = params.buffed[1].attacks[0];
   carried.per_swing_final_attack_rolls.push_back(split);
-  carried.per_swing_final_attack_damage.assign(params.types.size(), 100.0);
-  carried.per_swing_final_attack_enemies = 1;
 
   CombatSim uncapped;
   double free = DamageOver(uncapped, params, 10.0);
@@ -4083,7 +4086,6 @@ TEST(CombatSimTest, ABuffStandsLongerForTheBurnsAlreadyAlight) {
   params.attacks[0].dots.push_back(MakeBurn(0.0, 1.0, 30.0));
   params.attacks[0].dots.push_back(MakeBurn(0.0, 1.0, 30.0));
   params.attacks[0].dots[1].slot = 1;
-  params.dot_count = 2;
   GiveBuff(params, /*duration=*/1.0, /*cooldown=*/4.0, /*factor=*/2.0);
   params.buffs[0].duration_seconds_per_dot = 1.0;
   params.buffs[0].dot_count_cap = 2;
@@ -5420,7 +5422,6 @@ TEST(CombatSimTest, EveryLineSaysWhatDidIt) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&mob, 25.0, 1)});
   params.record_damage_lines = true;
-  params.dot_count = 1;
   DotApplication burn;
   burn.damage = {40.0};
   burn.interval_seconds = 0.25;
@@ -5458,7 +5459,6 @@ TEST(CombatSimTest, EveryLineNamesItsSkill) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&mob, 25.0, 1)});
   params.record_damage_lines = true;
-  params.dot_count = 1;
   AttackOption& swing = params.attacks[0];
   swing.credit = "Brandish";
   FinalAttackRoll follow;
@@ -5522,7 +5522,6 @@ TEST(CombatSimTest, ABurnTickIsItsOwnEvent) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&mob, 25.0, 1)});
   params.record_damage_lines = true;
-  params.dot_count = 1;
   DotApplication burn;
   burn.damage = {40.0};
   burn.interval_seconds = 0.25;
@@ -5562,7 +5561,6 @@ TEST(CombatSimTest, DamageThisStepCountsOverkill) {
 TEST(CombatSimTest, DamageThisStepCountsBurnTicks) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&mob, 25.0, 1)});
-  params.dot_count = 1;
   DotApplication burn;
   burn.damage = {40.0};
   burn.interval_seconds = 0.25;
@@ -5691,7 +5689,6 @@ TEST(CombatSimTest, AMeasurementTellsTheSwingsApart) {
   Mob mob = MakeMob("Snail", 1000000);
   CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 10.0, 1)});
   params.measuring = true;
-  params.dot_count = 1;
   DotApplication burn;
   burn.slot = 0;
   burn.damage = {5.0};

@@ -231,14 +231,9 @@ struct AttackOption {
   std::vector<double> final_attack_damage;
   // The same per source, for rolling. If empty, the average is dealt.
   std::vector<FinalAttackRoll> final_attack_rolls;
-  // The same two for sources that roll once per attack and hit their own set of
-  // enemies. Kept separate because the damage is added once per attack here,
-  // rather than once per enemy.
-  std::vector<double> per_swing_final_attack_damage;
+  // Sources that roll once per attack and hit their own set of enemies: 1 for
+  // Blizzard, ten for Split Shot after an attack that hit one.
   std::vector<FinalAttackRoll> per_swing_final_attack_rolls;
-  // Enemies those per-attack sources hit: 1 for Blizzard, ten for Split Shot
-  // after an attack that hit one. Never 0 when the lists above aren't empty.
-  int per_swing_final_attack_enemies = 1;
   // The part of the attack that hits its own, wider set of enemies: damage per
   // type, its rolls, and how many it hits. See SwingHit.
   std::vector<double> wide_hit_damage;
@@ -375,10 +370,9 @@ struct AttackOption {
   // Seconds between those hits; 0 if they land together.
   double cast_interval_seconds = 0.0;
   // For a cast whose strikes land through it (Skill.strike_ms): when each
-  // lands, in seconds into the swing, and its share of the swing's damage.
-  // Empty for every other attack, which lands whole at the swing's end.
+  // lands, in seconds into the swing. Strike i is groups[i]. Empty for every
+  // other attack, which lands whole at the swing's end.
   std::vector<double> strike_seconds;
-  std::vector<double> strike_shares;
   // Ticks per raise of the required buff; it then stops until the buff is
   // raised again. See BuffPulse.max_pulses.
   int max_pulses = 0;
@@ -600,9 +594,6 @@ struct CombatParams {
   // are game-scaled like other durations; the heal rate is per GMS second, so a
   // stretched window heals the same total.
   EmergencyHeal emergency_heal;
-  // Number of distinct burns the character can apply, and so the burn slots
-  // each monster needs.
-  int dot_count = 0;
   // Max Freeze Stacks at once; 0 disables the mechanic.
   int freeze_cap = 0;
   // Whether attacks target the healthiest mob rather than the front of the
