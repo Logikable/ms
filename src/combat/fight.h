@@ -447,6 +447,11 @@ class CombatSim {
   // in the attack list, whose clocks say whether its side strike is ready; -1
   // for an attack without one.
   double SwingDamage(const AttackOption& attack, int index) const;
+  // Whether `attack` lands as its empowered form every so many attacks or
+  // seconds, the form taking the attack's place.
+  static bool ReplacingForm(const AttackOption& attack) {
+    return attack.empowered != nullptr && !attack.brands_enemies;
+  }
   // The form `attack` actually uses this time: its empowered form when `count`
   // reaches the trigger. Advances `count`, so call it exactly once per landed
   // attack.
@@ -479,6 +484,10 @@ class CombatSim {
   double RolledFinalAttack(const std::vector<FinalAttackRoll>& sources,
                            const std::vector<double>& expected, int type,
                            const Landing& landing);
+  // HP fraction below which the player spends an attack on healing. Healing
+  // whenever it helps would leave no time to attack; waiting for the last
+  // sliver would be too late.
+  static constexpr double kHealBelowFraction = 0.25;
   // The healing skill to use for this attack, or -1: HP isn't low enough,
   // there's nothing to fight, or there's no such skill. An empty map heals for
   // free on respawn.

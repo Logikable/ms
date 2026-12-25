@@ -295,7 +295,12 @@ cc_test(
 
 cc_library(
     name = "fight",
-    srcs = ["fight.cc"],
+    srcs = [
+        "fight.cc",
+        "fight_buffs.cc",
+        "fight_choice.cc",
+        "fight_states.cc",
+    ],
     hdrs = ["fight.h"],
     deps = [
         ":constants",
@@ -309,6 +314,7 @@ cc_library(
 
 cc_library(
     name = "guard_times",
+    srcs = ["guard_times.cc"],
     hdrs = ["guard_times.h"],
 )
 
