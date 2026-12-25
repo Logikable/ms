@@ -444,7 +444,7 @@ class TuiController {
   // whether it took the key.
   bool OnHalvesEvent(const ftxui::Event& event,
                      const std::function<void(int)>& move_left,
-                     InspectPanel* right_card);
+                     InspectPanel* right_card, Screen back = kMain);
   void OnStarForceEvent(ftxui::Event event);
   void OnHammerEvent(ftxui::Event event);
   void OnPolishEvent(ftxui::Event event);

@@ -1677,10 +1677,11 @@ void TuiController::OnScrollSelectEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy && view_.right_card_focused &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    panels_.inspect.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
-    return;
+  if (!busy && view_.right_card_focused) {
+    if (const int step = UpDownStep(event); step != 0) {
+      panels_.inspect.ScrollBy(step);
+      return;
+    }
   }
   if (IsBack(event) && !panels_.scroll.IsConfirming() &&
       !panels_.scroll.IsMenuOpen()) {
@@ -2052,9 +2053,9 @@ void TuiController::OnJobInspectEvent(ftxui::Event event) {
 
 bool TuiController::OnHalvesEvent(const ftxui::Event& event,
                                   const std::function<void(int)>& move_left,
-                                  InspectPanel* right_card) {
+                                  InspectPanel* right_card, Screen back) {
   if (IsBack(event)) {
-    screen_ = kMain;
+    screen_ = back;
     return true;
   }
   if (right_card != nullptr && IsSwitchPanel(event)) {
@@ -2140,16 +2141,16 @@ void TuiController::OnCubeEvent(ftxui::Event event) {
   const CubeType cube = panels_.cube.selected_cube();
   const PotentialTrack track = CubeOf(cube).track;
   switch (panels_.cube.OnEvent(event)) {
-    case CubeAction::kReroll:
+    case RerollAction::kReroll:
       RerollCube(cube);
       break;
-    case CubeAction::kKeepAfter:
+    case RerollAction::kKeepAfter:
       KeepPotential(state_.character, subject_, track,
                     panels_.cube.TakeAfter());
       break;
-    case CubeAction::kNone:
-    case CubeAction::kKeepBefore:
-    case CubeAction::kClosed:
+    case RerollAction::kNone:
+    case RerollAction::kKeepBefore:
+    case RerollAction::kClosed:
       break;
   }
 }
@@ -2356,25 +2357,11 @@ void TuiController::OnPolishEvent(ftxui::Event event) {
 }
 
 void TuiController::OnTraceRecoverEvent(ftxui::Event event) {
-  bool busy = panels_.trace_recover.IsConfirming();
-  // Two cards, with the tabs between them using Left and Right. Tab picks which
-  // card the arrows scroll, starting on the recovered item's.
-  if (!busy && IsSwitchPanel(event)) {
-    view_.right_card_focused = !view_.right_card_focused;
-    return;
-  }
+  const bool busy = panels_.trace_recover.IsConfirming();
   if (!busy &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    int delta = event == ftxui::Event::ArrowUp ? -1 : 1;
-    if (view_.right_card_focused) {
-      panels_.inspect.ScrollBy(delta);
-    } else {
-      panels_.preview_inspect.ScrollBy(delta);
-    }
-    return;
-  }
-  if (IsBack(event) && !panels_.trace_recover.IsConfirming()) {
-    screen_ = kItemMenu;
+      OnHalvesEvent(
+          event, [this](int step) { panels_.preview_inspect.ScrollBy(step); },
+          &panels_.inspect, kItemMenu)) {
     return;
   }
   if (panels_.trace_recover.OnEvent(event) == ConfirmChoice::kConfirmed) {
@@ -4164,10 +4151,11 @@ void TuiController::OnFamiliarSwitchEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy && view_.right_card_focused &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
-    panels_.familiar_card.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
-    return;
+  if (!busy && view_.right_card_focused) {
+    if (const int step = UpDownStep(event); step != 0) {
+      panels_.familiar_card.ScrollBy(step);
+      return;
+    }
   }
   switch (panel.OnEvent(event)) {
     case FamiliarSwitchPanel::Action::kEquip:
@@ -4197,10 +4185,9 @@ void TuiController::OnFamiliarCubeEvent(ftxui::Event event) {
     view_.right_card_focused = !view_.right_card_focused;
     return;
   }
-  if (!busy &&
-      (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown)) {
+  if (const int step = UpDownStep(event); !busy && step != 0) {
     if (view_.right_card_focused) {
-      panels_.familiar_card.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
+      panels_.familiar_card.ScrollBy(step);
     }
     return;
   }

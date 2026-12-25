@@ -304,18 +304,18 @@ ftxui::Element CubePanel::RenderConfirm() const {
                       accent);
 }
 
-CubeAction CubePanel::OnEvent(ftxui::Event event) {
+RerollAction CubePanel::OnEvent(ftxui::Event event) {
   const bool was_open = prompt_.open();
-  const CubeAction action =
+  const RerollAction action =
       prompt_.OnEvent(std::move(event), Affordable(), after_.has_value());
   if (!was_open && prompt_.open() && item_ != nullptr) {
     opened_with_ = SelectedPotential();
     rolled_ = false;
   }
-  if (action == CubeAction::kReroll && !Choosing()) {
+  if (action == RerollAction::kReroll && !Choosing()) {
     rolled_ = true;
   }
-  if (action == CubeAction::kKeepBefore || action == CubeAction::kClosed) {
+  if (action == RerollAction::kKeepBefore || action == RerollAction::kClosed) {
     after_.reset();
   }
   if (!prompt_.open()) {
