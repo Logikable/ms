@@ -50,6 +50,7 @@ std::unique_ptr<GameState> NewState(GameMode mode, int level,
   options.job = job;
   options.level = level;
   options.autoswap_presets = true;
+  options.playable_roster = false;
   options.bis_rate = BisFightRate;
   options.bis_tables = std::move(tables);
   return std::make_unique<GameState>(
