@@ -6,7 +6,6 @@ These tools read it.
     python3 tools/wz/build_cache.py     # rebuild the cache from the client
     python3 tools/wz/audit_skills.py    # every shipped skill vs the client
     python3 tools/wz/read_book.py HERO  # one book beside its readout, to read
-    python3 tools/wz/pack_probe.py      # measure a .ms pack (see below)
     python3 tools/wz/bgm.py find login  # the music, and which map plays what
 
 `string_cache.json.gz` is committed, so the audit runs without the client
