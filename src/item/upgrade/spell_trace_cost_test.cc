@@ -22,53 +22,24 @@ TEST(SpellTraceCostTest, ALevelReadsTheBandBelowIt) {
   EXPECT_EQ(SpellTraceCost(89, TraceCategory::kArmor, 100), 8);
   EXPECT_EQ(SpellTraceCost(90, TraceCategory::kArmor, 100), 10);
   // A level below every band still has a price, since the first row starts at
-  // 0.
+  // 0, and skipped wiki bands (170-199, 210-249) hold the band below.
   EXPECT_EQ(SpellTraceCost(1, TraceCategory::kArmor, 100), 1);
-}
-
-// The wiki has no rows for 170-199 or 210-249, so those levels use the band
-// below, as GMS does.
-TEST(SpellTraceCostTest, AGapHoldsTheBandBelowIt) {
   EXPECT_EQ(SpellTraceCost(160, TraceCategory::kWeapon, 100),
             SpellTraceCost(199, TraceCategory::kWeapon, 100));
   EXPECT_EQ(SpellTraceCost(200, TraceCategory::kWeapon, 100),
             SpellTraceCost(249, TraceCategory::kWeapon, 100));
 }
 
-// The key behaviour: one scroll, two prices, because the price depends on the
-// item.
-TEST(SpellTraceCostTest, TheItemLevelSetsThePrice) {
-  Scroll scroll = StatScroll(SCROLL_TARGET_ARMOUR, 30);
-  EXPECT_EQ(TraceCost(scroll, 70), 8);
-  EXPECT_EQ(TraceCost(scroll, 100), 20);
-  EXPECT_LT(TraceCost(scroll, 70), TraceCost(scroll, 100));
-}
+// One scroll costs different amounts by item level, and its written trace_cost
+// is ignored when GMS prices it.
+TEST(SpellTraceCostTest, TraceCostUsesBandAndIgnoresWrittenPrice) {
+  Scroll armour = StatScroll(SCROLL_TARGET_ARMOUR, 30);
+  EXPECT_EQ(TraceCost(armour, 70), 8);
+  EXPECT_EQ(TraceCost(armour, 100), 20);
 
-// Only "never less": GMS's table prices low armour at 1 and 2 traces, which
-// can't separate three rates.
-TEST(SpellTraceCostTest, RiskAndWeaponsNeverCostLess) {
-  const int kLevels[] = {1, 10, 30, 60, 70, 100, 150};
-  for (int level : kLevels) {
-    for (TraceCategory category :
-         {TraceCategory::kArmor, TraceCategory::kWeapon}) {
-      EXPECT_LE(SpellTraceCost(level, category, 100),
-                SpellTraceCost(level, category, 70))
-          << "at level " << level;
-      EXPECT_LE(SpellTraceCost(level, category, 70),
-                SpellTraceCost(level, category, 30))
-          << "at level " << level;
-      if (level >= 30) {
-        EXPECT_LT(SpellTraceCost(level, category, 100),
-                  SpellTraceCost(level, category, 30))
-            << "at level " << level;
-      }
-    }
-    for (int rate : {100, 70, 30}) {
-      EXPECT_LE(SpellTraceCost(level, TraceCategory::kArmor, rate),
-                SpellTraceCost(level, TraceCategory::kWeapon, rate))
-          << "at level " << level << ", " << rate << "%";
-    }
-  }
+  Scroll weapon = StatScroll(SCROLL_TARGET_WEAPON, 70);
+  weapon.set_trace_cost(9999);
+  EXPECT_EQ(TraceCost(weapon, 70), 8);
 }
 
 // A Clean Slate isn't priced by band, since GMS doesn't sell one for traces, so
@@ -114,14 +85,6 @@ TEST(SpellTraceCostTest, AnAccessoryReadsItsOwnColumn) {
   }
 }
 
-// A stat scroll's own trace_cost is unused. Leaving one in a file mustn't
-// change what the player pays, or the two prices could drift apart unnoticed.
-TEST(SpellTraceCostTest, AStatScrollIgnoresItsWrittenPrice) {
-  Scroll scroll = StatScroll(SCROLL_TARGET_WEAPON, 70);
-  scroll.set_trace_cost(9999);
-  EXPECT_EQ(TraceCost(scroll, 70), 8);
-}
-
 // Every sold (category, rate) cell must be non-zero in every band; a 0 cell
 // makes both SpendItem(0) in the TUI and Buy(trace, 0) in the sim reject the
 // scroll, locking items like Lv 250 Eternal Gloves at 0 stars.
@@ -148,6 +111,20 @@ TEST(SpellTraceCostTest, EveryBandHasPositiveCostForEverySoldCategory) {
         EXPECT_EQ(SpellTraceCost(level, category, 15), 0)
             << "level=" << level << " category=" << static_cast<int>(category)
             << " rate=15";
+      }
+    }
+    for (TraceCategory category :
+         {TraceCategory::kArmor, TraceCategory::kWeapon}) {
+      EXPECT_LE(SpellTraceCost(level, category, 100),
+                SpellTraceCost(level, category, 70))
+          << "level=" << level;
+      EXPECT_LE(SpellTraceCost(level, category, 70),
+                SpellTraceCost(level, category, 30))
+          << "level=" << level;
+      if (level >= 30) {
+        EXPECT_LT(SpellTraceCost(level, category, 100),
+                  SpellTraceCost(level, category, 30))
+            << "level=" << level;
       }
     }
     for (int rate : {100, 70, 30}) {

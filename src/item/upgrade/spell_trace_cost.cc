@@ -110,6 +110,8 @@ int RateRow(int success_rate) {
 }
 
 TraceCategory CategoryFor(ScrollTarget target) {
+  static_assert(ScrollTarget_ARRAYSIZE == 7,
+                "a new ScrollTarget needs a trace category here");
   switch (target) {
     case SCROLL_TARGET_ARMOUR:
       return TraceCategory::kArmor;
@@ -124,6 +126,7 @@ TraceCategory CategoryFor(ScrollTarget target) {
     // A pet's only scroll is a dropped item, which costs no traces.
     case SCROLL_TARGET_PET:
     case SCROLL_TARGET_UNSPECIFIED:
+    default:
       break;
   }
   LOG(FATAL) << "asked the band table to price a scroll that goes on nothing";
@@ -150,10 +153,9 @@ int SpellTraceCost(int required_level, TraceCategory category,
     return found->cost[row];
   }
   const Band* found = &kBands[0];
-  for (int i = 0; i < static_cast<int>(sizeof(kBands) / sizeof(kBands[0]));
-       ++i) {
-    if (kBands[i].min_level <= required_level) {
-      found = &kBands[i];
+  for (const Band& band : kBands) {
+    if (band.min_level <= required_level) {
+      found = &band;
     }
   }
   return found->cost[row][static_cast<int>(category)];

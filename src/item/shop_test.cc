@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <map>
-#include <memory>
 #include <set>
 #include <string>
 #include <tuple>
@@ -58,44 +57,18 @@ TEST(ShopTest, StocksOnlyPricedItemsAndZeroIsAPrice) {
   EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso), expected);
 }
 
-// Each case keeps earlier sort keys equal and lists the catalog keys opposite
-// to the answer, so sorting by key alone wouldn't pass.
-TEST(ShopTest, SortsByLevelBeforeAnythingElse) {
-  // The pricier item comes first because of its lower level, despite its type,
-  // price and name.
+// Catalog keys run opposite to the expected order so sorting by key fails;
+// each adjacent pair isolates one tie-breaker (level, type, price, name).
+TEST(ShopTest, SortsByLevelTypePriceThenName) {
   std::map<std::string, EquipPrototype> equips{
       {"a", MakeItem("Anvil", 30, 5000, EQUIP_TYPE_BOW)},
-      {"b", MakeItem("Zebra", 10, 9000, EQUIP_TYPE_SPEAR)},
+      {"b", MakeItem("Anvil", 10, 5000, EQUIP_TYPE_SPEAR)},
+      {"c", MakeItem("Anvil", 10, 9000, EQUIP_TYPE_BOW)},
+      {"d", MakeItem("Zebra", 10, 5000, EQUIP_TYPE_BOW)},
+      {"e", MakeItem("Anvil", 10, 5000, EQUIP_TYPE_BOW)},
   };
-  std::vector<std::string> expected{"b", "a"};
-  EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso), expected);
-}
-
-TEST(ShopTest, SortsByWeaponTypeWithinALevel) {
-  std::map<std::string, EquipPrototype> equips{
-      {"a", MakeItem("Anvil", 10, 5000, EQUIP_TYPE_SPEAR)},
-      {"b", MakeItem("Zebra", 10, 5000, EQUIP_TYPE_BOW)},
-  };
-  std::vector<std::string> expected{"b", "a"};
-  EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso), expected);
-}
-
-TEST(ShopTest, SortsByPriceWithinAWeaponType) {
-  std::map<std::string, EquipPrototype> equips{
-      {"a", MakeItem("Anvil", 10, 9000, EQUIP_TYPE_BOW)},
-      {"b", MakeItem("Zebra", 10, 5000, EQUIP_TYPE_BOW)},
-  };
-  std::vector<std::string> expected{"b", "a"};
-  EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso), expected);
-}
-
-TEST(ShopTest, SortsByNameWithinAPrice) {
-  std::map<std::string, EquipPrototype> equips{
-      {"a", MakeItem("Zebra", 10, 5000, EQUIP_TYPE_BOW)},
-      {"b", MakeItem("Anvil", 10, 5000, EQUIP_TYPE_BOW)},
-  };
-  std::vector<std::string> expected{"b", "a"};
-  EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso), expected);
+  EXPECT_EQ(ShopWeaponStock(equips, kPaidInMeso),
+            (std::vector<std::string>{"e", "d", "c", "b", "a"}));
 }
 
 // The shipped shelves, checked pair by pair against the header's four keys.
@@ -122,32 +95,25 @@ TEST(ShopTest, BothShelvesReadInColumnOrder) {
   }
 }
 
-// Stars share the weapon shelf, sorted into their own tier. Worn items have
-// their own shelf: a medallion among swords would look like a weapon.
-TEST(ShopTest, TheWeaponShelfCarriesTheStarsAndNothingWorn) {
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
-  int stars = 0;
-  for (const std::string& key : ShopWeaponStock(equips, kPaidInMeso)) {
-    EquipSlot slot = equips.at(key).equip_slot();
-    EXPECT_TRUE(slot == EQUIP_SLOT_PRIMARY_WEAPON ||
-                slot == EQUIP_SLOT_PROJECTILE)
-        << key << " is on the weapon shelf";
-    stars += slot == EQUIP_SLOT_PROJECTILE ? 1 : 0;
-  }
-  EXPECT_GT(stars, 0) << "the stars have fallen off the weapon shelf";
-}
-
 // The shelves split everything the shop stocks: every worn item that isn't a
 // weapon, thrown or a pet is on the Equips shelf, so nothing falls between them
 // or appears on two.
 TEST(ShopTest, TheShelvesSplitEverythingTheShopStocks) {
   std::map<std::string, EquipPrototype> equips = LoadEquips();
   std::set<std::string> shelved;
+  int projectiles = 0;
   for (const std::string& key : ShopPetStock(equips)) {
     EXPECT_TRUE(shelved.insert(key).second) << key << " is shelved twice";
   }
   for (Payment payment : {kPaidInMeso, kPaidInTokens}) {
     for (const std::string& key : ShopWeaponStock(equips, payment)) {
+      EquipSlot slot = equips.at(key).equip_slot();
+      EXPECT_TRUE(slot == EQUIP_SLOT_PRIMARY_WEAPON ||
+                  slot == EQUIP_SLOT_PROJECTILE)
+          << key << " is on the weapon shelf";
+      if (payment == kPaidInMeso && slot == EQUIP_SLOT_PROJECTILE) {
+        ++projectiles;
+      }
       EXPECT_TRUE(shelved.insert(key).second) << key << " is shelved twice";
     }
     for (const std::string& key : ShopEquipStock(equips, payment)) {
@@ -165,6 +131,7 @@ TEST(ShopTest, TheShelvesSplitEverythingTheShopStocks) {
           << entry.first << " is priced but on no shelf";
     }
   }
+  EXPECT_GT(projectiles, 0) << "the stars have fallen off the weapon shelf";
   EXPECT_EQ(static_cast<int>(shelved.size()), stocked);
 }
 
@@ -265,20 +232,13 @@ ItemPrototype MakeStackable(const std::string& name, int price) {
   return p;
 }
 
-// The same rule as the equip shelf: a price stocks an item, and an item with no
-// price isn't sold.
-TEST(ShopEtcStockTest, OnlyPricedItemsAreStocked) {
-  std::map<std::string, ItemPrototype> items;
-  items["trace"] = MakeStackable("Spell Trace", 5000);
-  items["shell"] = MakeStackable("Snail Shell", 0);
-  EXPECT_EQ(ShopEtcStock(items), std::vector<std::string>{"trace"});
-}
-
-TEST(ShopEtcStockTest, CheapestFirstThenByName) {
+// Only items with a positive price are stocked, cheapest first then by name.
+TEST(ShopEtcStockTest, StocksPricedCheapestThenByName) {
   std::map<std::string, ItemPrototype> items;
   items["c"] = MakeStackable("Zinc", 10);
   items["a"] = MakeStackable("Alum", 10);
   items["b"] = MakeStackable("Brass", 5);
+  items["shell"] = MakeStackable("Snail Shell", 0);
   EXPECT_EQ(ShopEtcStock(items), (std::vector<std::string>{"b", "a", "c"}));
 }
 

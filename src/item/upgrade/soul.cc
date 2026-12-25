@@ -1,6 +1,6 @@
 #include "src/item/upgrade/soul.h"
 
-#include <algorithm>
+#include <iterator>
 #include <map>
 #include <random>
 #include <string>

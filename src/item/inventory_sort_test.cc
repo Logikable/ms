@@ -70,7 +70,7 @@ TEST(SortEquipItemsTest, WearableFirstAndTracesBelow) {
   ASSERT_EQ(items.size(), 3u);
   EXPECT_EQ(items[0]->name(), "Wearable");
   EXPECT_FALSE(items[0]->is_trace());
-  // The trace outranks the locked hat on stars alone; both are below the one
+  // The locked hat outranks the trace on stars alone; both are below the one
   // wearable item.
   EXPECT_TRUE(items[1]->is_trace() || items[2]->is_trace());
   EXPECT_EQ(items[1]->name(), "Locked");
@@ -82,15 +82,15 @@ StackableItem Stack(const std::string& name, int count) {
   return StackableItem(proto, count);
 }
 
-// The Etc tab holds only ordinary drops (currencies are in the purse; see
-// currency_test), so the biggest stack comes first and equal counts sort by
-// name, making a repeated sort give the same result.
 // The Cont Ring slot lists right below Ring 4, ahead of the next family.
 TEST(SlotOrderTest, TheContRingFollowsTheFourRings) {
   EXPECT_GT(SlotOrder(EQUIP_SLOT_CONT_RING), SlotOrder(EQUIP_SLOT_RING_4));
   EXPECT_LT(SlotOrder(EQUIP_SLOT_CONT_RING), SlotOrder(EQUIP_SLOT_EMBLEM));
 }
 
+// The Etc tab holds only ordinary drops (currencies are in the purse; see
+// currency_test), so the biggest stack comes first and equal counts sort by
+// name, making a repeated sort give the same result.
 TEST(SortStacksTest, RanksByCountThenName) {
   std::vector<StackableItem> stacks = {
       Stack("Egg Shell", 5),
