@@ -311,12 +311,15 @@ sim_binary(
     ],
 )
 
+# Two minutes of climbing, so out of the suite. Run it by hand after a change to
+# //analysis/progression or a planner.
 sh_test(
     name = "progression_sim_repro_test",
     size = "large",
     srcs = ["progression_sim_repro_test.sh"],
     args = ["$(location :progression_sim)"],
     data = [":progression_sim"],
+    tags = ["manual"],
 )
 
 sim_binary(
