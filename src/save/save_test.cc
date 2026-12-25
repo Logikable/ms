@@ -80,27 +80,11 @@ class SaveTest : public testing::Test {
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
   }
 
-  // Writes `save` as the file a version 1 build would have written.
-  void WriteV1(SaveGameV1 save) {
-    save.set_format_version(1);
-    std::string bytes;
-    ASSERT_TRUE(save.SerializeToString(&bytes));
-    WriteRaw(path_, bytes);
-  }
-
-  // The same for version 2, whose layout is the current one without currencies:
-  // SaveGame's field numbers haven't changed, so it's written through SaveGame
-  // with `currencies` empty.
-  void WriteV2(SaveGame save) {
-    save.set_format_version(2);
-    std::string bytes;
-    ASSERT_TRUE(save.SerializeToString(&bytes));
-    WriteRaw(path_, bytes);
-  }
-
-  // The same for version 3, the current layout with hammers on its items.
-  void WriteV3(SaveGame save) {
-    save.set_format_version(3);
+  // Writes `save` as a build of format `version` would have: a SaveGameV1 for
+  // version 1, a SaveGame since, whose field numbers haven't changed.
+  template <typename Save>
+  void WriteVersion(int version, Save save) {
+    save.set_format_version(version);
     std::string bytes;
     ASSERT_TRUE(save.SerializeToString(&bytes));
     WriteRaw(path_, bytes);
@@ -437,7 +421,7 @@ TEST_F(SaveTest, WritesAndReadsBackTheMultiplayerAccount) {
 // A save from before either field existed: neither is set, so playtime starts
 // at zero and the creation time falls back to now.
 TEST_F(SaveTest, AnOldSaveLoadsWithZeroPlaytime) {
-  WriteV1(SaveGameV1());
+  WriteVersion(1, SaveGameV1());
 
   std::int64_t before = static_cast<std::int64_t>(std::time(nullptr));
   std::unique_ptr<GameState> loaded = MakeState();
@@ -666,7 +650,7 @@ TEST_F(SaveTest, AVersion1SaveLoadsAsTheOneCharacter) {
   old.set_created_unix_seconds(1500000000);
   old.set_playtime_seconds(3600);
   old.set_last_seen_unix_seconds(1700000000);
-  WriteV1(old);
+  WriteVersion(1, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
@@ -691,7 +675,7 @@ TEST_F(SaveTest, AVersion1SaveMovesItsAccountStateOff) {
   Keybind* row = old.mutable_keybinds()->add_binds();
   row->set_action(KEY_ACTION_UP);
   row->add_keys("W");
-  WriteV1(old);
+  WriteVersion(1, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
@@ -718,7 +702,7 @@ TEST_F(SaveTest, AVersion2SaveMovesItsCurrenciesToThePurse) {
   AddStack(*character, "Green Snail Shell", 47);
   AddStack(*character, kSpellTraceName, 1200);
   AddStack(*character, "Something Since Deleted", 5);
-  WriteV2(old);
+  WriteVersion(2, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
@@ -737,7 +721,7 @@ TEST_F(SaveTest, AVersion2SaveUpgradesEveryCharacter) {
   AddStack(*old.add_characters()->mutable_character(), kSpellTraceName, 100);
   AddStack(*old.add_characters()->mutable_character(), kSpellTraceName, 200);
   old.set_offline_character(0);
-  WriteV2(old);
+  WriteVersion(2, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
@@ -769,7 +753,7 @@ TEST_F(SaveTest, AVersion3SaveOpensTheSlotsNoHammerAdded) {
   *character->mutable_inventory()->add_equip_tab() = gone;
   *old.mutable_account()->mutable_bank()->add_equip_pages()->add_equips() =
       OldSword(/*hammers=*/0, /*remaining=*/3);
-  WriteV3(old);
+  WriteVersion(3, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
@@ -849,7 +833,7 @@ TEST_F(SaveTest, AnUpgradedSaveIsWrittenBackAtTheNewVersion) {
   SaveGameV1 old;
   old.mutable_character()->set_name("Only");
   old.mutable_character()->set_level(45);
-  WriteV1(old);
+  WriteVersion(1, old);
 
   std::unique_ptr<GameState> loaded = MakeState();
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);

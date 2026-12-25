@@ -342,7 +342,6 @@ cc_binary(
         "//src/protos:scroll_proto_cc",
         "//src/protos:skill_proto_cc",
         "//src/save",
-        "//src/save:save_lock",
         "//src/web:page",
         "@abseil-cpp//absl/flags:flag",
         "@abseil-cpp//absl/flags:parse",
