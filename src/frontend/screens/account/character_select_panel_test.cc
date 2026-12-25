@@ -122,7 +122,7 @@ TEST_F(CharacterSelectPanelTest, TheMenuDimsWhatTheRowCannotDo) {
   CharacterSelectPanel panel(state_);
   panel.OpenMenu();
   EXPECT_EQ(panel.menu_selected(), kCharacterMenuPlay);
-  panel.MoveMenuCursor(1);
+  panel.OnMenuEvent(ftxui::Event::ArrowDown);
   // Set Offline, since the check is on the other character.
   EXPECT_EQ(panel.menu_selected(), kCharacterMenuSetOffline);
   panel.CloseMenu();
@@ -131,7 +131,7 @@ TEST_F(CharacterSelectPanelTest, TheMenuDimsWhatTheRowCannotDo) {
   panel.MoveCursor(1);
   panel.OpenMenu();
   EXPECT_EQ(panel.menu_selected(), kCharacterMenuPlay);
-  panel.MoveMenuCursor(1);
+  panel.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel.menu_selected(), kCharacterMenuDelete)
       << "Set Offline is dimmed on the character already checked";
 }

@@ -173,8 +173,12 @@ bool LegionPanel::Activate() {
   return false;
 }
 
-void LegionPanel::MoveMenuCursor(int delta) {
-  delta < 0 ? preset_menu_.Up() : preset_menu_.Down();
+MenuKey LegionPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = preset_menu_.OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
+  }
+  return key;
 }
 
 std::map<LegionStat, int> LegionPanel::Effective() const {

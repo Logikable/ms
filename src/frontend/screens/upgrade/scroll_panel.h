@@ -139,7 +139,7 @@ class ScrollPanel {
   void OpenMenu();
   // The menu's own key handling while it is open. It is modal and consumes what
   // it doesn't use, so nothing reaches the list behind it.
-  bool OnMenuEvent(ftxui::Event event);
+  void OnMenuEvent(const ftxui::Event& event);
   // The dialog that asks before a scroll is used: which item it goes on, what
   // it does, and what it costs. Drawn over the list, not below it.
   ftxui::Element RenderConfirm() const;

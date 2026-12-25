@@ -148,7 +148,8 @@ Tui::Tui(GameState& state, std::string save_path, std::string server, bool bgm)
       combat_panel_(state, combat_sim_, panel_focus_),
       panels_(state, analysis_, keys_, music_director_, panel_focus_),
       controller_(state, panels_, analysis_, keys_, panel_focus_,
-                  multiplayer_.get()) {
+                  multiplayer_.get()),
+      view_(controller_.view()) {
 }
 
 void Tui::BuildComponents() {
@@ -333,20 +334,19 @@ ftxui::Element Tui::RenderFrame() {
   // off by themselves and nothing has to remember to reset them. The ability
   // rank-up uses the same gold and clears on the next key.
   panels_.character.SetHighlighted(celebration_.Lights(kCharPanel) ||
-                                   controller_.ability_rank_up());
+                                   view_.ability_rank_up);
   panels_.equipped.SetHighlighted(celebration_.Lights(kEquipPanel));
   panels_.inventory.SetHighlighted(celebration_.Lights(kInventoryPanel));
-  panels_.equipped.SetExpanded(controller_.expanded_panel() == kEquipPanel);
-  panels_.inventory.SetExpanded(controller_.expanded_panel() ==
-                                kInventoryPanel);
+  panels_.equipped.SetExpanded(view_.expanded_panel == kEquipPanel);
+  panels_.inventory.SetExpanded(view_.expanded_panel == kInventoryPanel);
 
   ftxui::Element frame = RenderScreen();
   // Under the dialogs and the card: the notification is news, and a question
   // the player has to answer matters more.
-  if (controller_.notification().visible()) {
-    frame = BottomRight(std::move(frame), controller_.notification().Render());
+  if (view_.notification.visible()) {
+    frame = BottomRight(std::move(frame), view_.notification.Render());
   }
-  if (controller_.party_notice_prompt().open()) {
+  if (view_.party_notice_prompt.open()) {
     // Over whatever the player is looking at: the server doesn't wait for them
     // to be on the party screen before removing them from a party.
     frame = Overlay(std::move(frame), PartyNoticeDialog());
@@ -366,17 +366,16 @@ ftxui::Element Tui::OverMain(ftxui::Element dialog) {
 }
 
 ftxui::Element Tui::ApAllocDialog() {
-  return ThemedWindow(
-      " Allocate AP ",
-      ftxui::vbox({
-          CenteredRow(StatFieldName(controller_.ap_alloc_field())),
-          ThemedSeparator(),
-          controller_.ap_selector().Render(),
-      }));
+  return ThemedWindow(" Allocate AP ",
+                      ftxui::vbox({
+                          CenteredRow(StatFieldName(view_.ap_field)),
+                          ThemedSeparator(),
+                          view_.ap_selector.Render(),
+                      }));
 }
 
 ftxui::Element Tui::SkillLearnDialog() {
-  const Skill& skill = controller_.skill_learn_skill();
+  const Skill& skill = view_.skill_learn;
   std::vector<ftxui::Element> rows = {CenteredRow(skill.name()),
                                       ThemedSeparator()};
   // A node costs a price rather than one point per level, so the dialog shows
@@ -385,7 +384,7 @@ ftxui::Element Tui::SkillLearnDialog() {
   if (skill.v_node() != V_NODE_KIND_UNSPECIFIED) {
     const int64_t held = state_.character.v_points();
     const int64_t cost =
-        state_.character.VNodeCostFor(skill, controller_.sp_selector().value());
+        state_.character.VNodeCostFor(skill, view_.sp_selector.value());
     rows.push_back(
         PriceBlock(FormatVPoints(held), FormatVPoints(cost), cost <= held));
     rows.push_back(ThemedSeparator());
@@ -393,7 +392,7 @@ ftxui::Element Tui::SkillLearnDialog() {
   if (skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
     const CharacterInstance& character = state_.character;
     const HexaPrice cost =
-        character.HexaNodePriceFor(skill, controller_.sp_selector().value());
+        character.HexaNodePriceFor(skill, view_.sp_selector.value());
     auto both = [](int64_t energy, int64_t fragments) {
       return FormatSolErda(energy) + "  " + FormatFragments(fragments);
     };
@@ -404,12 +403,12 @@ ftxui::Element Tui::SkillLearnDialog() {
             cost.fragments <= character.sol_erda_fragments()));
     rows.push_back(ThemedSeparator());
   }
-  rows.push_back(controller_.sp_selector().Render());
+  rows.push_back(view_.sp_selector.Render());
   return ThemedWindow(" Learn Skill ", ftxui::vbox(std::move(rows)));
 }
 
 ftxui::Element Tui::TradeAmountDialog() {
-  TradeCurrency currency = controller_.trade_currency();
+  TradeCurrency currency = view_.trade_currency;
   std::string held =
       FormatTradeCurrency(currency, panels_.trade.held(currency));
   std::string offered =
@@ -418,7 +417,7 @@ ftxui::Element Tui::TradeAmountDialog() {
                       ftxui::vbox({
                           OfferBlock(held, offered),
                           ThemedSeparator(),
-                          controller_.trade_selector().Render(),
+                          view_.trade_selector.Render(),
                       }));
 }
 
@@ -427,12 +426,12 @@ ftxui::Element Tui::BankAmountDialog() {
   // so, since the same dialog asks the opposite from the other half.
   const bool to_bank = panels_.bank.zone() == BankZone::kBag;
   return ThemedWindow(
-      " " + BankCurrencyName(controller_.bank_currency()) + " ",
+      " " + BankCurrencyName(view_.bank_currency) + " ",
       ftxui::vbox({
           CenteredRow("How much to move"),
           CenteredRow(to_bank ? "to the bank?" : "to the inventory?"),
           ThemedSeparator(),
-          controller_.bank_selector().Render(),
+          view_.bank_selector.Render(),
       }));
 }
 
@@ -454,7 +453,7 @@ ftxui::Element Tui::RenderBankInspect() {
 
 ftxui::Element Tui::TradeItemAmountDialog() {
   const std::vector<StackableItem>& stacks = state_.character.stackables();
-  int index = controller_.trade_stack();
+  int index = view_.trade_stack;
   if (index < 0 || index >= static_cast<int>(stacks.size())) {
     return ftxui::text("");
   }
@@ -467,7 +466,7 @@ ftxui::Element Tui::TradeItemAmountDialog() {
           OfferBlock(FormatWithCommas(stacks[index].count()),
                      FormatWithCommas(panels_.trade.stack_offered(index))),
           ThemedSeparator(),
-          controller_.trade_selector().Render(),
+          view_.trade_selector.Render(),
       }));
 }
 
@@ -475,7 +474,7 @@ ftxui::Element Tui::TradeConfirmDialog() {
   // The player who accepted first waits for the other and can still take it
   // back, so their button says so instead of disappearing.
   const bool waiting = controller_.trade_waiting();
-  ConfirmFocus focus = controller_.trade_prompt().focus();
+  ConfirmFocus focus = view_.trade_prompt.focus();
   ftxui::Element buttons =
       ButtonRow(waiting ? "Waiting..." : "Confirm", "Cancel",
                 focus == ConfirmFocus::kConfirm, focus == ConfirmFocus::kCancel,
@@ -484,10 +483,10 @@ ftxui::Element Tui::TradeConfirmDialog() {
 }
 
 ftxui::Element Tui::RenderTradeInspect() {
-  const EquipTabItem* item = controller_.trade_inspect_equip();
+  const EquipTabItem* item = view_.trade_inspect_equip.get();
   // SetItem has two overloads, so this can't be one ternary.
   if (item == nullptr) {
-    panels_.inspect.SetItem(controller_.trade_inspect_stack());
+    panels_.inspect.SetItem(view_.trade_inspect_stack);
   } else {
     panels_.inspect.SetItem(item);
     // Compared against what the viewer is wearing, since that is the first
@@ -505,43 +504,42 @@ ftxui::Element Tui::JobAdvanceDialog() {
       " Job Advancement ",
       {
           CenteredRow("Advance to " +
-                      AdvancementName(controller_.job_advance_job(),
+                      AdvancementName(view_.job_advance,
                                       controller_.job_advance_stage()) +
                       "?"),
           CenteredRow("This action is irreversible."),
       },
-      controller_.job_advance_prompt().Render());
+      view_.job_advance_prompt.Render());
 }
 
 ftxui::Element Tui::HyperResetDialog() {
   // No title, like the quit dialog: the question is the whole dialog.
   return DialogWindow("", {CenteredRow(controller_.hyper_reset_question())},
-                      controller_.hyper_reset_prompt().Render());
+                      view_.hyper_reset_prompt.Render());
 }
 
 ftxui::Element Tui::VMatrixResetDialog() {
   // No title, like the Hyper question. The matrix is shared rather than one per
   // preset, so the question names no preset.
   return DialogWindow("", {CenteredRow("Reset V Matrix?")},
-                      controller_.v_matrix_reset_prompt().Render());
+                      view_.v_matrix_reset_prompt.Render());
 }
 
 ftxui::Element Tui::PresetMoveDialog() {
   const bool autoswap = state_.character.autoswap_presets();
   std::vector<ftxui::Element> body = {
-      CenteredRow("Swap " +
-                  PresetSlotName(controller_.preset_slot(), autoswap) +
+      CenteredRow("Swap " + PresetSlotName(view_.preset_slot, autoswap) +
                   " with"),
       AccentSeparator(kTheme),
   };
   for (int i = 0; i < kNumStatPresets; ++i) {
     body.push_back(
         HighlightRow(CenteredRow(PresetSlotName(StatPresetAt(i), autoswap)),
-                     i == controller_.preset_move_row()));
+                     i == view_.preset_move_row));
   }
   return DialogWindow(
       "", std::move(body),
-      ActionButton("Cancel", controller_.preset_move_row() == kNumStatPresets));
+      ActionButton("Cancel", view_.preset_move_row == kNumStatPresets));
 }
 
 ftxui::Element Tui::AbilityRerollDialog() {
@@ -556,11 +554,11 @@ ftxui::Element Tui::AbilityRerollDialog() {
                                ftxui::color(RarityColor(line.rank()))));
   }
   return DialogWindow("", std::move(body),
-                      controller_.ability_reroll_prompt().Render());
+                      view_.ability_reroll_prompt.Render());
 }
 
 ftxui::Element Tui::BuffBuyDialog() {
-  const ConsumableInfo* info = ConsumableInfoFor(controller_.buff_type());
+  const ConsumableInfo* info = ConsumableInfoFor(view_.buff_type);
   const bool affordable = controller_.buff_buy_affordable();
   // Three short rows rather than one long one: the buff's name is what the
   // player is deciding on, and the price is what they are weighing.
@@ -573,14 +571,14 @@ ftxui::Element Tui::BuffBuyDialog() {
               RedUnless(ftxui::text(FormatMeso(controller_.buff_buy_price())),
                         affordable)),
       },
-      ConfirmButtons(controller_.buff_buy_prompt().focus(), affordable));
+      ConfirmButtons(view_.buff_buy_prompt.focus(), affordable));
 }
 
 ftxui::Element Tui::QuitDialog() {
   // No title: the question is the whole dialog, and a " Quit Game " title over
   // a "Quit Game?" row would ask it twice.
   return DialogWindow("", {CenteredRow("Quit Game?")},
-                      controller_.quit_prompt().Render());
+                      view_.quit_prompt.Render());
 }
 
 ftxui::Element Tui::RenderMenuBox() {
@@ -599,17 +597,16 @@ ftxui::Element Tui::RenderMenuBox() {
 
 ftxui::Element Tui::PartyConfirmDialog() {
   // No title, like the quit dialog: the question is the whole dialog.
-  return DialogWindow("", {CenteredRow(controller_.party_prompt_question())},
-                      controller_.party_prompt().Render());
+  return DialogWindow("", {CenteredRow(view_.party_prompt_question)},
+                      view_.party_prompt.Render());
 }
 
 ftxui::Element Tui::PartyNoticeDialog() {
   // Red when the server refused something or the connection dropped; theme blue
   // when the party changed around the player.
-  ftxui::Color accent = controller_.party_notice_is_refusal() ? kRed : kTheme;
-  return DialogWindow("", CenteredRows(controller_.party_notice()),
-                      controller_.party_notice_prompt().Render("Close"),
-                      accent);
+  ftxui::Color accent = view_.party_notice_is_refusal ? kRed : kTheme;
+  return DialogWindow("", CenteredRows(view_.party_notice),
+                      view_.party_notice_prompt.Render("Close"), accent);
 }
 
 ftxui::Element Tui::RenderParty() {
@@ -655,7 +652,7 @@ ftxui::Element Tui::HexaMenuAt(int cursor_row, int panel_width) {
   // Past the widest price, "🔆 15.00  🔹 350", so the menu covers the blank
   // after it rather than the row it is about. It stays inside the panel.
   constexpr int kHexaMenuCol = 24;
-  const ItemMenu& menu = controller_.hexa_menu();
+  const ItemMenu& menu = view_.hexa_menu;
   int col = std::max(0, std::min(kHexaMenuCol, panel_width - menu.Width()));
   return menu.Render(std::max(0, cursor_row - 1), col);
 }
@@ -676,11 +673,9 @@ ftxui::Element Tui::BossConfirmDialog() {
   // No title, like the quit dialog: the question is the whole dialog.
   // "Practice" instead of "Fight" is the last chance to notice the practice
   // switch is on, since this run would pay nothing.
-  std::string verb =
-      controller_.boss_prompt_practice() ? "Practice " : "Fight ";
-  return DialogWindow(
-      "", {CenteredRow(verb + controller_.boss_prompt_title() + "?")},
-      controller_.boss_prompt().Render());
+  std::string verb = view_.boss_prompt_practice ? "Practice " : "Fight ";
+  return DialogWindow("", {CenteredRow(verb + view_.boss_prompt_title + "?")},
+                      view_.boss_prompt.Render());
 }
 
 ftxui::Element Tui::NoticeDialog() {
@@ -688,17 +683,16 @@ ftxui::Element Tui::NoticeDialog() {
   // gold for a ring box's reward, and theme blue when it is only a timer. The
   // caller chooses the button's label: a result says to continue, a notice
   // says to close.
-  ftxui::Color accent = controller_.notice_is_refusal() ? kRed : kTheme;
+  ftxui::Color accent = view_.notice_is_refusal ? kRed : kTheme;
   if (controller_.screen() == kBoxResult) {
     accent = kGold;
   }
   ftxui::Elements rows;
-  for (const std::string& line : controller_.notice_lines()) {
+  for (const std::string& line : view_.notice_lines) {
     rows.push_back(CenteredRow(line));
   }
-  return DialogWindow(
-      "", std::move(rows),
-      controller_.notice_prompt().Render(controller_.notice_button()), accent);
+  return DialogWindow("", std::move(rows),
+                      view_.notice_prompt.Render(view_.notice_button), accent);
 }
 
 void Tui::ShowOfflineReport(OfflineReport report) {
@@ -726,7 +720,7 @@ ftxui::Element Tui::BossAbortDialog() {
       "",
       {CenteredRow("Stop fighting " +
                    (run == nullptr ? std::string("") : run->title()) + "?")},
-      controller_.boss_abort_prompt().Render());
+      view_.boss_abort_prompt.Render());
 }
 
 // What is shown over the arena, if anything: the leave prompt, or the fight's
@@ -738,25 +732,24 @@ ftxui::Element Tui::BossFightOverlay() {
     case kBossNotice:
       return NoticeDialog();
     case kBossClear:
-      return BossClearPanel(controller_.boss_clear_title(),
-                            controller_.boss_clear_seconds(),
-                            controller_.boss_clear_reward(),
-                            ButtonRow("Continue", "Analysis",
-                                      !controller_.boss_result_on_analysis(),
-                                      controller_.boss_result_on_analysis(),
-                                      /*go_enabled=*/true),
-                            HonorVisible(state_.character.proto().level(),
-                                         state_.account.max_level()));
+      return BossClearPanel(
+          view_.boss_clear_title, view_.boss_clear_seconds,
+          view_.boss_clear_reward,
+          ButtonRow("Continue", "Analysis", !view_.boss_result_on_analysis,
+                    view_.boss_result_on_analysis,
+                    /*go_enabled=*/true),
+          HonorVisible(state_.character.proto().level(),
+                       state_.account.max_level()));
     case kBossTimeout: {
       ftxui::Elements rows;
-      for (const std::string& line : controller_.boss_timeout_lines()) {
+      for (const std::string& line : view_.boss_timeout_lines) {
         rows.push_back(CenteredRow(line));
       }
-      return DialogWindow("", std::move(rows),
-                          ButtonRow("Continue", "Analysis",
-                                    !controller_.boss_result_on_analysis(),
-                                    controller_.boss_result_on_analysis(),
-                                    /*go_enabled=*/true));
+      return DialogWindow(
+          "", std::move(rows),
+          ButtonRow("Continue", "Analysis", !view_.boss_result_on_analysis,
+                    view_.boss_result_on_analysis,
+                    /*go_enabled=*/true));
     }
     default:
       return nullptr;
@@ -894,7 +887,7 @@ ftxui::Element Tui::RenderTraceRecover() {
   // below, so it gets the rows those leave.
   panels_.inspect.SetMaxRows(rows - kRecoverTabRows -
                              ConfirmPrompt::kWindowHeight);
-  bool right = controller_.right_card_focused();
+  bool right = view_.right_card_focused;
   ftxui::Element right_col = ftxui::vbox({
       panels_.trace_recover.RenderTabs(),
       panels_.inspect.RenderItemOnly(right),
@@ -907,7 +900,7 @@ ftxui::Element Tui::RenderTraceRecover() {
 // The item as it is, the panel, and the item with one more star. At max stars
 // there is no "after": the panel says so, and a second card would repeat it.
 ftxui::Element Tui::RenderStarForce() {
-  const EquipInstance* item = controller_.star_force_item();
+  const EquipInstance* item = controller_.upgrade_item();
   star_force_before_.reset();
   star_force_after_.reset();
   if (item != nullptr) {
@@ -930,7 +923,7 @@ ftxui::Element Tui::RenderStarForce() {
 // now, which is why the columns come from the cache.
 ftxui::Element Tui::RenderStarForceResult() {
   ftxui::Element result =
-      panels_.star_force.RenderResult(controller_.star_force_result());
+      panels_.star_force.RenderResult(view_.star_force_result);
   return Overlay(StarForceColumns(), std::move(result));
 }
 
@@ -948,7 +941,7 @@ ftxui::Element Tui::BeforeAndAfter(const EquipInstance& before,
                                    ftxui::Element panel,
                                    const EquipInstance* after) {
   const int rows = ftxui::Terminal::Size().dimy;
-  const bool right = controller_.right_card_focused();
+  const bool right = view_.right_card_focused;
   panels_.inspect.SetItem(&before);
   panels_.inspect.SetMaxRows(rows);
   ftxui::Elements cards;
@@ -966,7 +959,7 @@ ftxui::Element Tui::BeforeAndAfter(const EquipInstance& before,
 // Star Force's layout: the item as it is, the panel, and the item a stage on.
 // Nothing an attempt does can lose the item, so the cards are drawn live.
 ftxui::Element Tui::RenderHammer() {
-  const EquipInstance* item = controller_.hammer_item();
+  const EquipInstance* item = controller_.upgrade_item();
   HammerPanel& panel = panels_.hammer;
   if (item == nullptr) {
     panel.SetItem(nullptr, 0, 0);
@@ -988,7 +981,7 @@ ftxui::Element Tui::RenderHammer() {
 
 // Hammer's layout, the After card the ring a level up.
 ftxui::Element Tui::RenderPolish() {
-  const EquipInstance* ring = controller_.polish_item();
+  const EquipInstance* ring = controller_.upgrade_item();
   const ItemPrototype* stone = controller_.polish_stone();
   PolishPanel& panel = panels_.polish;
   panel.SetItem(ring, stone, controller_.polish_skill(),
@@ -1011,14 +1004,12 @@ ftxui::Element Tui::RenderPolish() {
 }
 
 ftxui::Element Tui::RenderPolishResult() {
-  ftxui::Element result =
-      panels_.polish.RenderResult(controller_.polish_result());
+  ftxui::Element result = panels_.polish.RenderResult(view_.polish_result);
   return Overlay(Centred(panels_.polish.Render()), std::move(result));
 }
 
 ftxui::Element Tui::RenderHammerResult() {
-  ftxui::Element result =
-      panels_.hammer.RenderResult(controller_.hammer_result());
+  ftxui::Element result = panels_.hammer.RenderResult(view_.hammer_result);
   return Overlay(Centred(panels_.hammer.Render()), std::move(result));
 }
 
@@ -1026,14 +1017,14 @@ ftxui::Element Tui::RenderHammerResult() {
 // width. An open confirmation is centred over both, since it is about the cube
 // on the left and the lines on the right.
 ftxui::Element Tui::RenderCubing() {
-  const EquipInstance* item = controller_.cube_item();
+  const EquipInstance* item = controller_.upgrade_item();
   panels_.cube.SetItem(item, state_.character.meso());
   panels_.cube.SetShelf(controller_.cube_shelf());
   panels_.cube.SetCombatPowerDelta(controller_.cube_delta());
   panels_.cube.SetRunningCombatPower(controller_.cube_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = controller_.right_card_focused();
+  bool right = view_.right_card_focused;
   ftxui::Element columns = SideBySide({
       panels_.cube.Render(!right),
       ftxui::text(" "),
@@ -1048,13 +1039,13 @@ ftxui::Element Tui::RenderCubing() {
 // Laid out like cubing. The card fixes its stats under the name, since they
 // are all a flame changes.
 ftxui::Element Tui::RenderFlaming() {
-  const EquipInstance* item = controller_.flame_item();
+  const EquipInstance* item = controller_.upgrade_item();
   panels_.flame.SetItem(item, state_.character.meso());
   panels_.flame.SetCombatPowerDelta(controller_.flame_delta());
   panels_.flame.SetRunningCombatPower(controller_.flame_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = controller_.right_card_focused();
+  bool right = view_.right_card_focused;
   ftxui::Element columns = SideBySide({
       panels_.flame.Render(!right),
       ftxui::text(" "),
@@ -1069,12 +1060,12 @@ ftxui::Element Tui::RenderFlaming() {
 
 // Laid out like flaming, with the soul's rows on the card.
 ftxui::Element Tui::RenderSouling() {
-  const EquipInstance* item = controller_.soul_item();
+  const EquipInstance* item = controller_.upgrade_item();
   panels_.soul.SetItem(item, state_.character.currencies());
   panels_.soul.SetRunningCombatPower(controller_.soul_running());
   panels_.inspect.SetItem(item);
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  bool right = controller_.right_card_focused();
+  bool right = view_.right_card_focused;
   ftxui::Element columns = SideBySide({
       panels_.soul.Render(!right),
       ftxui::text(" "),
@@ -1093,22 +1084,21 @@ ftxui::Element Tui::RenderFamiliarScreen() {
   FamiliarCard& card = panels_.familiar_card;
   card.SetMaxRows(rows);
   const FamiliarBook& book = state_.character.familiars();
-  const bool right = controller_.right_card_focused();
+  const bool right = view_.right_card_focused;
   if (controller_.screen() == kFamiliarInspect) {
-    card.SetFamiliar(&book, controller_.familiar_species());
+    card.SetFamiliar(&book, view_.familiar_species);
     return Centred(card.Render());
   }
   if (controller_.screen() == kFamiliarSwitch) {
     FamiliarSwitchPanel& panel = panels_.familiar_switch;
     const auto& in_use =
-        state_.character.summoned_familiars(controller_.familiar_preset());
+        state_.character.summoned_familiars(view_.familiar_preset);
     panel.SetFamiliars(&book,
                        std::vector<std::string>(in_use.begin(), in_use.end()));
     panel.SetMaxRows(rows);
     // On [Close] the card stays on the familiar being replaced.
-    const std::string shown = panel.selected().empty()
-                                  ? controller_.familiar_species()
-                                  : panel.selected();
+    const std::string shown =
+        panel.selected().empty() ? view_.familiar_species : panel.selected();
     card.SetFamiliar(&book, shown);
     ftxui::Element columns = SideBySide({
         panel.Render(!right),
@@ -1121,10 +1111,10 @@ ftxui::Element Tui::RenderFamiliarScreen() {
     return Overlay(std::move(columns), panel.RenderConfirm());
   }
   FamiliarCubePanel& cube = panels_.familiar_cube;
-  cube.SetFamiliar(FindFamiliar(book, controller_.familiar_species()),
+  cube.SetFamiliar(FindFamiliar(book, view_.familiar_species),
                    state_.character.meso());
   cube.SetRunningCombatPower(controller_.familiar_cube_running());
-  card.SetFamiliar(&book, controller_.familiar_species());
+  card.SetFamiliar(&book, view_.familiar_species);
   ftxui::Element columns = SideBySide({
       cube.Render(!right),
       ftxui::text(" "),
@@ -1144,7 +1134,7 @@ ftxui::Element Tui::RenderAchievements() {
   std::vector<AchievementEntry> entries;
   const std::map<Achievement, int64_t> targets = AchievementTargets(state_);
   if (controller_.screen() == kPlayerAchievements) {
-    const PlayerInfo& player = controller_.achievements_player();
+    const PlayerInfo& player = view_.achievements_player;
     for (const auto& [number, value] : player.achievement_progress()) {
       progress[static_cast<Achievement>(number)] = value;
     }
@@ -1183,18 +1173,15 @@ ftxui::Element Tui::RenderInspect() {
 }
 
 ftxui::Element Tui::RenderScroll() {
-  panels_.inspect.SetItem(controller_.scroll_item());
+  panels_.inspect.SetItem(controller_.upgrade_item());
   panels_.inspect.SetMaxRows(ftxui::Terminal::Size().dimy);
-  ftxui::Element scroll_view =
-      panels_.scroll.Render(!controller_.right_card_focused());
+  ftxui::Element scroll_view = panels_.scroll.Render(!view_.right_card_focused);
   if (controller_.screen() == kScrollResult) {
-    ftxui::Element dialog =
-        panels_.scroll.RenderResult(controller_.scroll_result());
+    ftxui::Element dialog = panels_.scroll.RenderResult(view_.scroll_result);
     scroll_view = Overlay(std::move(scroll_view), std::move(dialog));
   }
-  return SideBySide(
-      {std::move(scroll_view),
-       panels_.inspect.RenderItemOnly(controller_.right_card_focused())});
+  return SideBySide({std::move(scroll_view),
+                     panels_.inspect.RenderItemOnly(view_.right_card_focused)});
 }
 
 ftxui::Element Tui::RenderMultiSell() {
@@ -1220,14 +1207,14 @@ ftxui::Element Tui::RenderScreen() {
       // Over the screen it was opened from. The character select is the only
       // one that isn't the main view, and showing a game behind the question
       // would answer it for the player.
-      if (controller_.quit_return() == kCharacterSelect) {
+      if (view_.quit_return == kCharacterSelect) {
         return Overlay(Centred(panels_.character_select.Render()),
                        QuitDialog());
       }
       return OverMain(QuitDialog());
     case kOffline:
       return OverMain(OfflineCard(
-          controller_.offline_report(), controller_.offline_prompt().Render(),
+          view_.offline_report, view_.offline_prompt.Render(),
           HonorVisible(state_.character.proto().level(),
                        state_.account.max_level()),
           Unlocked(Feature::kFamiliars, state_.character, state_.account)));
@@ -1283,7 +1270,7 @@ ftxui::Element Tui::RenderScreen() {
       return Overlay(
           Centred(panels_.legion.Render()),
           DialogWindow("", {CenteredRow(controller_.legion_reset_question())},
-                       controller_.legion_reset_prompt().Render()));
+                       view_.legion_reset_prompt.Render()));
     case kAchievements:
     case kPlayerAchievements:
       return RenderAchievements();
@@ -1293,21 +1280,19 @@ ftxui::Element Tui::RenderScreen() {
     case kCharacterMenu:
       return Centred(panels_.character_select.Render());
     case kCharacterDelete:
-      return Overlay(
-          Centred(panels_.character_select.Render()),
-          DialogWindow("",
-                       {CenteredRow("Delete this character?"),
-                        CenteredRow("This is irreversible.")},
-                       controller_.character_delete_prompt().Render()));
+      return Overlay(Centred(panels_.character_select.Render()),
+                     DialogWindow("",
+                                  {CenteredRow("Delete this character?"),
+                                   CenteredRow("This is irreversible.")},
+                                  view_.character_delete_prompt.Render()));
     case kCharacterOffline: {
       std::vector<ftxui::Element> question;
-      for (const std::string& line : controller_.character_offline_question()) {
+      for (const std::string& line : view_.character_offline_question) {
         question.push_back(CenteredRow(line));
       }
-      return Overlay(
-          Centred(panels_.character_select.Render()),
-          DialogWindow("", std::move(question),
-                       controller_.character_offline_prompt().Render()));
+      return Overlay(Centred(panels_.character_select.Render()),
+                     DialogWindow("", std::move(question),
+                                  view_.character_offline_prompt.Render()));
     }
     case kOptions:
       if (panels_.options.dropdown_open()) {
@@ -1331,7 +1316,7 @@ ftxui::Element Tui::RenderScreen() {
     case kTradeLeave:
       return Overlay(Centred(panels_.trade.Render()),
                      DialogWindow("", {CenteredRow("Leave this trade?")},
-                                  controller_.trade_leave_prompt().Render()));
+                                  view_.trade_leave_prompt.Render()));
     case kTradeInspect:
       return RenderTradeInspect();
     case kBank:
@@ -1405,8 +1390,8 @@ ftxui::Element Tui::RenderScreen() {
     case kTraceRecover:
       return RenderTraceRecover();
     case kTraceRecoverResult:
-      return Centred(panels_.trace_recover.RenderResult(
-          controller_.trace_recovery_result()));
+      return Centred(
+          panels_.trace_recover.RenderResult(view_.trace_recovery_result));
     case kAllStats:
       return Centred(panels_.all_stats.Render());
     case kHyperReset:
@@ -1415,7 +1400,7 @@ ftxui::Element Tui::RenderScreen() {
       return OverMain(VMatrixResetDialog());
     case kPresetMove:
       // Over the screen it returns to, so the presets it swaps stay in view.
-      if (controller_.preset_return() == kLegion) {
+      if (view_.preset_return == kLegion) {
         return Overlay(Centred(panels_.legion.Render()), PresetMoveDialog());
       }
       return OverMain(PresetMoveDialog());
@@ -1426,7 +1411,7 @@ ftxui::Element Tui::RenderScreen() {
     case kBuffInfo:
       return Centred(panels_.buff_info.Render());
     case kHexaStatMenu:
-      if (controller_.hexa_from_inspect()) {
+      if (view_.hexa_from_inspect) {
         return RenderPlayerInspectHexaMenu();
       }
       return RenderMain();
@@ -1442,10 +1427,10 @@ ftxui::Element Tui::RenderScreen() {
       return Overlay(
           OverMain(panels_.hexa_activate.Render()),
           DialogWindow("", {CenteredRow("Activate with these stats?")},
-                       controller_.hexa_confirm_prompt().Render()));
+                       view_.hexa_confirm_prompt.Render()));
     case kHexaStatInspect: {
       const CharacterInstance& character = controller_.hexa_character();
-      const int index = controller_.hexa_node();
+      const int index = view_.hexa_node;
       if (index >= character.hexa_stats().nodes_size()) {
         return RenderPlayerInspect();
       }
@@ -1453,7 +1438,7 @@ ftxui::Element Tui::RenderScreen() {
                                   PrimaryStatField(character.proto().job())));
     }
     case kHexaStatEnhance: {
-      const int index = controller_.hexa_node();
+      const int index = view_.hexa_node;
       if (index >= state_.character.hexa_stats().nodes_size()) {
         return RenderMain();
       }
@@ -1472,13 +1457,13 @@ ftxui::Element Tui::RenderScreen() {
                      DialogWindow("",
                                   {CenteredRow("Reset this node's stats?"),
                                    CenteredRow("This action is irreversible.")},
-                                  controller_.hexa_reset_prompt().Render()));
+                                  view_.hexa_reset_prompt.Render()));
     case kStatInspect:
-      panels_.stat_inspect.SetStat(controller_.stat_inspect_stat(),
+      panels_.stat_inspect.SetStat(view_.stat_inspect,
                                    controller_.stat_inspect_breakdown());
       return Centred(panels_.stat_inspect.Render());
     case kHyperStatInspect:
-      panels_.hyper_stat_inspect.SetStat(controller_.hyper_inspect_field(),
+      panels_.hyper_stat_inspect.SetStat(view_.hyper_field,
                                          controller_.hyper_inspect_level(),
                                          controller_.hyper_inspect_max_level());
       return Centred(panels_.hyper_stat_inspect.Render());
@@ -1514,7 +1499,7 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
     // whose column narrows with the terminal; a narrow panel covers the end of
     // a name instead of spilling over the bag.
     constexpr int kSkillMenuCol = 38;
-    const ItemMenu& menu = controller_.skill_menu();
+    const ItemMenu& menu = view_.skill_menu;
     int col = std::max(0, std::min(kSkillMenuCol, widths.left - menu.Width()));
     return Floating(menu.Render(
         std::max(0, panels_.character.skill_cursor_row() - 1), col));
@@ -1523,14 +1508,14 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
     // Past the last tab rather than over them, so the row the menu is about
     // stays readable behind it. It stays inside the panel, like the others.
     constexpr int kPresetMenuCol = 14;
-    const ItemMenu& menu = controller_.preset_menu();
+    const ItemMenu& menu = view_.preset_menu;
     int col = std::max(0, std::min(kPresetMenuCol, widths.left - menu.Width()));
     return Floating(
         menu.Render(std::max(0, panels_.character.preset_row()), col));
   }
   if (controller_.screen() == kJobMenu) {
     constexpr int kJobMenuCol = 14;
-    return Floating(controller_.job_menu().Render(
+    return Floating(view_.job_menu.Render(
         std::max(0, panels_.character.job_cursor_row() - 1), kJobMenuCol));
   }
   if (controller_.screen() == kHexaStatMenu) {
@@ -1541,7 +1526,7 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
     // Past the widest buff name, so the menu covers the columns after it rather
     // than the name. It stays inside the panel, like the skill menu.
     constexpr int kBuffMenuCol = 26;
-    const ItemMenu& menu = controller_.buff_menu();
+    const ItemMenu& menu = view_.buff_menu;
     int col = std::max(0, std::min(kBuffMenuCol, widths.left - menu.Width()));
     return Floating(
         menu.Render(std::max(0, panels_.character.buff_cursor_row() - 1), col));
@@ -1562,13 +1547,13 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
   // Past the panel border, cursor, name and slot columns and separators, so the
   // menu covers stats rather than item names. An expanded panel reports where
   // its own columns end and the menu hangs from its own left border.
-  int left = controller_.expanded_panel() != kNoPanel ? 0 : widths.left;
+  int left = view_.expanded_panel != kNoPanel ? 0 : widths.left;
   int col;
   if (!on_equip && panels_.inventory.on_tab_bar()) {
     // A tab menu is about the whole tab, not one row's stats, so it hangs under
     // the tab bar at the panel's left edge.
     col = left + 3;
-  } else if (controller_.expanded_panel() != kNoPanel) {
+  } else if (view_.expanded_panel != kNoPanel) {
     col = on_equip ? panels_.equipped.menu_column()
                    : panels_.inventory.menu_column();
   } else {
@@ -1583,7 +1568,7 @@ ftxui::Element Tui::OpenMenu(const MainWidths& widths) {
 ftxui::Element Tui::RenderExpandedPanel() {
   int columns = ftxui::Terminal::Size().dimx;
   ftxui::Element body;
-  if (controller_.expanded_panel() == kEquipPanel) {
+  if (view_.expanded_panel == kEquipPanel) {
     panels_.equipped.SetWidth(columns);
     body = equip_component_->Render();
   } else {
@@ -1600,7 +1585,7 @@ ftxui::Element Tui::RenderExpandedPanel() {
 }
 
 ftxui::Element Tui::RenderMain() {
-  if (controller_.expanded_panel() != kNoPanel) {
+  if (view_.expanded_panel != kNoPanel) {
     return RenderExpandedPanel();
   }
   // The character and combat panels share the left column, with combat pinned

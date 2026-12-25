@@ -314,32 +314,23 @@ bool ShopPanel::menu_open() const {
 }
 
 Screen ShopPanel::OnMenuEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    menu_open_ = false;
-    return kShop;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    menu_.Up();
+  const MenuKey key = menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
     return kShopMenu;
   }
-  if (event == ftxui::Event::ArrowDown) {
-    menu_.Down();
-    return kShopMenu;
-  }
-  if (IsForward(event)) {
-    // Closed on the way out whichever entry was chosen, so the next screen
-    // isn't drawn with the menu still over the list behind it.
-    menu_open_ = false;
-    if (menu_.selected() == kShopMenuInspect) {
-      return kShopInspect;
-    }
-    if (menu_.selected() == kShopMenuBuy) {
-      return kShopBuy;
-    }
+  // Closed whichever entry was chosen, so the next screen isn't drawn with the
+  // menu still over the list.
+  menu_open_ = false;
+  if (key == MenuKey::kClosed) {
     return kShop;
   }
-  // Consume everything else, since the menu is modal over the list.
-  return kShopMenu;
+  if (menu_.selected() == kShopMenuInspect) {
+    return kShopInspect;
+  }
+  if (menu_.selected() == kShopMenuBuy) {
+    return kShopBuy;
+  }
+  return kShop;
 }
 
 const BuyBackEntry* ShopPanel::selected_buy_back() const {
@@ -411,14 +402,14 @@ bool ShopPanel::OnEvent(ftxui::Event event) {
            event == ftxui::Event::ArrowLeft ||
            event == ftxui::Event::ArrowRight;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Left and Right belong to whichever bar has the cursor, and only while it is
   // on one. In the list they would quietly change the list under the cursor.
-  if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
-    int direction = event == ftxui::Event::ArrowLeft ? -1 : 1;
+  if (const int step = LeftRightStep(event); step != 0) {
+    int direction = step;
     if (zone_ == kZoneTabs) {
       StepTab(direction);
       return true;

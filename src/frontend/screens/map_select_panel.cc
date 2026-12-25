@@ -226,30 +226,23 @@ bool MapSelectPanel::menu_open() const {
 }
 
 Screen MapSelectPanel::OnMenuEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    menu_open_ = false;
-    return kMapSelect;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    menu_.Up();
+  const MenuKey key = menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
     return kMapMenu;
   }
-  if (event == ftxui::Event::ArrowDown) {
-    menu_.Down();
-    return kMapMenu;
-  }
-  if (IsForward(event)) {
-    menu_open_ = false;
-    if (menu_.selected() == kMapMenuMove) {
-      return kMain;
-    }
-    if (menu_.selected() == kMapMenuInspect) {
-      return kMobInspect;
-    }
+  // Closed whichever entry was chosen, so the next screen isn't drawn with the
+  // menu still over the list.
+  menu_open_ = false;
+  if (key == MenuKey::kClosed) {
     return kMapSelect;
   }
-  // Consume everything else, since the menu is modal over the list.
-  return kMapMenu;
+  if (menu_.selected() == kMapMenuMove) {
+    return kMain;
+  }
+  if (menu_.selected() == kMapMenuInspect) {
+    return kMobInspect;
+  }
+  return kMapSelect;
 }
 
 int MapSelectPanel::MenuRow() const {

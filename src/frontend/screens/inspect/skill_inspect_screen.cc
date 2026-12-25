@@ -62,22 +62,21 @@ bool SkillInspectScreen::OnEvent(const ftxui::Event& event) {
   }
   const bool right = split && boosted_focused_;
   SkillInspectPanel& card = right ? other_ : own_;
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    card.ScrollBy(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    card.ScrollBy(step);
     return true;
   }
-  if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
-    const int delta = event == ftxui::Event::ArrowLeft ? -1 : 1;
+  if (const int step = LeftRightStep(event); step != 0) {
     const int count = right ? static_cast<int>(boosted().size())
                             : static_cast<int>(tabs_.size());
     if (count <= 1) {
-      card.ScrollXBy(delta);
+      card.ScrollXBy(step);
       return true;
     }
     if (right) {
-      tab_ = StepCursor(tab_, delta, count);
+      tab_ = StepCursor(tab_, step, count);
     } else {
-      own_tab_ = StepCursor(own_tab_, delta, count);
+      own_tab_ = StepCursor(own_tab_, step, count);
       own_.ResetScroll();
       // The right card follows, from its first tab.
       tab_ = 0;

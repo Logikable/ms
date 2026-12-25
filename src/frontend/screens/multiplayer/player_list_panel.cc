@@ -55,12 +55,12 @@ void PlayerListPanel::CloseMenu() {
   menu_open_ = false;
 }
 
-void PlayerListPanel::MoveMenuCursor(int delta) {
-  if (delta < 0) {
-    menu_.Up();
-  } else {
-    menu_.Down();
+MenuKey PlayerListPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
   }
+  return key;
 }
 
 int PlayerListPanel::menu_selected() const {

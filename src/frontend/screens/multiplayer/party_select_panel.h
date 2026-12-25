@@ -86,7 +86,8 @@ class PartySelectPanel {
   bool menu_open() const {
     return menu_open_;
   }
-  void MoveMenuCursor(int delta);
+  // Closes the menu on either answer; the entry chosen can still be read.
+  MenuKey OnMenuEvent(const ftxui::Event& event);
   // The menu entry under the cursor, as a PartyMenuItem.
   int menu_selected() const;
 

@@ -111,7 +111,8 @@ class LinkSkillPanel {
   bool preset_menu_open() const {
     return preset_menu_open_;
   }
-  void MoveMenuCursor(int delta);
+  // Closes the menu on either answer; the entry chosen can still be read.
+  MenuKey OnMenuEvent(const ftxui::Event& event);
   // What Enter does on the open row menu.
   LinkMenuChoice menu_choice() const;
   // The same for the open preset menu, as a PresetMenuItem.

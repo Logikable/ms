@@ -391,40 +391,26 @@ void InventoryPanel::OpenMenu() {
 }
 
 Screen InventoryPanel::OnTabMenuEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    return kMain;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    tab_menu_.Up();
+  const MenuKey key = tab_menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
     return kItemMenu;
   }
-  if (event == ftxui::Event::ArrowDown) {
-    tab_menu_.Down();
-    return kItemMenu;
-  }
-  if (IsForward(event)) {
-    if (tab_menu_.selected() == kTabMenuSort) {
-      SortActiveTab();
-    }
+  if (key == MenuKey::kClosed) {
     return kMain;
   }
-  return kItemMenu;
+  if (tab_menu_.selected() == kTabMenuSort) {
+    SortActiveTab();
+  }
+  return kMain;
 }
 
 Screen InventoryPanel::OnStackMenuEvent(ftxui::Event event) {
-  if (IsBack(event)) {
+  const MenuKey key = stack_menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
+    return kItemMenu;
+  }
+  if (key == MenuKey::kClosed) {
     return kMain;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    stack_menu_.Up();
-    return kItemMenu;
-  }
-  if (event == ftxui::Event::ArrowDown) {
-    stack_menu_.Down();
-    return kItemMenu;
-  }
-  if (!IsForward(event)) {
-    return kItemMenu;
   }
   if (stack_menu_.selected() == kStackOpen) {
     return kBoxOpen;
@@ -444,19 +430,12 @@ Screen InventoryPanel::OnStackMenuEvent(ftxui::Event event) {
 Screen InventoryPanel::OnEquipMenuEvent(ftxui::Event event,
                                         ScrollPanel& scroll_panel,
                                         StatPreset gear) {
-  if (IsBack(event)) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
+    return kItemMenu;
+  }
+  if (key == MenuKey::kClosed) {
     return kMain;
-  }
-  if (event == ftxui::Event::ArrowUp) {
-    menu_.Up();
-    return kItemMenu;
-  }
-  if (event == ftxui::Event::ArrowDown) {
-    menu_.Down();
-    return kItemMenu;
-  }
-  if (!IsForward(event)) {
-    return kItemMenu;
   }
   if (menu_.selected() == kMenuAction) {
     character_.Equip(selected_, gear);
@@ -716,15 +695,14 @@ bool InventoryPanel::OnTabBarEvent(const ftxui::Event& event,
     StepTab(+1);
     return true;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    int delta = event == ftxui::Event::ArrowUp ? -1 : 1;
+  if (const int step = UpDownStep(event); step != 0) {
     // The Token tab has no rows to move onto, so the list keys scroll the sheet
     // under the bar instead.
     if (active_tab_ == kTokenTab && !on_expand_) {
-      ScrollCurrencySheet(delta);
+      ScrollCurrencySheet(step);
       return true;
     }
-    MoveCursor(delta);
+    MoveCursor(step);
     return true;
   }
   if (IsForward(event)) {
@@ -755,8 +733,8 @@ bool InventoryPanel::OnStackListEvent(const ftxui::Event& event,
   // Etc has no ftxui::Menu under it, so the panel moves through the whole ring
   // itself. Navigation keys are consumed either way, so the hidden Equip menu
   // stays put.
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (IsForward(event)) {

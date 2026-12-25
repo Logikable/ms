@@ -68,7 +68,10 @@ cc_library(
 cc_library(
     name = "tui_controller",
     srcs = ["tui_controller.cc"],
-    hdrs = ["tui_controller.h"],
+    hdrs = [
+        "controller_view.h",
+        "tui_controller.h",
+    ],
     deps = [
         ":panels",
         "//src:build_config",

@@ -85,16 +85,14 @@ void OptionsPanel::OpenDropdown() {
 }
 
 void OptionsPanel::OnDropdownEvent(const ftxui::Event& event) {
-  if (event == ftxui::Event::ArrowUp) {
-    dropdown_.Up();
-  } else if (event == ftxui::Event::ArrowDown) {
-    dropdown_.Down();
-  } else if (IsBack(event)) {
-    dropdown_open_ = false;
-  } else if (IsForward(event)) {
+  const MenuKey key = dropdown_.OnEvent(event);
+  if (key == MenuKey::kNone) {
+    return;
+  }
+  dropdown_open_ = false;
+  if (key == MenuKey::kChosen) {
     account_.SetPowerDisplay(static_cast<PowerDisplay>(POWER_DISPLAY_CUSTOM_CP +
                                                        dropdown_.selected()));
-    dropdown_open_ = false;
   }
 }
 

@@ -359,30 +359,16 @@ ConfirmChoice ScrollPanel::OnEvent(ftxui::Event event) {
   return ConfirmChoice::kPending;
 }
 
-bool ScrollPanel::OnMenuEvent(ftxui::Event event) {
-  if (IsBack(event)) {
-    menu_open_ = false;
-    return true;
+void ScrollPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key == MenuKey::kNone) {
+    return;
   }
-  if (event == ftxui::Event::ArrowUp) {
-    menu_.Up();
-    return true;
+  menu_open_ = false;
+  if (key == MenuKey::kChosen) {
+    scroll_chosen_ = menu_.selected() == kEntryScroll;
+    pin_toggled_ = menu_.selected() == kEntryPin;
   }
-  if (event == ftxui::Event::ArrowDown) {
-    menu_.Down();
-    return true;
-  }
-  if (IsForward(event)) {
-    if (menu_.selected() == kEntryScroll) {
-      scroll_chosen_ = true;
-    } else if (menu_.selected() == kEntryPin) {
-      pin_toggled_ = true;
-    }
-    menu_open_ = false;
-    return true;
-  }
-  // Consume everything else, since the menu is modal over the list.
-  return true;
 }
 
 void ScrollPanel::OpenMenu() {

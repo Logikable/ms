@@ -236,6 +236,7 @@ class Tui {
 
   // Screen-state machine: owns screen_ and the event-handling logic.
   TuiController controller_;
+  const ControllerView& view_;
 
   // ftxui components built in Run().
   ftxui::Component equip_component_;

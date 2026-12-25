@@ -1,8 +1,8 @@
 /* ItemMenu is the context menu that opens when the player presses Enter on an
  * item in the equipped or bag panel. It lists actions for that item (e.g.
  * Unequip, Inspect, Scroll) in a bordered box placed near the selected row with
- * dbox layering. The caller drives it: Up() and Down() on arrow keys,
- * selected() to read the chosen action, and Reset() each time the menu opens.
+ * dbox layering. The caller passes it keys with OnEvent, reads the chosen
+ * action from selected(), and calls Reset() each time the menu opens.
  */
 #ifndef MS_SRC_FRONTEND_WIDGETS_ITEM_MENU_H_
 #define MS_SRC_FRONTEND_WIDGETS_ITEM_MENU_H_
@@ -10,9 +10,14 @@
 #include <string>
 #include <vector>
 
+#include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 
 namespace ms {
+
+// What a key did to an open menu. Every other key is swallowed, since a menu is
+// modal: nothing behind it hears one.
+enum class MenuKey { kNone, kChosen, kClosed };
 
 class ItemMenu {
  public:
@@ -25,6 +30,9 @@ class ItemMenu {
   void Up();
   void Down();
   void Reset();
+  // The arrows move the cursor, Enter chooses the entry under it and Escape
+  // closes the menu. The caller closes it on either answer.
+  MenuKey OnEvent(const ftxui::Event& event);
   // Dims the entry at `index` and skips it in Up/Down. Call after Reset().
   //
   // Use it for an action the item could take but not in its current state, such

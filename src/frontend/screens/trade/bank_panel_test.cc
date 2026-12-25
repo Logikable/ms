@@ -360,7 +360,7 @@ TEST_F(BankPanelTest, TheMenusOpenOnWhatTheCursorIsOn) {
 
   panel_->OpenTabMenu();
   EXPECT_TRUE(panel_->tab_menu_open());
-  EXPECT_EQ(panel_->menu_selected(), kBankTabMenuSort);
+  EXPECT_EQ(panel_->tab_menu_selected(), kBankTabMenuSort);
   panel_->CloseMenu();
 
   ToList();
@@ -368,7 +368,7 @@ TEST_F(BankPanelTest, TheMenusOpenOnWhatTheCursorIsOn) {
   ASSERT_TRUE(panel_->menu_open());
   EXPECT_FALSE(panel_->tab_menu_open()) << "never both at once";
   EXPECT_EQ(panel_->menu_selected(), kBankMenuInspect);
-  panel_->MoveMenuCursor(1);
+  panel_->OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_->menu_selected(), kBankMenuMove);
   EXPECT_NE(Text().find("Move"), std::string::npos);
 }

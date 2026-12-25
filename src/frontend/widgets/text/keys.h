@@ -32,6 +32,18 @@ inline bool IsSwitchPanel(const ftxui::Event& e) {
   return e == ftxui::Event::Tab || e == ftxui::Event::TabReverse;
 }
 
+// The step an arrow key takes: -1 for Up, 1 for Down, 0 for every other key.
+inline int UpDownStep(const ftxui::Event& e) {
+  return e == ftxui::Event::ArrowUp ? -1 : e == ftxui::Event::ArrowDown ? 1 : 0;
+}
+
+// The same for Left and Right.
+inline int LeftRightStep(const ftxui::Event& e) {
+  return e == ftxui::Event::ArrowLeft    ? -1
+         : e == ftxui::Event::ArrowRight ? 1
+                                         : 0;
+}
+
 // Wraps `child` so it always reports itself focusable, forwarding rendering and
 // events unchanged. Container::Tab drops every key when its active child isn't
 // focusable, and an ftxui::Menu with an empty list says it isn't, which would

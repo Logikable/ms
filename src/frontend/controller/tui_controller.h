@@ -8,6 +8,7 @@
 #ifndef MS_SRC_FRONTEND_CONTROLLER_TUI_CONTROLLER_H_
 #define MS_SRC_FRONTEND_CONTROLLER_TUI_CONTROLLER_H_
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -19,6 +20,7 @@
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/offline.h"
+#include "src/frontend/controller/controller_view.h"
 #include "src/frontend/controller/panels.h"
 #include "src/frontend/item_ref.h"
 #include "src/frontend/keybinds.h"
@@ -62,10 +64,6 @@ class TuiController {
   // view rather than being its own screen, so menus and dialogs still appear
   // over it. Pressing it on another panel moves the expansion there.
   void ToggleExpanded(int panel);
-  // The panel expanded to the whole screen, or kNoPanel.
-  int expanded_panel() const {
-    return expanded_panel_;
-  }
 
   // Opens the equip or bag context menu. Called from MakeComponent callbacks.
   void OpenEquipMenu();
@@ -111,9 +109,6 @@ class TuiController {
   // The same confirmation for the V Matrix: every node reset and every point
   // refunded.
   void OpenVMatrixReset();
-  const ConfirmPrompt& v_matrix_reset_prompt() const {
-    return v_matrix_reset_prompt_;
-  }
 
   // Locks or unlocks the Inner Ability line at `index` of `preset`. No screen:
   // the row's lock icon shows the result.
@@ -132,26 +127,11 @@ class TuiController {
   // `from_inspect` is the party member's node on the Inspect screen, with
   // Inspect, grey on a node they haven't opened.
   void OpenHexaStatMenu(int index, bool from_inspect);
-  const ItemMenu& hexa_menu() const {
-    return hexa_menu_;
-  }
-  bool hexa_from_inspect() const {
-    return hexa_from_inspect_;
-  }
-  const ConfirmPrompt& hexa_confirm_prompt() const {
-    return hexa_confirm_prompt_;
-  }
-  const ConfirmPrompt& hexa_reset_prompt() const {
-    return hexa_reset_prompt_;
-  }
   // Runs the Enhance panel's gold down, once a tick.
   void AdvanceHexaEnhance(double seconds) {
     panels_.hexa_enhance.Advance(seconds);
   }
   // The node the menu and card are about, and whose it is.
-  int hexa_node() const {
-    return hexa_node_;
-  }
   const CharacterInstance& hexa_character() const;
 
   // Asks before buying `type` permanently, starting on Cancel because it costs
@@ -159,17 +139,6 @@ class TuiController {
   // opens with the price in red and [Confirm] greyed out, so the player can see
   // the price.
   void OpenBuffBuy(ConsumableType type);
-  // The buff all three are about.
-  ConsumableType buff_type() const {
-    return buff_type_;
-  }
-  // The buff menu, for the overlay Tui shows beside the buff's row.
-  const ItemMenu& buff_menu() const {
-    return buff_menu_;
-  }
-  const ConfirmPrompt& buff_buy_prompt() const {
-    return buff_buy_prompt_;
-  }
   // Whether the character can afford what the open dialog asks. The dialog
   // greys out [Confirm] based on this, and the purchase uses the same check.
   bool buff_buy_affordable() const;
@@ -179,9 +148,6 @@ class TuiController {
   // The card opened by Enter on a stat's name. It is never gated: a stat the
   // character is too low for is the one they most want to read about.
   void OpenHyperStatInspect(HyperStatField field, StatPreset preset);
-  HyperStatField hyper_inspect_field() const {
-    return hyper_field_;
-  }
   // Read live rather than stored, like skill_inspect_level(): spending a point
   // and inspecting again shows the new level.
   int hyper_inspect_level() const;
@@ -192,28 +158,14 @@ class TuiController {
   // shows them. Escape goes back to `back`.
   void OpenStatInspect(InspectStat stat, Activity activity,
                        std::optional<StatPreset> gear, Screen back);
-  InspectStat stat_inspect_stat() const {
-    return stat_inspect_;
-  }
   // Read live, like hyper_inspect_level().
   StatBreakdown stat_inspect_breakdown() const;
-  const ConfirmPrompt& hyper_reset_prompt() const {
-    return hyper_reset_prompt_;
-  }
   // The reset dialog's question, which names the allocation being reset.
   std::string hyper_reset_question() const;
 
-  const ConfirmPrompt& ability_reroll_prompt() const {
-    return ability_reroll_prompt_;
-  }
   // The lines the open confirmation would replace: every line that isn't
   // locked, which is all the dialog lists.
   std::vector<AbilityLine> ability_reroll_lines() const;
-  // Whether the last reroll raised the ability's rank, which lights the panel
-  // gold. True until the player's next key.
-  bool ability_rank_up() const {
-    return ability_rank_up_;
-  }
   // Shows the job's context menu. Enter in the Advance tab opens this rather
   // than the confirmation, so a job can be read before it is chosen.
   void OpenJobMenu(Job job);
@@ -245,29 +197,6 @@ class TuiController {
   void AdvanceNotification(double elapsed_seconds);
   void TouchNotification();
 
-  // The server's message, shown over whatever is on screen: a refusal (in red),
-  // party news, or a lost connection.
-  const ContinuePrompt& party_notice_prompt() const {
-    return party_notice_prompt_;
-  }
-  const std::string& party_notice() const {
-    return party_notice_;
-  }
-  bool party_notice_is_refusal() const {
-    return party_notice_is_refusal_;
-  }
-  // The item the trade screen's card is drawn from. One of the two is null.
-  const EquipTabItem* trade_inspect_equip() const {
-    return trade_inspect_equip_.get();
-  }
-  const ItemPrototype* trade_inspect_stack() const {
-    return trade_inspect_stack_;
-  }
-  // The bag index of the stack the trade's amount overlay is offering, or -1
-  // while it isn't open on one.
-  int trade_stack() const {
-    return trade_stack_;
-  }
   // Whether this player has confirmed and is waiting for the other.
   bool trade_waiting() const;
   // Whether the player is anywhere on the trade screen. The map isn't farmed
@@ -281,79 +210,18 @@ class TuiController {
   // Whether the player chose Sign Out (the browser build's Options). Reading it
   // clears it.
   bool TakeSignOutRequest();
-  // The final confirmation's cursor, for the row it draws.
-  const ConfirmPrompt& trade_prompt() const {
-    return trade_prompt_;
-  }
-  const ConfirmPrompt& trade_leave_prompt() const {
-    return trade_leave_prompt_;
-  }
-  // Which currency the trade overlay is offering, and how much.
-  TradeCurrency trade_currency() const {
-    return trade_currency_;
-  }
-  const AmountSelector& trade_selector() const {
-    return trade_selector_;
-  }
-  // Which balance the bank overlay is moving, and how much.
-  BankCurrency bank_currency() const {
-    return bank_currency_;
-  }
-  const AmountSelector& bank_selector() const {
-    return bank_selector_;
-  }
   // Raises the notice for what an achievement check just earned, if anything.
   void NoticeAchievements(const std::vector<Achievement>& earned);
   // Raises the notice that a newer version of the browser game is out.
   void NoticeUpdate();
-  // The notification in the corner, which outlasts the screen that raised it.
-  const NotificationBox& notification() const {
-    return notification_;
-  }
-  // The confirmation a party action shows before it happens, and its question.
-  const ConfirmPrompt& party_prompt() const {
-    return party_prompt_;
-  }
-  const std::string& party_prompt_question() const {
-    return party_prompt_question_;
-  }
 
   // True while a key must reach the game as pressed rather than as its bound
   // action: a keybind slot or a text field is waiting for input. Every action's
   // first key is locked, so Enter, Escape and the arrows still work.
   bool capturing_key() const;
 
-  // The stat the pending AP allocation targets, and its amount selector, for
-  // the dialog Tui shows over the main view.
-  StatField ap_alloc_field() const {
-    return ap_field_;
-  }
-  const AmountSelector& ap_selector() const {
-    return ap_selector_;
-  }
-  // The skill the pending learn targets, and its amount selector, for the
-  // dialog Tui shows over the main view.
-  const Skill& skill_learn_skill() const {
-    return skill_learn_;
-  }
-  const AmountSelector& sp_selector() const {
-    return sp_selector_;
-  }
-
-  // The skill menu, for the overlay Tui shows beside the skill's row, and the
-  // skill it was opened on.
-  const ItemMenu& skill_menu() const {
-    return skill_menu_;
-  }
-  const Skill& skill_menu_skill() const {
-    return skill_menu_skill_;
-  }
-
   // What kSkillInspect draws: the skill, the level bought with points, and the
   // extra levels the book grants.
-  const Skill& skill_inspect_skill() const {
-    return skill_inspect_;
-  }
   int skill_inspect_level() const;
   int skill_inspect_bonus() const;
   // The card's skill and what is bundled with it (a HEXA node's riders), each
@@ -362,65 +230,11 @@ class TuiController {
 
   // What the pending advancement's dialog draws. The stage is the one above the
   // character's current stage, since the advancement is into it.
-  Job job_advance_job() const {
-    return job_advance_;
-  }
   int job_advance_stage() const {
     return state_.character.proto().job_stage() + 1;
   }
-  const ConfirmPrompt& job_advance_prompt() const {
-    return job_advance_prompt_;
-  }
 
-  // The job menu, for the overlay Tui shows beside the job's row.
-  const ItemMenu& job_menu() const {
-    return job_menu_;
-  }
-
-  // The preset menu, shown beside its row, and what the Move popup behind it
-  // needs. kNumStatPresets is the Cancel button below them.
-  const ItemMenu& preset_menu() const {
-    return preset_menu_;
-  }
-  StatPreset preset_slot() const {
-    return preset_slot_;
-  }
-  int preset_move_row() const {
-    return preset_move_row_;
-  }
-
-  // The character select and its Delete confirmation, for the renderer. Both
-  // belong to the controller, like the dailies card.
-  // The Legion screen and its Reset question, owned here like the character
-  // select.
-  // The Achievements screen, and whose it shows on kPlayerAchievements: the
-  // last sheet the server sent for them.
-  const PlayerInfo& achievements_player() const {
-    return achievements_player_;
-  }
-  const ConfirmPrompt& legion_reset_prompt() const {
-    return legion_reset_prompt_;
-  }
   std::string legion_reset_question() const;
-  // The screen the Move popup returns to.
-  Screen preset_return() const {
-    return preset_return_;
-  }
-  const ConfirmPrompt& character_delete_prompt() const {
-    return character_delete_prompt_;
-  }
-  const ConfirmPrompt& character_offline_prompt() const {
-    return character_offline_prompt_;
-  }
-  // The two lines of the open Set Offline confirmation.
-  const std::vector<std::string>& character_offline_question() const {
-    return character_offline_question_;
-  }
-  // The screen the quit dialog was opened over, which Cancel returns to and
-  // which stays drawn behind it.
-  Screen quit_return() const {
-    return quit_return_;
-  }
   // Whether the character select is open, which is the other time farming
   // stops: the player is choosing a character, and a map can't be fought by a
   // character who may be about to be swapped out.
@@ -433,93 +247,12 @@ class TuiController {
   // played; see Tui::StartPlayingCharacter.
   bool TakeCharacterSwitch();
 
-  // The Level Up and Combine dialogs for an Arcane Symbol, and Level Up for a
-  // familiar. The controller owns them because neither holds game state, only
-  // what Reset set.
-  // The Familiar tab's screens, owned here for the same reason. Not const:
-  // the renderer hands them the book and the terminal's rows every frame.
-  // The familiar those screens are about, by roster name, and the preset whose
-  // row Switch replaces.
-  const std::string& familiar_species() const {
-    return familiar_species_;
-  }
-  StatPreset familiar_preset() const {
-    return familiar_preset_;
-  }
-
-  // The quit dialog's prompt, for the same reason.
-  const ConfirmPrompt& quit_prompt() const {
-    return quit_prompt_;
-  }
-
-  // The prompt asking whether to start the highlighted boss fight, and what it
-  // asks about.
-  const ConfirmPrompt& boss_prompt() const {
-    return boss_prompt_;
-  }
-  const std::string& boss_prompt_title() const {
-    return boss_prompt_title_;
-  }
-  // Whether the fight being asked about would be practice. Stored with the
-  // title, so the question can't change under the player.
-  bool boss_prompt_practice() const {
-    return boss_prompt_practice_;
-  }
-  // The single button that dismisses every one-button screen: a scroll or star
-  // force result, or the notice that a fight hasn't reset.
-  const ContinuePrompt& notice_prompt() const {
-    return notice_prompt_;
-  }
-  // The button's label: "Continue" for a result, "Close" for a notice.
-  const std::string& notice_button() const {
-    return notice_button_;
-  }
-  // The notice's text, one line at a time, and whether it is a refusal, which
-  // is drawn in red.
-  const std::vector<std::string>& notice_lines() const {
-    return notice_lines_;
-  }
-  bool notice_is_refusal() const {
-    return notice_is_refusal_;
-  }
   // The fight in progress, or null when the player isn't in one.
   const BossRun* boss_run() const {
     return boss_run_.get();
   }
-  // The prompt asking whether to leave a fight.
-  const ConfirmPrompt& boss_abort_prompt() const {
-    return boss_abort_prompt_;
-  }
-  // The clear card: what was beaten, what it paid, and the button. Stored here
-  // because the run is gone by the time the card is shown.
-  const std::string& boss_clear_title() const {
-    return boss_clear_title_;
-  }
-  double boss_clear_seconds() const {
-    return boss_clear_seconds_;
-  }
-  const BossReward& boss_clear_reward() const {
-    return boss_clear_reward_;
-  }
   const ContinuePrompt& boss_result_prompt() const {
     return boss_result_prompt_;
-  }
-  // The timeout card's lines: "Out of time!" and how much HP was left.
-  const std::vector<std::string>& boss_timeout_lines() const {
-    return boss_timeout_lines_;
-  }
-  // Whether the clear or timeout card's cursor is on [Analysis] rather than
-  // [Continue].
-  bool boss_result_on_analysis() const {
-    return boss_result_on_analysis_;
-  }
-  // What the player earned while the game was closed, and the button that
-  // dismisses its card.
-  const OfflineReport& offline_report() const {
-    return offline_report_;
-  }
-  const ContinuePrompt& offline_prompt() const {
-    return offline_prompt_;
   }
   // Shows that card at launch, before the player does anything, so they see
   // what they earned before the game. A report not worth a card shows nothing.
@@ -564,14 +297,13 @@ class TuiController {
     return quit_requested_;
   }
 
-  // On a screen with a card beside something else, which the arrows can reach.
-  // Tab switches between them, and the focused one lights its title.
-  bool right_card_focused() const {
-    return right_card_focused_;
-  }
-
   // Returns true if the event was consumed.
   bool OnEvent(ftxui::Event event);
+
+  // Everything the renderer reads that isn't in a panel.
+  const ControllerView& view() const {
+    return view_;
+  }
 
   Screen screen() const {
     return screen_;
@@ -581,32 +313,13 @@ class TuiController {
   const SaleBasket& multi_sell_basket() const {
     return panels_.multi_sell.basket();
   }
-  const ScrollResult& scroll_result() const {
-    return scroll_result_;
-  }
-  const StarForceResult& star_force_result() const {
-    return star_force_result_;
-  }
-  const HammerResult& hammer_result() const {
-    return hammer_result_;
-  }
-  const PolishResult& polish_result() const {
-    return polish_result_;
-  }
-  // The ring on the Polish screen while in kPolish, or nullptr otherwise, with
-  // the grindstone that works on it and the skill it grants.
-  const EquipInstance* polish_item() const;
+  // The item an upgrade screen is working on, read live. nullptr on any other
+  // screen, and on kStarForceResult, where the item may be destroyed.
+  const EquipInstance* upgrade_item() const;
+  // The grindstone that works on the Polish screen's ring, and the skill the
+  // ring grants.
   const ItemPrototype* polish_stone() const;
   const Skill* polish_skill() const;
-  // The Hammer screen's panel, which only this controller opens.
-  // The item on the Hammer screen while in kHammer, or nullptr otherwise.
-  const EquipInstance* hammer_item() const;
-  const TraceRecoveryResult& trace_recovery_result() const {
-    return trace_recovery_result_;
-  }
-  // Returns the item being scrolled while in kScrollSelect or kScrollResult, or
-  // nullptr otherwise.
-  const EquipInstance* scroll_item() const;
   // The gear preset every comparison on an item card uses: the open Gear tab,
   // which is also where Equip would put the item. With autoswap off that tab
   // opens on the preset in use, so by default this is what the character is
@@ -651,18 +364,8 @@ class TuiController {
   // The stack inspected in kItemInspect, as a prototype: the screen shows what
   // the item is, not how many are held.
   const ItemPrototype* item_inspect_item() const;
-  // Returns the item being star forced while in kStarForce, or nullptr
-  // otherwise. Don't call in kStarForceResult (the item may be destroyed).
-  const EquipInstance* star_force_item() const;
-  // The item the cubing screen is working on, read live rather than cached: a
-  // cube destroys nothing, so the screen draws the item's own lines.
-  const EquipInstance* cube_item() const;
   // The cubes unlocked for the account, each gold while its trail leads there.
   std::vector<ShelfEntry> cube_shelf() const;
-  // The item the flaming screen is working on, read live like cube_item.
-  const EquipInstance* flame_item() const;
-  // The weapon the soul screen is working on, read live like cube_item.
-  const EquipInstance* soul_item() const;
 
   // Whether `panel` is shown for this character. The equipped panel and the bag
   // unlock as they level; the other two are there from the start. Both the
@@ -684,20 +387,21 @@ class TuiController {
   // Moves focus off a panel that isn't shown. The game starts focused on the
   // equipped panel, which a level 1 character doesn't have yet.
   void EnsureFocusIsVisible();
-  // OnEvent's dispatch to the screen showing.
-  bool OnScreenEvent(ftxui::Event event);
+  // OnEvent's dispatch to any screen but the main view. Each one swallows every
+  // key it has no use for.
+  void OnModalEvent(ftxui::Event event);
 
   // Where the item under the focused panel's cursor is. The only place that
   // reads panel_focus_ to answer that.
   ItemRef SelectedItem() const;
 
   bool OnMainViewEvent(ftxui::Event event);
-  bool OnAchievementsEvent(ftxui::Event event);
-  bool OnPlayerAchievementsEvent(ftxui::Event event);
-  // Closes a dropdown open over the main view as Escape would, and returns
-  // whether there was one. A menu over another screen isn't one of these.
-  bool CloseMainViewDropdown();
-  bool OnItemMenuEvent(ftxui::Event event);
+  void OnAchievementsEvent(ftxui::Event event);
+  void OnPlayerAchievementsEvent(ftxui::Event event);
+  // Closes a dropdown open over the main view as Escape would. A menu over
+  // another screen isn't one of these.
+  void CloseMainViewDropdown();
+  void OnItemMenuEvent(ftxui::Event event);
 
   // The three kinds of screen an item menu opens, each preparing the panel for
   // the screen. If the item can't use that screen, it returns the screen it
@@ -709,44 +413,44 @@ class TuiController {
   // The keys every screen made of inspect cards handles, with `back` as the
   // screen to return to. One handler, because to the player they are one
   // screen, opened from the bag, the shop, or another player's sheet.
-  bool OnCardEvent(ftxui::Event event, InspectPanel& panel, Screen back);
-  bool OnInspectEvent(ftxui::Event event);
-  bool OnScrollSelectEvent(ftxui::Event event);
-  bool OnScrollResultEvent(ftxui::Event event);
-  bool OnApAllocEvent(ftxui::Event event);
-  bool OnSkillLearnEvent(ftxui::Event event);
-  bool OnSkillMenuEvent(ftxui::Event event);
-  bool OnSkillInspectEvent(ftxui::Event event);
-  bool OnJobMenuEvent(ftxui::Event event);
-  bool OnPresetMenuEvent(ftxui::Event event);
-  bool OnPresetMoveEvent(ftxui::Event event);
-  bool OnBuffMenuEvent(ftxui::Event event);
-  bool OnBuffInfoEvent(ftxui::Event event);
-  bool OnBuffBuyEvent(ftxui::Event event);
-  bool OnHexaStatMenuEvent(ftxui::Event event);
-  bool OnHexaStatActivateEvent(ftxui::Event event);
-  bool OnHexaStatConfirmEvent(ftxui::Event event);
-  bool OnHexaStatInspectEvent(ftxui::Event event);
-  bool OnHexaStatEnhanceEvent(ftxui::Event event);
-  bool OnHexaStatResetEvent(ftxui::Event event);
-  // Whether the player's own node `hexa_node_` has room for a level and the
-  // Fragments to pay for it.
+  void OnCardEvent(ftxui::Event event, InspectPanel& panel, Screen back);
+  void OnInspectEvent(ftxui::Event event);
+  void OnScrollSelectEvent(ftxui::Event event);
+  void OnScrollResultEvent(ftxui::Event event);
+  void OnApAllocEvent(ftxui::Event event);
+  void OnSkillLearnEvent(ftxui::Event event);
+  void OnSkillMenuEvent(ftxui::Event event);
+  void OnSkillInspectEvent(ftxui::Event event);
+  void OnJobMenuEvent(ftxui::Event event);
+  void OnPresetMenuEvent(ftxui::Event event);
+  // The Move popup for `slot`, which returns to `back`.
+  void OpenPresetMove(PresetKind kind, StatPreset slot, Screen back);
+  void OnPresetMoveEvent(ftxui::Event event);
+  void OnBuffMenuEvent(ftxui::Event event);
+  void OnBuffInfoEvent(ftxui::Event event);
+  void OnBuffBuyEvent(ftxui::Event event);
+  void OnHexaStatMenuEvent(ftxui::Event event);
+  void OnHexaStatActivateEvent(ftxui::Event event);
+  void OnHexaStatConfirmEvent(ftxui::Event event);
+  void OnHexaStatInspectEvent(ftxui::Event event);
+  void OnHexaStatEnhanceEvent(ftxui::Event event);
+  void OnHexaStatResetEvent(ftxui::Event event);
+  // Whether the player's own node `view_.hexa_node` has room for a level and
+  // the Fragments to pay for it.
   bool HexaStatCanEnhance() const;
   // Where the HEXA Stat menu goes back to: the main view, or the Inspect
   // screen it was opened from.
   Screen HexaStatReturn() const;
-  bool OnJobInspectEvent(ftxui::Event event);
-  bool OnJobAdvanceEvent(ftxui::Event event);
-  bool OnQuitEvent(ftxui::Event event);
-  bool OnCharacterSelectEvent(ftxui::Event event);
-  bool OnLegionEvent(ftxui::Event event);
-  bool OnLegionMenuEvent(ftxui::Event event);
-  bool OnLegionResetEvent(ftxui::Event event);
-  bool OnCharacterMenuEvent(ftxui::Event event);
-  bool OnCharacterDeleteEvent(ftxui::Event event);
-  bool OnCharacterOfflineEvent(ftxui::Event event);
-  // Does what the character menu's selected entry does.
-  void TakeCharacterMenuEntry();
+  void OnJobInspectEvent(ftxui::Event event);
+  void OnJobAdvanceEvent(ftxui::Event event);
+  void OnQuitEvent(ftxui::Event event);
+  void OnCharacterSelectEvent(ftxui::Event event);
+  void OnLegionEvent(ftxui::Event event);
+  void OnLegionMenuEvent(ftxui::Event event);
+  void OnLegionResetEvent(ftxui::Event event);
+  void OnCharacterMenuEvent(ftxui::Event event);
+  void OnCharacterDeleteEvent(ftxui::Event event);
+  void OnCharacterOfflineEvent(ftxui::Event event);
   // Returns to the game with whoever is now in play. The game saves either way.
   // If `switched`, it also resets the panels as at session start and has Tui
   // rebuild the fight, which resuming must not do.
@@ -756,59 +460,66 @@ class TuiController {
   // Shows the quit dialog over the current screen. Both Escape and the
   // character select's Quit button use this.
   void OpenQuit();
-  bool OnStarForceEvent(ftxui::Event event);
-  bool OnHammerEvent(ftxui::Event event);
-  bool OnPolishEvent(ftxui::Event event);
-  bool OnPolishResultEvent(ftxui::Event event);
-  bool OnHammerResultEvent(ftxui::Event event);
-  bool OnCubeEvent(ftxui::Event event);
+  // The keys the upgrade screens share while no question is up: Escape leaves,
+  // Tab passes the arrows between the two halves, and the arrows move whichever
+  // half has them. `right_card` is null when only one half is drawn. Returns
+  // whether it took the key.
+  bool OnHalvesEvent(const ftxui::Event& event,
+                     const std::function<void(int)>& move_left,
+                     InspectPanel* right_card);
+  void OnStarForceEvent(ftxui::Event event);
+  void OnHammerEvent(ftxui::Event event);
+  void OnPolishEvent(ftxui::Event event);
+  void OnPolishResultEvent(ftxui::Event event);
+  void OnHammerResultEvent(ftxui::Event event);
+  void OnCubeEvent(ftxui::Event event);
   // Buys one use of `cube` on the cubing screen's item: applied, or for a
   // choosing cube, offered as After.
   void RerollCube(CubeType cube);
-  bool OnFlameEvent(ftxui::Event event);
+  void OnFlameEvent(ftxui::Event event);
   // Buys one `flame` on the flaming screen's item: applied for Burning, offered
   // as After for Black.
   void RerollFlame(FlameType flame);
-  bool OnSoulEvent(ftxui::Event event);
-  bool OnStarForceResultEvent(ftxui::Event event);
-  bool OnBoxOpenEvent(ftxui::Event event);
-  bool OnBoxMenuEvent(ftxui::Event event);
-  bool OnBoxInspectEvent(ftxui::Event event);
-  bool OnBoxConfirmEvent(ftxui::Event event);
-  bool OnTraceRecoverEvent(ftxui::Event event);
-  bool OnTraceRecoverResultEvent(ftxui::Event event);
-  bool OnSellEvent(ftxui::Event event);
-  bool OnSellEquipEvent(ftxui::Event event);
-  bool OnSymbolLevelEvent(ftxui::Event event);
-  bool OnFamiliarInspectEvent(ftxui::Event event);
-  bool OnFamiliarSwitchEvent(ftxui::Event event);
-  bool OnFamiliarLevelEvent(ftxui::Event event);
-  bool OnFamiliarCubeEvent(ftxui::Event event);
-  bool OnHyperResetEvent(ftxui::Event event);
-  bool OnVMatrixResetEvent(ftxui::Event event);
-  bool OnAbilityRerollEvent(ftxui::Event event);
-  bool OnSymbolCombineEvent(ftxui::Event event);
-  bool OnMultiSellEvent(ftxui::Event event);
-  bool OnMapSelectEvent(ftxui::Event event);
-  bool OnMapMenuEvent(ftxui::Event event);
-  bool OnMobInspectEvent(ftxui::Event event);
-  bool OnPlayerListEvent(ftxui::Event event);
-  bool OnPlayerMenuEvent(ftxui::Event event);
-  bool OnTradeEvent(ftxui::Event event);
-  bool OnTradeMenuEvent(ftxui::Event event);
-  bool OnTradeConfirmEvent(ftxui::Event event);
-  bool OnTradeLeaveEvent(ftxui::Event event);
-  bool OnTradeItemAmountEvent(ftxui::Event event);
-  bool OnTradeAmountEvent(ftxui::Event event);
-  bool OnPartySelectEvent(ftxui::Event event);
-  bool OnPartyMenuEvent(ftxui::Event event);
-  bool OnPlayerInspectEvent(ftxui::Event event);
-  bool OnPlayerAllStatsEvent(ftxui::Event event);
+  void OnSoulEvent(ftxui::Event event);
+  void OnStarForceResultEvent(ftxui::Event event);
+  void OnBoxOpenEvent(ftxui::Event event);
+  void OnBoxMenuEvent(ftxui::Event event);
+  void OnBoxInspectEvent(ftxui::Event event);
+  void OnBoxConfirmEvent(ftxui::Event event);
+  void OnTraceRecoverEvent(ftxui::Event event);
+  void OnTraceRecoverResultEvent(ftxui::Event event);
+  void OnSellEvent(ftxui::Event event);
+  void OnSellEquipEvent(ftxui::Event event);
+  void OnSymbolLevelEvent(ftxui::Event event);
+  void OnFamiliarInspectEvent(ftxui::Event event);
+  void OnFamiliarSwitchEvent(ftxui::Event event);
+  void OnFamiliarLevelEvent(ftxui::Event event);
+  void OnFamiliarCubeEvent(ftxui::Event event);
+  void OnHyperResetEvent(ftxui::Event event);
+  void OnVMatrixResetEvent(ftxui::Event event);
+  void OnAbilityRerollEvent(ftxui::Event event);
+  void OnSymbolCombineEvent(ftxui::Event event);
+  void OnMultiSellEvent(ftxui::Event event);
+  void OnMapSelectEvent(ftxui::Event event);
+  void OnMapMenuEvent(ftxui::Event event);
+  void OnMobInspectEvent(ftxui::Event event);
+  void OnPlayerListEvent(ftxui::Event event);
+  void OnPlayerMenuEvent(ftxui::Event event);
+  void OnTradeEvent(ftxui::Event event);
+  void OnTradeMenuEvent(ftxui::Event event);
+  void OnTradeConfirmEvent(ftxui::Event event);
+  void OnTradeLeaveEvent(ftxui::Event event);
+  void OnTradeItemAmountEvent(ftxui::Event event);
+  void OnTradeAmountEvent(ftxui::Event event);
+  void OnPartySelectEvent(ftxui::Event event);
+  void OnPartyMenuEvent(ftxui::Event event);
+  void OnPlayerInspectEvent(ftxui::Event event);
+  void OnPlayerAllStatsEvent(ftxui::Event event);
   // The character the open skill or Hyper Stat card is about; see
   // card_from_inspect_.
   const CharacterInstance& card_character() const;
-  bool OnPlayerItemInspectEvent(ftxui::Event event);
-  bool OnPartyConfirmEvent(ftxui::Event event);
+  void OnPlayerItemInspectEvent(ftxui::Event event);
+  void OnPartyConfirmEvent(ftxui::Event event);
   // Closes whichever of the two the player is on, returning to the box that
   // opened it.
   void LeaveMultiplayerScreen();
@@ -895,9 +606,9 @@ class TuiController {
   void DropBossRun();
   // The current lobby, or an empty one for single-player.
   MultiplayerSnapshot Lobby() const;
-  bool OnBossSelectEvent(ftxui::Event event);
-  bool OnBossConfirmEvent(ftxui::Event event);
-  bool OnBossNoticeEvent(ftxui::Event event);
+  void OnBossSelectEvent(ftxui::Event event);
+  void OnBossConfirmEvent(ftxui::Event event);
+  void OnBossNoticeEvent(ftxui::Event event);
   // Shows a one-button screen with its prompt ready, so every screen dismissed
   // by [Continue] is opened the same way.
   void OpenNotice(Screen screen);
@@ -912,25 +623,25 @@ class TuiController {
                           bool refusal, const std::string& button);
   // The Symbols row: the claim, or a notice that today's is already claimed.
   void OpenSymbolClaim();
-  bool OnDailiesEvent(ftxui::Event event);
-  bool OnNoticeToMainEvent(ftxui::Event event);
-  bool OnBossFightEvent(ftxui::Event event);
-  bool OnBossAbortEvent(ftxui::Event event);
-  bool OnBossResultEvent(ftxui::Event event);
-  bool OnBossAnalysisEvent(ftxui::Event event);
-  bool OnOfflineEvent(ftxui::Event event);
+  void OnDailiesEvent(ftxui::Event event);
+  void OnNoticeToMainEvent(ftxui::Event event);
+  void OnBossFightEvent(ftxui::Event event);
+  void OnBossAbortEvent(ftxui::Event event);
+  void OnBossResultEvent(ftxui::Event event);
+  void OnBossAnalysisEvent(ftxui::Event event);
+  void OnOfflineEvent(ftxui::Event event);
   // Releases the finished run and returns to the fight list. Every panel a
   // fight ends on is dismissed with this.
   void LeaveBossRun();
-  bool OnMenuBoxEvent(ftxui::Event event);
+  void OnMenuBoxEvent(ftxui::Event event);
   // Enter on a row of the open box: opens whatever that entry leads to.
   void OpenBoxEntry();
   // Start and Stop toggle the tool; View shows its overlay.
   void OpenAnalysisEntry(AnalysisEntry entry);
-  bool OnAnalysisEvent(ftxui::Event event);
-  bool OnKeybindsEvent(ftxui::Event event);
-  bool OnOptionsEvent(ftxui::Event event);
-  bool OnJukeboxEvent(ftxui::Event event);
+  void OnAnalysisEvent(ftxui::Event event);
+  void OnKeybindsEvent(ftxui::Event event);
+  void OnOptionsEvent(ftxui::Event event);
+  void OnJukeboxEvent(ftxui::Event event);
   // Puts the captured key in the waiting slot, or says why it couldn't. Ignores
   // events that aren't keys, so the slot keeps waiting.
   void TakeCapturedKey(const ftxui::Event& key);
@@ -940,21 +651,21 @@ class TuiController {
   void LeaveJukebox();
   // The bank screen: the bag above the account's storage, the menu a row opens,
   // the amount dialog for a balance, and the card Inspect opens.
-  bool OnBankEvent(ftxui::Event event);
-  bool OnBankMenuEvent(ftxui::Event event);
-  bool OnBankAmountEvent(ftxui::Event event);
+  void OnBankEvent(ftxui::Event event);
+  void OnBankMenuEvent(ftxui::Event event);
+  void OnBankAmountEvent(ftxui::Event event);
   // Shows "Inventory full." or "Bank full." if there was no room.
   void MoveInBank();
   void OpenBankAmount();
 
   // The Link Skills screen and the menus its rows open. The preset menu is the
   // Hyper tab's, so Move uses the same dialog.
-  bool OnLinkSkillsEvent(ftxui::Event event);
-  bool OnLinkSkillMenuEvent(ftxui::Event event);
+  void OnLinkSkillsEvent(ftxui::Event event);
+  void OnLinkSkillMenuEvent(ftxui::Event event);
 
-  bool OnShopEvent(ftxui::Event event);
-  bool OnShopMenuEvent(ftxui::Event event);
-  bool OnShopInspectEvent(ftxui::Event event);
+  void OnShopEvent(ftxui::Event event);
+  void OnShopMenuEvent(ftxui::Event event);
+  void OnShopInspectEvent(ftxui::Event event);
   // Scrolls every inspect card back to the top, with the left half of the
   // screen taking the arrows. Called as each such screen opens.
   void OpenInspectCards();
@@ -977,7 +688,7 @@ class TuiController {
   // Returns false for an item with one slot, and the arrows then scroll the
   // card sideways instead.
   bool StepComparisonSlot(int step);
-  bool OnShopBuyEvent(ftxui::Event event);
+  void OnShopBuyEvent(ftxui::Event event);
   // Sets up the buy dialog for a buy-back row, which is priced and limited by
   // the sale rather than by the shop's stock.
   void OpenBuyBackDialog(const BuyBackEntry& entry);
@@ -990,16 +701,13 @@ class TuiController {
 
   GameState& state_;
   Panels& panels_;
+  ControllerView view_;
   SkillBooks books_;
-  // Kept so focus arriving here can clear the Advance tab's gold; otherwise the
-  // panel runs itself.
   // Which slot of the inspected ring's family the Equipped card shows, as an
   // index into the family. Unset until the arrows move the tab bar, which lets
   // the card open on the slot Equip would fill. Cleared whenever an inspect
   // screen opens; one member is enough, since only one is open at a time.
   std::optional<int> compare_slot_;
-  // The item card, and the preview beside it on kTraceRecover and
-  // kStarForce. Kept so the arrows can scroll whichever is being read.
   // The member the inspect screen is showing, so the lobby's next update about
   // them is applied to it.
   std::string inspect_account_;
@@ -1037,146 +745,48 @@ class TuiController {
   // The bag row the open modal is about; recovery and selling equips only work
   // in the bag. One row, for the same reason as subject_.
   int bag_row_ = 0;
-  // See right_card_focused(). False when any screen opens, so the arrows start
-  // on the list or card the player was reading.
-  bool right_card_focused_ = false;
-  // See expanded_panel().
-  int expanded_panel_ = kNoPanel;
   // The stack the Etc sale is open on, which is a row in that tab rather than
   // in the equip bag.
   int sell_index_ = 0;
-  StatField ap_field_ = STAT_FIELD_UNSPECIFIED;
-  AmountSelector ap_selector_;
-  Skill skill_learn_;
-  AmountSelector sp_selector_;
-  Skill skill_inspect_;
-  // Rebuilt every time the menu opens: the middle entry reads Activate or
-  // Deactivate depending on the switch's current state.
-  Skill skill_menu_skill_;
-  ItemMenu skill_menu_{{"Inspect", "Activate", "Close"}};
-  Job job_advance_ = JOB_UNSPECIFIED;
-  ItemMenu job_menu_{{"Inspect", "Advance", "Close"}};
-  // What the preset menu and its Move popup are about. Stored rather than read
-  // back from the panel, so a swap applies to the preset the menu named.
   PresetKind preset_kind_ = PresetKind::kHyperStats;
-  StatPreset preset_slot_ = StatPreset::kFirst;
-  ItemMenu preset_menu_{{"Use", "Move", "Close"}};
-  // The screen the Move popup returns to, stored for the same reason.
-  Screen preset_return_ = kMain;
-  // The Move popup's cursor: a preset, or kNumStatPresets for Cancel.
-  int preset_move_row_ = 0;
-  // The buff the menu, card and confirmation are about. Stored so the answer
-  // applies to the buff the question named, wherever the cursor went.
-  ConsumableType buff_type_ = CONSUMABLE_TYPE_UNSPECIFIED;
-  ItemMenu buff_menu_{{"Disable", "Inspect", "Buy Perm", "Close"}};
-  ConfirmPrompt buff_buy_prompt_;
-  int hexa_node_ = 0;
-  bool hexa_from_inspect_ = false;
-  ItemMenu hexa_menu_{
-      {"Inspect", "Activate", "Change Stats", "Reset", "Close"}};
-  ConfirmPrompt hexa_confirm_prompt_;
-  ConfirmPrompt hexa_reset_prompt_;
   // Measures the Sacred Symbol dailies while the player is still on the way
   // to the claim; see OpenMenuEntry.
   SacredDailiesWorker sacred_worker_;
   // The shares the open claim offered, so the claim pays what it showed.
   std::map<std::string, double> sacred_shares_;
-  PlayerInfo achievements_player_;
-  ConfirmPrompt legion_reset_prompt_;
-  ConfirmPrompt character_delete_prompt_;
   // The slot the open Delete confirmation is about, stored when it opens, since
   // the cursor may have moved by the time it is answered.
   int character_delete_slot_ = -1;
   // The same for Set Offline, with the question naming both characters.
-  ConfirmPrompt character_offline_prompt_;
   int character_offline_slot_ = -1;
-  std::vector<std::string> character_offline_question_;
   // True from a switch until Tui reads it.
   bool character_switched_ = false;
-  // The screen the quit dialog was opened over, which Cancel returns to. The
-  // character select is the only screen other than the main view it can be
-  // opened from.
-  Screen quit_return_ = kMain;
-  ConfirmPrompt hyper_reset_prompt_;
-  ConfirmPrompt v_matrix_reset_prompt_;
-  // The Hyper Stat the open confirmation is about. Stored rather than read back
-  // from the panel, so the answer applies to the stat the question named.
-  HyperStatField hyper_field_ = HYPER_STAT_FIELD_UNSPECIFIED;
   StatPreset hyper_preset_ = StatPreset::kFirst;
-  // The open Stat Inspect card: which stat, read how, and where it returns.
-  InspectStat stat_inspect_ = InspectStat::kStr;
+  // How the open Stat Inspect card is read, and where it returns.
   Activity stat_inspect_activity_ = Activity::kFarming;
   std::optional<StatPreset> stat_inspect_gear_;
   Screen stat_inspect_return_ = kMain;
-  ConfirmPrompt ability_reroll_prompt_;
   // The allocation the open Inner Ability confirmation is about, kept separate
   // from the Hyper one above so neither answer can apply to the other.
   StatPreset ability_preset_ = StatPreset::kFirst;
-  // See ability_rank_up(). OnEvent clears it before dispatching, so the reroll
-  // that sets it keeps it and the key after clears it.
-  bool ability_rank_up_ = false;
   // The worn symbol the two symbol dialogs are about. Stored so the answer
   // applies to it, wherever the cursor went meanwhile.
   EquipSlot symbol_slot_ = EQUIP_SLOT_UNSPECIFIED;
-  // See familiar_species(). Stored when the screen opens, so the answer
-  // applies to the familiar the question named.
-  std::string familiar_species_;
-  StatPreset familiar_preset_ = StatPreset::kFirst;
   int familiar_row_ = 0;
-  ConfirmPrompt job_advance_prompt_;
-  ConfirmPrompt quit_prompt_;
-  // The boss confirmation and the fight it asks about. The title is stored so
-  // the dialog's question can't change under the player.
-  ConfirmPrompt boss_prompt_;
-  std::string boss_prompt_title_;
-  bool boss_prompt_practice_ = false;
-  ContinuePrompt notice_prompt_;
-  std::vector<std::string> notice_lines_;
-  bool notice_is_refusal_ = false;
-  std::string notice_button_;
-  ConfirmPrompt boss_abort_prompt_;
   // The connection, or null for single-player.
   MultiplayerSession* multiplayer_ = nullptr;
   // The pending party action and who it is about, stored so a cursor that moved
   // can't answer a different question.
   PartyAsk party_ask_ = PartyAsk::kNone;
   std::string party_target_;
-  ConfirmPrompt party_prompt_;
-  std::string party_prompt_question_;
-  NotificationBox notification_;
   // The last notification shown, so a new one is shown once rather than every
   // frame.
   int64_t notification_seen_ = 0;
-  AmountSelector trade_selector_;
-  // The final confirmation. The trade state says which side is waiting, so this
-  // only holds the cursor.
-  ConfirmPrompt trade_prompt_;
-  // The confirmation before leaving, which ends the trade for both. It has its
-  // own prompt, separate from the final confirmation's: two questions, two
-  // cursors.
-  ConfirmPrompt trade_leave_prompt_;
-  // Which currency the amount overlay is offering, stored when it opens, since
-  // the cursor may have moved by the time it is answered. The stack overlay
-  // stores the bag index for the same reason.
-  TradeCurrency trade_currency_ = TradeCurrency::kMeso;
-  int trade_stack_ = -1;
-  // The bank's amount overlay, and which balance it moves. Stored when it
-  // opens, for the same reason as the trade's.
-  AmountSelector bank_selector_;
-  BankCurrency bank_currency_ = BankCurrency::kMeso;
-  // What the trade screen is inspecting. Built rather than pointed at: the
-  // other side's items aren't in any bag this client has, and one path for both
-  // sides is easier to keep right.
-  std::unique_ptr<EquipTabItem> trade_inspect_equip_;
-  const ItemPrototype* trade_inspect_stack_ = nullptr;
   // The screen the trade was opened from, which leaving returns to.
   Screen trade_return_ = kPlayerList;
   // The trade this player left, so a late state update doesn't reopen the
   // screen.
   std::string left_trade_id_;
-  ContinuePrompt party_notice_prompt_;
-  std::string party_notice_;
-  bool party_notice_is_refusal_ = false;
   // The serial of the last notice shown, so each is shown once.
   int64_t party_notice_seen_ = 0;
   // The last trade payment this client added to the bag, so none is applied
@@ -1184,18 +794,9 @@ class TuiController {
   int64_t trade_paid_seen_ = 0;
   bool save_wanted_ = false;
   bool sign_out_wanted_ = false;
-  // What the offline card shows, and its button.
-  OfflineReport offline_report_;
-  ContinuePrompt offline_prompt_;
-  // What the clear card shows, kept while it is up.
-  std::string boss_clear_title_;
-  BossReward boss_clear_reward_;
-  double boss_clear_seconds_ = 0.0;
   // The clear and timeout cards share their buttons, and [Analysis] returns to
   // whichever opened it.
-  std::vector<std::string> boss_timeout_lines_;
   ContinuePrompt boss_result_prompt_;
-  bool boss_result_on_analysis_ = false;
   Screen boss_analysis_from_ = kBossClear;
   // The fight in progress and its catalog entry, so a clear is recorded under
   // the names the reset clock reads.
@@ -1211,11 +812,6 @@ class TuiController {
   // The party's fight, which the run follows. Null for single-player.
   std::unique_ptr<PartyFightAuthority> party_fight_;
   bool quit_requested_ = false;
-  ScrollResult scroll_result_;
-  StarForceResult star_force_result_;
-  HammerResult hammer_result_;
-  PolishResult polish_result_;
-  TraceRecoveryResult trace_recovery_result_;
 };
 
 }  // namespace ms

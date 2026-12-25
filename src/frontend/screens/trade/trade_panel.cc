@@ -199,12 +199,12 @@ void TradePanel::OpenMenu() {
   menu_open_ = true;
 }
 
-void TradePanel::MoveMenuCursor(int delta) {
-  if (delta < 0) {
-    menu_.Up();
-    return;
+MenuKey TradePanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key = menu_.OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
   }
-  menu_.Down();
+  return key;
 }
 
 ftxui::Box& TradePanel::CursorBox(TradeZone zone) const {

@@ -186,11 +186,11 @@ TEST_F(PartySelectPanelTest, AMemberIsOfferedInspectAndNothingElse) {
   EXPECT_EQ(screen.find("Promote"), std::string::npos);
 
   // Three entries left, so Down reaches Close and Down again wraps back.
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuTrade);
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuClose);
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuInspect);
 }
 
@@ -213,11 +213,11 @@ TEST_F(PartySelectPanelTest, TheLeaderRaisesAMenuOnAMember) {
   EXPECT_NE(screen.find("Kick"), std::string::npos);
   EXPECT_NE(screen.find("Promote"), std::string::npos);
 
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuTrade);
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuKick);
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuPromote);
   panel_.CloseMenu();
   EXPECT_FALSE(panel_.menu_open());
@@ -238,7 +238,7 @@ TEST_F(PartySelectPanelTest, TheLeadersOwnRowOffersNeither) {
   EXPECT_NE(screen.find("Promote"), std::string::npos);
   // Nobody trades with themselves, so that entry isn't there at all.
   EXPECT_EQ(screen.find("Trade"), std::string::npos);
-  panel_.MoveMenuCursor(1);
+  panel_.OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_.menu_selected(), kPartyMenuClose);
 }
 

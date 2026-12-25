@@ -112,18 +112,16 @@ void HexaStatActivatePanel::OpenDropdown() {
 
 HexaStatActivatePanel::Result HexaStatActivatePanel::OnDropdownEvent(
     const ftxui::Event& event) {
-  if (event == ftxui::Event::ArrowUp) {
-    dropdown_.Up();
-  } else if (event == ftxui::Event::ArrowDown) {
-    dropdown_.Down();
-  } else if (IsBack(event)) {
-    dropdown_open_ = false;
-  } else if (IsForward(event)) {
+  const MenuKey key = dropdown_.OnEvent(event);
+  if (key == MenuKey::kNone) {
+    return Result::kPending;
+  }
+  dropdown_open_ = false;
+  if (key == MenuKey::kChosen) {
     const HexaStat stat = StatAt(dropdown_.selected());
     if (HexaStatPickAllowed(stats_, draft_, SlotAt(row_), stat)) {
       SetPick(row_, stat);
     }
-    dropdown_open_ = false;
   }
   return Result::kPending;
 }
@@ -136,9 +134,8 @@ HexaStatActivatePanel::Result HexaStatActivatePanel::OnEvent(
   if (IsBack(event)) {
     return Result::kCancel;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    row_ = StepCursor(row_, event == ftxui::Event::ArrowUp ? -1 : 1,
-                      kButtonsRow + 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    row_ = StepCursor(row_, step, kButtonsRow + 1);
     return Result::kPending;
   }
   if (row_ == kButtonsRow &&

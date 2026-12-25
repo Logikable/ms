@@ -237,7 +237,7 @@ TEST_F(LinkSkillPanelTest, EachWindowRaisesItsOwnMenu) {
   panel_->OpenMenu();
   EXPECT_TRUE(panel_->menu_open());
   EXPECT_EQ(panel_->menu_choice(), LinkMenuChoice::kInspect);
-  panel_->MoveMenuCursor(1);
+  panel_->OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_->menu_choice(), LinkMenuChoice::kClose)
       << "the top window offers no second action";
   panel_->CloseMenu();
@@ -245,7 +245,7 @@ TEST_F(LinkSkillPanelTest, EachWindowRaisesItsOwnMenu) {
   panel_->NextZone(1);
   panel_->NextZone(1);
   panel_->OpenMenu();
-  panel_->MoveMenuCursor(1);
+  panel_->OnMenuEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(panel_->menu_choice(), LinkMenuChoice::kAdd);
   EXPECT_NE(Text().find("Add"), std::string::npos);
 }

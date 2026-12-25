@@ -360,7 +360,7 @@ TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->party_prompt_question().find("Wand"),
+  EXPECT_NE(leader->controller->view().party_prompt_question.find("Wand"),
             std::string::npos);
 
   // The confirmation starts on Cancel, so reaching Confirm takes a step.
@@ -374,10 +374,10 @@ TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
   // The removed player is told, wherever they are. The notice is a separate
   // message, so it may arrive a tick after the party update.
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return guest->controller->view().party_notice_prompt.open();
   }));
-  EXPECT_FALSE(guest->controller->party_notice().empty());
-  EXPECT_FALSE(guest->controller->party_notice_is_refusal());
+  EXPECT_FALSE(guest->controller->view().party_notice.empty());
+  EXPECT_FALSE(guest->controller->view().party_notice_is_refusal);
 }
 
 TEST_F(PartyControllerTest, CancellingAKickLeavesThePartyAlone) {
@@ -414,7 +414,7 @@ TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->party_prompt_question().find("leader"),
+  EXPECT_NE(leader->controller->view().party_prompt_question.find("leader"),
             std::string::npos);
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
@@ -428,7 +428,7 @@ TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
     return !leader->panels->party_select.is_leader();
   }));
   EXPECT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return guest->controller->view().party_notice_prompt.open();
   }));
 }
 
@@ -508,14 +508,14 @@ TEST_F(PartyControllerTest, ANoticeTakesKeysWhereverThePlayerIs) {
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&]() {
-    return guest->controller->party_notice_prompt().open();
+    return guest->controller->view().party_notice_prompt.open();
   }));
 
   // Any key goes to the notice and nowhere else.
   guest->controller->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_TRUE(guest->controller->party_notice_prompt().open());
+  EXPECT_TRUE(guest->controller->view().party_notice_prompt.open());
   guest->controller->OnEvent(ftxui::Event::Return);
-  EXPECT_FALSE(guest->controller->party_notice_prompt().open());
+  EXPECT_FALSE(guest->controller->view().party_notice_prompt.open());
   EXPECT_EQ(guest->controller->screen(), kMain);
 }
 
@@ -613,7 +613,7 @@ TEST_F(PartyControllerTest, APlayerReadsSomebodysAchievements) {
   ASSERT_TRUE(WaitFor({reader.get(), read.get()}, [&]() {
     return reader->controller->screen() == kPlayerAchievements;
   }));
-  const PlayerInfo& player = reader->controller->achievements_player();
+  const PlayerInfo& player = reader->controller->view().achievements_player;
   EXPECT_EQ(player.name(), "Wand");
   ASSERT_EQ(player.achievements_size(), 1);
   EXPECT_EQ(player.achievements(0).achievement(), ACHIEVEMENT_STARS_17);
@@ -640,7 +640,7 @@ TEST_F(PartyControllerTest, TradeAsksTheOtherPlayer) {
     return !asker->session.Snapshot().trade.id().empty();
   }));
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
-    return asked->controller->notification().visible();
+    return asked->controller->view().notification.visible();
   }));
 }
 
@@ -696,7 +696,7 @@ TEST_F(PartyControllerTest, BothPlayersLandOnTheTradeScreen) {
   EXPECT_TRUE(WaitFor({asker.get(), asked.get()}, [&]() {
     return asked->controller->screen() == kPlayerList;
   }));
-  EXPECT_TRUE(asked->controller->party_notice_prompt().open());
+  EXPECT_TRUE(asked->controller->view().party_notice_prompt.open());
   // The screen stays closed: a state update still in flight doesn't reopen it.
   EXPECT_EQ(asker->controller->screen(), kPlayerList);
 }
@@ -776,8 +776,8 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_equip(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_equip()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_equip, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip->name(),
             IronSword().name());
   InspectPanel::ComparisonSlots slots = asker->controller->comparison_slots();
   ASSERT_EQ(slots.worn.size(), 1u);
@@ -819,10 +819,10 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_stack(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_stack()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_stack, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_stack->name(),
             TestStack().name());
-  EXPECT_EQ(asker->controller->trade_inspect_equip(), nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip, nullptr);
   asker->controller->OnEvent(ftxui::Event::Escape);
 
   // And their sword, rebuilt from the snapshot.
@@ -831,8 +831,8 @@ TEST_F(PartyControllerTest, AStackGoesUpAndEveryRowInspects) {
   asker->controller->OnEvent(ftxui::Event::Return);
   asker->controller->OnEvent(ftxui::Event::Return);  // Inspect
   ASSERT_EQ(asker->controller->screen(), kTradeInspect);
-  ASSERT_NE(asker->controller->trade_inspect_equip(), nullptr);
-  EXPECT_EQ(asker->controller->trade_inspect_equip()->name(),
+  ASSERT_NE(asker->controller->view().trade_inspect_equip, nullptr);
+  EXPECT_EQ(asker->controller->view().trade_inspect_equip->name(),
             IronSword().name());
   asker->controller->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(asker->controller->screen(), kTrade);
@@ -902,10 +902,10 @@ TEST_F(PartyControllerTest, AFullBagCannotAccept) {
   }));
 
   PressAccept(*asker);
-  ASSERT_TRUE(asker->controller->party_notice_prompt().open());
+  ASSERT_TRUE(asker->controller->view().party_notice_prompt.open());
   // Checks for one word, because the notice wraps and a phrase could be split
   // across lines.
-  EXPECT_NE(asker->controller->party_notice().find("inventory"),
+  EXPECT_NE(asker->controller->view().party_notice.find("inventory"),
             std::string::npos);
   EXPECT_FALSE(asker->session.Snapshot().trade.mine_accepted());
 
@@ -1001,9 +1001,9 @@ TEST_F(PartyControllerTest, BothConfirmAndTheItemsCross) {
     return asker->controller->screen() == kPlayerList &&
            asked->controller->screen() == kPlayerList;
   }));
-  EXPECT_FALSE(asker->controller->party_notice_prompt().open());
-  EXPECT_FALSE(asked->controller->party_notice_prompt().open());
-  EXPECT_TRUE(asker->controller->notification().visible());
+  EXPECT_FALSE(asker->controller->view().party_notice_prompt.open());
+  EXPECT_FALSE(asked->controller->view().party_notice_prompt.open());
+  EXPECT_TRUE(asker->controller->view().notification.visible());
 
   EXPECT_EQ(asker->state->character.meso(), my_meso - 5000);
   EXPECT_EQ(asked->state->character.meso(), their_meso + 5000);
@@ -1027,11 +1027,11 @@ TEST_F(PartyControllerTest, TradingABusyPlayerIsRefused) {
   AskToTrade(*latecomer, "Wand");
 
   ASSERT_TRUE(WaitFor({asker.get(), asked.get(), latecomer.get()}, [&]() {
-    return latecomer->controller->party_notice_prompt().open();
+    return latecomer->controller->view().party_notice_prompt.open();
   }));
-  EXPECT_NE(latecomer->controller->party_notice().find("busy"),
+  EXPECT_NE(latecomer->controller->view().party_notice.find("busy"),
             std::string::npos);
-  EXPECT_TRUE(latecomer->controller->party_notice_is_refusal());
+  EXPECT_TRUE(latecomer->controller->view().party_notice_is_refusal);
 }
 
 // Nothing is left to show once they leave, so the screen closes rather than
@@ -1125,7 +1125,7 @@ TEST_F(PartyControllerTest, AMemberInspectsAnother) {
   guest->controller->OnEvent(ftxui::Event::ArrowDown);  // -> the first stat
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kHyperStatInspect);
-  EXPECT_EQ(guest->controller->hyper_inspect_field(), HYPER_STAT_FIELD_STR);
+  EXPECT_EQ(guest->controller->view().hyper_field, HYPER_STAT_FIELD_STR);
   EXPECT_EQ(guest->controller->hyper_inspect_level(), 2)
       << "the leader's Boss allocation, not the Farm one or the reader's";
   guest->controller->OnEvent(ftxui::Event::Escape);
@@ -1184,7 +1184,7 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   }
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kStatInspect);
-  EXPECT_EQ(guest->controller->stat_inspect_stat(), InspectStat::kLuk);
+  EXPECT_EQ(guest->controller->view().stat_inspect, InspectStat::kLuk);
   EXPECT_EQ(guest->controller->stat_inspect_breakdown().total,
             StatBreakdownFor(guest->panels->player_inspect.character(),
                              guest->state->skills, InspectStat::kLuk)
@@ -1224,7 +1224,7 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   guest->controller->OnEvent(ftxui::Event::ArrowDown);  // -> the first skill
   guest->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(guest->controller->screen(), kSkillInspect);
-  EXPECT_EQ(guest->controller->skill_inspect_skill().name(), "Power Strike");
+  EXPECT_EQ(guest->controller->view().skill_inspect.name(), "Power Strike");
   EXPECT_EQ(guest->controller->skill_inspect_level(), 3);
   EXPECT_EQ(guest->state->character.skill_level(strike), 0)
       << "the reader has never learned it, so 3 is the member's";
@@ -1298,17 +1298,18 @@ TEST_F(PartyControllerTest, AMemberCannotTakeAFightOfTheirOwn) {
   guest->controller->OnEvent(ftxui::Event::Return);
 
   ASSERT_EQ(guest->controller->screen(), kBossNotice);
-  ASSERT_EQ(guest->controller->notice_lines().size(), 1u);
-  EXPECT_EQ(guest->controller->notice_lines()[0], "You are not the leader.");
-  EXPECT_TRUE(guest->controller->notice_is_refusal());
+  ASSERT_EQ(guest->controller->view().notice_lines.size(), 1u);
+  EXPECT_EQ(guest->controller->view().notice_lines[0],
+            "You are not the leader.");
+  EXPECT_TRUE(guest->controller->view().notice_is_refusal);
 
   // The leader may be refused for other reasons (these characters have no
   // weapon), but never because of whose party it is.
   leader->controller->OnEvent(ftxui::Event::Escape);
   leader->controller->OpenDailiesEntry(DailiesEntry::kBoss);
   leader->controller->OnEvent(ftxui::Event::Return);
-  ASSERT_EQ(leader->controller->notice_lines().size(), 1u);
-  EXPECT_EQ(leader->controller->notice_lines()[0],
+  ASSERT_EQ(leader->controller->view().notice_lines.size(), 1u);
+  EXPECT_EQ(leader->controller->view().notice_lines[0],
             "You have no weapon equipped!");
 }
 
@@ -1416,12 +1417,12 @@ TEST_F(PartyControllerTest, LosingTheServerClosesThePartyScreen) {
 
   server_.Stop();
   ASSERT_TRUE(WaitFor({client.get()}, [&]() {
-    return client->controller->party_notice_prompt().open();
+    return client->controller->view().party_notice_prompt.open();
   }));
 
   // Moved off the screen, so closing the notice lands somewhere real.
   EXPECT_EQ(client->controller->screen(), kMain);
-  EXPECT_TRUE(client->controller->party_notice_is_refusal());
+  EXPECT_TRUE(client->controller->view().party_notice_is_refusal);
 }
 
 TEST_F(PartyControllerTest, TheEntrySaysSoWhenThereIsNoConnection) {
@@ -1430,9 +1431,9 @@ TEST_F(PartyControllerTest, TheEntrySaysSoWhenThereIsNoConnection) {
   OpenMultiplayer(client, MultiplayerEntry::kParty);
 
   EXPECT_EQ(client.controller->screen(), kMain);
-  EXPECT_TRUE(client.controller->party_notice_prompt().open());
-  EXPECT_TRUE(client.controller->party_notice_is_refusal());
-  EXPECT_FALSE(client.controller->party_notice().empty());
+  EXPECT_TRUE(client.controller->view().party_notice_prompt.open());
+  EXPECT_TRUE(client.controller->view().party_notice_is_refusal);
+  EXPECT_FALSE(client.controller->view().party_notice.empty());
 }
 
 TEST_F(PartyControllerTest, AnotherBuildsServerSaysWhy) {
@@ -1446,7 +1447,7 @@ TEST_F(PartyControllerTest, AnotherBuildsServerSaysWhy) {
 
   OpenMultiplayer(player, MultiplayerEntry::kParty);
   EXPECT_NE(player.controller->screen(), kPartySelect);
-  EXPECT_FALSE(player.controller->party_notice().empty());
+  EXPECT_FALSE(player.controller->view().party_notice.empty());
 }
 
 }  // namespace

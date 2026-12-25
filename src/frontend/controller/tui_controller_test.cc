@@ -427,7 +427,7 @@ class TuiControllerTest : public testing::Test {
 
   // The buff menu's entries, read the same way.
   std::string RenderBuffMenu() {
-    ftxui::Element menu = controller_->buff_menu().Render(0, 0);
+    ftxui::Element menu = controller_->view().buff_menu.Render(0, 0);
     ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(menu));
     ftxui::Render(screen, menu);
     return ScreenText(screen);
@@ -703,10 +703,10 @@ Skill RighteouslyIndignant() {
 TEST_F(TuiControllerTest, EnterOnASkillOpensItsMenuOnInspect) {
   controller_->OpenSkillMenu(SlashBlast());
   EXPECT_EQ(controller_->screen(), kSkillMenu);
-  EXPECT_EQ(controller_->skill_menu_skill().name(), "Slash Blast");
+  EXPECT_EQ(controller_->view().skill_menu_skill.name(), "Slash Blast");
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kSkillInspect);
-  EXPECT_EQ(controller_->skill_inspect_skill().name(), "Slash Blast");
+  EXPECT_EQ(controller_->view().skill_inspect.name(), "Slash Blast");
 }
 
 // An ordinary skill has nothing to toggle, so Down from Inspect goes to Close
@@ -714,7 +714,7 @@ TEST_F(TuiControllerTest, EnterOnASkillOpensItsMenuOnInspect) {
 TEST_F(TuiControllerTest, AnOrdinarySkillIsOfferedNoSwitch) {
   controller_->OpenSkillMenu(SlashBlast());
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(controller_->skill_menu().selected(), kSkillMenuClose);
+  EXPECT_EQ(controller_->view().skill_menu.selected(), kSkillMenuClose);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
 }
@@ -724,7 +724,7 @@ TEST_F(TuiControllerTest, TheSwitchThrowsAndTheMenuCloses) {
   ASSERT_TRUE(state_->character.LearnSkill(toggle, 1));
   controller_->OpenSkillMenu(toggle);
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  ASSERT_EQ(controller_->skill_menu().selected(), kSkillMenuToggle);
+  ASSERT_EQ(controller_->view().skill_menu.selected(), kSkillMenuToggle);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_TRUE(state_->character.SkillToggledOn("Righteously Indignant"));
@@ -741,7 +741,7 @@ TEST_F(TuiControllerTest, TheSwitchThrowsAndTheMenuCloses) {
 TEST_F(TuiControllerTest, AnUnboughtToggleCannotBeSwitchedOn) {
   controller_->OpenSkillMenu(RighteouslyIndignant());
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_EQ(controller_->skill_menu().selected(), kSkillMenuClose);
+  EXPECT_EQ(controller_->view().skill_menu.selected(), kSkillMenuClose);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_FALSE(state_->character.SkillToggledOn("Righteously Indignant"));
@@ -874,7 +874,7 @@ class HexaStatMenuTest : public TuiControllerTest {
   }
 
   std::string RenderHexaMenu() {
-    ftxui::Element menu = controller_->hexa_menu().Render(0, 0);
+    ftxui::Element menu = controller_->view().hexa_menu.Render(0, 0);
     ftxui::Screen screen = ftxui::Screen::Create(ftxui::Dimension::Fit(menu));
     ftxui::Render(screen, menu);
     return ScreenText(screen);
@@ -921,7 +921,7 @@ TEST_F(HexaStatMenuTest, ActivateIsGreyWithoutThePrice) {
   state_->character.AddSolErdaEnergy(6'000);
   state_->character.AddSolErdaFragments(9);
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
   Press(ftxui::Event::ArrowUp);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -953,7 +953,7 @@ TEST_F(HexaStatMenuTest, AnOpenNodeOffersInspectThenEnhance) {
   EXPECT_LT(menu.find("Inspect"), menu.find("Enhance"));
   EXPECT_LT(menu.find("Enhance"), menu.find("Change Stats"));
   EXPECT_LT(menu.find("Change Stats"), menu.find("Reset"));
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuInspect);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuInspect);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kHexaStatInspect);
   Press(ftxui::Event::Return);
@@ -1001,7 +1001,7 @@ TEST_F(HexaStatMenuTest, EnhanceIsGreyWithoutThePrice) {
       HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown);
-  EXPECT_NE(controller_->hexa_menu().selected(), kHexaStatMenuAction);
+  EXPECT_NE(controller_->view().hexa_menu.selected(), kHexaStatMenuAction);
 }
 
 // Reset is grey below ten levels; past them it asks, on Cancel, and clears
@@ -1013,7 +1013,7 @@ TEST_F(HexaStatMenuTest, ResetWaitsForTenLevelsAndAsks) {
       HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown, 2);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
 
   HexaStats stats = state_->character.hexa_stats();
   stats.mutable_nodes(0)->set_primary_level(4);
@@ -1022,7 +1022,7 @@ TEST_F(HexaStatMenuTest, ResetWaitsForTenLevelsAndAsks) {
   ASSERT_TRUE(state_->character.SetHexaStats(stats));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown, 2);
-  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuReset);
+  ASSERT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuReset);
   Press(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kHexaStatResetConfirm);
   Press(ftxui::Event::Return);  // [Cancel], where it starts
@@ -1046,7 +1046,7 @@ TEST_F(HexaStatMenuTest, ChangeStatsKeepsTheLevels) {
   ASSERT_TRUE(state_->character.SetHexaStats(stats));
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/false);
   Press(ftxui::Event::ArrowDown);  // past Enhance, grey with no Fragments
-  ASSERT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuChange);
+  ASSERT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuChange);
   Press(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kHexaStatActivate);
   ASSERT_TRUE(panels_->hexa_activate.changing());
@@ -1073,7 +1073,7 @@ TEST_F(HexaStatMenuTest, AMembersNodeOffersInspect) {
   controller_->OpenHexaStatMenu(0, /*from_inspect=*/true);
   EXPECT_NE(RenderHexaMenu().find("Inspect"), std::string::npos);
   EXPECT_EQ(RenderHexaMenu().find("Activate"), std::string::npos);
-  EXPECT_EQ(controller_->hexa_menu().selected(), kHexaStatMenuClose);
+  EXPECT_EQ(controller_->view().hexa_menu.selected(), kHexaStatMenuClose);
   Press(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kPlayerInspect);
 }
@@ -1103,7 +1103,7 @@ TEST_F(TuiControllerTest, TheBuffMenuOpensOnInspectAndReadsTheCard) {
   LevelTo(kConsumableUnlockLevel);
   controller_->OpenBuffMenu(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
   EXPECT_EQ(controller_->screen(), kBuffMenu);
-  EXPECT_EQ(controller_->buff_type(),
+  EXPECT_EQ(controller_->view().buff_type,
             CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Enable -> Inspect
   controller_->OnEvent(ftxui::Event::Return);
@@ -1182,7 +1182,7 @@ TEST_F(TuiControllerTest, CloseAndEscapeBothLeaveTheBuffMenu) {
 TEST_F(TuiControllerTest, OpenJobMenuFloatsTheMenuAndNotTheConfirmation) {
   controller_->OpenJobMenu(JOB_ROGUE);
   EXPECT_EQ(controller_->screen(), kJobMenu);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
 }
 
 // --- the preset menu ---
@@ -1206,12 +1206,12 @@ TEST_F(TuiControllerTest, TheMenuPutsAPresetInUse) {
 TEST_F(TuiControllerTest, UseIsDimmedWhereItWouldDoNothing) {
   LevelTo(kHyperStatUnlockLevel);
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kFirst);
-  EXPECT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  EXPECT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
 
   state_->account.SetAutoswapPresets(true);
   state_->MirrorAccount();
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kThird);
-  EXPECT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  EXPECT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
 }
 
 TEST_F(TuiControllerTest, MoveSwapsThePresetsAndWhatIsInUseWithThem) {
@@ -1222,11 +1222,11 @@ TEST_F(TuiControllerTest, MoveSwapsThePresetsAndWhatIsInUseWithThem) {
 
   controller_->OpenPresetMenu(PresetKind::kHyperStats, StatPreset::kFirst);
   // Use is dimmed on the preset already in use, so the menu opens on Move.
-  ASSERT_EQ(controller_->preset_menu().selected(), kPresetMenuMove);
+  ASSERT_EQ(controller_->view().preset_menu.selected(), kPresetMenuMove);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kPresetMove);
   // It starts on the preset the menu named, so a swap needs a step first.
-  EXPECT_EQ(controller_->preset_move_row(), 0);
+  EXPECT_EQ(controller_->view().preset_move_row, 0);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
@@ -1255,7 +1255,7 @@ TEST_F(TuiControllerTest, CancelAndEscapeBothLeaveTheMoveAlone) {
   for (int i = 0; i < kNumStatPresets; ++i) {
     controller_->OnEvent(ftxui::Event::ArrowDown);
   }
-  EXPECT_EQ(controller_->preset_move_row(), kNumStatPresets);
+  EXPECT_EQ(controller_->view().preset_move_row, kNumStatPresets);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
   EXPECT_EQ(state_->character.hyper_stat_level(HYPER_STAT_FIELD_STR,
@@ -1282,7 +1282,7 @@ TEST_F(TuiControllerTest, TheJobMenusSecondEntryTakesTheAdvancement) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Advance
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kJobAdvance);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
   // It is still the same confirmation, still starting on Cancel.
   EXPECT_EQ(state_->character.proto().job(), JOB_SWORDMAN);
 }
@@ -1317,7 +1317,7 @@ TEST_F(TuiControllerTest, TheJobInspectScreenReadsAndGoesBackToTheMenu) {
 TEST_F(TuiControllerTest, OpenJobAdvanceFloatsTheConfirmation) {
   controller_->OpenJobAdvance(JOB_ROGUE);
   EXPECT_EQ(controller_->screen(), kJobAdvance);
-  EXPECT_EQ(controller_->job_advance_job(), JOB_ROGUE);
+  EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
 }
 
 // The prompt starts on Cancel, so a stray Enter backs out rather than picking a
@@ -1659,17 +1659,17 @@ TEST_F(TuiControllerTest, AnInspectScreenOpensOnItsLeftHalf) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
-  panels_->inspect.SetItem(controller_->scroll_item());
+  panels_->inspect.SetItem(controller_->upgrade_item());
   panels_->inspect.SetMaxRows(4);
   panels_->inspect.RenderItemOnly();
   controller_->OnEvent(ftxui::Event::Tab);
-  ASSERT_TRUE(controller_->right_card_focused());
+  ASSERT_TRUE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Escape);     // back to the item menu
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kInspect);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // The scroll list keeps the arrows until Tab moves them to the card, and Tab
@@ -1683,20 +1683,20 @@ TEST_F(TuiControllerTest, TabOnTheScrollScreenMovesToTheCard) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kScrollSelect);
-  ASSERT_FALSE(controller_->right_card_focused());
+  ASSERT_FALSE(controller_->view().right_card_focused);
 
   // Short enough that the card has something to scroll, and drawn once so it
   // knows its size. Tui does this every frame; nothing renders in a controller
   // test.
-  panels_->inspect.SetItem(controller_->scroll_item());
+  panels_->inspect.SetItem(controller_->upgrade_item());
   panels_->inspect.SetMaxRows(4);
   panels_->inspect.RenderItemOnly();
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   EXPECT_EQ(controller_->screen(), kScrollSelect);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // A card that fits is still a Tab stop, and Shift+Tab cycles the same two in
@@ -1709,14 +1709,14 @@ TEST_F(TuiControllerTest, ShiftTabOnTheScrollScreenCyclesThroughACardThatFits) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
-  panels_->inspect.SetItem(controller_->scroll_item());
+  panels_->inspect.SetItem(controller_->upgrade_item());
   panels_->inspect.SetMaxRows(40);
   panels_->inspect.RenderItemOnly();
 
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::TabReverse);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 }
 
 // --- Unequip ---
@@ -1774,11 +1774,11 @@ TEST_F(TuiControllerTest, ScrollingTheWornSwordShowsTheResult) {
                 .scroll_stats()
                 .attack(),
             5);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Test Scroll");
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Test Scroll");
   // sword_ has 3 upgrade slots and the two built in; one was used.
-  EXPECT_EQ(controller_->scroll_result().slots_remaining, 4);
+  EXPECT_EQ(controller_->view().scroll_result.slots_remaining, 4);
 }
 
 TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
@@ -1791,7 +1791,7 @@ TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
   controller_->OnEvent(ftxui::Event::Return);  // pick Scroll, which has no slot
 
   EXPECT_EQ(controller_->screen(), kScrollResult);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollNoSlots);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollNoSlots);
 }
 
 // Not refused as slotless: it is the one scroll for an item with none left.
@@ -1814,8 +1814,8 @@ TEST_F(TuiControllerTest, AnInnocenceScrollUndoesEveryScrollAndKeepsTheStars) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  ASSERT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Innocence");
+  ASSERT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Innocence");
   const Equip& after =
       state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->equip_state();
   EXPECT_EQ(after.remaining_upgrade_slots(), 3);
@@ -1900,7 +1900,7 @@ TEST_F(TuiControllerTest, ScrollingAPetSpendsOneOfItsScrolls) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
   EXPECT_EQ(state_->character.CountItem("Pet Scroll"), 1);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 100);
   const EquipStats& gained = state_->character.equipped()
@@ -1931,7 +1931,7 @@ TEST_F(TuiControllerTest, TheLastHeldScrollLeavesTheList) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  ASSERT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
+  ASSERT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
   EXPECT_EQ(state_->character.CountItem("Magical"), 0);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kScrollSelect);
@@ -2006,7 +2006,7 @@ TEST_F(TuiControllerTest, AFailedScrollStillCosts) {
   controller_->OpenEquipMenu();
   ScrollTheFirstRow();
 
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollFail);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollFail);
   EXPECT_EQ(state_->character.CountItem(kSpellTraceName), 95);
 }
 
@@ -2068,9 +2068,9 @@ TEST_F(TuiControllerTest, BagScrollAppliesScrollToInventory) {
   const EquipInstance* item = state_->character.inventory().equip_instance(0);
   ASSERT_NE(item, nullptr);
   EXPECT_EQ(item->equip_state().scroll_stats().attack(), 5);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollSuccess);
-  EXPECT_EQ(controller_->scroll_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->scroll_result().scroll_name, "Test Scroll");
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollSuccess);
+  EXPECT_EQ(controller_->view().scroll_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().scroll_result.scroll_name, "Test Scroll");
 }
 
 TEST_F(TuiControllerTest, BagScrollWithNoSlotsShowsThatOutcome) {
@@ -2082,7 +2082,7 @@ TEST_F(TuiControllerTest, BagScrollWithNoSlotsShowsThatOutcome) {
   controller_->OnEvent(ftxui::Event::Return);  // pick Scroll, which has no slot
 
   EXPECT_EQ(controller_->screen(), kScrollResult);
-  EXPECT_EQ(controller_->scroll_result().outcome, kScrollNoSlots);
+  EXPECT_EQ(controller_->view().scroll_result.outcome, kScrollNoSlots);
 }
 
 // --- Hammer via equip panel ---
@@ -2118,7 +2118,7 @@ TEST_F(TuiControllerTest, AHammerFromTheMenuWinsTheFirstStage) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   ASSERT_EQ(controller_->screen(), kHammerResult);
-  EXPECT_EQ(controller_->hammer_result().outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(controller_->view().hammer_result.outcome, RollOutcome::kSucceeded);
   EXPECT_EQ(state_->character.CountItem(hammer), 0);
   EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_BELT)
                 ->equip_state()
@@ -2163,8 +2163,8 @@ TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   ASSERT_EQ(controller_->screen(), kPolishResult);
-  EXPECT_EQ(controller_->polish_result().outcome, RollOutcome::kSucceeded);
-  EXPECT_EQ(controller_->polish_result().level_before, 4);
+  EXPECT_EQ(controller_->view().polish_result.outcome, RollOutcome::kSucceeded);
+  EXPECT_EQ(controller_->view().polish_result.level_before, 4);
   EXPECT_EQ(state_->character.WornAt(StatPreset::kFirst, EQUIP_SLOT_CONT_RING)
                 ->name(),
             "Continuous Ring Lv. 5");
@@ -2220,8 +2220,8 @@ TEST_F(TuiControllerTest, ConfirmingAStarForceOpensTheResultNamingTheEquip) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   EXPECT_EQ(controller_->screen(), kStarForceResult);
-  EXPECT_EQ(controller_->star_force_result().equip_name, "Sword");
-  EXPECT_EQ(controller_->star_force_result().stars_before, 0);
+  EXPECT_EQ(controller_->view().star_force_result.equip_name, "Sword");
+  EXPECT_EQ(controller_->view().star_force_result.stars_before, 0);
 }
 
 TEST_F(TuiControllerTest, EnterOnASuccessReturnsToStarForce) {
@@ -2241,7 +2241,7 @@ TEST_F(TuiControllerTest, EnterOnASuccessReturnsToStarForce) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   // If the item wasn't destroyed, dismissing the result returns to kStarForce.
-  if (controller_->star_force_result().outcome != kStarForceDestroy) {
+  if (controller_->view().star_force_result.outcome != kStarForceDestroy) {
     controller_->OnEvent(ftxui::Event::Return);
     EXPECT_EQ(controller_->screen(), kStarForce);
   }
@@ -2260,12 +2260,12 @@ TEST_F(TuiControllerTest, TabOnStarForceMovesBetweenTheCards) {
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);  // enter kStarForce
   ASSERT_EQ(controller_->screen(), kStarForce);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused()) << "and back round";
+  EXPECT_FALSE(controller_->view().right_card_focused) << "and back round";
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::ArrowUp);
   EXPECT_EQ(controller_->screen(), kStarForce)
@@ -2285,7 +2285,7 @@ TEST_F(TuiControllerTest, CubingActionGoesToTheCubingScreen) {
   controller_->OnEvent(ftxui::Event::Return);
 
   EXPECT_EQ(controller_->screen(), kCubing);
-  EXPECT_EQ(controller_->cube_item(),
+  EXPECT_EQ(controller_->upgrade_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -2694,7 +2694,7 @@ TEST_F(TuiControllerTest, BagStarForceAttemptGoesToStarForceResult) {
   controller_->OnEvent(ftxui::Event::Return);  // confirm
 
   EXPECT_EQ(controller_->screen(), kStarForceResult);
-  EXPECT_EQ(controller_->star_force_result().equip_name, "Sword");
+  EXPECT_EQ(controller_->view().star_force_result.equip_name, "Sword");
 }
 
 // --- inspect_item accessor ---
@@ -2735,7 +2735,7 @@ TEST_F(TuiControllerTest, EquipScrollResolvesTheWornItem) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Scroll
   controller_->OnEvent(ftxui::Event::Return);
 
-  EXPECT_EQ(controller_->scroll_item(),
+  EXPECT_EQ(controller_->upgrade_item(),
             state_->character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON));
 }
 
@@ -2796,11 +2796,11 @@ TEST_F(TuiControllerTest, RecoveringATraceEndsOnAResultThatCloses) {
   controller_->OnEvent(ftxui::Event::Return);  // open the confirm bar
   controller_->OnEvent(ftxui::Event::Return);  // confirm
   ASSERT_EQ(controller_->screen(), kTraceRecoverResult);
-  EXPECT_TRUE(controller_->notice_prompt().open());
+  EXPECT_TRUE(controller_->view().notice_prompt.open());
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
-  EXPECT_FALSE(controller_->notice_prompt().open());
+  EXPECT_FALSE(controller_->view().notice_prompt.open());
 }
 
 // Two cards and a tab row: Tab picks which card the arrows scroll, and the tabs
@@ -2819,12 +2819,12 @@ TEST_F(TuiControllerTest, TabOnTheRecoverScreenMovesBetweenTheCards) {
   }
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kTraceRecover);
-  EXPECT_FALSE(controller_->right_card_focused());
+  EXPECT_FALSE(controller_->view().right_card_focused);
 
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_TRUE(controller_->right_card_focused());
+  EXPECT_TRUE(controller_->view().right_card_focused);
   controller_->OnEvent(ftxui::Event::Tab);
-  EXPECT_FALSE(controller_->right_card_focused()) << "and back round";
+  EXPECT_FALSE(controller_->view().right_card_focused) << "and back round";
   EXPECT_EQ(controller_->screen(), kTraceRecover) << "Tab does not leave";
 }
 
@@ -3216,7 +3216,7 @@ TEST_F(TuiControllerTest, ARingBoxNamesTheRingItGave) {
   controller_->OnEvent(ftxui::Event::Return);  // [Confirm]
   ASSERT_EQ(controller_->screen(), kBoxResult);
   EXPECT_EQ(
-      controller_->notice_lines(),
+      controller_->view().notice_lines,
       (std::vector<std::string>{"You received a", "Ring of Restraint Lv. 4."}));
   EXPECT_EQ(state_->character.CountItem(box), 0);
   controller_->OnEvent(ftxui::Event::Return);
@@ -3617,7 +3617,7 @@ OfflineReport PaidReport() {
 TEST_F(TuiControllerTest, TheOfflineCardStandsOverTheMainViewUntilDismissed) {
   controller_->OpenOfflineReport(PaidReport());
   ASSERT_EQ(controller_->screen(), kOffline);
-  EXPECT_EQ(controller_->offline_report().kills, 100);
+  EXPECT_EQ(controller_->view().offline_report.kills, 100);
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -3629,10 +3629,10 @@ TEST_F(TuiControllerTest, TheOfflineCardStandsOverTheMainViewUntilDismissed) {
 // opening the quit prompt, and only asks about quitting once it is closed.
 TEST_F(TuiControllerTest, EscapeClosesTheExpandedPanelBeforeTheGame) {
   controller_->ToggleExpanded(kInventoryPanel);
-  ASSERT_EQ(controller_->expanded_panel(), kInventoryPanel);
+  ASSERT_EQ(controller_->view().expanded_panel, kInventoryPanel);
 
   controller_->OnEvent(ftxui::Event::Escape);
-  EXPECT_EQ(controller_->expanded_panel(), kNoPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kNoPanel);
   EXPECT_EQ(controller_->screen(), kMain);
 
   controller_->OnEvent(ftxui::Event::Escape);
@@ -3644,10 +3644,10 @@ TEST_F(TuiControllerTest, EscapeClosesTheExpandedPanelBeforeTheGame) {
 TEST_F(TuiControllerTest, OnlyOnePanelIsExpandedAtATime) {
   controller_->ToggleExpanded(kInventoryPanel);
   controller_->ToggleExpanded(kEquipPanel);
-  EXPECT_EQ(controller_->expanded_panel(), kEquipPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kEquipPanel);
 
   controller_->ToggleExpanded(kEquipPanel);
-  EXPECT_EQ(controller_->expanded_panel(), kNoPanel);
+  EXPECT_EQ(controller_->view().expanded_panel, kNoPanel);
 }
 
 // Nowhere to move to: the other panels aren't drawn behind it.
@@ -3827,7 +3827,7 @@ TEST_F(TuiControllerTest, SetOfflineAsksThenMovesTheCheck) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Play -> Set Offline
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kCharacterOffline);
-  EXPECT_EQ(controller_->character_offline_question(),
+  EXPECT_EQ(controller_->view().character_offline_question,
             (std::vector<std::string>{"Earn offline progress on Second?",
                                       "First will stop earning it."}));
 
@@ -3997,14 +3997,14 @@ TEST_F(TuiControllerTest, AchievementsOpensFromCharactersAndClosesToTheBox) {
 
 TEST_F(TuiControllerTest, AnEarnedAchievementRaisesTheNotice) {
   controller_->NoticeAchievements({});
-  EXPECT_FALSE(controller_->notification().visible());
+  EXPECT_FALSE(controller_->view().notification.visible());
   controller_->NoticeAchievements({ACHIEVEMENT_STARS_22});
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 TEST_F(TuiControllerTest, AnUpdateRaisesTheNotice) {
   controller_->NoticeUpdate();
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 // --- Tab out of a dropdown ---
@@ -4371,9 +4371,11 @@ TEST_F(TuiControllerTest, AClaimedDaySaysSo) {
       static_cast<int64_t>(std::time(nullptr)));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
   EXPECT_EQ(controller_->screen(), kDailiesNotice);
-  EXPECT_FALSE(controller_->notice_is_refusal()) << "the clock, not the player";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()), "Already claimed today.");
-  EXPECT_EQ(controller_->notice_button(), "Close");
+  EXPECT_FALSE(controller_->view().notice_is_refusal)
+      << "the clock, not the player";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
+            "Already claimed today.");
+  EXPECT_EQ(controller_->view().notice_button, "Close");
 
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -4392,7 +4394,7 @@ TEST_F(TuiControllerTest, AFullBagRefusesTheWholeClaim) {
   ASSERT_EQ(controller_->screen(), kDailies);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kDailiesNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal());
+  EXPECT_TRUE(controller_->view().notice_is_refusal);
   EXPECT_EQ(state_->character.DailiesClaimedAt(), 0);
 }
 
@@ -4441,7 +4443,7 @@ TEST_F(TuiControllerTest, EnterOnAFightAsksBeforeTakingIt) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossConfirm);
-  EXPECT_EQ(controller_->boss_prompt_title(), "Normal Zakum");
+  EXPECT_EQ(controller_->view().boss_prompt_title, "Normal Zakum");
 
   // The prompt starts on Confirm, and Escape backs out to the list.
   controller_->OnEvent(ftxui::Event::Escape);
@@ -4458,20 +4460,21 @@ TEST_F(TuiControllerTest, AClearedFightSaysWhenItComesBack) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_FALSE(controller_->notice_is_refusal()) << "the reset, not the player";
+  EXPECT_FALSE(controller_->view().notice_is_refusal)
+      << "the reset, not the player";
   // Split into even lines rather than at the name: a short name over a long
   // remainder looks like two unrelated rows.
   EXPECT_EQ(
-      controller_->notice_lines(),
+      controller_->view().notice_lines,
       (std::vector<std::string>{"Zakum has already", "been killed today."}));
-  EXPECT_TRUE(controller_->notice_prompt().open());
+  EXPECT_TRUE(controller_->view().notice_prompt.open());
 
   // The notice stays until it is dismissed.
   controller_->OnEvent(ftxui::Event::ArrowDown);
   EXPECT_EQ(controller_->screen(), kBossNotice);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossSelect);
-  EXPECT_FALSE(controller_->notice_prompt().open());
+  EXPECT_FALSE(controller_->view().notice_prompt.open());
 }
 
 // The difficulties next to the cleared one are locked too, and the notice names
@@ -4488,7 +4491,7 @@ TEST_F(TuiControllerTest, AClearOfOneDifficultyClosesTheOthers) {
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Zakum has already been killed today.");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4501,8 +4504,8 @@ TEST_F(TuiControllerTest, ALockedFightNamesTheLevelItOpensAt) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Normal Zakum unlocks at level 130.");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4520,8 +4523,8 @@ TEST_F(TuiControllerTest, AComingSoonFightSaysSoAndStartsNothing) {
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  EXPECT_EQ(NoticeText(controller_->notice_lines()),
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  EXPECT_EQ(NoticeText(controller_->view().notice_lines),
             "Chaos Zakum is coming soon!");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 }
@@ -4531,9 +4534,10 @@ TEST_F(TuiControllerTest, AFightRefusesACharacterWithNoWeapon) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
-  EXPECT_TRUE(controller_->notice_is_refusal()) << "drawn in red";
-  ASSERT_EQ(controller_->notice_lines().size(), 1u);
-  EXPECT_EQ(controller_->notice_lines()[0], "You have no weapon equipped!");
+  EXPECT_TRUE(controller_->view().notice_is_refusal) << "drawn in red";
+  ASSERT_EQ(controller_->view().notice_lines.size(), 1u);
+  EXPECT_EQ(controller_->view().notice_lines[0],
+            "You have no weapon equipped!");
   EXPECT_EQ(controller_->boss_run(), nullptr) << "nothing was started";
 
   controller_->OnEvent(ftxui::Event::Return);
@@ -4567,7 +4571,7 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
   ASSERT_EQ(panels_->boss_select.focus(), BossPanel::kList);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossConfirm) << "the reset is walked past";
-  EXPECT_TRUE(controller_->boss_prompt_practice());
+  EXPECT_TRUE(controller_->view().boss_prompt_practice);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossFight);
   ASSERT_NE(controller_->boss_run(), nullptr);
@@ -4579,7 +4583,7 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
   EXPECT_FALSE(controller_->ReloadInterrupts()) << "only the card is left";
   EXPECT_EQ(state_->character.BossClearedAt("zakum", "Normal"), cleared)
       << "the clock never heard about it";
-  EXPECT_EQ(controller_->boss_clear_reward().meso, 0);
+  EXPECT_EQ(controller_->view().boss_clear_reward.meso, 0);
 }
 
 int BagCount(const CharacterInstance& character, const std::string& name) {
@@ -4646,9 +4650,10 @@ TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
 
   RunFightToEnd();
   ASSERT_EQ(controller_->screen(), kBossClear);
-  EXPECT_EQ(controller_->boss_clear_title(), "Genesis Liberation");
-  ASSERT_EQ(controller_->boss_clear_reward().items.size(), 1u);
-  EXPECT_EQ(controller_->boss_clear_reward().items[0].name, "Genesis Sword");
+  EXPECT_EQ(controller_->view().boss_clear_title, "Genesis Liberation");
+  ASSERT_EQ(controller_->view().boss_clear_reward.items.size(), 1u);
+  EXPECT_EQ(controller_->view().boss_clear_reward.items[0].name,
+            "Genesis Sword");
   EXPECT_TRUE(Liberated(state_->character));
   EXPECT_EQ(BagCount(state_->character, "Genesis Sword"), 1);
   EXPECT_EQ(state_->character.BossClearedAt("damien", "Hard"), 0)
@@ -4821,14 +4826,14 @@ TEST_F(TuiControllerTest, RunningOutOfTimeSaysSo) {
   EXPECT_NE(controller_->boss_run(), nullptr);
   controller_->AdvanceBossRun(10.0);
   EXPECT_EQ(controller_->screen(), kBossTimeout);
-  ASSERT_EQ(controller_->boss_timeout_lines().size(), 2u);
-  EXPECT_EQ(controller_->boss_timeout_lines()[0], "Out of time!");
-  EXPECT_EQ(controller_->boss_timeout_lines()[1],
+  ASSERT_EQ(controller_->view().boss_timeout_lines.size(), 2u);
+  EXPECT_EQ(controller_->view().boss_timeout_lines[0], "Out of time!");
+  EXPECT_EQ(controller_->view().boss_timeout_lines[1],
             TimeoutHpLine(*controller_->boss_run()));
-  for (const std::string& line : controller_->boss_timeout_lines()) {
+  for (const std::string& line : controller_->view().boss_timeout_lines) {
     EXPECT_LE(line.size(), 34u) << line;
   }
-  EXPECT_FALSE(controller_->boss_result_on_analysis());
+  EXPECT_FALSE(controller_->view().boss_result_on_analysis);
   // Nothing was cleared, so the daily is still available.
   EXPECT_EQ(state_->character.BossClearedAt("zakum", "Normal"), 0);
 
@@ -4857,7 +4862,7 @@ TEST_F(TuiControllerTest, TheTimeoutCardOpensTheAnalysisAndComesBack) {
 
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossTimeout);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossSelect);
   EXPECT_EQ(controller_->boss_run(), nullptr);
@@ -4889,11 +4894,11 @@ TEST_F(TuiControllerTest, TheClearCardNamesTheFightAndWhatItPaid) {
   // The run is kept while the card is up, since the card is drawn over the
   // arena the player just cleared.
   EXPECT_NE(controller_->boss_run(), nullptr);
-  EXPECT_EQ(controller_->boss_clear_title(), "Normal Zakum");
-  EXPECT_GT(controller_->boss_clear_seconds(), 0.0);
-  EXPECT_EQ(controller_->boss_clear_reward().meso, 3062500);
-  ASSERT_EQ(controller_->boss_clear_reward().items.size(), 1u);
-  EXPECT_EQ(controller_->boss_clear_reward().items[0].name, shard_.name());
+  EXPECT_EQ(controller_->view().boss_clear_title, "Normal Zakum");
+  EXPECT_GT(controller_->view().boss_clear_seconds, 0.0);
+  EXPECT_EQ(controller_->view().boss_clear_reward.meso, 3062500);
+  ASSERT_EQ(controller_->view().boss_clear_reward.items.size(), 1u);
+  EXPECT_EQ(controller_->view().boss_clear_reward.items[0].name, shard_.name());
   EXPECT_TRUE(controller_->boss_result_prompt().open());
 
   controller_->OnEvent(ftxui::Event::Return);
@@ -4908,10 +4913,10 @@ TEST_F(TuiControllerTest, TheClearCardOpensTheAnalysisAndComesBack) {
   EnterFight();
   RunFightToEnd();
   ASSERT_EQ(controller_->screen(), kBossClear);
-  EXPECT_FALSE(controller_->boss_result_on_analysis());
+  EXPECT_FALSE(controller_->view().boss_result_on_analysis);
 
   controller_->OnEvent(ftxui::Event::ArrowRight);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossAnalysis);
   const BossAnalysisPanel& panel = panels_->boss_analysis;
@@ -4924,7 +4929,7 @@ TEST_F(TuiControllerTest, TheClearCardOpensTheAnalysisAndComesBack) {
   EXPECT_EQ(panel.skill_cursor(), panel.table().size() > 1 ? 1 : 0);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kBossClear);
-  EXPECT_TRUE(controller_->boss_result_on_analysis());
+  EXPECT_TRUE(controller_->view().boss_result_on_analysis);
   EXPECT_NE(controller_->boss_run(), nullptr);
 
   controller_->OnEvent(ftxui::Event::Escape);
@@ -5031,7 +5036,7 @@ TEST_F(TuiControllerTest, TheHyperStatCardReadsTheAllocationItWasOpenedOn) {
 
   controller_->OpenHyperStatInspect(HYPER_STAT_FIELD_STR, StatPreset::kSecond);
   EXPECT_EQ(controller_->screen(), kHyperStatInspect);
-  EXPECT_EQ(controller_->hyper_inspect_field(), HYPER_STAT_FIELD_STR);
+  EXPECT_EQ(controller_->view().hyper_field, HYPER_STAT_FIELD_STR);
   EXPECT_EQ(controller_->hyper_inspect_level(), 1);
   EXPECT_EQ(controller_->hyper_inspect_max_level(),
             state_->character.max_hyper_stat_level());
@@ -5113,18 +5118,19 @@ TEST_F(TuiControllerTest, AnAbilityRankUpLightsTheCharacterPanel) {
   LevelTo(kInnerAbilityUnlockLevel);
   state_->character.AddHonor(1'000'000'000);
 
-  for (int i = 0; i < 500 && !controller_->ability_rank_up(); ++i) {
+  for (int i = 0; i < 500 && !controller_->view().ability_rank_up; ++i) {
     controller_->OpenAbilityReroll(StatPreset::kFirst);
     controller_->OnEvent(ftxui::Event::Return);
   }
-  ASSERT_TRUE(controller_->ability_rank_up());
+  ASSERT_TRUE(controller_->view().ability_rank_up);
   EXPECT_GT(state_->character.ability(StatPreset::kFirst).rank(),
             ABILITY_RANK_RARE);
 
   controller_->OnEvent(ftxui::Event::Custom);
-  EXPECT_TRUE(controller_->ability_rank_up()) << "a redraw is not an action";
+  EXPECT_TRUE(controller_->view().ability_rank_up)
+      << "a redraw is not an action";
   controller_->OnEvent(ftxui::Event::ArrowDown);
-  EXPECT_FALSE(controller_->ability_rank_up());
+  EXPECT_FALSE(controller_->view().ability_rank_up);
 }
 
 // The two allocations are rerolled separately: the confirmation names one.
@@ -5205,7 +5211,7 @@ TEST_F(TuiControllerTest, AFullLinkPresetSaysSo) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
 }
 
 // Inspect opens the skill card, which shows the level the account has reached
@@ -5322,7 +5328,7 @@ TEST_F(TuiControllerTest, TheBankRefusesASymbolAndSaysSo) {
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Inspect -> Move
   controller_->OnEvent(ftxui::Event::Return);
-  EXPECT_TRUE(controller_->notification().visible());
+  EXPECT_TRUE(controller_->view().notification.visible());
   EXPECT_EQ(state_->character.inventory().size(), 1);
   EXPECT_EQ(state_->account.bank().page(0).size(), 0);
 }
@@ -5409,7 +5415,7 @@ TEST_F(FamiliarControllerTest, InspectOpensTheCard) {
   OpenFamiliarTab();
   OpenFamiliarEntry(kFamiliarMenuInspect);
   ASSERT_EQ(controller_->screen(), kFamiliarInspect);
-  EXPECT_EQ(controller_->familiar_species(), "Snail");
+  EXPECT_EQ(controller_->view().familiar_species, "Snail");
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
 }

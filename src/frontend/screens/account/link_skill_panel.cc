@@ -287,9 +287,13 @@ void LinkSkillPanel::CloseMenu() {
   preset_menu_open_ = false;
 }
 
-void LinkSkillPanel::MoveMenuCursor(int delta) {
-  ItemMenu& menu = preset_menu_open_ ? preset_menu_ : OpenMenuHere();
-  delta < 0 ? menu.Up() : menu.Down();
+MenuKey LinkSkillPanel::OnMenuEvent(const ftxui::Event& event) {
+  const MenuKey key =
+      (preset_menu_open_ ? preset_menu_ : OpenMenuHere()).OnEvent(event);
+  if (key != MenuKey::kNone) {
+    CloseMenu();
+  }
+  return key;
 }
 
 LinkMenuChoice LinkSkillPanel::menu_choice() const {

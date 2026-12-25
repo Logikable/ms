@@ -1876,8 +1876,8 @@ bool CharacterPanel::OnUsernameEvent(const ftxui::Event& event) {
     }
     return true;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (IsForward(event) && !read_only_) {
@@ -1901,11 +1901,11 @@ bool CharacterPanel::OnTabsEvent(const ftxui::Event& event) {
     MarkActiveTabSeen();
     return true;
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
+  if (const int step = UpDownStep(event); step != 0) {
     // Down enters the tab's content at its first row and Up at its last, since
     // the bar is a stop in the same ring. Where the first row is depends on the
     // tab.
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+    MoveCursor(step);
     return true;
   }
   return false;
@@ -1917,8 +1917,8 @@ bool CharacterPanel::OnAdvanceTabEvent(const ftxui::Event& event,
   // bar.
   std::vector<Job> jobs = JobChoicesForStage(
       character_.proto().job(), character_.proto().job_stage() + 1);
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (IsForward(event)) {
@@ -1932,13 +1932,12 @@ bool CharacterPanel::OnAdvanceTabEvent(const ftxui::Event& event,
 
 bool CharacterPanel::OnPresetBarEvent(const ftxui::Event& event,
                                       const CharacterPanelActions& actions) {
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Stops at the ends, like every tab bar in this panel.
-  if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
-    int step = event == ftxui::Event::ArrowLeft ? -1 : 1;
+  if (const int step = LeftRightStep(event); step != 0) {
     int at = IndexOf(PresetBarSelection()) + step;
     hyper_preset_ = StatPresetAt(std::clamp(at, 0, PresetChips() - 1));
     return true;
@@ -1960,8 +1959,8 @@ bool CharacterPanel::OnStatsTabEvent(const ftxui::Event& event,
   // Stat rows: Up and Down move through them, and past either end is the tab
   // bar. Left and Right pick the name or the [+], and a row with no [+] keeps
   // the cursor on its name.
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) {
@@ -2005,8 +2004,8 @@ bool CharacterPanel::OnHyperTabEvent(const ftxui::Event& event,
   if (zone_ == kZonePresets) {
     return OnPresetBarEvent(event, actions);
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Left and Right move across the three columns and stop at the ends, like the
@@ -2059,8 +2058,8 @@ bool CharacterPanel::OnAbilityTabEvent(const ftxui::Event& event,
   if (zone_ == kZonePresets) {
     return OnPresetBarEvent(event, actions);
   }
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (!IsForward(event)) {
@@ -2085,8 +2084,8 @@ bool CharacterPanel::OnAbilityTabEvent(const ftxui::Event& event,
 
 bool CharacterPanel::OnBuffsTabEvent(const ftxui::Event& event,
                                      const CharacterPanelActions& actions) {
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (!IsForward(event) || read_only_) {
@@ -2107,8 +2106,8 @@ bool CharacterPanel::OnBuffsTabEvent(const ftxui::Event& event,
 
 bool CharacterPanel::OnHexaTabEvent(const ftxui::Event& event,
                                     const CharacterPanelActions& actions) {
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   if (!IsForward(event)) {
@@ -2168,18 +2167,14 @@ bool CharacterPanel::OnSkillsTabEvent(const ftxui::Event& event,
                                       const CharacterPanelActions& actions) {
   // Up and Down move through every zone here: the page bar, the skill rows and
   // the V page's [Reset], wrapping out to the bars above and below.
-  if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
-    MoveCursor(event == ftxui::Event::ArrowUp ? -1 : 1);
+  if (const int step = UpDownStep(event); step != 0) {
+    MoveCursor(step);
     return true;
   }
   // Page bar: Left and Right switch stages.
   if (zone_ == kZoneAdvTabs) {
-    if (event == ftxui::Event::ArrowLeft) {
-      StepSkillPage(-1);
-      return true;
-    }
-    if (event == ftxui::Event::ArrowRight) {
-      StepSkillPage(1);
+    if (const int step = LeftRightStep(event); step != 0) {
+      StepSkillPage(step);
       return true;
     }
     return false;
