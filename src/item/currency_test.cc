@@ -125,14 +125,15 @@ TEST(CurrencyTest, EachColumnListsItsOwnKind) {
 TEST(CurrencyTest, ARoundTripKeepsTheBalancesTheCatalogStillNames) {
   ItemPrototype coin = Token("AbsoLab Coin", 160, EQUIP_SLOT_UNSPECIFIED);
   ItemPrototype shard = Proto("Zakum's Soul Shard", ITEM_KIND_SOUL_SHARD);
+  ItemPrototype empty = Token("Emptied Purse", 100, EQUIP_SLOT_UNSPECIFIED);
   std::map<std::string, const ItemPrototype*> catalog = {
-      {coin.name(), &coin}, {shard.name(), &shard}};
+      {coin.name(), &coin}, {shard.name(), &shard}, {empty.name(), &empty}};
 
   google::protobuf::Map<std::string, int64_t> saved;
   saved[coin.name()] = 7;
   saved[shard.name()] = 12;
   saved["Bygone Token"] = 4;
-  saved["Emptied Purse"] = 0;
+  saved[empty.name()] = 0;
 
   CurrencyPurse purse;
   purse.RestoreFrom(saved, catalog);

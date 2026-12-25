@@ -7,18 +7,16 @@
 namespace ms {
 namespace {
 
-TEST(SumEquipStatsTest, EmptyListReturnsZero) {
-  EquipStats result = SumEquipStats(absl::Span<const EquipStats>{});
-  EXPECT_EQ(result.str(), 0);
-  EXPECT_EQ(result.attack(), 0);
-}
+TEST(SumEquipStatsTest, EmptyAndSingleElement) {
+  EquipStats empty = SumEquipStats(absl::Span<const EquipStats>{});
+  EXPECT_EQ(empty.str(), 0);
+  EXPECT_EQ(empty.attack(), 0);
 
-TEST(SumEquipStatsTest, SingleElementIsIdentity) {
   EquipStats a;
   a.set_str(5);
   a.set_attack(10);
-  const EquipStats sources[] = {a};
-  EquipStats result = SumEquipStats(sources);
+  const EquipStats single[] = {a};
+  EquipStats result = SumEquipStats(single);
   EXPECT_EQ(result.str(), 5);
   EXPECT_EQ(result.attack(), 10);
 }
@@ -37,6 +35,7 @@ TEST(SumEquipStatsTest, AllFieldsAreSummedAndDefenseCombines) {
   a.set_boss_damage(11);
   a.set_ignore_enemy_defense(12);
   a.set_item_drop_rate(13);
+  a.set_meso_rate(16);
   a.set_max_hp_pct(14);
   a.set_max_mp_pct(15);
 
@@ -53,6 +52,7 @@ TEST(SumEquipStatsTest, AllFieldsAreSummedAndDefenseCombines) {
   b.set_boss_damage(110);
   b.set_ignore_enemy_defense(50);
   b.set_item_drop_rate(130);
+  b.set_meso_rate(160);
   b.set_max_hp_pct(140);
   b.set_max_mp_pct(150);
 
@@ -71,16 +71,12 @@ TEST(SumEquipStatsTest, AllFieldsAreSummedAndDefenseCombines) {
   // 1 - 0.88 * 0.50.
   EXPECT_EQ(result.ignore_enemy_defense(), 56);
   EXPECT_EQ(result.item_drop_rate(), 143);
+  EXPECT_EQ(result.meso_rate(), 176);
   EXPECT_EQ(result.max_hp_pct(), 154);
   EXPECT_EQ(result.max_mp_pct(), 165);
-}
 
-TEST(SumEquipStatsTest, ThreeElementsAccumulate) {
-  EquipStats a;
-  a.set_attack(3);
-  const EquipStats sources[] = {a, a, a};
-  EquipStats result = SumEquipStats(sources);
-  EXPECT_EQ(result.attack(), 9);
+  const EquipStats triple[] = {a, a, a};
+  EXPECT_EQ(SumEquipStats(triple).attack(), 15);
 }
 
 }  // namespace
