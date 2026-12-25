@@ -48,12 +48,10 @@ double HexaDamageShare(Job job, double damage,
                        const std::map<std::string, int>& node_levels);
 
 // The character's HEXA Converted score. Like GMS's Combat Power it is always
-// read against a boss, on the Boss loadout, with `gear` in place of its gear
-// when given. Restraint and Continuous Rings, cooldown reduction and buff
-// duration aren't counted.
+// read against a boss, on the Boss loadout. Restraint and Continuous Rings,
+// cooldown reduction and buff duration aren't counted.
 int64_t HexaConverted(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills,
-                      std::optional<StatPreset> gear = std::nullopt);
+                      const std::map<std::string, Skill>& skills);
 
 }  // namespace ms
 

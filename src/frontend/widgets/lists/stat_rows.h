@@ -105,8 +105,8 @@ int64_t ShownCombatPower(const AccountInstance& reader,
                          std::optional<StatPreset> gear = std::nullopt);
 
 // `character`'s number wearing gear preset `gear`, for pricing a change to
-// that gear. GMS CP and HEXA Converted read everything else from the Boss
-// loadout.
+// that gear. GMS CP reads everything else from the Boss loadout, and stands in
+// for HEXA Converted, which never prices a change.
 int64_t CombatPowerWearing(PowerDisplay display,
                            const CharacterInstance& character,
                            const std::map<std::string, Skill>& skills,

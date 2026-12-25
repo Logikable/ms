@@ -115,7 +115,7 @@ ftxui::Element FamiliarCubePanel::RenderConfirm() const {
                       PadLeft(FamiliarLineValueText(line), widths.value)),
       })));
     }
-    AppendRunningCombatPower(body, running_, power_label_);
+    AppendRunningCombatPower(body, running_);
   }
   body.push_back(ThemedSeparator());
   // The purse above the price: the window is the only thing on screen saying

@@ -383,9 +383,6 @@ void Tui::Run() {
 }
 
 ftxui::Element Tui::RenderFrame() {
-  controller_.familiar_cube_panel().SetPowerLabel(
-      state_.account.power_display() == POWER_DISPLAY_HEXA_CONVERTED ? "HEXA"
-                                                                     : "CP");
   // Set every frame rather than when a celebration starts, so the panels turn
   // off by themselves and nothing has to remember to reset them. The ability
   // rank-up uses the same gold and clears on the next key.

@@ -301,10 +301,9 @@ int64_t CombatPowerWearing(PowerDisplay display,
                            StatPreset gear) {
   switch (display) {
     case POWER_DISPLAY_GMS_CP:
+    case POWER_DISPLAY_HEXA_CONVERTED:
       return GmsCharacterCombatPower(character, skills, Activity::kBossing,
                                      gear);
-    case POWER_DISPLAY_HEXA_CONVERTED:
-      return HexaConverted(character, skills, gear);
     default:
       // The third preset belongs to no activity and is treated like the first.
       return CharacterCombatPower(

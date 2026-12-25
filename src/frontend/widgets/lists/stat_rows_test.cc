@@ -410,9 +410,12 @@ TEST_F(StatRowsTest, BossingScoresIgnoreTheFarmTab) {
     const int64_t boss =
         ShownCombatPower(account_, c, skills, Activity::kBossing);
     EXPECT_EQ(ShownCombatPower(account_, c, skills, Activity::kFarming), boss);
-    EXPECT_EQ(CombatPowerWearing(display, c, skills, StatPreset::kSecond),
-              boss);
-    EXPECT_NE(CombatPowerWearing(display, c, skills, StatPreset::kFirst), boss);
+  }
+  const int64_t gms = GmsCharacterCombatPower(c, skills, Activity::kBossing);
+  for (PowerDisplay display :
+       {POWER_DISPLAY_GMS_CP, POWER_DISPLAY_HEXA_CONVERTED}) {
+    EXPECT_EQ(CombatPowerWearing(display, c, skills, StatPreset::kSecond), gms);
+    EXPECT_NE(CombatPowerWearing(display, c, skills, StatPreset::kFirst), gms);
   }
 }
 

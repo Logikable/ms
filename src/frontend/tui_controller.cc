@@ -960,11 +960,8 @@ std::optional<int64_t> TuiController::CombatPowerDelta(
 
 int64_t TuiController::PowerAt(const CharacterInstance& character,
                                StatPreset gear) const {
-  const PowerDisplay display =
-      state_.account.power_display() == POWER_DISPLAY_CUSTOM_CP
-          ? POWER_DISPLAY_CUSTOM_CP
-          : POWER_DISPLAY_GMS_CP;
-  return CombatPowerWearing(display, character, state_.skills, gear);
+  return CombatPowerWearing(state_.account.power_display(), character,
+                            state_.skills, gear);
 }
 
 std::optional<int64_t> TuiController::flame_delta() const {
@@ -1041,9 +1038,9 @@ RunningCombatPower TuiController::familiar_cube_running() const {
     }
   }
   const StatPreset gear = ComparisonPreset();
-  // In the option's own number, unlike gear: GMS CP counts no familiars, so it
-  // would price every roll at 0 for a player reading HEXA.
-  const PowerDisplay display = state_.account.power_display();
+  // Our own CP whatever the option says: GMS CP counts no familiars, so it
+  // would price every roll at 0.
+  const PowerDisplay display = POWER_DISPLAY_CUSTOM_CP;
   const int64_t start = CombatPowerWearing(
       display, state_.character.WithFamiliars(book), state_.skills, gear);
   if (!familiar_cube_panel_.rolled()) {

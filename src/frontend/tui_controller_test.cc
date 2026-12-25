@@ -2730,9 +2730,8 @@ TEST_F(TuiControllerTest, GearDeltasReadGmsCpUnderHexa) {
   const int64_t gms =
       CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
                          state_->skills, StatPreset::kFirst);
-  ASSERT_NE(gms,
-            CombatPowerWearing(POWER_DISPLAY_HEXA_CONVERTED, state_->character,
-                               state_->skills, StatPreset::kFirst));
+  ASSERT_NE(gms, ShownCombatPower(state_->account, state_->character,
+                                  state_->skills));
   EXPECT_EQ(controller_->cube_running().start, gms);
 }
 
@@ -5790,7 +5789,9 @@ TEST_F(FamiliarControllerTest, CubeRerollsForMeso) {
 
 // The familiar cube's Start CP is the familiar as the question opened on it,
 // with the rest of the character as it is, and its CP change runs from there.
+// Always our own CP: GMS's counts no familiars.
 TEST_F(FamiliarControllerTest, CubeDeltaIsEverythingRolledSinceOpening) {
+  state_->account.SetPowerDisplay(POWER_DISPLAY_GMS_CP);
   OpenFamiliarTab();
   state_->character.AddFamiliarExp(FamiliarLevelCost(1));
   ASSERT_TRUE(state_->character.LevelUpFamiliar("Snail"));
@@ -5803,11 +5804,11 @@ TEST_F(FamiliarControllerTest, CubeDeltaIsEverythingRolledSinceOpening) {
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(controller_->familiar_cube_running().delta.has_value());
   const int64_t now =
-      ShownCombatPower(state_->account, state_->character, state_->skills,
-                       Activity::kFarming, StatPreset::kFirst);
-  const int64_t then =
-      ShownCombatPower(state_->account, state_->character.WithFamiliars(opened),
-                       state_->skills, Activity::kFarming, StatPreset::kFirst);
+      CharacterCombatPower(state_->character, state_->skills,
+                           Activity::kFarming, StatPreset::kFirst);
+  const int64_t then = CharacterCombatPower(
+      state_->character.WithFamiliars(opened), state_->skills,
+      Activity::kFarming, StatPreset::kFirst);
   EXPECT_EQ(controller_->familiar_cube_running().start, then);
   EXPECT_EQ(controller_->familiar_cube_running().delta, now - then);
 }

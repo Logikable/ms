@@ -267,11 +267,10 @@ double HexaDamageShare(Job job, double damage,
 }
 
 int64_t HexaConverted(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills,
-                      std::optional<StatPreset> gear) {
+                      const std::map<std::string, Skill>& skills) {
   const Job job = character.proto().job();
   const double damage = ConvertedDamage(
-      job, CharacterOffense(character, skills, Activity::kBossing, gear));
+      job, CharacterOffense(character, skills, Activity::kBossing));
   std::map<std::string, int> nodes;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     if (entry.second.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {

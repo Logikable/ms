@@ -766,23 +766,21 @@ ftxui::Element CombatPowerDeltaValue(int64_t delta) {
          ftxui::color(delta > 0 ? kGreen : kRed);
 }
 
-ftxui::Element CombatPowerDeltaRow(std::optional<int64_t> delta,
-                                   const std::string& label) {
+ftxui::Element CombatPowerDeltaRow(std::optional<int64_t> delta) {
   ftxui::Element value = delta.has_value() ? CombatPowerDeltaValue(*delta)
                                            : ftxui::text("\u2014") | ftxui::dim;
-  return ftxui::hbox({ftxui::text(" " + label + " \u0394"), ftxui::filler(),
+  return ftxui::hbox({ftxui::text(" CP \u0394"), ftxui::filler(),
                       std::move(value), ftxui::text(" ")});
 }
 
 void AppendRunningCombatPower(std::vector<ftxui::Element>& rows,
-                              const RunningCombatPower& power,
-                              const std::string& label) {
+                              const RunningCombatPower& power) {
   ftxui::Element start = power.start.has_value()
                              ? ftxui::text(FormatWithCommas(*power.start))
                              : ftxui::text("\u2014") | ftxui::dim;
-  rows.push_back(ftxui::hbox({ftxui::text(" Start " + label), ftxui::filler(),
+  rows.push_back(ftxui::hbox({ftxui::text(" Start CP"), ftxui::filler(),
                               std::move(start), ftxui::text(" ")}));
-  rows.push_back(CombatPowerDeltaRow(power.delta, label));
+  rows.push_back(CombatPowerDeltaRow(power.delta));
 }
 
 ftxui::Element PriceBlock(int64_t held, int64_t cost, bool affordable) {
