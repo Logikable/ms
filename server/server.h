@@ -172,8 +172,9 @@ class Server {
   // and their sheet is sent once they return.
   void HandleWatch(Session& session, const WatchPlayer& watch);
 
-  // Queues `message` for `session`.
+  // Queues `message` for `session`, or for every open greeted session.
   void Send(Session& session, const ServerMessage& message);
+  void Broadcast(const ServerMessage& message);
   // Queues a refusal that leaves the connection up.
   void Refuse(Session& session, Refused::Reason reason,
               const std::string& message);

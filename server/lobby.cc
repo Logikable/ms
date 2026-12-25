@@ -261,10 +261,7 @@ PartyList Lobby::Listed() const {
     // shows the leader and party size. Full sheets would make each update
     // huge, so they are sent only in the state of a player's own party.
     for (PartyMember& member : *listed->mutable_members()) {
-      member.mutable_player()->clear_sheet();
-      member.mutable_player()->clear_boss_locked_until();
-      member.mutable_player()->clear_achievements();
-      member.mutable_player()->clear_achievement_progress();
+      StripPlayerSheet(*member.mutable_player());
     }
   }
   return list;
