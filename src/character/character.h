@@ -23,9 +23,11 @@
 #include "src/character/consumables.h"
 #include "src/character/equip_presets.h"
 #include "src/character/inner_ability.h"
+#include "src/character/job_branch.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/skill_placement.h"
+#include "src/character/username.h"
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/inventory.h"
@@ -50,9 +52,6 @@ using WornGear = std::map<EquipSlot, const EquipInstance*>;
 inline constexpr int kBaseStat = 4;
 inline constexpr int kBeginnerStr = 13;
 
-inline constexpr char kDefaultUsername[] = "Set Username";
-inline constexpr int kMaxUsernameLength = 20;
-
 // Total AP (spent + unspent) a character at `level` and `job_stage` has earned.
 int ExpectedTotalAp(int level, int job_stage);
 
@@ -69,12 +68,6 @@ int SkillMaxLevel(const Skill& skill);
 
 // Damage-table slots `buff` needs; see kMaxBuffWindows in combat/constants.h.
 int BuffWindowsFor(const Buff& buff);
-
-// 1-based SP stage for `advancement`, or 0 for UNSPECIFIED.
-int StageForAdvancement(JobAdvancement advancement);
-
-// Inverse of AdvancementForJobStage at the advancement's own stage.
-Job JobForAdvancement(JobAdvancement advancement);
 
 // Level of next advancement (last level of `stage`), or 0 past the last stage.
 int NextAdvancementLevel(int stage);

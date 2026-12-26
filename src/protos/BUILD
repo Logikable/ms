@@ -210,10 +210,22 @@ cc_proto_library(
 )
 
 proto_library(
+    name = "boss_options_proto",
+    srcs = ["boss_options.proto"],
+)
+
+cc_proto_library(
+    name = "boss_options_proto_cc",
+    deps = [":boss_options_proto"],
+)
+
+proto_library(
     name = "multiplayer_proto",
     srcs = ["multiplayer.proto"],
+    exports = [":boss_options_proto"],
     deps = [
         ":achievement_proto",
+        ":boss_options_proto",
         ":character_proto",
         ":equip_proto",
         ":familiar_proto",

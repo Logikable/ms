@@ -255,7 +255,7 @@ TEST(SkillDataTest, EverySkillNamesItsAdvancementAndItsKind) {
 // every swing. The last two ride on a press they didn't pay for, so neither
 // states an animation.
 TEST(SkillDataTest, EveryLoadIsFiredByAButtonOrByASkillThatSpendsIt) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::set<std::string> names;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     names.insert(entry.second.name());
@@ -341,7 +341,7 @@ TEST(SkillDataTest, EverySwingsNameFitsTheBossFightPanel) {
 // longer name should change that number. Hyper Skills scroll instead, since no
 // shorter "Advanced Final Attack - Opportunity" is GMS's name.
 TEST(SkillDataTest, EverySkillNameFitsTheWidestCharacterPanel) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   // The level column is sized over a whole book, so any name might sit beside
   // the widest level in the catalog. Combat Orders adds at most two levels.
   int level_width = 0;
@@ -471,7 +471,7 @@ TEST(SkillDataTest, EveryBookListingASkillChargesItToTheSamePool) {
 // nothing to show is unfinished. JOB_ADVANCEMENT_COMMON is nobody's, and a 5th
 // job shows its matrix. The 6th is offered only where its book is written.
 TEST(SkillDataTest, EveryAdvancementAPlayerIsOfferedHasSomethingToRead) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   JobInspectPanel panel(skills);
   int offered = 0;
   for (int stage = 1; stage <= kSixthJobStage; ++stage) {
@@ -495,7 +495,7 @@ TEST(SkillDataTest, EveryAdvancementAPlayerIsOfferedHasSomethingToRead) {
 // character past kMaxBuffWindows silently loses the rest. Counted from the
 // books, so it fails while the buff is being written.
 TEST(SkillDataTest, NoBookHandsOutMoreBuffsThanTheFightModels) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   for (Job job : EveryValueOf<Job>(Job_descriptor())) {
     std::set<JobAdvancement> books = BooksFor(job);
     // The V Matrix's common nodes belong to no job stage, but every character
@@ -678,7 +678,7 @@ TEST(SkillDataTest, EveryVNodeMatchesItsKind) {
 // core levels names a node of that book and carries the same requirement,
 // since it stops with the core. Holds trivially until the HEXA skills exist.
 TEST(SkillDataTest, EveryHexaNodeMatchesItsKind) {
-  const std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::map<std::string, const Skill*> by_name;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     by_name[entry.second.name()] = &entry.second;
@@ -761,7 +761,7 @@ TEST(SkillDataTest, EveryFifthJobListsItsLinesArchetypeNodes) {
 // A requirement may name a skill from an earlier book, since a character keeps
 // every earlier book, but not one the character could never have.
 TEST(SkillDataTest, EveryRequirementNamesAHoldableSkill) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     if (!entry.second.has_required_skill()) {
@@ -834,7 +834,7 @@ TEST(SkillDataTest, EveryBookIsNumberedOneThroughItsSize) {
 // page, the same position and the same ladder. Otherwise the swap would move
 // the row, or leave the form at a level nobody bought.
 TEST(SkillDataTest, EveryFormStandsInAnotherSkillsRow) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   int checked = 0;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
@@ -877,7 +877,7 @@ TEST(SkillDataTest, EveryFormStandsInAnotherSkillsRow) {
 
 // A switch is only worth pressing if something responds to it.
 TEST(SkillDataTest, EverySwitchRaisesSomething) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   int checked = 0;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     if (!entry.second.toggle()) {
@@ -1443,7 +1443,7 @@ TEST(SkillDataTest, EveryWeaponASkillDemandsHasAName) {
 // cast Energy Bolt with a longsword. A common node is the exception: it is in
 // every matrix, and GMS casts it with whatever is held.
 TEST(SkillDataTest, EveryAttackNamesTheWeaponsItNeeds) {
-  const std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   for (const std::pair<const std::string, Skill>& entry : skills) {
     if (entry.second.kind() != SKILL_KIND_ATTACK ||
         IsCommonNode(skills, entry.second)) {
@@ -1543,7 +1543,7 @@ TEST(SkillDataTest, EveryAttackIsSwungWithItsBooksWeapons) {
     expected[book.book] = book.lists;
   }
   std::set<JobAdvancement> seen;
-  const std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
     if (skill.kind() != SKILL_KIND_ATTACK || IsCommonNode(skills, skill)) {
@@ -1614,7 +1614,7 @@ TEST(SkillDataTest, EveryWeaponBonusIsForAWeaponTheSkillAccepts) {
 // card is as wide as its widest label and value. No shipped skill may make it
 // wider than the narrowest terminal allows.
 TEST(SkillDataTest, NoShippedCardOutgrowsTheJobInspectScreen) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   const int kRoom = kLeftColumnMin + kRightColumnMin - kJobInspectBookWidth;
   std::string widest_name;
   int widest = 0;
@@ -1655,7 +1655,7 @@ TEST(SkillDataTest, AWeaponDemandCoversBothHands) {
 // to the same character, not on one skill: Frost Clutch improves Freezing
 // Crush's stacks.
 TEST(SkillDataTest, FreezeStacksHaveBothHalvesAndBothElements) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
@@ -1693,7 +1693,7 @@ TEST(SkillDataTest, FreezeStacksHaveBothHalvesAndBothElements) {
 // A bonus against afflicted enemies needs a book that afflicts them: Storm
 // Magic reads freeze, Burning Magic reads burn.
 TEST(SkillDataTest, AConditionIsBothInflictedAndRead) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   auto afflicts = [](const Skill& skill) {
     return skill.freeze_seconds() > 0.0 || skill.has_dot();
@@ -1742,7 +1742,7 @@ TEST(SkillDataTest, OnlyASwingPaysOutOfThePool) {
 // A scar needs a book that leaves one, with a duration. Chance Attack reads the
 // scar Scarring Sword leaves.
 TEST(SkillDataTest, AScarIsBothLeftAndRead) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const SkillEffect& base = entry.second.base();
@@ -1772,7 +1772,7 @@ TEST(SkillDataTest, AScarIsBothLeftAndRead) {
 // A buff that dismisses a summon must name one the same character has, and one
 // on its own timer, since a swing nobody is casting can't be dismissed.
 TEST(SkillDataTest, ADismissedSummonIsOneTheBookHolds) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const std::string& out = entry.second.buff().silences_skill_name();
@@ -1814,7 +1814,7 @@ bool Carries(const Skill& skill, SkillTag tag) {
 // to the line that uses it isn't a mark. Both parts must be in the same book,
 // as the scar test above requires of its pair.
 TEST(SkillDataTest, AMarkIsBothLeftAndSpendable) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Mark& mark = entry.second.mark();
@@ -1876,7 +1876,7 @@ TEST(SkillDataTest, OnlyAStrikeCarriesAnElement) {
 // read with a timer. A swing-driven pulse may not also have its own timer, or
 // follow a skill nobody swings.
 TEST(SkillDataTest, EveryBuffPulseStatesTheClockItTicksOn) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::set<std::string> names;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     names.insert(entry.second.name());
@@ -1942,7 +1942,7 @@ TEST(SkillDataTest, EveryBuffPulseStatesTheClockItTicksOn) {
 // A per-orb bonus needs orbs available to the same character, though not on one
 // skill: Combo Synergy prices the orbs Combo Attack gives.
 TEST(SkillDataTest, EveryPerOrbBargainHasOrbsToBePaidAgainst) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
@@ -2069,7 +2069,7 @@ TEST(SkillDataTest, APassiveCarriesNoSwingsDamage) {
 // The skill an empowered form targets must be one the same character can learn;
 // otherwise the form upgrades nothing.
 TEST(SkillDataTest, EveryEmpoweredTargetIsHoldable) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
     for (const EmpoweredForm& form : skill.empowered_form()) {
@@ -2150,7 +2150,7 @@ bool LandsASecondHit(const std::map<std::string, Skill>& skills,
 // A boost must name a skill the same character can have and give it something:
 // a strike, reach, a timer or a lever only that skill gets.
 TEST(SkillDataTest, EverySkillBoostNamesAHoldableSkill) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   int checked = 0;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     std::vector<const SkillBoost*> granted;
@@ -2330,7 +2330,7 @@ TEST(SkillDataTest, EveryExclusiveGroupHoldsMoreThanOneSkill) {
 // skill stops granting anything), so it may only name a skill the same
 // character can have, and never itself.
 TEST(SkillDataTest, EverySupersededSkillIsHoldable) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   int checked = 0;
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
@@ -2363,7 +2363,7 @@ const std::set<std::string>& SupersedesBelowWhatItReplaces() {
 // every shared lever, or the point is a silent step backwards. GMS starts
 // Advanced Final Attack at 41% against Final Attack's 40% for this reason.
 TEST(SkillDataTest, ASupersedingSkillIsNeverWorseAtLevelOne) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   const google::protobuf::Descriptor* levers = SkillEffect::descriptor();
   int checked = 0;
   for (const std::pair<const std::string, Skill>& entry : skills) {
@@ -2417,7 +2417,7 @@ TEST(SkillDataTest, ASupersedingSkillIsNeverWorseAtLevelOne) {
 // The catalog is keyed by file stem but learned levels by display name, so a
 // later stage reusing an earlier stage's name would share its level.
 TEST(SkillDataTest, OneSkillPerNamePerCharacter) {
-  std::map<std::string, Skill> skills = LoadSkills();
+  const std::map<std::string, Skill>& skills = LoadSkills();
   for (Job job : EveryValueOf<Job>(Job_descriptor())) {
     std::set<JobAdvancement> books = BooksFor(job);
     std::map<std::string, std::string> stem_by_name;

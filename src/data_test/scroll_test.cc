@@ -21,7 +21,6 @@ namespace {
 class ScrollDataTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    scrolls_ = LoadTestData<Scroll>("scrolls");
     ASSERT_FALSE(scrolls_.empty());
   }
 
@@ -42,7 +41,7 @@ class ScrollDataTest : public ::testing::Test {
     return TraceCost(scroll, LevelForTier(scroll.tier()));
   }
 
-  std::map<std::string, Scroll> scrolls_;
+  const std::map<std::string, Scroll>& scrolls_ = TestData<Scroll>("scrolls");
 };
 
 TEST_F(ScrollDataTest, EveryScrollIsTieredAndPriced) {
@@ -77,7 +76,7 @@ TEST_F(ScrollDataTest, EveryScrollIsTieredAndPriced) {
 TEST_F(ScrollDataTest, HeldScrollsSpendARealItem) {
   std::set<std::string> items;
   for (const std::pair<const std::string, ItemPrototype>& entry :
-       LoadTestData<ItemPrototype>("items")) {
+       TestData<ItemPrototype>("items")) {
     items.insert(entry.second.name());
   }
   for (const std::pair<const std::string, Scroll>& entry : scrolls_) {

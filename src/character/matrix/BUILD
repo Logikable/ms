@@ -105,6 +105,7 @@ cc_library(
 
 cc_test(
     name = "hyper_plan_test",
+    size = "small",
     srcs = ["hyper_plan_test.cc"],
     deps = [
         ":hyper_plan",

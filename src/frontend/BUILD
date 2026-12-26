@@ -249,6 +249,7 @@ cc_library(
 
 cc_test(
     name = "frame_rows_test",
+    size = "small",
     srcs = ["frame_rows_test.cc"],
     deps = [
         "@ftxui//:screen",

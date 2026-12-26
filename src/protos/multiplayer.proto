@@ -3,17 +3,12 @@ syntax = "proto3";
 package ms;
 
 import "src/protos/achievement.proto";
+import public "src/protos/boss_options.proto";
 import "src/protos/character.proto";
 import "src/protos/equip.proto";
 
 // Wire protocol between client and server (never saved to disk); versioned by
 // kMultiplayerVersion in //src/multiplayer:protocol.
-
-// Must match across party members to start a fight, except void_drops.
-message BossOptions {
-  bool practice = 1;
-  bool void_drops = 2;
-}
 
 message PlayerInfo {
   // Server-issued; empty in a new player's Hello.

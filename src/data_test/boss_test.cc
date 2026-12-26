@@ -32,20 +32,20 @@
 namespace ms {
 namespace {
 
-std::map<std::string, Boss> LoadBosses() {
-  return LoadTestData<Boss>("bosses");
+const std::map<std::string, Boss>& LoadBosses() {
+  return TestData<Boss>("bosses");
 }
 
-std::map<std::string, Mob> LoadMobs() {
-  return LoadTestData<Mob>("mobs");
+const std::map<std::string, Mob>& LoadMobs() {
+  return TestData<Mob>("mobs");
 }
 
-std::map<std::string, ItemPrototype> LoadItems() {
-  return LoadTestData<ItemPrototype>("items");
+const std::map<std::string, ItemPrototype>& LoadItems() {
+  return TestData<ItemPrototype>("items");
 }
 
-std::map<std::string, EquipPrototype> LoadEquips() {
-  return LoadTestData<EquipPrototype>("equip");
+const std::map<std::string, EquipPrototype>& LoadEquips() {
+  return TestData<EquipPrototype>("equip");
 }
 
 // The item or equip a drop names.
@@ -53,12 +53,12 @@ std::string DropKey(const MobDrop& drop) {
   return drop.has_equip() ? drop.equip() : drop.item();
 }
 
-// The shipped catalogs, loaded once per test. Every test here reads the bosses,
+// The shipped catalogs. Every test here reads the bosses,
 // and most also read the mobs in the fights.
 class BossDataTest : public testing::Test {
  protected:
-  std::map<std::string, Boss> bosses_ = LoadBosses();
-  std::map<std::string, Mob> mobs_ = LoadMobs();
+  const std::map<std::string, Boss>& bosses_ = LoadBosses();
+  const std::map<std::string, Mob>& mobs_ = LoadMobs();
 };
 
 // The bosses the Sacred Symbols name that aren't in the game yet. Building one
@@ -466,8 +466,8 @@ TEST_F(BossDataTest, EveryLateHarderTierIsItsNormalAtGmsHp) {
 // A drop names an item or an equip, and a name in neither catalog is given to
 // nobody. It fails silently, since the reward code skips what it can't find.
 TEST_F(BossDataTest, EveryDropNamesAnItem) {
-  std::map<std::string, ItemPrototype> items = LoadItems();
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
   int drops = 0;
   for (const std::pair<const std::string, Boss>& entry : LoadBosses()) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
@@ -496,7 +496,7 @@ TEST_F(BossDataTest, EveryDropNamesAnItem) {
 // name. A fight with a missing or misnamed shard drops nothing the player can
 // tell apart from another boss's.
 TEST_F(BossDataTest, EveryBuiltFightDropsItsOwnSoulShard) {
-  std::map<std::string, ItemPrototype> items = LoadItems();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
   int fights = 0;
   for (const std::pair<const std::string, Boss>& entry : LoadBosses()) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
@@ -572,8 +572,8 @@ TEST_F(BossDataTest, AVanishFollowsAMonsterOfItsOwnPhase) {
 // A boss drop that sold would pay every clear twice, so nothing a boss drops
 // has a price, and a new boss's drop can't ship with one.
 TEST_F(BossDataTest, NothingABossDropsIsWorthMeso) {
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
-  std::map<std::string, ItemPrototype> items = LoadItems();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
   int seen = 0;
   for (const std::pair<const std::string, Boss>& entry : LoadBosses()) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
@@ -876,7 +876,7 @@ constexpr int kMinDetailRows = 4;
 // A name too wide for its column scrolls, and a grid where nothing moves reads
 // at a glance, so the shipped names must fit their columns.
 TEST_F(BossDataTest, EveryNameFitsWhereTheBossScreenDrawsIt) {
-  std::map<std::string, Boss> bosses = LoadBosses();
+  const std::map<std::string, Boss>& bosses = LoadBosses();
   for (const std::pair<const std::string, Boss>& entry : bosses) {
     EXPECT_LT(static_cast<int>(entry.second.name().size()), kBossNameWidth)
         << entry.second.name() << " slides under the Name column";

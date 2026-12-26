@@ -238,27 +238,6 @@ std::unique_ptr<EquipTabItem> RestoreEquipItem(
   return EquipItemFromState(*proto->second, state);
 }
 
-struct AdvancementEntry {
-  Job job = JOB_UNSPECIFIED;
-  int stage = 0;
-};
-
-constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
-BuildAdvancementTable() {
-  std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE> table{};
-  for (const FirstJob& first : kFirstJobs) {
-    table[first.advancement] = {first.job, 1};
-  }
-  for (const JobLine& line : kJobLines) {
-    table[line.adv2] = {line.second, 2};
-    table[line.adv3] = {line.third, 3};
-    table[line.adv4] = {line.fourth, 4};
-    table[line.adv5] = {line.fourth, 5};
-    table[line.adv6] = {line.fourth, 6};
-  }
-  return table;
-}
-
 constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
                      Job_ARRAYSIZE>
 BuildJobStageTable() {
@@ -288,8 +267,6 @@ BuildJobStageTable() {
   return table;
 }
 
-constexpr std::array<AdvancementEntry, JobAdvancement_ARRAYSIZE>
-    kAdvancementTable = BuildAdvancementTable();
 constexpr std::array<std::array<JobAdvancement, kMaxJobStage + 1>,
                      Job_ARRAYSIZE>
     kJobStageTable = BuildJobStageTable();
@@ -303,14 +280,6 @@ JobAdvancement AdvancementForJobStage(Job job, int stage) {
     return JOB_ADVANCEMENT_UNSPECIFIED;
   }
   return kJobStageTable[index][stage];
-}
-
-Job JobForAdvancement(JobAdvancement advancement) {
-  const int index = static_cast<int>(advancement);
-  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
-    return JOB_UNSPECIFIED;
-  }
-  return kAdvancementTable[index].job;
 }
 
 int NextAdvancementLevel(int stage) {
@@ -490,14 +459,6 @@ int BuffWindowsFor(const Buff& buff) {
     return 2;
   }
   return std::max(1, buff.stages()) * std::max(1, buff.stacks());
-}
-
-int StageForAdvancement(JobAdvancement advancement) {
-  const int index = static_cast<int>(advancement);
-  if (index < 0 || index >= JobAdvancement_ARRAYSIZE) {
-    return 0;
-  }
-  return kAdvancementTable[index].stage;
 }
 
 // One Burning tier: how many characters must be above this one, and how many
