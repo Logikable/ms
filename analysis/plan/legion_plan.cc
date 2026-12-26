@@ -8,7 +8,6 @@
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
 #include "src/game_state.h"
-#include "src/protos/character.pb.h"
 #include "src/protos/legion.pb.h"
 
 namespace ms {
@@ -20,8 +19,7 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
   if (!character.legion_unlocked()) {
     return worth;
   }
-  // ToProto, not proto(): the live containers hold the items.
-  const Character before = character.ToProto();
+  const CharacterInstance before = character.Snapshot();
   const Legion kept = character.legion();
   const LegionSummary summary = character.legion_summary();
   Legion empty = kept;
@@ -50,9 +48,9 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
     }
     character.set_legion(trial);
     worth.per_point[i] = (rate(state) - base) / points;
-    character.RestoreFrom(before, state.equips, state.items);
+    character.Restore(before);
   }
-  character.RestoreFrom(before, state.equips, state.items);
+  character.Restore(before);
   character.set_legion(kept);
   return worth;
 }

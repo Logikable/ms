@@ -141,7 +141,7 @@ bool SpendGreedily(GameState& state, const SkillRate& rate,
 // Prices every level increase a node could make, per V Point.
 void PriceNode(GameState& state, double held, const SkillRate& rate,
                Offer* offer) {
-  Character before = state.character.ToProto();
+  const CharacterInstance before = state.character.Snapshot();
   offer->measured = true;
   offer->score = 0.0;
   offer->levels = 0;
@@ -159,7 +159,7 @@ void PriceNode(GameState& state, double held, const SkillRate& rate,
       offer->rate = measured;
       offer->levels = levels;
     }
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.Restore(before);
   }
 }
 
@@ -178,7 +178,7 @@ int BuySkill(GameState& state, const Skill& skill,
 void PriceSkill(GameState& state,
                 const std::map<std::string, const Skill*>& named, double held,
                 const SkillRate& rate, Offer* offer) {
-  Character before = state.character.ToProto();
+  const CharacterInstance before = state.character.Snapshot();
   offer->measured = true;
   offer->score = 0.0;
   offer->levels = 0;
@@ -195,7 +195,7 @@ void PriceSkill(GameState& state,
       // Only a successful purchase needs undoing. A skill the book couldn't
       // sell (maxed, unaffordable, or with an unreachable requirement) left the
       // character unchanged.
-      state.character.RestoreFrom(before, state.equips, state.items);
+      state.character.Restore(before);
     }
     if (offer->skill->max_level() <= 1) {
       break;  // both tries would be the same
@@ -286,7 +286,7 @@ std::vector<int> HexaRungs(const CharacterInstance& character,
 
 void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
                    Offer* offer) {
-  Character before = state.character.ToProto();
+  const CharacterInstance before = state.character.Snapshot();
   offer->measured = true;
   offer->score = 0.0;
   offer->levels = 0;
@@ -311,7 +311,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->levels = levels;
       offer->save_for = false;
     }
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.Restore(before);
   }
   // Check whether saving <=600 fragments for the next single level of this node
   // beats every affordable node.
@@ -337,7 +337,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
           offer->save_for = true;
         }
       }
-      state.character.RestoreFrom(before, state.equips, state.items);
+      state.character.Restore(before);
     }
   }
   // The whole node too, paid for or not: an Ascent loses its cast's swings
@@ -360,7 +360,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->save_for = false;
     }
   }
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.Restore(before);
 }
 
 constexpr HexaStat kHexaStatChoices[] = {
@@ -582,29 +582,15 @@ std::map<std::string, const Skill*> SkillsByName(const GameState& state) {
   return named;
 }
 
-// Empties the matrix back into the pool. GMS resets a node for free, so after
-// gear changes this decides from scratch rather than building on a ranking made
-// for a weaker character.
-void RefundMatrix(GameState& state) {
-  Character proto = state.character.ToProto();
-  int64_t refund = 0;
+bool HasSpentVPoints(const GameState& state) {
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
-    if (!IsNode(entry.second)) {
-      continue;
+    const int level = state.character.skill_level(entry.second);
+    if (IsNode(entry.second) && level > 0 &&
+        VNodeCost(entry.second.v_node(), 0, level) > 0) {
+      return true;
     }
-    google::protobuf::Map<std::string, int32_t>::const_iterator held =
-        proto.skill_levels().find(entry.second.name());
-    if (held == proto.skill_levels().end() || held->second <= 0) {
-      continue;
-    }
-    refund += VNodeCost(entry.second.v_node(), 0, held->second);
-    proto.mutable_skill_levels()->erase(entry.second.name());
   }
-  if (refund <= 0) {
-    return;
-  }
-  proto.set_v_points(proto.v_points() + refund);
-  state.character.RestoreFrom(proto, state.equips, state.items);
+  return false;
 }
 
 }  // namespace
@@ -642,12 +628,12 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
   if (choice != nullptr) {
     choice->roster = roster;
   }
-  Character start = state.character.ToProto();
+  const CharacterInstance start = state.character.Snapshot();
   SpendBook(state, rate);
   double off_rate = rate(state);
-  Character off_book = state.character.ToProto();
+  const CharacterInstance off_book = state.character.Snapshot();
 
-  state.character.RestoreFrom(start, state.equips, state.items);
+  state.character.Restore(start);
   std::map<std::string, const Skill*> named = SkillsByName(state);
   bool thrown = false;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
@@ -663,7 +649,7 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
       return;
     }
   }
-  state.character.RestoreFrom(off_book, state.equips, state.items);
+  state.character.Restore(off_book);
 }
 
 void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
@@ -672,7 +658,11 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
     return;
   }
   if (replan) {
-    RefundMatrix(state);
+    // Only reset when at least one V node holds spent VP, preserving free Lv1
+    // job nodes when refund is zero (matching the prior RefundMatrix check).
+    if (HasSpentVPoints(state)) {
+      state.character.ResetVMatrix(state.skills);
+    }
     if (memo != nullptr) {
       memo->relative.clear();
     }

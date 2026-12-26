@@ -134,15 +134,12 @@ void HoldForChase(CharacterInstance& character, StatPreset preset,
 
 AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
                                  const AbilityRate& rate) {
-  // Use ToProto, not proto(). The live containers hold the character's items,
-  // and the backing message has none of them.
-  const Character before = state.character.ToProto();
-  Character trial = before;
-  AbilityPreset& setup = PresetOf(*trial.mutable_inner_ability(), preset);
+  const CharacterInstance before = state.character.Snapshot();
 
-  // Baseline with no lines, which every line below is measured against.
-  setup.Clear();
-  state.character.RestoreFrom(trial, state.equips, state.items);
+  // Matches the baseline RestoreFrom() produced: EnsureInnerAbility() refills
+  // an empty preset with DefaultAbilityPreset() (+30 All Stat). Kept for exact
+  // parity until the owner decides whether to switch to an empty baseline.
+  state.character.SetAbility(DefaultAbilityPreset(), preset);
   const double bare = rate(state);
 
   AbilityWorth worth;
@@ -153,16 +150,16 @@ AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
       if (AbilityTypeWeight(type, rank) <= 0) {
         continue;  // a combination the roll never produces
       }
-      setup.Clear();
+      AbilityPreset setup;
       setup.set_rank(rank);  // the top line always has the ability's rank
       AbilityLine& line = *setup.add_lines();
       line.set_type(type);
       line.set_rank(rank);
-      state.character.RestoreFrom(trial, state.equips, state.items);
+      state.character.SetAbility(setup, preset);
       worth.rate[t][r] = rate(state) - bare;
     }
   }
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.Restore(before);
   return worth;
 }
 
