@@ -70,11 +70,6 @@ bool TakesGrantedLevels(const Skill& skill) {
          !ListedIn(skill, JOB_ADVANCEMENT_BEGINNER);
 }
 
-bool GrantsToAllies(const Skill& skill) {
-  return skill.has_ally_base() || skill.has_ally_per_level() ||
-         GrantsBuffToAllies(skill);
-}
-
 // Regen pulse deferred until total INT is known (`int_step` INT per extra
 // helping).
 struct RawRegen {
@@ -572,10 +567,6 @@ void FoldComboOrbs(PassiveTotals& totals) {
                (1.0 + totals.combo_orb_gain_pct);
   double orbs = totals.final_dmg_pct_per_combo_orb * lit;
   totals.final_dmg_pct = (1.0 + totals.final_dmg_pct) * (1.0 + orbs) - 1.0;
-}
-
-bool GrantsBuff(const Skill& skill) {
-  return LongestBuffDuration(skill.buff()) > 0.0;
 }
 
 bool GrantsAnything(const CharacterInstance& character, const Skill& skill,
