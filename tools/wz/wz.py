@@ -1,4 +1,4 @@
-"""Minimal reader for the classic PKG1 WZ container (GMS v271, XOR-only strings)."""
+"""Minimal reader for the classic PKG1 WZ container (GMS v273, XOR-only strings)."""
 import struct
 
 
@@ -111,7 +111,7 @@ class Wz:
         # decodes every offset to garbage, so try each until every img fits
         # inside the file and opens as a property list. A pack of one img can
         # pass by chance, so the nearest versions to the last known go first.
-        known = 272
+        known = 273
         guesses = sorted(range(200, 400), key=lambda v: (abs(v - known), -v))
         for v in [version] if version else guesses:
             self.version = v
