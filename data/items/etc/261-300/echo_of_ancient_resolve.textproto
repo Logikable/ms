@@ -2,7 +2,7 @@ name: "Echo of Ancient Resolve"
 kind: ITEM_KIND_TOKEN
 description:
   "Ancient traces left behind after the First Adversary's disappearance. The "
-  "shop trades eight for an Eternal hat, top, bottom or shoulder."
+  "shop trades ten for an Eternal hat, top, bottom or shoulder."
 # Every Eternal currency is a pentagon in its boss's colour: the First
 # Adversary's golden form.
 currency_mark: "⬟"

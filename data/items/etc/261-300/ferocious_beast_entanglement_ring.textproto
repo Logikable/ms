@@ -1,7 +1,7 @@
 name: "Ferocious Beast Entanglement Ring"
 kind: ITEM_KIND_TOKEN
 description:
-  "A ring bound up with the Three Perils' ferocity. The shop trades eight for "
+  "A ring bound up with the Three Perils' ferocity. The shop trades ten for "
   "an Eternal hat, top, bottom or shoulder."
 # Every Eternal currency is a pentagon in its boss's colour: Kaling's flames.
 currency_mark: "⬟"
