@@ -121,72 +121,6 @@ struct PassiveTotals : DerivedStats {
   double final_dmg_combo_orbs = 0.0;
 };
 
-// Scalar-only subset of PassiveTotals read by OffenseStatsFor (null attack).
-// Plain POD so OffenseBasis::Offense() avoids copying maps, vectors, or protos.
-struct OffenseScalars {
-  int str = 0;
-  int dex = 0;
-  int int_ = 0;
-  int luk = 0;
-  int attack = 0;
-  int magic_attack = 0;
-  double attack_pct = 0.0;
-  double magic_attack_pct = 0.0;
-  double ap_stat_pct = 0.0;
-  double ap_stat_bonus_pct = 0.0;
-  double stat_pct = 0.0;
-  double crit_rate = 0.0;
-  double crit_dmg = 0.0;
-  double crit_dmg_per_crit_rate = 0.0;
-  double mastery = 0.0;
-  double damage_pct = 0.0;
-  double boss_pct = 0.0;
-  double normal_pct = 0.0;
-  double mirror_line_pct = 0.0;
-  int bonus_attack_lines = 0;
-  double final_dmg_pct = 0.0;
-  double ied = 0.0;
-  double ier = 0.0;
-  // Written by shared Add* templates, unused by OffenseStatsFor.
-  int hp_grant = 0;
-  int mp_grant = 0;
-  double max_hp_pct = 0.0;
-  double status_resistance = 0.0;
-  double exp_pct = 0.0;
-  double buff_duration_pct = 0.0;
-  double item_drop_pct = 0.0;
-  double meso_pct = 0.0;
-  int attack_speed_bonus = 0;
-};
-
-OffenseScalars ExtractOffenseScalars(const PassiveTotals& totals) {
-  OffenseScalars out;
-  out.str = totals.str;
-  out.dex = totals.dex;
-  out.int_ = totals.int_;
-  out.luk = totals.luk;
-  out.attack = totals.attack;
-  out.magic_attack = totals.magic_attack;
-  out.attack_pct = totals.attack_pct;
-  out.magic_attack_pct = totals.magic_attack_pct;
-  out.ap_stat_pct = totals.ap_stat_pct;
-  out.ap_stat_bonus_pct = totals.ap_stat_bonus_pct;
-  out.stat_pct = totals.stat_pct;
-  out.crit_rate = totals.crit_rate;
-  out.crit_dmg = totals.crit_dmg;
-  out.crit_dmg_per_crit_rate = totals.crit_dmg_per_crit_rate;
-  out.mastery = totals.mastery;
-  out.damage_pct = totals.damage_pct;
-  out.boss_pct = totals.boss_pct;
-  out.normal_pct = totals.normal_pct;
-  out.mirror_line_pct = totals.mirror_line_pct;
-  out.bonus_attack_lines = totals.bonus_attack_lines;
-  out.final_dmg_pct = totals.final_dmg_pct;
-  out.ied = totals.ied;
-  out.ier = totals.ier;
-  return out;
-}
-
 void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.hp_grant += WholeValue(granted.max_hp());
   totals.mp_grant += WholeValue(granted.max_mp());
@@ -513,8 +447,7 @@ void ClearSwingLevers(SkillEffect& kept) {
 }
 
 void AddPassive(const Skill& skill, int level, EquipType weapon,
-                const ExclusiveBest& exclusive, PassiveTotals& totals,
-                bool offense_only = false) {
+                const ExclusiveBest& exclusive, PassiveTotals& totals) {
   SkillEffect granted = SkillEffectAt(skill, level);
   if (!skill.exclusive_group().empty()) {
     granted = exclusive.Thin(skill, granted);
@@ -527,28 +460,24 @@ void AddPassive(const Skill& skill, int level, EquipType weapon,
   } else {
     AddEffect(granted, totals);
   }
-  totals.combo_orbs = std::max(totals.combo_orbs, ComboOrbsAt(skill, level));
-  if (!offense_only) {
-    AddSkillBonuses(skill.boost(), level, skill.name(), totals);
-    AddWoundSources(skill, totals);
-    AddFinalAttack(skill, granted, totals);
-    AddProc(skill, level, totals);
-    AddFreezeStacks(skill, granted, totals);
-    AddScar(granted, totals);
-    AddDotCount(skill, totals);
-    if (skill.kind() == SKILL_KIND_PASSIVE &&
-        skill.dot().interval_seconds() > 0.0) {
-      totals.dots.push_back(CharacterDot{skill.dot(), level, skill.name()});
-    }
-    AddMesoExplosion(skill, granted, level, totals);
+  AddSkillBonuses(skill.boost(), level, skill.name(), totals);
+  AddWoundSources(skill, totals);
+  AddFinalAttack(skill, granted, totals);
+  AddProc(skill, level, totals);
+  AddFreezeStacks(skill, granted, totals);
+  AddScar(granted, totals);
+  AddDotCount(skill, totals);
+  if (skill.kind() == SKILL_KIND_PASSIVE &&
+      skill.dot().interval_seconds() > 0.0) {
+    totals.dots.push_back(CharacterDot{skill.dot(), level, skill.name()});
   }
+  AddMesoExplosion(skill, granted, level, totals);
+  totals.combo_orbs = std::max(totals.combo_orbs, ComboOrbsAt(skill, level));
   for (const WeaponBonus& bonus : skill.weapon_bonus()) {
     if (bonus.required_equip_type_size() > 0 &&
         ListAllowsWeapon(bonus.required_equip_type(), weapon)) {
       AddEffect(bonus.effect(), totals);
-      if (!offense_only) {
-        AddFinalAttack(skill, bonus.effect(), totals);
-      }
+      AddFinalAttack(skill, bonus.effect(), totals);
     }
   }
 }
@@ -859,13 +788,11 @@ struct PassivesBeforeBuffs {
 PassivesBeforeBuffs LearnedBeforeBuffs(
     const CharacterInstance& character, const SkillCatalog& skills,
     absl::Span<const CharacterInstance> allies, Activity activity,
-    StatPreset gear, bool account_only = false, bool offense_only = false) {
+    StatPreset gear, bool account_only = false) {
   PassivesBeforeBuffs before;
   PassiveTotals& totals = before.totals;
   if (!account_only) {
-    if (!offense_only) {
-      totals.boost_heirs = &skills.boost_heirs();
-    }
+    totals.boost_heirs = &skills.boost_heirs();
     before.bonus = BonusSkillLevels(character, skills, allies);
     before.in_company = !allies.empty();
     before.party = PartyGrants(character, skills, allies, activity);
@@ -890,8 +817,7 @@ PassivesBeforeBuffs LearnedBeforeBuffs(
     }
   }
   for (const PayingSkill& entry : paying) {
-    AddPassive(*entry.skill, entry.level, weapon, exclusive, totals,
-               offense_only);
+    AddPassive(*entry.skill, entry.level, weapon, exclusive, totals);
   }
   // A set bonus grants what a passive grants, so it is added the same way. It
   // has no level: a tier is worth what it says at any character level.
@@ -941,9 +867,8 @@ PassiveTotals LearnedPassives(const CharacterInstance& character,
 // here rather than to the allocation because GMS treats them as final stats: no
 // percentage applies to them. Arcane Force is skipped because the damage
 // formula doesn't use it.
-template <typename Totals>
 void AddHyperStats(const CharacterInstance& character, StatPreset slot,
-                   Totals& totals) {
+                   PassiveTotals& totals) {
   static_assert(HyperStatField_ARRAYSIZE == 16,
                 "a new Hyper Stat needs somewhere to land");
   if (character.proto().level() < kHyperStatUnlockLevel) {
@@ -990,8 +915,7 @@ void AddHyperStats(const CharacterInstance& character, StatPreset slot,
 
 // The HEXA Stat nodes. Their main stat is the job's primary stat and, like a
 // Hyper Stat's, final; attack scales with the other sources.
-template <typename Totals>
-void AddHexaStats(const CharacterInstance& character, Totals& totals) {
+void AddHexaStats(const CharacterInstance& character, PassiveTotals& totals) {
   if (character.proto().job_stage() < kSixthJobStage) {
     return;
   }
@@ -1023,9 +947,8 @@ void AddHexaStats(const CharacterInstance& character, Totals& totals) {
 // Stats, but its attack lines are not: GMS scales them like any other source. A
 // line below the unlock level gives nothing, so the panel and its stats unlock
 // together.
-template <typename Totals>
 void AddInnerAbility(const CharacterInstance& character, StatPreset slot,
-                     Totals& totals) {
+                     PassiveTotals& totals) {
   static_assert(AbilityLineType_ARRAYSIZE == 17,
                 "a new Inner Ability line needs somewhere to land");
   if (!character.inner_ability_unlocked()) {
@@ -1087,7 +1010,6 @@ void AddInnerAbility(const CharacterInstance& character, StatPreset slot,
         totals.attack_speed_bonus += value;
         break;
       case ABILITY_LINE_TYPE_UNSPECIFIED:
-      default:
         break;
     }
   }
@@ -1095,36 +1017,15 @@ void AddInnerAbility(const CharacterInstance& character, StatPreset slot,
 
 // What the Legion's points buy in the preset `activity` uses. The four stats
 // are not final stats, so this runs before the %stat lines read the pile.
-// Clamps per stat and applies the remaining-points cap in ascending LegionStat
-// order without allocating a map.
-template <typename Totals>
 void AddLegionPoints(const CharacterInstance& character,
                      const LegionSummary& summary, Activity activity,
-                     Totals& totals) {
+                     PassiveTotals& totals) {
   static_assert(LegionStat_ARRAYSIZE == 17,
                 "a new Legion stat needs somewhere to land");
   const LegionPreset& preset = PresetOf(
       character.legion(), character.SlotFor(PresetKind::kLegion, activity));
-  int capped[LegionStat_ARRAYSIZE] = {};
-  for (const auto& [stat, spent] : preset.points()) {
-    if (stat <= 0 || stat >= LegionStat_ARRAYSIZE ||
-        !LegionStat_IsValid(stat)) {
-      continue;
-    }
-    const int c = std::min(
-        spent, LegionStatCap(static_cast<LegionStat>(stat), summary.rank));
-    if (c > 0) {
-      capped[stat] = c;
-    }
-  }
-  int left = summary.points;
-  for (int i = 1; i < LegionStat_ARRAYSIZE && left > 0; ++i) {
-    const int points = std::min(capped[i], left);
-    if (points <= 0) {
-      continue;
-    }
-    left -= points;
-    const LegionStat stat = static_cast<LegionStat>(i);
+  for (const auto& [stat, points] :
+       EffectiveLegionPoints(preset, summary.rank, summary.points)) {
     const double value = points * LegionPerPoint(stat);
     const int whole = static_cast<int>(value);
     switch (stat) {
@@ -1184,8 +1085,7 @@ void AddLegionPoints(const CharacterInstance& character,
 
 // What every ranked character's job gives. Its four stats are final stats, so
 // this runs after the fold, beside the Hyper Stats.
-template <typename Totals>
-void AddLegionJobEffects(const LegionSummary& summary, Totals& totals) {
+void AddLegionJobEffects(const LegionSummary& summary, PassiveTotals& totals) {
   const LegionJobEffects& effects = summary.job_effects;
   totals.str += effects.str;
   totals.dex += effects.dex;
@@ -1320,73 +1220,6 @@ void AddPotentials(const CharacterInstance& character, Activity activity,
   totals.cooldown_reduction_seconds += potential.cooldown_seconds;
 }
 
-// Scalar-only twin of AddPotentials for OffenseBasis::Offense(). Keeps exact
-// floating-point parenthesization and avoids EquipStats proto allocations.
-void AddPotentialsOffense(const CharacterInstance& character, StatPreset worn,
-                          const FamiliarTotals& familiars,
-                          OffenseScalars& totals) {
-  const PotentialTotals& worn_pot = character.potential_totals(worn);
-  const PotentialTotals& fam = familiars.lines;
-  const int steps = character.proto().level() / 9;
-  const int flat_str = worn_pot.flat.str() + fam.flat.str() +
-                       (worn_pot.per_9_levels.str() + fam.per_9_levels.str()) *
-                           steps;
-  const int flat_dex = worn_pot.flat.dex() + fam.flat.dex() +
-                       (worn_pot.per_9_levels.dex() + fam.per_9_levels.dex()) *
-                           steps;
-  const int flat_int = worn_pot.flat.int_() + fam.flat.int_() +
-                       (worn_pot.per_9_levels.int_() +
-                        fam.per_9_levels.int_()) *
-                           steps;
-  const int flat_luk = worn_pot.flat.luk() + fam.flat.luk() +
-                       (worn_pot.per_9_levels.luk() + fam.per_9_levels.luk()) *
-                           steps;
-  totals.attack += familiars.attack;
-  totals.magic_attack += familiars.attack;
-
-  const double str_pct = (worn_pot.str_pct + fam.str_pct) + totals.stat_pct;
-  const double dex_pct = (worn_pot.dex_pct + fam.dex_pct) + totals.stat_pct;
-  const double int_pct = (worn_pot.int_pct + fam.int_pct) + totals.stat_pct;
-  const double luk_pct = (worn_pot.luk_pct + fam.luk_pct) + totals.stat_pct;
-
-  const AllocatedStats& allocated = character.proto().allocated_stats();
-  const EquipStats& worn_stats = character.equip_stats(worn);
-  const EquipStats& symbols = character.symbol_stats(worn);
-  const int base_str =
-      allocated.str() + worn_stats.str() - symbols.str() + totals.str +
-      flat_str;
-  const int base_dex =
-      allocated.dex() + worn_stats.dex() - symbols.dex() + totals.dex +
-      flat_dex;
-  const int base_int =
-      allocated.int_() + worn_stats.int_() - symbols.int_() + totals.int_ +
-      flat_int;
-  const int base_luk =
-      allocated.luk() + worn_stats.luk() - symbols.luk() + totals.luk +
-      flat_luk;
-  totals.str +=
-      flat_str + static_cast<int>(std::floor(base_str * str_pct +
-                                             kPercentEpsilon));
-  totals.dex +=
-      flat_dex + static_cast<int>(std::floor(base_dex * dex_pct +
-                                             kPercentEpsilon));
-  totals.int_ +=
-      flat_int + static_cast<int>(std::floor(base_int * int_pct +
-                                             kPercentEpsilon));
-  totals.luk +=
-      flat_luk + static_cast<int>(std::floor(base_luk * luk_pct +
-                                             kPercentEpsilon));
-
-  totals.attack_pct += worn_pot.attack_pct + fam.attack_pct;
-  totals.magic_attack_pct += worn_pot.magic_attack_pct + fam.magic_attack_pct;
-  totals.damage_pct += worn_pot.damage_pct + fam.damage_pct;
-  totals.boss_pct += worn_pot.boss_pct + fam.boss_pct;
-  totals.ied = CombineIgnoredDefense(
-      totals.ied, CombineIgnoredDefense(worn_pot.ied, fam.ied));
-  totals.crit_dmg += worn_pot.crit_dmg + fam.crit_dmg;
-  totals.crit_rate += worn_pot.crit_rate + fam.crit_rate;
-}
-
 // Applies Maple Warrior to the AP spent. It grants what a ring grants, so it
 // goes into the passives' flat stats, which %stat then multiplies. It is done
 // here rather than in AddEffect because a skill's levers don't know who holds
@@ -1395,8 +1228,7 @@ void AddPotentialsOffense(const CharacterInstance& character, StatPreset worn,
 // Each stat is rounded down, as GMS does, after the same nudge FoldPercent
 // uses. Maple World Goddess's Blessing multiplies the share before it is
 // applied, which is why this happens here.
-template <typename Totals>
-void FoldApStats(const AllocatedStats& allocated, Totals& totals) {
+void FoldApStats(const AllocatedStats& allocated, PassiveTotals& totals) {
   if (totals.ap_stat_pct <= 0.0) {
     return;
   }
@@ -1703,9 +1535,8 @@ void AddMesoStrike(const PassiveTotals& passives, DerivedStats& stats) {
   stats.final_attacks.push_back(std::move(meso));
 }
 
-template <typename Totals>
 void AddOtherConsumables(const CharacterInstance& character, Activity preset,
-                         Totals& totals) {
+                         PassiveTotals& totals) {
   if (preset != Activity::kBossing ||
       !character.ConsumableInEffect(CONSUMABLE_TYPE_OTHER_CONSUMABLES)) {
     return;
@@ -1842,113 +1673,6 @@ DerivedStats DerivedBasis::With(absl::Span<const BuffUp> buffs_up) const {
       LearnedWithBuffs(*held_->character, held_->before, buffs_up));
 }
 
-namespace {
-
-struct OffenseHeld {
-  const CharacterInstance* character = nullptr;
-  Activity preset = Activity::kFarming;
-  StatPreset worn = StatPreset::kFirst;
-  EquipType weapon = EQUIP_TYPE_UNSPECIFIED;
-  std::optional<LegionSummary> legion;
-  FamiliarTotals familiars;
-  OffenseScalars base;
-};
-
-OffenseHeld BuildOffenseHeld(const CharacterInstance& character,
-                             const SkillCatalog& skills, Activity preset,
-                             std::optional<StatPreset> gear) {
-  OffenseHeld held;
-  held.character = &character;
-  held.preset = preset;
-  held.worn = WornFor(character, preset, gear);
-  held.weapon = character.weapon_type(held.worn);
-  if (character.legion_unlocked()) {
-    held.legion = character.legion_summary();
-  }
-  held.familiars = character.familiar_totals(preset);
-  PassivesBeforeBuffs before = LearnedBeforeBuffs(
-      character, skills, /*allies=*/{}, preset, held.worn,
-      /*account_only=*/false, /*offense_only=*/true);
-  FoldComboOrbs(before.totals);
-  held.base = ExtractOffenseScalars(before.totals);
-  return held;
-}
-
-OffenseStats EvalOffense(const OffenseHeld& held) {
-  const CharacterInstance& character = *held.character;
-  const Character& proto = character.proto();
-  const AllocatedStats& allocated = proto.allocated_stats();
-  OffenseScalars totals = held.base;
-  if (held.legion) {
-    AddLegionPoints(character, *held.legion, held.preset, totals);
-  }
-  FoldApStats(allocated, totals);
-  AddPotentialsOffense(character, held.worn, held.familiars, totals);
-  AddHyperStats(character,
-                character.SlotFor(PresetKind::kHyperStats, held.preset),
-                totals);
-  AddHexaStats(character, totals);
-  AddInnerAbility(character,
-                  character.SlotFor(PresetKind::kInnerAbility, held.preset),
-                  totals);
-  if (held.legion) {
-    AddLegionJobEffects(*held.legion, totals);
-  }
-  AddOtherConsumables(character, held.preset, totals);
-  totals.crit_dmg +=
-      totals.crit_dmg_per_crit_rate * (totals.crit_rate + kBaseCritRate);
-
-  const EquipStats& worn_stats = character.equip_stats(held.worn);
-  EquipStats total;
-  total.set_str(worn_stats.str() + totals.str);
-  total.set_dex(worn_stats.dex() + totals.dex);
-  total.set_int_(worn_stats.int_() + totals.int_);
-  total.set_luk(worn_stats.luk() + totals.luk);
-  total.set_attack(
-      FoldPercent(worn_stats.attack() + totals.attack, totals.attack_pct));
-  total.set_magic_attack(FoldPercent(
-      worn_stats.magic_attack() + totals.magic_attack,
-      totals.magic_attack_pct));
-  total.set_boss_damage(worn_stats.boss_damage());
-  total.set_ignore_enemy_defense(worn_stats.ignore_enemy_defense());
-
-  PassiveOffense passives;
-  passives.crit_rate = totals.crit_rate;
-  passives.crit_dmg = totals.crit_dmg;
-  passives.mastery = totals.mastery;
-  passives.damage_pct = totals.damage_pct;
-  passives.boss_pct = totals.boss_pct;
-  passives.normal_pct = totals.normal_pct;
-  passives.mirror_line_pct = totals.mirror_line_pct;
-  passives.bonus_attack_lines = totals.bonus_attack_lines;
-  passives.final_dmg_pct = totals.final_dmg_pct;
-  passives.ied = totals.ied;
-  passives.ier = totals.ier;
-  passives.force_pct = 1.0;
-
-  return OffenseStatsFor(proto.job(), proto.level(), allocated, total,
-                         held.weapon, /*attack_skill=*/nullptr,
-                         /*attack_level=*/0, passives);
-}
-
-}  // namespace
-
-struct OffenseBasis::Held {
-  OffenseHeld data;
-};
-
-OffenseBasis::OffenseBasis(const CharacterInstance& character,
-                           const SkillCatalog& skills, Activity preset,
-                           std::optional<StatPreset> gear)
-    : held_(std::make_unique<Held>(
-          Held{BuildOffenseHeld(character, skills, preset, gear)})) {}
-
-OffenseBasis::~OffenseBasis() = default;
-
-OffenseStats OffenseBasis::Offense() const {
-  return EvalOffense(held_->data);
-}
-
 double SymbolBossDamagePct(const CharacterInstance& character,
                            const std::string& boss, StatPreset gear) {
   double pct = 0.0;
@@ -2060,7 +1784,14 @@ EquipStats TotalEquipStats(const CharacterInstance& character,
 OffenseStats CharacterOffense(const CharacterInstance& character,
                               const SkillCatalog& skills, Activity preset,
                               std::optional<StatPreset> gear) {
-  return EvalOffense(BuildOffenseHeld(character, skills, preset, gear));
+  const Character& p = character.proto();
+  DerivedStats derived = DerivedStatsFor(character, skills, /*buffs_up=*/{},
+                                         /*allies=*/{}, preset, gear);
+  return OffenseStatsFor(p.job(), p.level(), p.allocated_stats(),
+                         TotalEquipStats(character, derived),
+                         character.weapon_type(derived.gear),
+                         /*attack_skill=*/nullptr, /*attack_level=*/0,
+                         PassiveOffenseFor(derived, nullptr));
 }
 
 int64_t CharacterCombatPower(const CharacterInstance& character,
@@ -2129,8 +1860,7 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
       character, preset, worn,
       LearnedWithBuffs(character,
                        LearnedBeforeBuffs(character, skills, /*allies=*/{},
-                                          preset, worn, /*account_only=*/true,
-                                          /*offense_only=*/true),
+                                          preset, worn, /*account_only=*/true),
                        /*buffs_up=*/{}),
       /*with_familiars=*/false, /*with_buffs=*/false);
   const EquipStats sources[] = {character.equip_stats(derived.gear),
@@ -2145,8 +1875,7 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
   const EquipType weapon = character.weapon_type(derived.gear);
   OffenseStats offense = OffenseStatsFor(
       p.job(), p.level(), p.allocated_stats(), total, weapon,
-      /*attack_skill=*/nullptr, /*attack_level=*/0,
-      PassiveOffenseFor(derived, /*attack=*/nullptr));
+      /*attack_skill=*/nullptr, /*attack_level=*/0, PassiveOffenseFor(derived));
   const double current = WeaponConstant(p.job(), weapon);
   offense.weapon_constant =
       current / BestWeaponConstant(character, skills, current);
