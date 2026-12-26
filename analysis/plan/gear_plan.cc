@@ -201,33 +201,6 @@ void DispatchPricing(int count, int samples, const Fn& price) {
   }
 }
 
-bool HasStarablePieceUnder22(const GameState& state) {
-  for (const std::pair<const EquipSlot, const EquipInstance*>& worn :
-       state.character.equipped(kBossGear)) {
-    const EquipInstance* piece = worn.second;
-    if (!piece->CanStarForce() ||
-        piece->equip_state().remaining_upgrade_slots() > 0) {
-      continue;
-    }
-    const int cap =
-        EquipTabItem::MaxStarsForLevel(piece->prototype().required_level());
-    if (cap < 22 || piece->stars() >= 22) {
-      continue;
-    }
-    if (piece->stars() < 15) {
-      return true;
-    }
-    const double piece_copies = CopiesFor(state, piece->prototype());
-    if (piece_copies >= 1.0 &&
-        StarForceRunTo(piece->prototype().required_level(), piece->stars(),
-                       piece->stars() + 1)
-                .booms <= piece_copies) {
-      return true;
-    }
-  }
-  return false;
-}
-
 int MinWornStars(const CharacterInstance& character, const std::string& name,
                  bool include_farm) {
   int fewest = -1;
@@ -482,12 +455,6 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   if (item == nullptr) {
     return std::nullopt;
   }
-  if (ceiling > 22 && HasStarablePieceUnder22(state)) {
-    ceiling = 22;
-    if (stars >= ceiling) {
-      return std::nullopt;
-    }
-  }
   const double copies = CopiesFor(state, item->prototype());
   double spare = static_cast<double>(SpareCost(item->prototype()));
   if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
@@ -510,10 +477,6 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       BestStarRun(level, stars, ceiling, spare, copies, gain_fn);
   if (run.to == 0 || run.cost <= 0.0 ||
       run.cost >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
-    return std::nullopt;
-  }
-  if (run.to > 22 && item->prototype().shop_price() <= 0 &&
-      copies < StarForceBoomsCovering(stars, run.to, 0.75)) {
     return std::nullopt;
   }
   // The whole run, bought through once started as a player sits at the Star
