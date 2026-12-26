@@ -990,6 +990,15 @@ const Mob* NominalTarget(const std::map<std::string, Boss>& bosses,
 // A monster that cancels the swing entirely leaves every allocation at the
 // 1-damage floor, and the preset then buys nothing. That means the fight is out
 // of reach, not that the choices are tied.
+double MaxHyperRate(const OffenseBasis& basis, Activity preset,
+                    const Mob* target) {
+  const OffenseStats offense = basis.Offense();
+  if (target == nullptr) {
+    return CombatPower(offense, preset == Activity::kBossing);
+  }
+  return ExpectedAttackDamage(offense, *target);
+}
+
 double MaxHyperRate(CharacterInstance& character,
                     const std::map<std::string, Skill>& skills, Activity preset,
                     const Mob* target) {
@@ -1247,9 +1256,10 @@ void SpendMaxLegion(CharacterInstance& character,
   const int level = character.proto().level();
   for (Activity activity : {Activity::kFarming, Activity::kBossing}) {
     const Mob* target = NominalTarget(bosses, mobs, level, activity);
+    const OffenseBasis basis(character, skills, activity);
     SpendLegion(character, AutoswapSlotFor(activity),
-                [&skills, activity, target](CharacterInstance& c) {
-                  return MaxHyperRate(c, skills, activity, target);
+                [&basis, activity, target](CharacterInstance&) {
+                  return MaxHyperRate(basis, activity, target);
                 });
   }
 }
@@ -1262,9 +1272,10 @@ void SpendMaxHyperStats(CharacterInstance& character,
   for (Activity activity : {Activity::kFarming, Activity::kBossing}) {
     const Mob* target = NominalTarget(bosses, mobs, level, activity);
     const StatPreset slot = AutoswapSlotFor(activity);
+    const OffenseBasis basis(character, skills, activity);
     HyperWorth worth = MeasureHyperWorth(
-        character, slot, [&skills, activity, target](CharacterInstance& c) {
-          return MaxHyperRate(c, skills, activity, target);
+        character, slot, [&basis, activity, target](CharacterInstance&) {
+          return MaxHyperRate(basis, activity, target);
         });
     SpendHyperStats(character, slot, worth);
   }
@@ -1308,6 +1319,7 @@ void WearMaxSoul(CharacterInstance& character,
     return;
   }
   const Mob* target = NominalTarget(bosses, mobs, level, Activity::kBossing);
+  const OffenseBasis basis(character, skills, Activity::kBossing);
   Soul soul;
   soul.set_boss(best->short_name());
   soul.set_tier(best->soul_tier());
@@ -1318,8 +1330,7 @@ void WearMaxSoul(CharacterInstance& character,
     if (!character.TakeSoul(EQUIP_SLOT_PRIMARY_WEAPON, soul)) {
       return;
     }
-    const double rate =
-        MaxHyperRate(character, skills, Activity::kBossing, target);
+    const double rate = MaxHyperRate(basis, Activity::kBossing, target);
     if (rate > best_rate) {
       best_rate = rate;
       best_line = soul.line();
@@ -1346,6 +1357,7 @@ void SpendMaxBossAbility(CharacterInstance& character,
                                ABILITY_RANK_EPIC};
   const StatPreset slot = AutoswapSlotFor(Activity::kBossing);
   const Mob* target = NominalTarget(bosses, mobs, level, Activity::kBossing);
+  const OffenseBasis basis(character, skills, Activity::kBossing);
   AbilityPreset best;
   double best_rate = -1.0;
   for (AbilityLineType top : offered) {
@@ -1363,8 +1375,7 @@ void SpendMaxBossAbility(CharacterInstance& character,
           line.set_rank(ranks[i]);
         }
         character.SetAbility(tried, slot);
-        const double rate =
-            MaxHyperRate(character, skills, Activity::kBossing, target);
+        const double rate = MaxHyperRate(basis, Activity::kBossing, target);
         if (rate > best_rate) {
           best_rate = rate;
           best = tried;

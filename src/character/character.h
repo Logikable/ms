@@ -354,6 +354,9 @@ class CharacterInstance {
   const Legion& legion() const {
     return legion_;
   }
+  Legion& mutable_legion() {
+    return legion_;
+  }
   // Excludes this character; legion_summary() folds them in at current level.
   void set_legion_roster(std::vector<LegionMember> others) {
     legion_roster_ = std::move(others);
