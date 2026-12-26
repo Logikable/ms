@@ -57,7 +57,7 @@ double MesoPerSecond(const Crowd& crowd, double meso_pct, double meso_mult,
 }
 
 double MesoPerSecondFor(const GameState& state, const Crowd& crowd) {
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   return MesoPerSecond(crowd, MesoBonus(derived), derived.meso_final_mult,
                        derived.item_drop_pct);
 }

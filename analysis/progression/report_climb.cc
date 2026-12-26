@@ -43,8 +43,8 @@ void PrintMilestoneHeader() {
 void PrintDetail(const Catalogs& catalogs, const Climb& climb) {
   std::printf("    %5s  %8s  %-26s  %s\n", "level", "took", "map", "weapon");
   for (const Stint& stint : climb.stints) {
-    std::string map = catalogs.maps.count(stint.map) > 0
-                          ? catalogs.maps.at(stint.map).name()
+    std::string map = catalogs.maps().count(stint.map) > 0
+                          ? catalogs.maps().at(stint.map).name()
                           : stint.map;
     std::printf("    %5d  %8s  %-26s  %s\n", stint.level,
                 Clock(stint.seconds).c_str(), map.c_str(),

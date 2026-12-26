@@ -57,7 +57,7 @@ constexpr double kBookCycles = 1.0;
 // and is stretched on the way out for MeasureFight.
 double WindowFor(const GameState& state, double seconds) {
   double cycle = 0.0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     const Skill& skill = entry.second;
     if (skill.has_buff() && state.character.HasBookFor(skill)) {
       cycle = std::max(cycle, skill.cooldown_seconds());
@@ -107,7 +107,7 @@ double CrowdRateOver(const GameState& state, const DropBasis& basis,
   if (played.seconds <= 0.0) {
     return 0.0;
   }
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   return played.damage / played.seconds *
          MesoPerDamage(state, basis, params, derived.item_drop_pct) *
          (1.0 + MesoBonus(derived)) * derived.meso_final_mult;
@@ -140,8 +140,8 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
     return 0.0;
   }
   const BossDifficulty& difficulty =
-      state.bosses.at(fight.first).difficulties(fight.second);
-  int phase = BossObjectivePhase(state.mobs, difficulty);
+      state.catalogs.bosses().at(fight.first).difficulties(fight.second);
+  int phase = BossObjectivePhase(state.catalogs.mobs(), difficulty);
   CombatParams params =
       ComputeBossParams(state, fight.first, difficulty, phase);
   if (!params.active) {
@@ -149,7 +149,7 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
   }
   const double window = WindowFor(state, seconds);
   Sequence played = MeasureFight(params, window);
-  int64_t body = BossTotalHp(state.mobs, difficulty);
+  int64_t body = BossTotalHp(state.catalogs.mobs(), difficulty);
   if (played.seconds <= 0.0 || body <= 0) {
     return 0.0;
   }
@@ -160,7 +160,7 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
   double dps =
       WithAscents(played.damage / played.seconds, static_cast<double>(body),
                   ascents, difficulty.time_limit_seconds());
-  double drop_pct = DerivedStatsFor(state.character, state.skills, {},
+  double drop_pct = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
                                     state.party, Activity::kBossing)
                         .item_drop_pct;
   return BossPayout(state, basis, difficulty, drop_pct) * dps / body;
@@ -253,8 +253,8 @@ EquipSlot MissingSymbolSlotOnMap(const GameState& state,
         continue;
       }
       std::map<std::string, EquipPrototype>::const_iterator eq_it =
-          state.equips.find(drop.equip());
-      if (eq_it == state.equips.end()) {
+          state.catalogs.equips().find(drop.equip());
+      if (eq_it == state.catalogs.equips().end()) {
         continue;
       }
       const EquipSlot slot = eq_it->second.equip_slot();
@@ -323,13 +323,13 @@ std::vector<const std::string*> CollectMapsToProbe(
   const int level = state.character.proto().level();
   std::vector<const std::string*> probed;
   for (const std::string& map : candidates) {
-    std::map<std::string, MapData>::const_iterator data = state.maps.find(map);
+    std::map<std::string, MapData>::const_iterator data = state.catalogs.maps().find(map);
     const bool drops_missing =
-        !missing_symbols.empty() && data != state.maps.end() &&
+        !missing_symbols.empty() && data != state.catalogs.maps().end() &&
         MapDropsAnySymbolSlot(state, data->second, missing_symbols);
-    if (!drops_missing && data != state.maps.end() &&
+    if (!drops_missing && data != state.catalogs.maps().end() &&
         map != state.current_map) {
-      const double at = MapLevel(state.mobs, data->second);
+      const double at = MapLevel(state.catalogs.mobs(), data->second);
       if (at < level - kMapLevelsBelow || at > level + kMapLevelsAbove) {
         continue;
       }
@@ -389,10 +389,10 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   // ClaimableSymbols only grants Arcane dailies up to HighestSymbolOwned. Fast
   // leveling can jump straight from Arcana to Tenebris/Grandis and miss Esfera
   // for the entire run (-440 AF, -30% FD on Extreme Black Mage). Main climbs
-  // (state.bosses non-empty) detour briefly to farm the highest missing Arcane
+  // (state.catalogs.bosses() non-empty) detour briefly to farm the highest missing Arcane
   // Symbol whenever a map drops it within ~1 day; alts never do.
   const std::vector<EquipSlot> missing_symbols =
-      state.bosses.empty() ? std::vector<EquipSlot>{}
+      state.catalogs.bosses().empty() ? std::vector<EquipSlot>{}
                            : MissingArcaneSymbolSlots(state);
   std::vector<std::string> near;
   const bool partial = !full && !Exact() && missing_symbols.empty() &&
@@ -410,7 +410,7 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   const double drop_pct =
       missing_symbols.empty()
           ? 0.0
-          : DerivedStatsFor(state.character, state.skills).item_drop_pct;
+          : DerivedStatsFor(state.character, state.catalogs.skill_catalog()).item_drop_pct;
   const std::vector<const std::string*> probed =
       CollectMapsToProbe(state, candidates, missing_symbols);
   // Each probe only reads the character, so they're played side by side.
@@ -441,7 +441,7 @@ void PickMoneyMap(GameState& state, const std::vector<std::string>& candidates,
 }
 
 int64_t PowerNow(const GameState& state) {
-  return CharacterCombatPower(state.character, state.skills,
+  return CharacterCombatPower(state.character, state.catalogs.skill_catalog(),
                               Activity::kBossing);
 }
 

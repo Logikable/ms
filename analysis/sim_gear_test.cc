@@ -199,7 +199,7 @@ std::unique_ptr<GameState> HeroWith(
   Character hero;
   hero.set_level(200);
   hero.set_job(JOB_HERO);
-  state->character.RestoreFrom(hero, state->equips, state->items);
+  state->character.RestoreFromIndexed(hero, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   return state;
 }
 
@@ -568,7 +568,7 @@ TEST(ArcaneSymbolUnlockTest,
   aranea.set_level(235);
   aranea.set_max_hp(1000);
   aranea.add_drops()->set_equip("symbol_esfera");
-  owner->mobs["aranea"] = aranea;
+  owner->MutateMobs([&](auto& mobs) { mobs["aranea"] = aranea; });
   MapData esfera_map;
   esfera_map.add_spawns()->set_mob("aranea");
   MapData plain_map;

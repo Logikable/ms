@@ -51,14 +51,15 @@ std::unique_ptr<GameState> BeltAndCoin() {
   Character hero;
   hero.set_level(200);
   hero.set_job(JOB_HERO);
-  state->character.RestoreFrom(hero, state->equips, state->items);
+  state->character.RestoreFromIndexed(hero, state->catalogs.equips_by_name(),
+                                      state->catalogs.items_by_name());
   Boss boss;
   boss.set_name("Boss");
   BossDifficulty* normal = boss.add_difficulties();
   normal->set_name("Normal");
   normal->add_drops()->set_equip("belt");
   normal->add_drops()->set_item("coin");
-  state->bosses["boss"] = boss;
+  state->MutateBosses([&](auto& bosses) { bosses["boss"] = boss; });
   return state;
 }
 
@@ -92,10 +93,10 @@ TEST(DropUseTest, CountsWhatDroppedAndWhatWasUsedWhileItMattered) {
   GameState& state = *owner;
   DropUse use(state);
   use.Clear("boss", "Normal", Paid(2, 4, 1.5), 1.0);
-  state.character.AddItem(state.items.at("coin"), 2);  // two coins spent
+  state.character.AddItem(state.catalogs.items().at("coin"), 2);  // two coins spent
   for (const char* key : {"belt", "hat"}) {
     state.character.PickUp(
-        std::make_unique<EquipInstance>(state.equips.at(key)));
+        std::make_unique<EquipInstance>(state.catalogs.equips().at(key)));
     ASSERT_TRUE(state.character.Equip(state.character.inventory().size() - 1,
                                       AutoswapSlotFor(Activity::kBossing)));
   }
@@ -155,7 +156,7 @@ TEST(DropUseTest, TheFirstCopyMayComeLater) {
   use.Clear("boss", "Normal", Paid(0, 0, 1.0), 2.0);
   use.Clear("boss", "Normal", Paid(1, 0, 1.0), 5.0);
   state.character.PickUp(
-      std::make_unique<EquipInstance>(state.equips.at("belt")));
+      std::make_unique<EquipInstance>(state.catalogs.equips().at("belt")));
   ASSERT_TRUE(state.character.Equip(state.character.inventory().size() - 1,
                                     AutoswapSlotFor(Activity::kBossing)));
   use.Look(state, {}, 5.0);
@@ -178,10 +179,10 @@ TEST(DropUseTest, TimesTheWaitForEveryUpgradeSlot) {
   scroll.add_applicable_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
   scroll.mutable_stats()->set_attack(1);
   scroll.set_paid_with("coin");
-  state.scrolls["coin_scroll"] = scroll;
+  state.MutateScrolls([&](auto& scrolls) { scrolls["coin_scroll"] = scroll; });
   DropUse use(state);
   const StatPreset boss = AutoswapSlotFor(Activity::kBossing);
-  EquipPrototype belt = state.equips.at("belt");
+  EquipPrototype belt = state.catalogs.equips().at("belt");
   belt.set_upgrade_slots(2);
   state.character.PickUp(std::make_unique<EquipInstance>(belt));
   ASSERT_TRUE(
@@ -212,11 +213,11 @@ TEST(DropUseTest, CountsWhatIsLeftAtTheEnd) {
   std::unique_ptr<GameState> state = BeltAndCoin();
   DropUse use(*state);
   use.Clear("boss", "Normal", Paid(2, 5, 1.0), 1.0);
-  state->character.AddItem(state->items.at("coin"), 3);  // two spent
+  state->character.AddItem(state->catalogs.items().at("coin"), 3);  // two spent
   state->character.PickUp(
-      std::make_unique<EquipInstance>(state->equips.at("belt")));
+      std::make_unique<EquipInstance>(state->catalogs.equips().at("belt")));
   state->character.PickUp(
-      std::make_unique<EquipInstance>(state->equips.at("belt")));
+      std::make_unique<EquipInstance>(state->catalogs.equips().at("belt")));
   ASSERT_TRUE(state->character.Equip(0));  // one worn, one spare
   std::map<std::string, DropLeftover> by_name;
   for (const DropLeftover& leftover : use.Leftovers(*state)) {
@@ -247,7 +248,7 @@ TEST(DropUseTest, OnlyTheBossPresetCounts) {
   DropUse use(state);
   use.Clear("boss", "Normal", Paid(1, 0, 1.0), 1.0);
   state.character.PickUp(
-      std::make_unique<EquipInstance>(state.equips.at("belt")));
+      std::make_unique<EquipInstance>(state.catalogs.equips().at("belt")));
   ASSERT_TRUE(state.character.Equip(state.character.inventory().size() - 1,
                                     kDropPreset));
   use.Look(state, {}, 2.0);

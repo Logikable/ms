@@ -31,41 +31,6 @@
 #include "src/spawn.h"
 
 namespace ms {
-// Finds a skill by display name the way a scan of the catalog in key order
-// would, keeping the first of any it shares a name with, and remembers each
-// answer: a pulse paced by another skill asks once per buff combination, and
-// the scan was a tenth of building an attack set.
-class SkillFinder {
- public:
-  SkillFinder() = default;
-  explicit SkillFinder(const std::map<std::string, Skill>& skills)
-      : skills_(&skills) {
-  }
-
-  const Skill* Find(const std::string& name) const {
-    std::map<std::string, const Skill*>::const_iterator held =
-        found_.find(name);
-    if (held != found_.end()) {
-      return held->second;
-    }
-    const Skill* match = nullptr;
-    if (skills_ != nullptr) {
-      for (const std::pair<const std::string, Skill>& entry : *skills_) {
-        if (entry.second.name() == name) {
-          match = &entry.second;
-          break;
-        }
-      }
-    }
-    found_.emplace(name, match);
-    return match;
-  }
-
- private:
-  const std::map<std::string, Skill>* skills_ = nullptr;
-  mutable std::map<std::string, const Skill*> found_;
-};
-
 namespace {
 
 // How often the front mob hits the player, before game-speed scaling. This is
@@ -850,21 +815,26 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
 void AddTypes(const GameState& state,
               const google::protobuf::RepeatedPtrField<Spawn>& spawns,
               const DefenseStats& defense, double scar_enemy_attack_pct,
-              CombatParams& params) {
+              CombatParams& params, const Mob* mob_override = nullptr) {
   // The same defense against a scarred (weakened) mob. Weakening effects add
   // up.
   DefenseStats scarred = defense;
   scarred.enemy_attack_pct =
       std::min(1.0, scarred.enemy_attack_pct + scar_enemy_attack_pct);
+  const std::map<std::string, Mob>& mobs = state.catalogs.mobs();
   for (int index = 0; index < static_cast<int>(spawns.size()); ++index) {
     const Spawn& spawn = spawns[index];
-    std::map<std::string, Mob>::const_iterator mob_it =
-        state.mobs.find(spawn.mob());
-    if (mob_it == state.mobs.end()) {
-      continue;
+    const Mob* mob_ptr = mob_override;
+    if (mob_ptr == nullptr) {
+      std::map<std::string, Mob>::const_iterator mob_it =
+          mobs.find(spawn.mob());
+      if (mob_it == mobs.end()) {
+        continue;
+      }
+      mob_ptr = &mob_it->second;
     }
     CombatType type;
-    type.mob = &mob_it->second;
+    type.mob = mob_ptr;
     type.spawn = index;
     type.simultaneous = SpawnCount(spawn);
     type.spots.assign(spawn.spots().begin(), spawn.spots().end());
@@ -979,12 +949,12 @@ Skill BuffPulseSkill(const Skill& skill, const BuffPulse& pulse) {
 
 // How often a pulse fires: its own interval, or the attack speed of the skill
 // it's attached to.
-double PulseIntervalSeconds(const BuffPulse& pulse, const SkillFinder& skills,
+double PulseIntervalSeconds(const BuffPulse& pulse, const SkillCatalog& skills,
                             int attack_speed, double speed_factor) {
   if (pulse.paced_by_skill_name().empty()) {
     return pulse.cast_interval_seconds() * speed_factor;
   }
-  const Skill* ridden = skills.Find(pulse.paced_by_skill_name());
+  const Skill* ridden = skills.FindByName(pulse.paced_by_skill_name());
   if (ridden == nullptr) {
     return 0.0;
   }
@@ -1017,7 +987,7 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill,
                   const BuffPulse& pulse, int stance, int level,
                   const DerivedStats& derived, double mirror_line_pct,
-                  const SkillFinder& skills, int attack_speed,
+                  const SkillCatalog& skills, int attack_speed,
                   double speed_factor, const std::vector<CombatType>& types,
                   double start_delay, AttackSet& set) {
   double interval =
@@ -1124,7 +1094,7 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
 void AddAutoModes(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill, int level,
                   const DerivedStats& derived, double mirror_line_pct,
-                  const SkillFinder& skills, int attack_speed,
+                  const SkillCatalog& skills, int attack_speed,
                   double speed_factor, const std::vector<CombatType>& types,
                   AttackSet& set) {
   for (const AutoMode& mode : skill.auto_mode()) {
@@ -1219,12 +1189,11 @@ struct LearnedBook {
   Activity activity = Activity::kFarming;
   std::map<std::string, SkillBoosts> boosts;
   // The catalog, for the skills a pulse is paced by.
-  SkillFinder finder;
+  SkillCatalog skills;
   // Every skill with a level, in book order.
   std::vector<Entry> learned;
-  // The character's line's copy of each learned skill with a line override
-  // (see ForJob), which `learned` points at instead of the catalog's. A deque,
-  // so adding one never moves another.
+  // Boosted skill copies that `learned` points at instead of the catalog's. A
+  // deque, so adding one never moves another.
   std::deque<Skill> own;
 };
 
@@ -1234,13 +1203,12 @@ namespace {
 // front because the granting skill may come after the one it boosts, and every
 // attack is built with all bonuses already applied.
 std::map<std::string, SkillBoosts> BoostsByTarget(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, int bonus,
+    const CharacterInstance& character, const SkillCatalog& skills, int bonus,
     Activity activity = Activity::kFarming) {
   std::map<std::string, SkillBoosts> by_target;
-  const BoostHeirs heirs = BoostHeirsIn(skills);
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
+  const BoostHeirs& heirs = skills.boost_heirs();
+  for (const Skill* skill_ptr : skills.boost_for_job(character.proto().job())) {
+    const Skill& skill = *skill_ptr;
     // Learned levels are keyed by display name, which branches share, so only
     // the character's own book grants anything. Asks the character, not the
     // advancement, since V nodes belong to no book.
@@ -1299,28 +1267,25 @@ const Skill& Boosted(const Skill& skill, int level,
                      Skill& scratch);
 
 LearnedBook LearnBook(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills,
-                      Activity activity) {
+                      const SkillCatalog& skills, Activity activity) {
   LearnedBook book;
   book.activity = activity;
-  book.finder = SkillFinder(skills);
+  book.skills = skills;
   int bonus = BonusSkillLevels(character, skills);
   book.boosts = BoostsByTarget(character, skills, bonus, activity);
   std::set<std::string> superseded =
       DormantSkillNames(character, skills, bonus, activity);
   const Job job = character.proto().job();
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill* skill = &entry.second;
-    int level = EffectiveSkillLevel(character, *skill, bonus, activity);
+  for (const SkillCatalog::JobSkill& entry : skills.for_job(job)) {
+    const Skill* raw = entry.raw;
+    int level = EffectiveSkillLevel(character, *raw, bonus, activity);
     if (level <= 0) {
       continue;
     }
-    if (skill->line_overrides_size() > 0) {
-      book.own.emplace_back();
-      skill = &ForJob(*skill, job, book.own.back());
-    }
-    book.learned.push_back(LearnedBook::Entry{
-        skill, level, Available(character, *skill, superseded, activity)});
+    const bool avail =
+        Available(character, raw->line_held() ? *raw : *entry.for_job,
+                  superseded, activity);
+    book.learned.push_back(LearnedBook::Entry{entry.for_job, level, avail});
   }
   for (LearnedBook::Entry& entry : book.learned) {
     book.own.emplace_back();
@@ -1699,7 +1664,7 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
     // anything, so everything below sees one skill.
     const Skill& swung = *entry.swung;
     AddAutoModes(proto, total_stats, weapon_type, swung, learned, off_clock,
-                 derived.mirror_line_pct, book.finder, attack_speed,
+                 derived.mirror_line_pct, book.skills, attack_speed,
                  speed_factor, types, set);
     // Skills that can't be used as an attack stop here. Their auto-firing parts
     // were already added, which is all an aura does.
@@ -1966,7 +1931,7 @@ void AddBuffs(const GameState& state,
               const DerivedStats& derived, CombatParams& params) {
   const double buff_duration_pct = derived.buff_duration_pct;
   const CharacterInstance& character = state.character;
-  const std::map<std::string, Skill>& skills = state.skills;
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
   absl::Span<const CharacterInstance> party = absl::MakeConstSpan(state.party);
   int bonus = BonusSkillLevels(character, skills);
   std::map<std::string, SkillBoosts> boosts =
@@ -2029,8 +1994,10 @@ std::vector<BuffUp> AddAllyBuffs(const GameState& state, double speed_factor,
   // Everyone in the area, caster included. There are no positions here, so
   // nobody is ever out of range. See AllyIntLever.
   int party_size = static_cast<int>(state.party.size()) + 1;
-  for (const AllyGrant& grant : AllyBuffsFor(
-           state.character, state.skills, absl::MakeConstSpan(state.party))) {
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
+  for (const AllyGrant& grant :
+       AllyBuffsFor(state.character, skills,
+                    absl::MakeConstSpan(state.party))) {
     // The character's own buffs take priority: dropping a party buff loses one
     // bonus, while dropping their own leaves a hole in their rotation.
     if (static_cast<int>(raised.size()) >= budget) {
@@ -2039,10 +2006,10 @@ std::vector<BuffUp> AddAllyBuffs(const GameState& state, double speed_factor,
     const Buff& buff = grant.skill->buff();
     // Use the caster's book, not the reader's: one cast lasts the same for
     // everyone.
-    double buff_duration_pct = BuffDurationPctFor(*grant.caster, state.skills);
+    double buff_duration_pct = BuffDurationPctFor(*grant.caster, skills);
     std::map<std::string, SkillBoosts> boosts =
-        BoostsByTarget(*grant.caster, state.skills,
-                       BonusSkillLevels(*grant.caster, state.skills));
+        BoostsByTarget(*grant.caster, skills,
+                       BonusSkillLevels(*grant.caster, skills));
     BuffOption option = BuffClockFor(
         buff, grant.level, boosts[grant.skill->name()],
         BuffDurationFor(*grant.skill, buff_duration_pct), speed_factor, 0);
@@ -2059,8 +2026,7 @@ std::vector<BuffUp> AddAllyBuffs(const GameState& state, double speed_factor,
     option.heal_fraction = shared.heal_pct();
     params.buffs.push_back(std::move(option));
     raised.push_back(BuffUp{grant.skill, grant.caster, grant.level,
-                            TotalIntFor(*grant.caster, state.skills),
-                            party_size});
+                            TotalIntFor(*grant.caster, skills), party_size});
   }
   return raised;
 }
@@ -2244,9 +2210,10 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
   }
   const CharacterInstance& wearer =
       source.character != nullptr ? *source.character : source.state->character;
+  const SkillCatalog& skills = source.state->catalogs.skill_catalog();
   if (source.derived == nullptr) {
     source.derived = std::make_shared<const DerivedBasis>(
-        wearer, source.state->skills, absl::MakeConstSpan(source.state->party),
+        wearer, skills, absl::MakeConstSpan(source.state->party),
         source.preset);
   }
   DerivedStats derived = source.derived->With(absl::MakeConstSpan(up));
@@ -2255,7 +2222,7 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
   derived.damage_pct += source.encounter_damage_pct;
   if (source.book == nullptr || source.book->activity != derived.activity) {
     source.book = std::make_shared<const LearnedBook>(
-        LearnBook(wearer, source.state->skills, derived.activity));
+        LearnBook(wearer, skills, derived.activity));
   }
   AttackSet set = BuildAttackSet(wearer, *source.book, derived,
                                  source.weapon_type, source.weapon_attack_speed,
@@ -2359,8 +2326,9 @@ void AddPacing(const GameState& state, const DerivedStats& derived,
 void AddAttacks(const GameState& state, const DerivedStats& derived,
                 const EquipPrototype& weapon, double speed_factor,
                 Activity preset, CombatParams& params) {
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
   std::shared_ptr<const LearnedBook> book = std::make_shared<const LearnedBook>(
-      LearnBook(state.character, state.skills, derived.activity));
+      LearnBook(state.character, skills, derived.activity));
   AttackSet base =
       BuildAttackSet(state.character, *book, derived, weapon.equip_type(),
                      weapon.attack_speed(), speed_factor, params.types);
@@ -2369,7 +2337,7 @@ void AddAttacks(const GameState& state, const DerivedStats& derived,
   params.auto_attacks = std::move(base.auto_attacks);
   params.triggered_attacks = std::move(base.triggered_attacks);
   std::vector<const Skill*> buff_skills =
-      StagedBuffSkills(BuffSkillsFor(state.character, state.skills, preset));
+      StagedBuffSkills(BuffSkillsFor(state.character, skills, preset));
   if (static_cast<int>(buff_skills.size()) > kMaxBuffWindows) {
     buff_skills.resize(kMaxBuffWindows);
   }
@@ -2421,47 +2389,73 @@ std::string BossEncounterKey(const std::string& boss,
   return "boss:" + boss + ":" + difficulty + ":" + std::to_string(phase);
 }
 
-CombatParams ComputeCombatParams(const GameState& state) {
-  return ComputeCombatParams(state, state.current_map);
-}
+namespace {
 
-CombatParams ComputeCombatParams(const GameState& state,
-                                 const std::string& map) {
+CombatParams ComputeCombatParamsFor(const GameState& state, const MapData& map,
+                                    const std::string& encounter,
+                                    std::shared_ptr<const Mob> mob_override) {
   CombatParams params;
-  params.encounter = map;
-  std::map<std::string, MapData>::const_iterator map_it = state.maps.find(map);
+  params.encounter = encounter;
   const EquipPrototype* weapon = EquippedWeapon(state, Activity::kFarming);
-  if (map_it == state.maps.end() || weapon == nullptr) {
+  if (weapon == nullptr) {
     return params;
   }
 
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
   DerivedStats derived =
-      DerivedStatsFor(state.character, state.skills, {}, state.party);
+      DerivedStatsFor(state.character, skills, {}, state.party);
   // The effect of the map's force requirement on both sides. Stored on derived,
   // which every builder below uses, since the requirement belongs to the map
   // and neither side alone can compute it.
-  ForceFactors force =
-      MapForceFor(map_it->second, state.character, state.skills).factors;
+  ForceFactors force = MapForceFor(map, state.character, skills).factors;
   derived.force_damage_factor = force.damage_dealt;
   derived.force_taken_factor = force.damage_taken;
   // V Points drop in Arcane River and Grandis, which are the maps with a force
   // requirement.
-  params.pays_v_points = AsksForForce(map_it->second);
-  params.pays_sol_erda = map_it->second.sacred_power() > 0;
+  params.pays_v_points = AsksForForce(map);
+  params.pays_sol_erda = map.sacred_power() > 0;
   // The game speed for the whole encounter, and the only place here that uses
   // the character's level directly: the game slows down as they level.
   double speed_factor = GameSpeedFactor(state.character.proto().level());
   params.respawn_seconds = RespawnIntervalFor(state.character) * speed_factor;
   params.hit_seconds = kMobHitIntervalSeconds * speed_factor;
   AddPacing(state, derived, speed_factor, params);
-  AddTypes(state, map_it->second.spawns(), DefenseFor(state, derived),
-           derived.scar.enemy_attack_pct, params);
+  const Mob* raw_override = mob_override.get();
+  if (mob_override != nullptr) {
+    params.scaled_mobs.push_back(std::move(mob_override));
+  }
+  AddTypes(state, map.spawns(), DefenseFor(state, derived),
+           derived.scar.enemy_attack_pct, params, raw_override);
   if (params.types.empty()) {
     return params;
   }
   AddAttacks(state, derived, *weapon, speed_factor, Activity::kFarming, params);
   params.active = true;
   return params;
+}
+
+}  // namespace
+
+CombatParams ComputeCombatParams(const GameState& state) {
+  return ComputeCombatParams(state, state.current_map);
+}
+
+CombatParams ComputeCombatParams(const GameState& state,
+                                 const std::string& map) {
+  const std::map<std::string, MapData>& maps = state.catalogs.maps();
+  std::map<std::string, MapData>::const_iterator map_it = maps.find(map);
+  if (map_it == maps.end()) {
+    CombatParams params;
+    params.encounter = map;
+    return params;
+  }
+  return ComputeCombatParamsFor(state, map_it->second, map, nullptr);
+}
+
+CombatParams ComputeCombatParams(const GameState& state, const MapData& map,
+                                 const Mob& mob, const std::string& encounter) {
+  return ComputeCombatParamsFor(state, map, encounter,
+                                std::make_shared<const Mob>(mob));
 }
 
 // The drop rate for boss drops: the character's stats recomputed with the gear
@@ -2474,8 +2468,8 @@ double DropRollRate(const GameState& state, const DerivedStats& bossing) {
       character.equipped(worn) == character.equipped(kDropPreset)) {
     return bossing.item_drop_pct;
   }
-  return DerivedStatsFor(character, state.skills, {}, state.party,
-                         Activity::kBossing, kDropPreset)
+  return DerivedStatsFor(character, state.catalogs.skill_catalog(), {},
+                         state.party, Activity::kBossing, kDropPreset)
       .item_drop_pct;
 }
 
@@ -2488,11 +2482,12 @@ DerivedStats BossDerived(const GameState& state,
                          const std::string& boss_key,
                          const BossDifficulty& difficulty, int phase,
                          const MissionRules& rules) {
-  DerivedStats derived = DerivedStatsFor(character, state.skills, {},
-                                         state.party, Activity::kBossing);
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
+  DerivedStats derived =
+      DerivedStatsFor(character, skills, {}, state.party, Activity::kBossing);
   derived.damage_pct += SymbolBossDamagePct(character, boss_key, derived.gear);
   ForceFactors force =
-      BossForceFor(difficulty, phase, character, state.skills).factors;
+      BossForceFor(difficulty, phase, character, skills).factors;
   // The mission's cut rides on the force factor: both are a flat multiplier
   // on everything dealt, applied last.
   derived.force_damage_factor = force.damage_dealt * rules.damage_factor;
@@ -2539,12 +2534,11 @@ void PriceAscentsBare(const GameState& state, const std::string& boss_key,
   }
 }
 
-}  // namespace
-
-CombatParams ComputeBossParams(const GameState& state,
-                               const std::string& boss_key,
-                               const BossDifficulty& difficulty, int phase,
-                               const MissionRules& rules) {
+CombatParams ComputeBossParamsFor(const GameState& state,
+                                  const std::string& boss_key,
+                                  const BossDifficulty& difficulty, int phase,
+                                  const MissionRules& rules,
+                                  std::shared_ptr<const Mob> mob_override) {
   CombatParams params;
   if (phase < 0 || phase >= difficulty.phases_size()) {
     return params;
@@ -2562,8 +2556,12 @@ CombatParams ComputeBossParams(const GameState& state,
   // so the player can leave them running; a watched fight needs neither that
   // nor respawns. Both intervals stay 0.
   AddPacing(state, derived, 1.0, params);
+  const Mob* raw_override = mob_override.get();
+  if (mob_override != nullptr) {
+    params.scaled_mobs.push_back(std::move(mob_override));
+  }
   AddTypes(state, difficulty.phases(phase).spawns(), DefenseFor(state, derived),
-           derived.scar.enemy_attack_pct, params);
+           derived.scar.enemy_attack_pct, params, raw_override);
   if (params.types.empty()) {
     return params;
   }
@@ -2594,6 +2592,27 @@ CombatParams ComputeBossParams(const GameState& state,
   params.record_damage_lines = true;
   params.active = true;
   return params;
+}
+
+}  // namespace
+
+CombatParams ComputeBossParams(const GameState& state,
+                               const std::string& boss_key,
+                               const BossDifficulty& difficulty, int phase,
+                               const MissionRules& rules) {
+  return ComputeBossParamsFor(state, boss_key, difficulty, phase, rules,
+                              nullptr);
+}
+
+CombatParams ComputeBossParams(const GameState& state, const Mob& mob,
+                               const std::string& encounter) {
+  BossDifficulty fight;
+  fight.set_name("BiS");
+  Spawn* spawn = fight.add_phases()->add_spawns();
+  spawn->set_mob(encounter);
+  spawn->set_count(1);
+  return ComputeBossParamsFor(state, encounter, fight, 0, {},
+                              std::make_shared<const Mob>(mob));
 }
 
 }  // namespace ms

@@ -85,7 +85,7 @@ InspectStat StatAt(int row, int col) {
 AllStatsPanel::AllStatsPanel(const CharacterInstance& character,
                              const AccountInstance* account,
                              const AccountInstance& reader,
-                             const std::map<std::string, Skill>& skills)
+                             const SkillCatalog& skills)
     : character_(character),
       account_(account),
       reader_(reader),

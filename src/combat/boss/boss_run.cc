@@ -1270,8 +1270,8 @@ void BossRun::ReleaseAscents(const GameState& state) {
     double full = 0.0;
     for (const Spawn& spawn : phase.spawns()) {
       std::map<std::string, Mob>::const_iterator mob =
-          state.mobs.find(spawn.mob());
-      if (mob != state.mobs.end()) {
+          state.catalogs.mobs().find(spawn.mob());
+      if (mob != state.catalogs.mobs().end()) {
         full += HpCount(spawn) * mob->second.max_hp();
       }
     }
@@ -1444,14 +1444,17 @@ void BossRun::PayReward(GameState& state,
     }
   }
   if (authority_ == nullptr) {
-    int before = NoblesseSpEarned(state.account.solo_clears(), state.bosses);
+    int before =
+        NoblesseSpEarned(state.account.solo_clears(), state.catalogs.bosses());
     state.account.RecordSoloClear(boss_key_, chosen->name());
-    int after = NoblesseSpEarned(state.account.solo_clears(), state.bosses);
+    int after =
+        NoblesseSpEarned(state.account.solo_clears(), state.catalogs.bosses());
     reward_.noblesse_sp = after - before;
     state.character.set_noblesse_sp_earned(after);
   }
   if (state.character.RecordDefeat(boss_key_)) {
-    for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    for (const std::pair<const std::string, Skill>& entry :
+         state.catalogs.skills()) {
       if (entry.second.unlock_boss() == boss_key_) {
         reward_.skills.push_back(entry.second.name());
       }
@@ -1795,8 +1798,8 @@ std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
   }
   const LiberationMission& mission = kLiberationMissions[index];
   std::map<std::string, Boss>::const_iterator boss =
-      state.bosses.find(mission.boss);
-  if (boss == state.bosses.end()) {
+      state.catalogs.bosses().find(mission.boss);
+  if (boss == state.catalogs.bosses().end()) {
     return nullptr;
   }
   for (int at = 0; at < boss->second.difficulties_size(); ++at) {

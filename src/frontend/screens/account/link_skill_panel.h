@@ -28,6 +28,7 @@
 #include "src/frontend/widgets/text/marquee.h"
 #include "src/frontend/widgets/text/skill_book.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -67,11 +68,9 @@ class LinkSkillPanel {
  public:
   // `skills` is the loaded catalog. The panel lists the entries that have a
   // Skill.link_line.
-  LinkSkillPanel(CharacterInstance& character,
-                 const std::map<std::string, Skill>& skills);
+  LinkSkillPanel(CharacterInstance& character, const SkillCatalog& skills);
   // The catalog is held by reference, so a temporary one would dangle.
-  LinkSkillPanel(CharacterInstance& character,
-                 std::map<std::string, Skill>&& skills) = delete;
+  LinkSkillPanel(CharacterInstance& character, SkillCatalog&& skills) = delete;
 
   // The cursor on the top window, showing the preset the character is using,
   // with no menu open.
@@ -167,7 +166,7 @@ class LinkSkillPanel {
   int RowHere() const;
 
   CharacterInstance& character_;
-  const std::map<std::string, Skill>& skills_;
+  const SkillCatalog& skills_;
   SkillBooks books_;
 
   LinkZone zone_ = LinkZone::kMine;

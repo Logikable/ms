@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "src/account.h"
+#include "src/catalogs.h"
 #include "src/character/character.h"
 #include "src/protos/achievement.pb.h"
 #include "src/protos/bis.pb.h"
@@ -90,6 +91,9 @@ struct TestOptions {
 };
 
 struct GameState {
+  explicit GameState(Catalogs catalogs, GameMode mode = GameMode::kPlay,
+                     TestOptions test = {},
+                     std::optional<unsigned int> seed = std::nullopt);
   // Missing catalog entries are skipped so minimal test catalogs work.
   GameState(std::map<std::string, EquipPrototype> equips,
             std::map<std::string, Scroll> scrolls,
@@ -104,14 +108,67 @@ struct GameState {
   GameState(const GameState&) = delete;
   GameState& operator=(const GameState&) = delete;
 
-  std::map<std::string, EquipPrototype> equips;
-  std::map<std::string, Scroll> scrolls;
-  std::map<std::string, ItemPrototype> items;
-  std::map<std::string, Mob> mobs;
-  std::map<std::string, MapData> maps;
-  std::map<std::string, Skill> skills;
-  std::map<std::string, EquipSet> equip_sets;
-  std::map<std::string, Boss> bosses;
+  Catalogs catalogs;
+
+  // Per-map copy-on-write catalog updaters (used by tests and one-off sims).
+  void UpdateEquips(std::map<std::string, EquipPrototype> equips);
+  void UpdateScrolls(std::map<std::string, Scroll> scrolls);
+  void UpdateItems(std::map<std::string, ItemPrototype> items);
+  void UpdateMobs(std::map<std::string, Mob> mobs);
+  void UpdateMaps(std::map<std::string, MapData> maps);
+  void UpdateSkills(std::map<std::string, Skill> skills);
+  void UpdateEquipSets(std::map<std::string, EquipSet> equip_sets);
+  void UpdateBosses(std::map<std::string, Boss> bosses);
+
+  template <typename Fn>
+  void MutateEquips(Fn&& fn) {
+    std::map<std::string, EquipPrototype> copy = catalogs.equips();
+    fn(copy);
+    UpdateEquips(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateScrolls(Fn&& fn) {
+    std::map<std::string, Scroll> copy = catalogs.scrolls();
+    fn(copy);
+    UpdateScrolls(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateItems(Fn&& fn) {
+    std::map<std::string, ItemPrototype> copy = catalogs.items();
+    fn(copy);
+    UpdateItems(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateMobs(Fn&& fn) {
+    std::map<std::string, Mob> copy = catalogs.mobs();
+    fn(copy);
+    UpdateMobs(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateMaps(Fn&& fn) {
+    std::map<std::string, MapData> copy = catalogs.maps();
+    fn(copy);
+    UpdateMaps(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateSkills(Fn&& fn) {
+    std::map<std::string, Skill> copy = catalogs.skills();
+    fn(copy);
+    UpdateSkills(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateEquipSets(Fn&& fn) {
+    std::map<std::string, EquipSet> copy = catalogs.equip_sets();
+    fn(copy);
+    UpdateEquipSets(std::move(copy));
+  }
+  template <typename Fn>
+  void MutateBosses(Fn&& fn) {
+    std::map<std::string, Boss> copy = catalogs.bosses();
+    fn(copy);
+    UpdateBosses(std::move(copy));
+  }
+
   std::mt19937 rng;
 
   // Copies account-derived state (autoswap, max level, Noblesse, links, Legion)

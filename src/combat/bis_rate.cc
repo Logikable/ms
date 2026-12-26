@@ -21,9 +21,10 @@ constexpr double kLeastWindow = 180.0;
 
 double Window(const GameState& state) {
   double cycle = 0.0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
-    if (state.character.HoldsSkillFrom(entry.second)) {
-      cycle = std::max(cycle, entry.second.cooldown_seconds());
+  for (const SkillCatalog::JobSkill& entry :
+       state.catalogs.skill_catalog().for_job(state.character.proto().job())) {
+    if (state.character.HoldsSkillFrom(*entry.raw)) {
+      cycle = std::max(cycle, entry.raw->cooldown_seconds());
     }
   }
   return std::max(kLeastWindow, 2.0 * cycle);
@@ -32,23 +33,17 @@ double Window(const GameState& state) {
 }  // namespace
 
 double BisFightRate(GameState& state) {
-  const Mob* target =
-      MaxBossTarget(state.bosses, state.mobs, state.character.proto().level());
+  const Mob* target = MaxBossTarget(state.catalogs.bosses(),
+                                    state.catalogs.mobs(),
+                                    state.character.proto().level());
   if (target == nullptr) {
     return BisSwingRate(state);
   }
   Mob dummy = *target;
   // A held skill stops when its target would have died.
   dummy.set_max_hp(kMeasuredMobHp);
-  state.mobs[kBisTarget] = std::move(dummy);
-  BossDifficulty fight;
-  fight.set_name("BiS");
-  Spawn* spawn = fight.add_phases()->add_spawns();
-  spawn->set_mob(kBisTarget);
-  spawn->set_count(1);
-  const CombatParams params = ComputeBossParams(state, kBisTarget, fight, 0);
+  const CombatParams params = ComputeBossParams(state, dummy, kBisTarget);
   const Sequence played = MeasureFight(params, Window(state));
-  state.mobs.erase(kBisTarget);
   // Sustained damage only, as the bench reads it. Ascents spent against the
   // target's HP swamped it: BiS kills its toughest boss in ~17s, three uses
   // took 75% of the body, and the search traded Genesis weapons away for

@@ -104,17 +104,19 @@ void PutIntoPlay(GameState& state, const std::vector<CharacterSave>& all,
   state.account.RecordProgress(state.character.proto().level(),
                                state.character.proto().job_stage());
   const CharacterSave& arriving = all[slot];
-  state.character.RestoreFrom(arriving.character(), state.equips, state.items);
+  state.character.RestoreFromIndexed(arriving.character(),
+                                     state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   // A save written under older rules is the only thing that can arrive with
   // inconsistent points, so all four are checked here: AP and SP against the
   // levels that paid for them, skills against the data's current maximums, and
   // Hyper Stats against the points the level gives. SP last, since
   // ReconcileSkills moves points between a book and its pool.
   state.character.ReconcileAp();
-  state.character.ReconcileSkills(state.skills);
+  state.character.ReconcileSkills(state.catalogs.skills());
   state.character.ReconcileHyperStats();
-  state.character.ReconcileSp(state.skills);
-  state.character.ReconcileLinkSkills(state.skills);
+  state.character.ReconcileSp(state.catalogs.skills());
+  state.character.ReconcileLinkSkills(state.catalogs.skills());
   state.current_map = arriving.current_map();
   state.playtime_seconds = static_cast<double>(arriving.playtime_seconds());
   // Left alone when the slot has no creation time, meaning it was written

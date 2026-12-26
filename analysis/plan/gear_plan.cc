@@ -47,8 +47,8 @@ namespace {
 // The Spell Trace's catalog entry, which holds its shop price.
 const ItemPrototype* TraceItem(const GameState& state) {
   std::map<std::string, ItemPrototype>::const_iterator it =
-      state.items.find("spell_trace");
-  return it == state.items.end() ? nullptr : &it->second;
+      state.catalogs.items().find("spell_trace");
+  return it == state.catalogs.items().end() ? nullptr : &it->second;
 }
 
 // What boss fights wear in `slot`, which every upgrade but a farm cube is for.
@@ -75,7 +75,7 @@ const EquipInstance* Owned(const CharacterInstance& character, StatPreset owner,
 // expensive half of scoring a candidate, so it's computed once a round and each
 // candidate is added to a copy.
 EquipStats WornAndGranted(const GameState& state, DerivedStats& derived) {
-  derived = DerivedStatsFor(state.character, state.skills, {}, {},
+  derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                             Activity::kBossing);
   return TotalEquipStats(state.character, derived);
 }
@@ -285,7 +285,7 @@ std::vector<const Scroll*> RatesOf(const GameState& state, const Scroll& chosen,
   std::set<int> categories(proto.equip_job_categories().begin(),
                            proto.equip_job_categories().end());
   std::vector<const Scroll*> rates;
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
     const Scroll& scroll = entry.second;
     if (scroll.scroll_type() != chosen.scroll_type() ||
         scroll.target() != chosen.target() || scroll.tier() != chosen.tier() ||
@@ -311,7 +311,7 @@ bool LastTier(const GameState& state, const EquipPrototype& proto) {
   const EquipSlot slot = BaseSlot(proto.equip_slot());
   const int owned = OwnedFromLevel(proto);
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& other = entry.second;
     if (BaseSlot(other.equip_slot()) == slot &&
         (slot != EQUIP_SLOT_PRIMARY_WEAPON ||
@@ -326,7 +326,7 @@ bool LastTier(const GameState& state, const EquipPrototype& proto) {
 
 // The Clean Slate for `scroll`'s tier, or null.
 const Scroll* SlateFor(const GameState& state, const Scroll& scroll) {
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
     if (entry.second.scroll_category() == SCROLL_CATEGORY_CLEAN_SLATE &&
         entry.second.tier() == scroll.tier() &&
         entry.second.paid_with().empty()) {
@@ -585,7 +585,7 @@ GearShopper::Basis GearShopper::FarmBasis(GameState& state, const Basis& boss,
   Basis farm;
   farm.trace = boss.trace;
   farm.gear = kFarmGear;
-  farm.derived = DerivedStatsFor(state.character, state.skills, {}, {},
+  farm.derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                  Activity::kFarming);
   farm.worn = TotalEquipStats(state.character, farm.derived);
   farm.yard = CrowdYardstick(boss.yard, state.character.proto().level());
@@ -753,8 +753,8 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
     return std::nullopt;
   }
   std::map<std::string, Boss>::const_iterator boss =
-      state.bosses.find(fight.first);
-  if (boss == state.bosses.end()) {
+      state.catalogs.bosses().find(fight.first);
+  if (boss == state.catalogs.bosses().end()) {
     return std::nullopt;
   }
   // Symbols are bought for the phase asking the most, the one a short
@@ -768,7 +768,7 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
     }
   }
   const MapForce force =
-      BossForceFor(difficulty, hardest, state.character, state.skills);
+      BossForceFor(difficulty, hardest, state.character, state.catalogs.skills());
   if (force.required <= 0) {
     return std::nullopt;
   }
@@ -781,12 +781,12 @@ std::optional<GearShopper::Candidate> GearShopper::FarmForceRunOffer(
     return std::nullopt;
   }
   std::map<std::string, MapData>::const_iterator map_it =
-      state.maps.find(state.current_map);
-  if (map_it == state.maps.end()) {
+      state.catalogs.maps().find(state.current_map);
+  if (map_it == state.catalogs.maps().end()) {
     return std::nullopt;
   }
   const MapForce force =
-      MapForceFor(map_it->second, state.character, state.skills);
+      MapForceFor(map_it->second, state.character, state.catalogs.skill_catalog());
   if (force.abbreviation != "SAC" || force.required <= 0) {
     return std::nullopt;
   }
@@ -915,7 +915,7 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
     const int64_t spendable_now =
         std::max<int64_t>(0, state.character.meso() - meso_reserve_);
     const DerivedStats farm_stats = DerivedStatsFor(
-        state.character, state.skills, {}, {}, Activity::kFarming);
+        state.character, state.catalogs.skill_catalog(), {}, {}, Activity::kFarming);
     const double remaining_income =
         income_.rate(MesoBonus(farm_stats), farm_stats.item_drop_pct) *
         income_.seconds_left;
@@ -1027,7 +1027,7 @@ std::vector<GearShopper::Candidate> GearShopper::SplitOffers(
     }
     const EquipSlot at = SplitFarmPiece(state.character, piece.first);
     if (at != EQUIP_SLOT_UNSPECIFIED) {
-      DerivedStats derived = DerivedStatsFor(state.character, state.skills, {},
+      DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
                                              {}, Activity::kFarming);
       const double lost =
           (farm.power - PowerWith(state, farm.yard, derived,
@@ -1043,7 +1043,7 @@ std::vector<GearShopper::Candidate> GearShopper::SplitOffers(
         offers.push_back(offer);
       }
     }
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   return offers;
 }
@@ -1203,7 +1203,7 @@ const GearShopper::Candidate* GearShopper::BuyFrom(
       std::max<int64_t>(0, state.character.meso() - meso_reserve_);
   int64_t max_save_target = 0;
   if (income_.rate && income_.seconds_left > 5.0 * kDaySeconds) {
-    const DerivedStats farm = DerivedStatsFor(state.character, state.skills, {},
+    const DerivedStats farm = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
                                               {}, Activity::kFarming);
     const double per_sec = income_.rate(MesoBonus(farm), farm.item_drop_pct);
     max_save_target = std::min<int64_t>(
@@ -1611,7 +1611,7 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
     const bool bought =
         token != nullptr
             ? state.character.BuyWithToken(proto, token->token_item(),
-                                           state.items.at(token->token_item()),
+                                           state.catalogs.items().at(token->token_item()),
                                            1)
             : proto.shop_price() > 0 && state.character.Buy(proto, 1);
     if (!bought) {

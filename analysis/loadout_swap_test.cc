@@ -24,8 +24,8 @@ TEST(LoadoutSwapTest, AFightSurvivesAnyChangeOfCharacter) {
   const std::vector<std::string> maps = HuntingGrounds(catalogs);
   const std::vector<std::string> grounds = {maps[maps.size() / 3], maps.back()};
   const std::map<std::string, Boss>::const_iterator boss =
-      catalogs.bosses.find("lucid");
-  ASSERT_NE(boss, catalogs.bosses.end());
+      catalogs.bosses().find("lucid");
+  ASSERT_NE(boss, catalogs.bosses().end());
   // The params point into the states they were read from.
   std::vector<std::unique_ptr<GameState>> kept;
   std::vector<std::vector<CombatParams>> fights(grounds.size() + 1);
@@ -37,7 +37,6 @@ TEST(LoadoutSwapTest, AFightSurvivesAnyChangeOfCharacter) {
       for (std::size_t i = 0; i < grounds.size(); ++i) {
         fights[i].push_back(ComputeCombatParams(state, grounds[i]));
       }
-      state.bosses = catalogs.bosses;
       fights.back().push_back(ComputeBossParams(
           state, boss->first, boss->second.difficulties(0), 0));
     }

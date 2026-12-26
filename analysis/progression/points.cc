@@ -94,7 +94,7 @@ void SpendNoblessePoints(Session& run) {
   }
   DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                  run.shopper.yardstick());
-  SpendNoblesseSp(run.state.character, run.state.skills,
+  SpendNoblesseSp(run.state.character, run.state.catalogs.skills(),
                   [&run, &basis](CharacterInstance&) {
                     return BossRateOver(run.state, basis, kBookSeconds);
                   });

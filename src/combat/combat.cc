@@ -49,8 +49,8 @@ void TallyItem(RewardTally& tally, const std::string& name, int64_t count,
 int64_t GrantDrop(GameState& state, const MobDrop& drop, int64_t count) {
   if (drop.has_equip()) {
     std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(drop.equip());
-    if (it == state.equips.end()) {
+        state.catalogs.equips().find(drop.equip());
+    if (it == state.catalogs.equips().end()) {
       return 0;
     }
     // Add equips one at a time: each copy is its own item with its own slots
@@ -64,8 +64,8 @@ int64_t GrantDrop(GameState& state, const MobDrop& drop, int64_t count) {
     return count;
   }
   std::map<std::string, ItemPrototype>::const_iterator it =
-      state.items.find(drop.item());
-  if (it == state.items.end()) {
+      state.catalogs.items().find(drop.item());
+  if (it == state.catalogs.items().end()) {
     return 0;
   }
   int64_t added = 0;

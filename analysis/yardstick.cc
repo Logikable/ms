@@ -48,11 +48,11 @@ CombatParams AimedParams(const GameState& state, const Fight* aim,
   CombatParams params;
   *enemies = 1;
   if (AimOrDefault(state, aim, &fight) &&
-      state.bosses.find(fight.first) != state.bosses.end()) {
+      state.catalogs.bosses().find(fight.first) != state.catalogs.bosses().end()) {
     const BossDifficulty& difficulty =
-        state.bosses.at(fight.first).difficulties(fight.second);
+        state.catalogs.bosses().at(fight.first).difficulties(fight.second);
     params = ComputeBossParams(state, fight.first, difficulty,
-                               BossObjectivePhase(state.mobs, difficulty));
+                               BossObjectivePhase(state.catalogs.mobs(), difficulty));
   }
   if (params.active) {
     return params;
@@ -72,7 +72,7 @@ CombatParams AimedParams(const GameState& state, const Fight* aim,
 double ProfileWindow(const GameState& state) {
   constexpr double kFloorSeconds = 30.0;
   double cycle = 0.0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (state.character.HasBookFor(entry.second)) {
       cycle = std::max(cycle, entry.second.cooldown_seconds());
     }
@@ -84,7 +84,7 @@ double ProfileWindow(const GameState& state) {
 // Catalog entry for an AttackOption, found by name. The damage chain needs the
 // skill's own data, which the option no longer carries.
 const Skill* SkillNamed(const GameState& state, const std::string& name) {
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (entry.second.name() == name) {
       return &entry.second;
     }
@@ -121,11 +121,11 @@ std::vector<Strand> StrandsFor(const GameState& state, const Mob& target,
   Fight aimed_fight;
   const Activity activity =
       (AimOrDefault(state, aim, &aimed_fight) &&
-       state.bosses.find(aimed_fight.first) != state.bosses.end())
+       state.catalogs.bosses().find(aimed_fight.first) != state.catalogs.bosses().end())
           ? Activity::kBossing
           : Activity::kFarming;
   DerivedStats derived =
-      DerivedStatsFor(state.character, state.skills, {}, {}, activity);
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {}, activity);
   EquipStats worn = TotalEquipStats(state.character, derived);
   PassiveOffense passives = PassiveOffenseFor(derived);
   double swung = 0.0;
@@ -190,12 +190,12 @@ std::string KitKey(const GameState& state, const Fight* aim) {
 }  // namespace
 
 Mob ObjectiveBody(const GameState& state, const BossDifficulty& difficulty) {
-  int phase = BossObjectivePhase(state.mobs, difficulty);
+  int phase = BossObjectivePhase(state.catalogs.mobs(), difficulty);
   const Mob* toughest = nullptr;
   for (const Spawn& spawn : difficulty.phases(phase).spawns()) {
     std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it == state.mobs.end()) {
+        state.catalogs.mobs().find(spawn.mob());
+    if (it == state.catalogs.mobs().end()) {
       continue;
     }
     if (toughest == nullptr || it->second.max_hp() > toughest->max_hp()) {
@@ -211,8 +211,8 @@ Yardstick YardstickFor(const GameState& state, const Fight* aim) {
   Fight fight;
   if (AimOrDefault(state, aim, &fight)) {
     std::map<std::string, Boss>::const_iterator boss =
-        state.bosses.find(fight.first);
-    if (boss != state.bosses.end()) {
+        state.catalogs.bosses().find(fight.first);
+    if (boss != state.catalogs.bosses().end()) {
       yard.target =
           ObjectiveBody(state, boss->second.difficulties(fight.second));
     }

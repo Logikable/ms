@@ -27,7 +27,7 @@ namespace ms {
 void WearAlts(GameState& state, const AltLevels& alts,
               const std::vector<LegionMember>* mules) {
   state.character.set_link_tally(AltTally(alts));
-  state.character.ReconcileLinkSkills(state.skills);
+  state.character.ReconcileLinkSkills(state.catalogs.skills());
   const Job own_line = LineOf(state.character.proto().job());
   std::vector<LegionMember> roster;
   for (const auto& [line, level] : alts) {

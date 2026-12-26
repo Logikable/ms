@@ -8,28 +8,13 @@
 
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/combat/bis_rate.h"
-#include "src/embedded_data.h"
+#include "src/embedded_catalogs.h"
 #include "src/game_state.h"
 #include "src/map_level.h"
-#include "src/proto_loader.h"
 
 namespace ms {
 
-Catalogs LoadCatalogs() {
-  Catalogs c;
-  c.equips = LoadTextProtoMap<EquipPrototype>(EmbeddedEquips());
-  c.scrolls = LoadTextProtoMap<Scroll>(EmbeddedScrolls());
-  c.items = LoadTextProtoMap<ItemPrototype>(EmbeddedItems());
-  c.mobs = LoadTextProtoMap<Mob>(EmbeddedMobs());
-  c.maps = LoadTextProtoMap<MapData>(EmbeddedMaps());
-  c.skills = LoadTextProtoMap<Skill>(EmbeddedSkills());
-  c.bosses = LoadTextProtoMap<Boss>(EmbeddedBosses());
-  c.sets = LoadTextProtoMap<EquipSet>(EmbeddedSets());
-  for (auto& [job, table] : LoadTextProtoMap<BisTable>(EmbeddedBis())) {
-    c.bis_tables.push_back(std::move(table));
-  }
-  return c;
-}
+Catalogs LoadCatalogs() { return EmbeddedCatalogs(); }
 
 GameState NewState(const Catalogs& catalogs, unsigned int seed) {
   TestOptions options;
@@ -37,9 +22,13 @@ GameState NewState(const Catalogs& catalogs, unsigned int seed) {
   // one allocation for the map and one for the boss. The game itself ships this
   // off (see Options.autoswap_presets).
   options.autoswap_presets = true;
-  return GameState(catalogs.equips, catalogs.scrolls, catalogs.items,
-                   catalogs.mobs, catalogs.maps, catalogs.skills,
-                   GameMode::kPlay, options, seed, catalogs.sets);
+  return GameState(catalogs, GameMode::kPlay, options, seed);
+}
+
+GameState NewAltState(const Catalogs& catalogs, unsigned int seed) {
+  TestOptions options;
+  options.autoswap_presets = true;
+  return GameState(catalogs.WithoutBosses(), GameMode::kPlay, options, seed);
 }
 
 GameState NewMaxState(const Catalogs& catalogs, JobAdvancement advancement,
@@ -49,10 +38,7 @@ GameState NewMaxState(const Catalogs& catalogs, JobAdvancement advancement,
   options.level = level;
   options.autoswap_presets = true;
   options.playable_roster = false;
-  return GameState(catalogs.equips, catalogs.scrolls, catalogs.items,
-                   catalogs.mobs, catalogs.maps, catalogs.skills,
-                   GameMode::kMax, options, seed, catalogs.sets,
-                   catalogs.bosses);
+  return GameState(catalogs, GameMode::kMax, options, seed);
 }
 
 GameState NewBisState(const Catalogs& catalogs, JobAdvancement advancement,
@@ -63,20 +49,17 @@ GameState NewBisState(const Catalogs& catalogs, JobAdvancement advancement,
   options.autoswap_presets = true;
   options.playable_roster = false;
   options.bis_rate = BisFightRate;
-  options.bis_tables = catalogs.bis_tables;
-  return GameState(catalogs.equips, catalogs.scrolls, catalogs.items,
-                   catalogs.mobs, catalogs.maps, catalogs.skills,
-                   GameMode::kBis, options, seed, catalogs.sets,
-                   catalogs.bosses);
+  options.bis_tables = catalogs.bis_tables();
+  return GameState(catalogs, GameMode::kBis, options, seed);
 }
 
 std::vector<std::string> HuntingGrounds(const Catalogs& catalogs) {
   std::vector<std::pair<double, std::string>> sorted;
-  for (const std::pair<const std::string, MapData>& entry : catalogs.maps) {
+  for (const std::pair<const std::string, MapData>& entry : catalogs.maps()) {
     if (entry.second.spawns().empty()) {
       continue;  // a town, with nothing to fight
     }
-    sorted.push_back({MapLevel(catalogs.mobs, entry.second), entry.first});
+    sorted.push_back({MapLevel(catalogs.mobs(), entry.second), entry.first});
   }
   std::sort(sorted.begin(), sorted.end());
   std::vector<std::string> maps;
@@ -90,7 +73,8 @@ void LearnHexaTo(GameState& state, int target) {
   CharacterInstance& character = state.character;
   for (bool grew = true; grew;) {
     grew = false;
-    for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    for (const std::pair<const std::string, Skill>& entry :
+         state.catalogs.skills()) {
       const Skill& skill = entry.second;
       if (skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED) {
         continue;

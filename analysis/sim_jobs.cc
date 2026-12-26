@@ -138,7 +138,7 @@ void GrowTo(GameState& state, int level, const std::vector<Job>& path,
     if (!spend_sp) {
       continue;
     }
-    for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
       while (character.LearnSkill(entry.second)) {
       }
       // Turn on any toggle skill that was bought. Righteously Indignant is only

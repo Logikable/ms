@@ -159,7 +159,7 @@ void PriceNode(GameState& state, double held, const SkillRate& rate,
       offer->rate = measured;
       offer->levels = levels;
     }
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
 }
 
@@ -195,7 +195,7 @@ void PriceSkill(GameState& state,
       // Only a successful purchase needs undoing. A skill the book couldn't
       // sell (maxed, unaffordable, or with an unreachable requirement) left the
       // character unchanged.
-      state.character.RestoreFrom(before, state.equips, state.items);
+      state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
     }
     if (offer->skill->max_level() <= 1) {
       break;  // both tries would be the same
@@ -235,7 +235,7 @@ int BuyDeep(GameState& state, const Skill& skill,
 // the last decision still stands.
 std::string ToggleRoster(const GameState& state) {
   std::string roster;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (entry.second.toggle() && state.character.HasBookFor(entry.second)) {
       roster += entry.first;
       roster += '\n';
@@ -311,7 +311,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->levels = levels;
       offer->save_for = false;
     }
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   // Check whether saving <=600 fragments for the next single level of this node
   // beats every affordable node.
@@ -337,7 +337,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
           offer->save_for = true;
         }
       }
-      state.character.RestoreFrom(before, state.equips, state.items);
+      state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
     }
   }
   // The whole node too, paid for or not: an Ascent loses its cast's swings
@@ -360,7 +360,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->save_for = false;
     }
   }
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 constexpr HexaStat kHexaStatChoices[] = {
@@ -576,7 +576,7 @@ void SpendHexaStats(GameState& state, const SkillRate& rate) {
 
 std::map<std::string, const Skill*> SkillsByName(const GameState& state) {
   std::map<std::string, const Skill*> named;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     named[entry.second.name()] = &entry.second;
   }
   return named;
@@ -588,7 +588,7 @@ std::map<std::string, const Skill*> SkillsByName(const GameState& state) {
 void RefundMatrix(GameState& state) {
   Character proto = state.character.ToProto();
   int64_t refund = 0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (!IsNode(entry.second)) {
       continue;
     }
@@ -604,7 +604,7 @@ void RefundMatrix(GameState& state) {
     return;
   }
   proto.set_v_points(proto.v_points() + refund);
-  state.character.RestoreFrom(proto, state.equips, state.items);
+  state.character.RestoreFromIndexed(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 }  // namespace
@@ -612,7 +612,7 @@ void RefundMatrix(GameState& state) {
 void SpendBook(GameState& state, const SkillRate& rate) {
   std::map<std::string, const Skill*> named = SkillsByName(state);
   std::vector<Offer> offers;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     // The V and HEXA Matrices and Noblesse have their own pools and their
     // own allocators.
     if (!IsNode(entry.second) && entry.second.guild() != GUILD_SKILL_NOBLESSE &&
@@ -647,10 +647,10 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
   double off_rate = rate(state);
   Character off_book = state.character.ToProto();
 
-  state.character.RestoreFrom(start, state.equips, state.items);
+  state.character.RestoreFromIndexed(start, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   std::map<std::string, const Skill*> named = SkillsByName(state);
   bool thrown = false;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (!entry.second.toggle() ||
         BuySkill(state, entry.second, named, 1) <= 0) {
       continue;
@@ -663,7 +663,7 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
       return;
     }
   }
-  state.character.RestoreFrom(off_book, state.equips, state.items);
+  state.character.RestoreFromIndexed(off_book, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
@@ -680,7 +680,7 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
     return;
   }
   std::vector<Offer> offers;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (IsNode(entry.second)) {
       offers.push_back({&entry.second});
     }
@@ -783,7 +783,7 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
   }
   const SkillRate& srate = stat_rate != nullptr ? *stat_rate : rate;
   std::vector<Offer> offers;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     // Unreachable nodes too: a purchase can meet another's requirement. One
     // still closed fails to learn and is priced without a fight.
     if (entry.second.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {

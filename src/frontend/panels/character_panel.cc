@@ -261,11 +261,11 @@ std::pair<int, int> AllocStatValues(StatField field, const AllocatedStats& a,
 
 CharacterPanel::CharacterPanel(CharacterInstance& character,
                                AccountInstance& account, int& panel_focus,
-                               const std::map<std::string, Skill>& skills)
+                               const SkillCatalog& skills)
     : character_(character),
       account_(account),
       skills_(skills),
-      books_(skills),
+      books_(skills.all()),
       panel_focus_(panel_focus),
       was_focused_(panel_focus == kCharPanel) {
 }

@@ -64,15 +64,17 @@ TEST_F(JobAdvancementTest, StarterEquipsMatchTheCatalogAndAdvancementTiers) {
     EXPECT_FALSE(names.empty())
         << Job_Name(entry.job) << " advances with nothing";
     for (const std::string& name : names) {
-      ASSERT_NE(state_.equips.find(name), state_.equips.end())
+      ASSERT_NE(state_.catalogs.equips().find(name),
+                state_.catalogs.equips().end())
           << name << " is not in data/equip";
-      EXPECT_EQ(state_.equips.at(name).required_level(), entry.level)
+      EXPECT_EQ(state_.catalogs.equips().at(name).required_level(), entry.level)
           << name << " is not level " << entry.level << " gear";
     }
     if (entry.stage == 2) {
       ASSERT_EQ(names.size(), 1u)
           << Job_Name(entry.job) << " advances with the wrong number of items";
-      EXPECT_EQ(state_.equips.at(names[0]).equip_slot(), EQUIP_SLOT_SECONDARY)
+      EXPECT_EQ(state_.catalogs.equips().at(names[0]).equip_slot(),
+                EQUIP_SLOT_SECONDARY)
           << Job_Name(entry.job) << " is handed something it should have bought";
     }
   }
@@ -111,15 +113,15 @@ TEST_F(JobAdvancementTest, StarterGearLandsInTheBag) {
   PerformJobAdvancement(state_, JOB_SWORDMAN);
   ASSERT_EQ(state_.character.inventory().size(), 1);
   EXPECT_EQ(state_.character.inventory().equip_instance(0)->prototype().name(),
-            state_.equips.at("long_sword").name());
+            state_.catalogs.equips().at("long_sword").name());
   ASSERT_TRUE(state_.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
   EXPECT_EQ(state_.character.equipped()
                 .at(EQUIP_SLOT_PRIMARY_WEAPON)
                 ->prototype()
                 .name(),
-            state_.equips.at("sword").name());
+            state_.catalogs.equips().at("sword").name());
 
-  GameState rogue(state_.equips, {}, {}, {}, {});
+  GameState rogue(state_.catalogs.equips(), {}, {}, {}, {});
   PerformJobAdvancement(rogue, JOB_ROGUE);
   EXPECT_EQ(rogue.character.inventory().size(), 3);
 }

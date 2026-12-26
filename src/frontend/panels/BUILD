@@ -7,6 +7,7 @@ cc_library(
     srcs = ["character_panel.cc"],
     hdrs = ["character_panel.h"],
     deps = [
+        "//src:skill_catalog",
         "//src/character",
         "//src/character:character_stats",
         "//src/character:consumables",
@@ -40,6 +41,7 @@ cc_test(
     srcs = ["character_panel_test.cc"],
     deps = [
         ":character_panel",
+        "//src:skill_catalog",
         "//src/character:consumables",
         "//src/character:progression",
         "//src/character/account:guild",

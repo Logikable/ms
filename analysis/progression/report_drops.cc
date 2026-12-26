@@ -63,17 +63,17 @@ template <typename RowMap>
 std::map<std::string, std::string> CollectDropRates(const Catalogs& catalogs,
                                                     const RowMap& rows) {
   std::map<std::string, std::string> rates;
-  for (const auto& [key, boss] : catalogs.bosses) {
+  for (const auto& [key, boss] : catalogs.bosses()) {
     for (const BossDifficulty& difficulty : boss.difficulties()) {
       if (difficulty.coming_soon()) {
         continue;
       }
       for (const MobDrop& drop : difficulty.drops()) {
         std::string name;
-        if (drop.has_equip() && catalogs.equips.count(drop.equip()) > 0) {
-          name = catalogs.equips.at(drop.equip()).name();
-        } else if (catalogs.items.count(drop.item()) > 0) {
-          name = catalogs.items.at(drop.item()).name();
+        if (drop.has_equip() && catalogs.equips().count(drop.equip()) > 0) {
+          name = catalogs.equips().at(drop.equip()).name();
+        } else if (catalogs.items().count(drop.item()) > 0) {
+          name = catalogs.items().at(drop.item()).name();
         }
         if (rows.count(name) == 0) {
           continue;
@@ -210,7 +210,7 @@ void PrintDropUse(const Catalogs& catalogs,
   // The table rates, by drop name, and the piece behind a name.
   std::map<std::string, std::string> rates = CollectDropRates(catalogs, rows);
   std::map<std::string, const EquipPrototype*> pieces;
-  for (const auto& [key, equip] : catalogs.equips) {
+  for (const auto& [key, equip] : catalogs.equips()) {
     pieces[equip.name()] = &equip;
   }
   std::vector<std::pair<double, std::string>> order;

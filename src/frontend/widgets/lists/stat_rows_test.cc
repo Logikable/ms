@@ -19,6 +19,7 @@
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 #include "src/testing/prototypes.h"
 
 namespace ms {
@@ -49,8 +50,8 @@ class StatRowsTest : public testing::Test {
 
   std::vector<StatLine> PanelLines(const CharacterInstance& character) {
     return PanelExtraStatLines(
-        character, account_, {},
-        DerivedStatsFor(character, {}, {}, {}, Activity::kFarming),
+        character, account_, no_skills_,
+        DerivedStatsFor(character, no_skills_, {}, {}, Activity::kFarming),
         Activity::kFarming);
   }
 
@@ -86,8 +87,8 @@ class StatRowsTest : public testing::Test {
     return skill;
   }
 
-  std::map<std::string, Skill> SkillMap(double share) {
-    return {{"marksmanship", AttackPercentSkill(share)}};
+  SkillCatalog SkillMap(double share) {
+    return SkillCatalog::Build({{"marksmanship", AttackPercentSkill(share)}});
   }
 
   void EquipBow(CharacterInstance& c) {
@@ -112,11 +113,12 @@ class StatRowsTest : public testing::Test {
 
   std::mt19937 rng_{0};
   AccountInstance account_;
+  const SkillCatalog no_skills_;
 };
 
 TEST_F(StatRowsTest, TheExtrasAreInPriorityOrder) {
   CharacterInstance c = MakeWarrior();
-  std::vector<StatLine> lines = ExtraStatLines(c, {});
+  std::vector<StatLine> lines = ExtraStatLines(c, no_skills_);
   std::vector<std::string> labels;
   for (const StatLine& line : lines) {
     labels.push_back(line.label);
@@ -144,11 +146,11 @@ TEST_F(StatRowsTest, SacredPowerRowOpensWithGrandis) {
     }
     return false;
   };
-  EXPECT_FALSE(has_row(ExtraStatLines(c, {})));
+  EXPECT_FALSE(has_row(ExtraStatLines(c, no_skills_)));
   Character proto = c.proto();
   proto.set_level(kGrandisLevel);
   CharacterInstance grandis(rng_, std::move(proto));
-  std::vector<StatLine> lines = ExtraStatLines(grandis, {});
+  std::vector<StatLine> lines = ExtraStatLines(grandis, no_skills_);
   ASSERT_TRUE(has_row(lines));
   EXPECT_EQ(lines.back().label, "Sacred Power");
   EXPECT_EQ(lines.back().value, "0");
@@ -162,7 +164,7 @@ TEST_F(StatRowsTest, ThePanelsListOpensUpWithEachAdvancement) {
   proto.set_job(JOB_BEGINNER);
   CharacterInstance beginner(rng_, std::move(proto));
   EXPECT_TRUE(PanelLines(beginner).empty());
-  EXPECT_EQ(ExtraStatLines(beginner, {}).size(), 16u);
+  EXPECT_EQ(ExtraStatLines(beginner, no_skills_).size(), 16u);
 
   CharacterInstance first = MakeWarrior();
   std::vector<std::string> labels;
@@ -191,7 +193,7 @@ TEST_F(StatRowsTest, ThePanelsListOpensUpWithEachAdvancement) {
 
 TEST_F(StatRowsTest, TheDamageLeversReadAsPercentages) {
   Skill levers = LeverPassive();
-  std::map<std::string, Skill> skills = {{"levers", levers}};
+  SkillCatalog skills = SkillCatalog::Build({{"levers", levers}});
   CharacterInstance c = MakeWarrior();
   ASSERT_TRUE(c.LearnSkill(levers, 1));
 
@@ -208,7 +210,7 @@ TEST_F(StatRowsTest, TheDamageLeversReadAsPercentages) {
 // fifth base, ignored elemental resistance, has no row (see constants.h).
 TEST_F(StatRowsTest, TheBasesEveryCharacterCarriesAreShown) {
   CharacterInstance c = MakeWarrior();
-  std::vector<StatLine> lines = ExtraStatLines(c, {});
+  std::vector<StatLine> lines = ExtraStatLines(c, no_skills_);
   EXPECT_EQ(ValueOf(lines, "Critical Rate"), "5.00%");
   EXPECT_EQ(ValueOf(lines, "Critical Damage"), "35.00%");
   EXPECT_EQ(ValueOf(lines, "Ignore DEF"), "10.00%");
@@ -220,14 +222,14 @@ TEST_F(StatRowsTest, TheBasesEveryCharacterCarriesAreShown) {
 // and the only one shown it.
 TEST_F(StatRowsTest, CritRateReadsCappedBelowTheArchersFifthJob) {
   Skill warrior_crit = CritPassive(JOB_ADVANCEMENT_SWORDMAN);
-  std::map<std::string, Skill> warrior_skills = {{"crit", warrior_crit}};
+  SkillCatalog warrior_skills = SkillCatalog::Build({{"crit", warrior_crit}});
   CharacterInstance warrior = MakeWarrior();
   ASSERT_TRUE(warrior.LearnSkill(warrior_crit, 1));
   EXPECT_EQ(ValueOf(ExtraStatLines(warrior, warrior_skills), "Critical Rate"),
             "100.00%");
 
   Skill archer_crit = CritPassive(JOB_ADVANCEMENT_ARCHER);
-  std::map<std::string, Skill> archer_skills = {{"crit", archer_crit}};
+  SkillCatalog archer_skills = SkillCatalog::Build({{"crit", archer_crit}});
   CharacterInstance fourth = MakeArcher(4);
   ASSERT_TRUE(fourth.LearnSkill(archer_crit, 1));
   EXPECT_EQ(ValueOf(ExtraStatLines(fourth, archer_skills), "Critical Rate"),
@@ -241,7 +243,7 @@ TEST_F(StatRowsTest, CritRateReadsCappedBelowTheArchersFifthJob) {
 
 TEST_F(StatRowsTest, AttackSpeedNamesTheStageOrDashesWithNoWeapon) {
   Skill levers = LeverPassive();  // +2 stages
-  std::map<std::string, Skill> skills = {{"levers", levers}};
+  SkillCatalog skills = SkillCatalog::Build({{"levers", levers}});
   CharacterInstance c = MakeWarrior();
   ASSERT_TRUE(c.LearnSkill(levers, 1));
   EXPECT_EQ(ValueOf(ExtraStatLines(c, skills), "Attack Speed"), "-");
@@ -266,18 +268,20 @@ TEST_F(StatRowsTest, AMagiciansAttackSpeedIgnoresTheStaff) {
   CharacterInstance mage = MakeMagician();
   mage.PickUp(std::make_unique<EquipInstance>(staff));
   mage.Equip(0);
-  EXPECT_EQ(ValueOf(ExtraStatLines(mage, {}), "Attack Speed"), "Average");
+  EXPECT_EQ(ValueOf(ExtraStatLines(mage, no_skills_), "Attack Speed"),
+            "Average");
 
   // The same staff on a job that does use its speed reads the staff's stage.
   CharacterInstance warrior = MakeWarrior();
   warrior.PickUp(std::make_unique<EquipInstance>(staff));
   warrior.Equip(0);
-  EXPECT_EQ(ValueOf(ExtraStatLines(warrior, {}), "Attack Speed"), "Slow 1");
+  EXPECT_EQ(ValueOf(ExtraStatLines(warrior, no_skills_), "Attack Speed"),
+            "Slow 1");
 }
 
 TEST_F(StatRowsTest, AttackSpeedStopsAtTheSoftCap) {
   Skill levers = LeverPassive();
-  std::map<std::string, Skill> skills = {{"levers", levers}};
+  SkillCatalog skills = SkillCatalog::Build({{"levers", levers}});
   CharacterInstance c = MakeWarrior();
   ASSERT_TRUE(c.LearnSkill(levers, 1));
   EquipPrototype sword;
@@ -305,12 +309,14 @@ TEST_F(StatRowsTest, EachBuffShowsOnTheTabItPaysOn) {
   ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION));
   ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION));
 
-  std::vector<StatLine> farm = ExtraStatLines(c, {}, Activity::kFarming);
+  std::vector<StatLine> farm =
+      ExtraStatLines(c, no_skills_, Activity::kFarming);
   EXPECT_EQ(ValueOf(farm, "Meso Drop Rate"), "44.00%");
   EXPECT_EQ(ValueOf(farm, "Item Drop Rate"), "20.00%");
   EXPECT_EQ(ValueOf(farm, "Attack Speed"), "Faster");
 
-  std::vector<StatLine> boss = ExtraStatLines(c, {}, Activity::kBossing);
+  std::vector<StatLine> boss =
+      ExtraStatLines(c, no_skills_, Activity::kBossing);
   EXPECT_EQ(ValueOf(boss, "Meso Drop Rate"), "0.00%");
   EXPECT_EQ(ValueOf(boss, "Item Drop Rate"), "0.00%");
   EXPECT_EQ(ValueOf(boss, "Attack Speed"), "Fastest 1");
@@ -325,7 +331,7 @@ TEST_F(StatRowsTest, TheMainStatsAreTheFourApStats) {
   c.PickUp(std::make_unique<EquipInstance>(sword));
   c.Equip(0);
 
-  std::vector<StatLine> lines = MainStatLines(c, {});
+  std::vector<StatLine> lines = MainStatLines(c, no_skills_);
   std::vector<std::string> labels;
   for (const StatLine& line : lines) {
     labels.push_back(line.label);
@@ -357,7 +363,7 @@ TEST_F(StatRowsTest, AttackShowsWhatAPercentageDidToIt) {
   // The same row with nothing added or removed shows only the total.
   CharacterInstance bare = MakeWarrior();
   EquipBow(bare);
-  EXPECT_EQ(ValueOf(ExtraStatLines(bare, {}), "Attack"), "80");
+  EXPECT_EQ(ValueOf(ExtraStatLines(bare, no_skills_), "Attack"), "80");
 }
 
 // The reader's Power Display option picks the formula, so a %attack passive
@@ -366,7 +372,7 @@ TEST_F(StatRowsTest, ShownCombatPowerFollowsTheReadersOption) {
   CharacterInstance c = MakeWarrior();
   ASSERT_TRUE(c.LearnSkill(AttackPercentSkill(0.25), 1));
   EquipBow(c);
-  const std::map<std::string, Skill> skills = SkillMap(0.25);
+  const SkillCatalog skills = SkillMap(0.25);
   EXPECT_EQ(ShownCombatPower(account_, c, skills),
             CharacterCombatPower(c, skills));
   account_.SetPowerDisplay(POWER_DISPLAY_GMS_CP);
@@ -407,7 +413,7 @@ TEST_F(StatRowsTest, BossingScoresIgnoreTheFarmTab) {
   boss_bow.mutable_base_stats()->set_attack(4000);
   c.PickUp(std::make_unique<EquipInstance>(boss_bow));
   ASSERT_TRUE(c.Equip(0, StatPreset::kSecond));
-  const std::map<std::string, Skill> skills = {{"Pierce", pierce}};
+  const SkillCatalog skills = SkillCatalog::Build({{"Pierce", pierce}});
 
   EXPECT_NE(ShownCombatPower(account_, c, skills, Activity::kFarming),
             ShownCombatPower(account_, c, skills, Activity::kBossing));
@@ -441,10 +447,11 @@ TEST_F(StatRowsTest, TheRowsReadThePresetTheyAreGiven) {
   CharacterInstance c(rng_, std::move(proto));
   c.set_autoswap_presets(true);
 
-  EXPECT_EQ(ValueOf(ExtraStatLines(c, {}), "Critical Damage"), "40.00%");
-  EXPECT_EQ(
-      ValueOf(ExtraStatLines(c, {}, Activity::kBossing), "Critical Damage"),
-      "44.00%");
+  EXPECT_EQ(ValueOf(ExtraStatLines(c, no_skills_), "Critical Damage"),
+            "40.00%");
+  EXPECT_EQ(ValueOf(ExtraStatLines(c, no_skills_, Activity::kBossing),
+                    "Critical Damage"),
+            "44.00%");
 }
 
 // The card's three parts add up to the Stats tab's number: %stat multiplies
@@ -475,8 +482,10 @@ TEST_F(StatRowsTest, AStatsBreakdownAddsUpToItsRow) {
   };
   CharacterInstance plain = make(0);
   CharacterInstance hyper = make(5);
-  const StatBreakdown before = StatBreakdownFor(plain, {}, InspectStat::kStr);
-  const StatBreakdown after = StatBreakdownFor(hyper, {}, InspectStat::kStr);
+  const StatBreakdown before =
+      StatBreakdownFor(plain, no_skills_, InspectStat::kStr);
+  const StatBreakdown after =
+      StatBreakdownFor(hyper, no_skills_, InspectStat::kStr);
 
   EXPECT_EQ(after.base, 1000);
   EXPECT_DOUBLE_EQ(after.pct, 0.12);
@@ -486,7 +495,7 @@ TEST_F(StatRowsTest, AStatsBreakdownAddsUpToItsRow) {
   EXPECT_EQ(after.final_stat - before.final_stat,
             static_cast<int>(hyper.hyper_stat_bonus(HYPER_STAT_FIELD_STR,
                                                     StatPreset::kFirst)));
-  const std::string row = ValueOf(MainStatLines(hyper, {}), "STR");
+  const std::string row = ValueOf(MainStatLines(hyper, no_skills_), "STR");
   EXPECT_NE(row.find(") " + std::to_string(after.total)), std::string::npos)
       << row;
 }
@@ -494,12 +503,14 @@ TEST_F(StatRowsTest, AStatsBreakdownAddsUpToItsRow) {
 // Attack has no final source, so all of it is base and %Attack.
 TEST_F(StatRowsTest, AttacksBreakdownHasNoFinalPart) {
   CharacterInstance c = MakeWarrior();
-  const StatBreakdown attack = StatBreakdownFor(c, {}, InspectStat::kAttack);
+  const StatBreakdown attack =
+      StatBreakdownFor(c, no_skills_, InspectStat::kAttack);
   EXPECT_EQ(attack.final_stat, 0);
-  EXPECT_EQ(
-      std::to_string(attack.total),
-      ValueOf(ExtraStatLines(c, {}), "Attack")
-          .substr(ValueOf(ExtraStatLines(c, {}), "Attack").rfind(' ') + 1));
+  EXPECT_EQ(std::to_string(attack.total),
+            ValueOf(ExtraStatLines(c, no_skills_), "Attack")
+                .substr(ValueOf(ExtraStatLines(c, no_skills_), "Attack")
+                            .rfind(' ') +
+                        1));
 }
 
 // The Boss tab's drop rate is the boss drop roll's, which wears the Drop
@@ -514,12 +525,12 @@ TEST_F(StatRowsTest, AutoswapsBossDropRateReadsTheDropPreset) {
   c.PickUp(std::make_unique<EquipInstance>(charm));
   ASSERT_TRUE(c.Equip(0, kDropPreset));
 
-  EXPECT_EQ(
-      ValueOf(ExtraStatLines(c, {}, Activity::kBossing), "Item Drop Rate"),
-      "40.00%");
-  EXPECT_EQ(
-      ValueOf(ExtraStatLines(c, {}, Activity::kFarming), "Item Drop Rate"),
-      "0.00%");
+  EXPECT_EQ(ValueOf(ExtraStatLines(c, no_skills_, Activity::kBossing),
+                    "Item Drop Rate"),
+            "40.00%");
+  EXPECT_EQ(ValueOf(ExtraStatLines(c, no_skills_, Activity::kFarming),
+                    "Item Drop Rate"),
+            "0.00%");
 }
 
 TEST(CombatPowerTextTest, SpellsItOutUntilSevenFigures) {

@@ -18,7 +18,8 @@ PlayerInspectPanel::PlayerInspectPanel(GameState& state)
       character_(state.rng, Character()),
       // No account: this is someone else's sheet, so the Farm/Boss row is gated
       // on the level on the sheet.
-      stats_(character_, /*account=*/nullptr, state.account, state.skills) {
+      stats_(character_, /*account=*/nullptr, state.account,
+             state.catalogs.skill_catalog()) {
   BuildPanels();
 }
 
@@ -28,8 +29,8 @@ void PlayerInspectPanel::UseActions(PlayerInspectActions actions) {
 }
 
 void PlayerInspectPanel::BuildPanels() {
-  char_panel_ = std::make_unique<CharacterPanel>(character_, state_.account,
-                                                 focus_, state_.skills);
+  char_panel_ = std::make_unique<CharacterPanel>(
+      character_, state_.account, focus_, state_.catalogs.skill_catalog());
   char_panel_->SetReadOnly(true);
   equip_panel_ =
       std::make_unique<EquippedPanel>(character_, state_.account, focus_);
@@ -60,14 +61,16 @@ void PlayerInspectPanel::SetPlayer(const PlayerInfo& player) {
   bool same_member = player.account_id() == shown_account_;
   shown_bytes_ = std::move(bytes);
   shown_account_ = player.account_id();
-  character_.RestoreFrom(player.sheet(), state_.equips, state_.items);
+  character_.RestoreFromIndexed(player.sheet(),
+                                state_.catalogs.equips_by_name(),
+                                state_.catalogs.items_by_name());
   character_.set_autoswap_presets(player.autoswap_presets());
   LinkTally tally;
   for (const std::pair<const int, int>& line : player.link_lines()) {
     tally.Record(static_cast<Job>(line.first), line.second);
   }
   character_.set_link_tally(std::move(tally));
-  character_.UseEquipSets(state_.equip_sets);
+  character_.UseEquipSets(state_.catalogs.equip_sets_ptr());
   if (!same_member) {
     Reset();
     return;

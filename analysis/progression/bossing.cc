@@ -40,7 +40,7 @@ constexpr double kSettledShare = 0.9;
 double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
                  int level, int64_t power, double now, Climb& climb,
                  BossOutcome* result, bool rented_other = false) {
-  const Boss& boss = state.bosses[fight.first];
+  const Boss& boss = state.catalogs.bosses().at(fight.first);
   const BossDifficulty& difficulty = boss.difficulties(fight.second);
   BossLog& log = climb.bosses[FightKey(fight.first, fight.second)];
   if (log.attempts == 0) {
@@ -124,7 +124,7 @@ struct PowerSnapshot {
 PowerSnapshot CapturePower(Session& run) {
   return {PowerNow(run.state), run.shopper.Power(run.state),
           run.state.character.sacred_power(),
-          OwnedArcaneForce(run.state.character, run.state.skills,
+          OwnedArcaneForce(run.state.character, run.state.catalogs.skill_catalog(),
                            Activity::kBossing)};
 }
 
@@ -203,7 +203,7 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
     return 1.0;
   }
   fight_yard.target = ObjectiveBody(state, difficulty);
-  DerivedStats off = DerivedStatsFor(state.character, state.skills, {}, {},
+  DerivedStats off = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                      Activity::kBossing);
   const double without =
       WorthOf(state, fight_yard, TotalEquipStats(state.character, off),
@@ -212,7 +212,7 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
     return 1.0;
   }
   state.character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
-  DerivedStats on = DerivedStatsFor(state.character, state.skills, {}, {},
+  DerivedStats on = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                     Activity::kBossing);
   const double with =
       WorthOf(state, fight_yard, TotalEquipStats(state.character, on),
@@ -311,7 +311,7 @@ struct RentBasis {
 bool RentPays(Session& run, RentBasis& rent, const ConsumableInfo& other,
               const std::pair<std::string, std::vector<int>>& boss, int index,
               double done) {
-  const Boss& proto = run.state.bosses.at(boss.first);
+  const Boss& proto = run.state.catalogs.bosses().at(boss.first);
   const BossDifficulty& difficulty = proto.difficulties(index);
   if (done <= 0.0 ||
       done * OtherConsumablesMultiplier(run.state, run.shopper.yardstick(),
@@ -322,7 +322,7 @@ bool RentPays(Session& run, RentBasis& rent, const ConsumableInfo& other,
   if (!rent.drops.has_value()) {
     rent.drops = DropBasisFor(run.state, run.shopper.power_per_meso(),
                               run.shopper.yardstick(), /*by_tier=*/true);
-    rent.drop_pct = DerivedStatsFor(run.state.character, run.state.skills, {},
+    rent.drop_pct = DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog(), {},
                                     {}, Activity::kBossing, kDropGear)
                         .item_drop_pct;
   }

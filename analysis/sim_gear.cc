@@ -88,13 +88,13 @@ std::vector<std::string> BothShelves(std::vector<std::string> meso,
 }
 
 std::vector<std::string> WeaponShelf(const GameState& state) {
-  return BothShelves(ShopWeaponStock(state.equips, kPaidInMeso),
-                     ShopWeaponStock(state.equips, kPaidInTokens));
+  return BothShelves(ShopWeaponStock(state.catalogs.equips(), kPaidInMeso),
+                     ShopWeaponStock(state.catalogs.equips(), kPaidInTokens));
 }
 
 std::vector<std::string> EquipShelf(const GameState& state) {
-  return BothShelves(ShopEquipStock(state.equips, kPaidInMeso),
-                     ShopEquipStock(state.equips, kPaidInTokens));
+  return BothShelves(ShopEquipStock(state.catalogs.equips(), kPaidInMeso),
+                     ShopEquipStock(state.catalogs.equips(), kPaidInTokens));
 }
 
 // Off-hands only. The shelf also has rings, the emblem and the medal, which
@@ -103,7 +103,7 @@ std::vector<std::string> SecondaryShelf(const GameState& state) {
   std::vector<std::string> keys = EquipShelf(state);
   keys.erase(std::remove_if(keys.begin(), keys.end(),
                             [&state](const std::string& key) {
-                              return state.equips.at(key).equip_slot() !=
+                              return state.catalogs.equips().at(key).equip_slot() !=
                                      EQUIP_SLOT_SECONDARY;
                             }),
              keys.end());
@@ -138,7 +138,7 @@ bool BuyOne(GameState& state, const EquipPrototype& proto) {
   const TokenPrice* price = PayablePrice(state, proto);
   return price != nullptr &&
          state.character.BuyWithToken(proto, price->token_item(),
-                                      state.items.at(price->token_item()), 1);
+                                      state.catalogs.items().at(price->token_item()), 1);
 }
 
 // Best tier of `type` the character can use, or null if the shop stocks none
@@ -147,7 +147,7 @@ const EquipPrototype* BestRung(const GameState& state, EquipType type,
                                bool budget) {
   const EquipPrototype* best = nullptr;
   for (const std::string& key : WeaponShelf(state)) {
-    const EquipPrototype& proto = state.equips.at(key);
+    const EquipPrototype& proto = state.catalogs.equips().at(key);
     if (proto.equip_type() != type || !state.character.CanEquip(proto)) {
       continue;
     }
@@ -169,7 +169,7 @@ std::vector<const EquipPrototype*> Ladders(const GameState& state,
   std::vector<const EquipPrototype*> tops;
   std::vector<EquipType> seen;
   for (const std::string& key : WeaponShelf(state)) {
-    const EquipPrototype& proto = state.equips.at(key);
+    const EquipPrototype& proto = state.catalogs.equips().at(key);
     if (proto.equip_slot() != EQUIP_SLOT_PRIMARY_WEAPON ||
         !state.character.CanEquip(proto)) {
       continue;
@@ -186,37 +186,19 @@ std::vector<const EquipPrototype*> Ladders(const GameState& state,
   return tops;
 }
 
-// Creates the tryout map and mob and moves the character there. The mob is the
-// character's own level and has the measurement's HP, so a held attack isn't
-// released early. Returns the map they came from.
-std::string OpenTryout(GameState& state) {
+// Damage per second the character now deals to a lone mob of their own level:
+// their attacks plus anything of theirs on its own clock.
+double MeasureRate(GameState& state) {
   Mob mob;
   mob.set_name("Tryout");
   mob.set_level(state.character.proto().level());
   mob.set_max_hp(kMeasuredMobHp);
-  state.mobs[kTryoutMob] = mob;
   MapData map;
   map.set_name("Tryout");
   Spawn* spawn = map.add_spawns();
   spawn->set_mob(kTryoutMob);
   spawn->set_count(1);
-  state.maps[kTryoutMap] = map;
-  std::string farming = state.current_map;
-  state.current_map = kTryoutMap;
-  return farming;
-}
-
-// Removes the tryout map and mob, which are scratch data.
-void CloseTryout(GameState& state, const std::string& farming) {
-  state.current_map = farming;
-  state.maps.erase(kTryoutMap);
-  state.mobs.erase(kTryoutMob);
-}
-
-// Damage per second the character now deals to a lone mob of their own level:
-// their attacks plus anything of theirs on its own clock.
-double MeasureRate(GameState& state) {
-  CombatParams params = ComputeCombatParams(state);
+  CombatParams params = ComputeCombatParams(state, map, mob, kTryoutMap);
   // Stretched on the way in, since MeasureFight counts in that clock (see its
   // header).
   Sequence played = MeasureFight(
@@ -271,8 +253,6 @@ EquipType MeasureBestType(GameState& state, bool budget) {
     ladders.insert(ladders.begin(), &worn);
   }
 
-  std::string farming = OpenTryout(state);
-
   EquipType winner = EQUIP_TYPE_UNSPECIFIED;
   double best_rate = 0.0;
   for (const EquipPrototype* candidate : ladders) {
@@ -297,10 +277,10 @@ EquipType MeasureBestType(GameState& state, bool budget) {
     }
   }
 
-  CloseTryout(state, farming);
   // Undo every try-on. What the character wears is what they paid for, which
   // the buying code below handles.
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   return winner;
 }
 
@@ -332,7 +312,7 @@ void ClimbLadder(GameState& state, EquipType type, bool budget) {
 const EquipPrototype* BestSecondary(const GameState& state, bool budget) {
   const EquipPrototype* best = nullptr;
   for (const std::string& key : SecondaryShelf(state)) {
-    const EquipPrototype& proto = state.equips.at(key);
+    const EquipPrototype& proto = state.catalogs.equips().at(key);
     // Use the shop's own filter rather than CanEquip, which only checks the job
     // category. The three warrior off-hands aren't interchangeable.
     if (!state.character.MeetsLevel(proto) ||
@@ -366,7 +346,7 @@ std::vector<const Scroll*> ScrollsFor(const GameState& state,
   }
   std::set<int> categories(proto.equip_job_categories().begin(),
                            proto.equip_job_categories().end());
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
     const Scroll& scroll = entry.second;
     if (scroll.tier() != TierForLevel(proto.required_level()) ||
         scroll.target() != target ||
@@ -528,8 +508,8 @@ void AppendNeededPets(const GameState& state, std::vector<std::string>& shelf) {
   if (pet_slots_needed <= 0) {
     return;
   }
-  for (const std::string& pet : ShopPetStock(state.equips)) {
-    if (state.character.IsWearing(state.equips.at(pet).name())) {
+  for (const std::string& pet : ShopPetStock(state.catalogs.equips())) {
+    if (state.character.IsWearing(state.catalogs.equips().at(pet).name())) {
       continue;
     }
     shelf.push_back(pet);
@@ -573,7 +553,7 @@ void BuyAccessories(GameState& state, bool budget) {
   std::vector<std::string> shelf = EquipShelf(state);
   AppendNeededPets(state, shelf);
   for (const std::string& key : shelf) {
-    const EquipPrototype& proto = state.equips.at(key);
+    const EquipPrototype& proto = state.catalogs.equips().at(key);
     if (proto.equip_slot() == EQUIP_SLOT_SECONDARY ||
         !state.character.MeetsLevel(proto) ||
         !state.character.MeetsJob(proto)) {
@@ -622,7 +602,6 @@ void FullyUpgrade(GameState& state, int star_cap) {
        state.character.equipped()) {
     worn[entry.first] = entry.second->prototype();
   }
-  std::string farming = OpenTryout(state);
   // The character as they arrived, into which the maxed items are written,
   // since every try-on leaves the previous item in the bag.
   Character before = state.character.ToProto();
@@ -634,8 +613,8 @@ void FullyUpgrade(GameState& state, int star_cap) {
           ->mutable_equipped())[entry.first] =
         AtCeiling(entry.second, scroll, star_cap);
   }
-  state.character.RestoreFrom(before, state.equips, state.items);
-  CloseTryout(state, farming);
+  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
 }
 
 std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
@@ -645,19 +624,18 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
        state.character.equipped(kBossGear)) {
     worn.push_back(entry.first);
   }
-  std::string farming = OpenTryout(state);
   Character before = state.character.ToProto();
   std::map<EquipSlot, const Scroll*> chosen;
   for (EquipSlot slot : worn) {
     const Scroll* scroll = BestScrollForSlot(state, slot, success_rate);
     // Each try-on left the previous item in the bag; restoring from the proto
     // undoes that (see FullyUpgrade).
-    state.character.RestoreFrom(before, state.equips, state.items);
+    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+                                       state.catalogs.items_by_name());
     if (scroll != nullptr) {
       chosen[slot] = scroll;
     }
   }
-  CloseTryout(state, farming);
   return chosen;
 }
 
@@ -686,7 +664,7 @@ std::vector<EquipSlot> MissingArcaneSymbolSlots(const GameState& state) {
   }
   std::set<EquipSlot> missing;
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (IsArcaneSymbol(proto) && ReachedSymbolArea(state.character, proto) &&
         proto.equip_slot() > highest_owned) {
@@ -704,8 +682,8 @@ bool MapDropsAnySymbolSlot(const GameState& state, const MapData& map_data,
   }
   for (const Spawn& spawn : map_data.spawns()) {
     std::map<std::string, Mob>::const_iterator mob_it =
-        state.mobs.find(spawn.mob());
-    if (mob_it == state.mobs.end()) {
+        state.catalogs.mobs().find(spawn.mob());
+    if (mob_it == state.catalogs.mobs().end()) {
       continue;
     }
     for (const MobDrop& drop : mob_it->second.drops()) {
@@ -713,8 +691,8 @@ bool MapDropsAnySymbolSlot(const GameState& state, const MapData& map_data,
         continue;
       }
       std::map<std::string, EquipPrototype>::const_iterator eq_it =
-          state.equips.find(drop.equip());
-      if (eq_it != state.equips.end() &&
+          state.catalogs.equips().find(drop.equip());
+      if (eq_it != state.catalogs.equips().end() &&
           std::find(slots.begin(), slots.end(), eq_it->second.equip_slot()) !=
               slots.end()) {
         return true;
@@ -869,7 +847,7 @@ EquipSlot SplitFarmPiece(CharacterInstance& character, EquipSlot slot) {
 void OutfitDrops(GameState& state, const std::set<std::string>& skip) {
   std::map<EquipSlot, std::vector<const EquipPrototype*>> by_family;
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (Shopped(proto) || skip.count(entry.first) > 0 ||
         !ReachedSymbolArea(state.character, proto) ||
@@ -886,12 +864,12 @@ void OutfitDrops(GameState& state, const std::set<std::string>& skip) {
 
 EquipType SettledWeaponType(GameState& state, bool budget) {
   Character before = state.character.ToProto();
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     while (state.character.LearnSkill(entry.second)) {
     }
   }
   EquipType type = MeasureBestType(state, budget);
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   return type;
 }
 
@@ -953,8 +931,8 @@ const EquipPrototype* BoxPick(const GameState& state,
                               const ItemPrototype& box) {
   const CharacterInstance& character = state.character;
   std::vector<const EquipPrototype*> offered;
-  for (const std::string& key : BoxStock(box, state.equips)) {
-    const EquipPrototype& piece = state.equips.at(key);
+  for (const std::string& key : BoxStock(box, state.catalogs.equips())) {
+    const EquipPrototype& piece = state.catalogs.equips().at(key);
     if (character.MeetsJob(piece)) {
       offered.push_back(&piece);
     }
@@ -1044,7 +1022,7 @@ std::string RingPick(const GameState& state, const RingBox& box) {
   int lowest = top;
   bool own_slot = false;
   for (const std::string& skill : box.skills()) {
-    const EquipPrototype* ring = RingAt(skill, top, state.equips);
+    const EquipPrototype* ring = RingAt(skill, top, state.catalogs.equips());
     if (ring == nullptr) {
       continue;
     }
@@ -1134,15 +1112,15 @@ int OpenBoxes(GameState& state) {
       if (box.has_ring_box()) {
         const std::string skill = RingPick(state, box.ring_box());
         if (!skill.empty() &&
-            state.character.OpenRingBox(box, skill, state.equips) != nullptr) {
+            state.character.OpenRingBox(box, skill, state.catalogs.equips()) != nullptr) {
           again = true;
         } else if (skill.empty() && !box.ring_box().items().empty()) {
           // Once every skill ring from the box is already at top level, extract
           // Grindstones of Life (or other polishing items) to upgrade Lv4->Lv5.
           for (const std::string& item_key : box.ring_box().items()) {
             std::map<std::string, ItemPrototype>::const_iterator it =
-                state.items.find(item_key);
-            if (it == state.items.end() || !it->second.has_grindstone()) {
+                state.catalogs.items().find(item_key);
+            if (it == state.catalogs.items().end() || !it->second.has_grindstone()) {
               continue;
             }
             bool wanted = false;
@@ -1174,7 +1152,7 @@ int OpenBoxes(GameState& state) {
 int PolishRings(GameState& state) {
   int polished = 0;
   CharacterInstance& character = state.character;
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.items) {
+  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
     const ItemPrototype& stone = entry.second;
     if (!stone.has_grindstone()) {
       continue;
@@ -1193,12 +1171,12 @@ int PolishRings(GameState& state) {
           character, stone,
           [&](StatPreset preset, EquipSlot slot) {
             outcome =
-                character.PolishRing(slot, stone, stones, state.equips, preset);
+                character.PolishRing(slot, stone, stones, state.catalogs.equips(), preset);
             return outcome != RollOutcome::kRefused;
           },
           [&](int i) {
             outcome =
-                character.PolishInventoryRing(i, stone, stones, state.equips);
+                character.PolishInventoryRing(i, stone, stones, state.catalogs.equips());
             return outcome != RollOutcome::kRefused;
           });
       polished += outcome == RollOutcome::kSucceeded ? 1 : 0;
@@ -1284,7 +1262,7 @@ void WearSkillRings(GameState& state,
       best = tried;
       best_slot = slot;
     }
-    character.RestoreFrom(before, state.equips, state.items);
+    character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   if (best_slot != EQUIP_SLOT_UNSPECIFIED) {
     character.Equip(BestRingInBag(character, kRestraint), gear, best_slot);
@@ -1316,7 +1294,7 @@ int UseDroppedScrolls(GameState& state) {
   const Job job = character.proto().job();
   const bool magic = PrimaryStatField(job) == STAT_FIELD_INT;
   std::vector<const Scroll*> scrolls;
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
     if (!entry.second.paid_with().empty()) {
       scrolls.push_back(&entry.second);
     }
@@ -1380,8 +1358,8 @@ int AvailableCopies(const GameState& state, const EquipPrototype& proto) {
   }
   for (const TokenPrice& price : proto.token_prices()) {
     std::map<std::string, ItemPrototype>::const_iterator token =
-        state.items.find(price.token_item());
-    if (token != state.items.end() && price.count() > 0) {
+        state.catalogs.items().find(price.token_item());
+    if (token != state.catalogs.items().end() && price.count() > 0) {
       copies += static_cast<int>(
           state.character.CountItem(token->second.name()) / price.count());
     }
@@ -1412,8 +1390,8 @@ const TokenPrice* PayablePrice(const GameState& state,
                                const EquipPrototype& proto) {
   for (const TokenPrice& price : proto.token_prices()) {
     std::map<std::string, ItemPrototype>::const_iterator token =
-        state.items.find(price.token_item());
-    if (token != state.items.end() &&
+        state.catalogs.items().find(price.token_item());
+    if (token != state.catalogs.items().end() &&
         price.count() <= state.character.CountItem(token->second.name())) {
       return &price;
     }

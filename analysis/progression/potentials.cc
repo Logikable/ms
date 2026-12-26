@@ -244,7 +244,7 @@ CheckpointPotentials PotentialsNow(const GameState& state, int level,
     }
   }
   const CharacterInstance& character = state.character;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (entry.second.v_node() != V_NODE_KIND_UNSPECIFIED &&
         character.skill_level(entry.second) > 0) {
       (*now.mutable_v_nodes())[entry.first] =
@@ -270,7 +270,7 @@ CheckpointPotentials PotentialsNow(const GameState& state, int level,
            .names()) {
     now.add_bossing_familiars(name);
   }
-  for (const std::pair<const std::string, Scroll>& entry : state.scrolls) {
+  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
     const std::string& item = entry.second.paid_with();
     if (!item.empty()) {
       (*now.mutable_scroll_items_held())[item] = character.CountItem(item);

@@ -122,14 +122,15 @@ TEST_F(DropValueTest, ByTierADropMustBeatBothPresets) {
 // more rate adds nothing. The piece is wanted once, so more rate is worth how
 // much sooner it arrives, which fades as the clears make it likely anyway.
 TEST_F(DropValueTest, AGearDropSaturates) {
-  state_->equips["better_hat"] = Hat("Better Hat", 80);
+  state_->MutateEquips(
+      [](auto& equips) { equips["better_hat"] = Hat("Better Hat", 80); });
   BossDifficulty difficulty;
   MobDrop* drop = difficulty.add_drops();
   drop->set_equip("better_hat");
   drop->set_per_kill(0.5);
   const DropBasis basis = Basis(true);
-  const double value =
-      EquipDropValue(*state_, basis, state_->equips.at("better_hat"));
+  const double value = EquipDropValue(
+      *state_, basis, state_->catalogs.equips().at("better_hat"));
   ASSERT_GT(value, 0.0);
   EXPECT_DOUBLE_EQ(
       ClearLootPerDropRate(*state_, basis, difficulty, 0.5, 1.0),

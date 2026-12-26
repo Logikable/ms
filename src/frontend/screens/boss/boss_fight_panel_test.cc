@@ -788,8 +788,10 @@ TEST(BossFightPanelTest, EachPartStandsWhereItsSpotSays) {
   std::unique_ptr<GameState> state = MakeState(1000000000, 1000000000);
   // Names of the same length, so both are centred in their panels the same way
   // and the columns between them belong to the panels.
-  state->mobs["arm"].set_name("Left Hand");
-  state->mobs["body"].set_name("Rite Hand");
+  state->MutateMobs([](auto& mobs) {
+    mobs["arm"].set_name("Left Hand");
+    mobs["body"].set_name("Rite Hand");
+  });
   Boss boss = TwoPartBoss();
   BossRun run("horntail", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
@@ -813,8 +815,10 @@ TEST(BossFightPanelTest, EachPartStandsWhereItsSpotSays) {
 // bunching it in the middle.
 TEST(BossFightPanelTest, TheArenaSpreadsToFillTheScreen) {
   std::unique_ptr<GameState> state = MakeState(1000000000, 1000000000);
-  state->mobs["arm"].set_name("Left Hand");
-  state->mobs["body"].set_name("Rite Hand");
+  state->MutateMobs([](auto& mobs) {
+    mobs["arm"].set_name("Left Hand");
+    mobs["body"].set_name("Rite Hand");
+  });
   Boss boss = TwoPartBoss();
   BossRun run("horntail", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
@@ -831,7 +835,8 @@ TEST(BossFightPanelTest, TheArenaSpreadsToFillTheScreen) {
 // phase gets the same two so the arena's rows stay even.
 TEST(BossFightPanelTest, ALongPartNameWrapsOverTwoRows) {
   std::unique_ptr<GameState> state = MakeState(1000000000, 1000000000);
-  state->mobs["arm"].set_name("Horntail's Left Head");
+  state->MutateMobs(
+      [](auto& mobs) { mobs["arm"].set_name("Horntail's Left Head"); });
   Boss boss = TwoPartBoss();
   BossRun run("horntail", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);

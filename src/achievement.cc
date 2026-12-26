@@ -273,11 +273,12 @@ std::map<Achievement, int64_t> AchievementTargets(const GameState& state) {
       {ACHIEVEMENT_LEGION_8000, kAchievementLegionLevel},
       {ACHIEVEMENT_ARCANE_SYMBOLS_MAXED,
        static_cast<int64_t>(
-           SymbolsOfKind(state.equips, IsArcaneSymbol).size())},
+           SymbolsOfKind(state.catalogs.equips(), IsArcaneSymbol).size())},
       {ACHIEVEMENT_SACRED_SYMBOLS_MAXED,
        static_cast<int64_t>(
-           SymbolsOfKind(state.equips, IsSacredNotGrand).size())},
-      {ACHIEVEMENT_GUILD_SKILLS_MAXED, NoblesseSpToMax(state.skills)},
+           SymbolsOfKind(state.catalogs.equips(), IsSacredNotGrand).size())},
+      {ACHIEVEMENT_GUILD_SKILLS_MAXED,
+       NoblesseSpToMax(state.catalogs.skills())},
       {ACHIEVEMENT_MESO_10B, 10'000'000'000},
       {ACHIEVEMENT_MESO_100B, 100'000'000'000},
       {ACHIEVEMENT_MESO_1T, 1'000'000'000'000},
@@ -330,9 +331,9 @@ AchievementStanding StandingOf(const GameState& state,
   int familiars_maxed = 0;
   std::vector<LegionMember> legion;
   const std::map<std::string, const EquipPrototype*> arcane =
-      SymbolsOfKind(state.equips, IsArcaneSymbol);
+      SymbolsOfKind(state.catalogs.equips(), IsArcaneSymbol);
   const std::map<std::string, const EquipPrototype*> sacred =
-      SymbolsOfKind(state.equips, IsSacredNotGrand);
+      SymbolsOfKind(state.catalogs.equips(), IsSacredNotGrand);
   for (const Character& character : characters) {
     std::vector<const Equip*> held;
     CollectEquips(character, held);
@@ -362,7 +363,7 @@ AchievementStanding StandingOf(const GameState& state,
       {ACHIEVEMENT_ARCANE_SYMBOLS_MAXED, arcane_maxed},
       {ACHIEVEMENT_SACRED_SYMBOLS_MAXED, sacred_maxed},
       {ACHIEVEMENT_GUILD_SKILLS_MAXED,
-       NoblesseSpEarned(account.solo_clears(), state.bosses)},
+       NoblesseSpEarned(account.solo_clears(), state.catalogs.bosses())},
       {ACHIEVEMENT_MESO_10B, meso},
       {ACHIEVEMENT_MESO_100B, meso},
       {ACHIEVEMENT_MESO_1T, meso},

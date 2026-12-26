@@ -142,7 +142,7 @@ AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
 
   // Baseline with no lines, which every line below is measured against.
   setup.Clear();
-  state.character.RestoreFrom(trial, state.equips, state.items);
+  state.character.RestoreFromIndexed(trial, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   const double bare = rate(state);
 
   AbilityWorth worth;
@@ -158,11 +158,11 @@ AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
       AbilityLine& line = *setup.add_lines();
       line.set_type(type);
       line.set_rank(rank);
-      state.character.RestoreFrom(trial, state.equips, state.items);
+      state.character.RestoreFromIndexed(trial, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
       worth.rate[t][r] = rate(state) - bare;
     }
   }
-  state.character.RestoreFrom(before, state.equips, state.items);
+  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   return worth;
 }
 

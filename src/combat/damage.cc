@@ -471,17 +471,6 @@ std::vector<std::string> BoostTargetNames(const SkillBoost& boost) {
   return names;
 }
 
-BoostHeirs BoostHeirsIn(const std::map<std::string, Skill>& skills) {
-  BoostHeirs heirs;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
-    if (skill.inherits_boosts() && !skill.supersedes_skill_name().empty()) {
-      heirs[skill.supersedes_skill_name()].push_back(skill.name());
-    }
-  }
-  return heirs;
-}
-
 std::vector<std::string> BoostTargetNames(const SkillBoost& boost,
                                           const BoostHeirs& heirs) {
   std::vector<std::string> names = BoostTargetNames(boost);

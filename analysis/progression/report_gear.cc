@@ -47,21 +47,22 @@ void PrintDefence(const Catalogs& catalogs, const std::vector<Job>& branches,
   std::printf("  %s\n", std::string(74, '-').c_str());
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     GameState state = NewState(catalogs, 1);
-    state.bosses = catalogs.bosses;
-    state.character.RestoreFrom(climbs[i].final_character, state.equips,
-                                state.items);
-    DerivedStats derived = DerivedStatsFor(state.character, state.skills, {},
-                                           state.party, Activity::kBossing);
+    state.character.RestoreFromIndexed(climbs[i].final_character,
+                                       state.catalogs.equips_by_name(),
+                                       state.catalogs.items_by_name());
+    DerivedStats derived = DerivedStatsFor(
+        state.character, state.catalogs.skill_catalog(), {}, state.party,
+        Activity::kBossing);
     std::pair<std::string, int> fight;
     if (!AimedFight(state, &fight)) {
       continue;
     }
     const BossDifficulty& difficulty =
-        state.bosses[fight.first].difficulties(fight.second);
-    double pdr = BossPdr(state.mobs, difficulty) / 100.0;
+        state.catalogs.bosses().at(fight.first).difficulties(fight.second);
+    double pdr = BossPdr(state.catalogs.mobs(), difficulty) / 100.0;
     double left = std::max(0.0, 1.0 - pdr * (1.0 - derived.ied));
-    std::string aimed =
-        absl::StrCat(difficulty.name(), " ", state.bosses[fight.first].name());
+    std::string aimed = absl::StrCat(
+        difficulty.name(), " ", state.catalogs.bosses().at(fight.first).name());
     std::printf("%-16s  %7.0f%%  %26s  %7.0f%%  %7.0f%%\n",
                 BranchName(branches[i]).c_str(), 100.0 * derived.ied,
                 aimed.c_str(), 100.0 * pdr, 100.0 * left);

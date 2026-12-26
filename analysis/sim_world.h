@@ -4,21 +4,12 @@
 #ifndef MS_ANALYSIS_SIM_WORLD_H_
 #define MS_ANALYSIS_SIM_WORLD_H_
 
-#include <map>
 #include <string>
 #include <vector>
 
+#include "src/catalogs.h"
 #include "src/game_state.h"
-#include "src/protos/bis.pb.h"
-#include "src/protos/boss.pb.h"
 #include "src/protos/character.pb.h"
-#include "src/protos/equip.pb.h"
-#include "src/protos/equip_set.pb.h"
-#include "src/protos/item.pb.h"
-#include "src/protos/map.pb.h"
-#include "src/protos/mob.pb.h"
-#include "src/protos/scroll.pb.h"
-#include "src/protos/skill.pb.h"
 
 namespace ms {
 
@@ -26,27 +17,15 @@ namespace ms {
 // that builds separate farming and bossing allocations assumes a player who
 // gets to use both.
 
-// Everything the game ships, by catalog key. Kept apart from any GameState
-// because a sweep builds a character per row and they all read the same data.
-struct Catalogs {
-  std::map<std::string, EquipPrototype> equips;
-  std::map<std::string, Scroll> scrolls;
-  std::map<std::string, ItemPrototype> items;
-  std::map<std::string, Mob> mobs;
-  std::map<std::string, MapData> maps;
-  std::map<std::string, Skill> skills;
-  std::map<std::string, Boss> bosses;
-  std::map<std::string, EquipSet> sets;
-  // --mode=bis's precomputed builds; empty makes NewBisState search.
-  std::vector<BisTable> bis_tables;
-};
-
 Catalogs LoadCatalogs();
 
 // Returns a fresh level 1 character in a world built from `catalogs`, with
-// equip sets. `seed` fixes the random stream. Callers assign the bosses they
-// fight themselves.
+// equip sets and bosses. `seed` fixes the random stream.
 GameState NewState(const Catalogs& catalogs, unsigned int seed);
+
+// Same as NewState without bosses, for link-alt climbs that never run boss
+// dailies.
+GameState NewAltState(const Catalogs& catalogs, unsigned int seed);
 
 // Returns the character --mode=max seeds at `level` in the branch `advancement`
 // ends in. Measuring against it compares with the game's own answer rather than

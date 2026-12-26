@@ -38,11 +38,11 @@ class ConvertedStatBooksTest : public ::testing::Test {
       MaxSnapshot snap;
       snap.job = state.character.proto().job();
       snap.final_dmg_pct =
-          CharacterOffense(state.character, state.skills, Activity::kBossing)
+          CharacterOffense(state.character, state.catalogs.skill_catalog(), Activity::kBossing)
               .final_dmg_pct;
       if (SixthJobWritten(branch)) {
         LearnHexaTo(state, 30);
-        for (const auto& [key, skill] : state.skills) {
+        for (const auto& [key, skill] : state.catalogs.skills()) {
           if (skill.hexa_node() != 0 && !skill.farming_only() &&
               state.character.skill_level(skill) > 0) {
             snap.hexa_nodes[skill.name()] = state.character.skill_level(skill);

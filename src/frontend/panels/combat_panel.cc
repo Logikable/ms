@@ -29,8 +29,8 @@ CombatPanel::CombatPanel(const GameState& state, const CombatSim& sim,
 
 std::string CombatPanel::MapName() const {
   std::map<std::string, MapData>::const_iterator it =
-      state_.maps.find(state_.current_map);
-  return it == state_.maps.end() ? "-" : it->second.name();
+      state_.catalogs.maps().find(state_.current_map);
+  return it == state_.catalogs.maps().end() ? "-" : it->second.name();
 }
 
 int CombatPanel::Height() const {

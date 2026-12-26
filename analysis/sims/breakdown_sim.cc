@@ -67,28 +67,32 @@ void PrintBreakdown(Job branch, const DamageBreakdown& breakdown) {
 // out of time. See --dummy.
 std::string MakeDummy(GameState& state, const std::string& key,
                       int difficulty) {
-  BossDifficulty& fight =
-      *state.bosses.at(key).mutable_difficulties(difficulty);
-  // A fight's clock of 0 has already run out; a day outlasts any --seconds.
-  fight.set_time_limit_seconds(86400);
-  BossPhase first = fight.phases(0);
-  first.set_time_limit_seconds(0);
-  Spawn lone = first.spawns(0);
-  lone.set_count(1);
-  first.clear_spawns();
-  *first.add_spawns() = lone;
-  fight.clear_phases();
-  *fight.add_phases() = first;
+  std::string mob_key;
+  state.MutateBosses([&](auto& bosses) {
+    BossDifficulty& fight = *bosses.at(key).mutable_difficulties(difficulty);
+    // A fight's clock of 0 has already run out; a day outlasts any --seconds.
+    fight.set_time_limit_seconds(86400);
+    BossPhase first = fight.phases(0);
+    first.set_time_limit_seconds(0);
+    Spawn lone = first.spawns(0);
+    lone.set_count(1);
+    first.clear_spawns();
+    *first.add_spawns() = lone;
+    fight.clear_phases();
+    *fight.add_phases() = first;
+    mob_key = lone.mob();
+  });
   // Far past any run, and far from overflowing what HP is multiplied into.
-  state.mobs.at(lone.mob()).set_max_hp(int64_t{1} << 57);
-  return lone.mob();
+  state.MutateMobs(
+      [&](auto& mobs) { mobs.at(mob_key).set_max_hp(int64_t{1} << 57); });
+  return mob_key;
 }
 
 DamageBreakdown Play(GameState& state, const std::string& key, int difficulty) {
   BossOptions practice_only;
   practice_only.set_practice(true);
-  BossRun run(key, state.bosses.at(key), difficulty, /*authority=*/nullptr,
-              practice_only);
+  BossRun run(key, state.catalogs.bosses().at(key), difficulty,
+              /*authority=*/nullptr, practice_only);
   while (!run.done() &&
          run.breakdown().seconds() < absl::GetFlag(FLAGS_seconds)) {
     run.Advance(state, kStepSeconds);
@@ -99,8 +103,8 @@ DamageBreakdown Play(GameState& state, const std::string& key, int difficulty) {
 void Run() {
   Catalogs catalogs = LoadCatalogs();
   std::map<std::string, Boss>::const_iterator boss =
-      catalogs.bosses.find(absl::GetFlag(FLAGS_fight));
-  if (boss == catalogs.bosses.end()) {
+      catalogs.bosses().find(absl::GetFlag(FLAGS_fight));
+  if (boss == catalogs.bosses().end()) {
     LOG(FATAL) << "no boss " << absl::GetFlag(FLAGS_fight);
   }
   int difficulty =
@@ -117,7 +121,6 @@ void Run() {
     GameState state =
         NewMaxState(catalogs, AdvancementForJobStage(branch, StageOf(branch)),
                     level, kSeed);
-    state.bosses = catalogs.bosses;
     std::string dummy;
     if (absl::GetFlag(FLAGS_dummy)) {
       dummy = MakeDummy(state, boss->first, difficulty);
@@ -133,7 +136,8 @@ void Run() {
     const double seconds = absl::GetFlag(FLAGS_seconds);
     double hp = played.total() * 1.01;
     for (int tries = 0; !dummy.empty() && tries < 4; ++tries) {
-      state.mobs.at(dummy).set_max_hp(static_cast<int64_t>(hp));
+      state.MutateMobs(
+          [&](auto& mobs) { mobs.at(dummy).set_max_hp(static_cast<int64_t>(hp)); });
       played = Play(state, boss->first, difficulty);
       if (played.seconds() >= seconds - 1.0) {
         break;

@@ -14,7 +14,7 @@ namespace {
 
 // Moved only by boss damage and crit damage, the second worth half as much.
 double BossPower(GameState& state) {
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills, {}, {},
+  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                          Activity::kBossing);
   return derived.boss_pct + 0.5 * derived.crit_dmg;
 }
@@ -23,7 +23,7 @@ double BossPower(GameState& state) {
 void Account(GameState& state, int heroes) {
   Character proto = state.character.ToProto();
   proto.set_level(200);
-  state.character.RestoreFrom(proto, state.equips, state.items);
+  state.character.RestoreFromIndexed(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   state.character.set_autoswap_presets(true);
   state.character.set_legion_roster(
       std::vector<LegionMember>(heroes, LegionMember{JOB_HERO, 250}));

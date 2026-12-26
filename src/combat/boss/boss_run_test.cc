@@ -452,7 +452,7 @@ TEST(BossRunTest, AnOverPlayerWalkKeepsItsRow) {
 // closes: the Guardian Angel Slime leaves for her wave.
 TEST(BossRunTest, ALoneBossOutOfReachWaitsOutItsWindow) {
   std::unique_ptr<GameState> state = MakeState();
-  state->mobs["arm"].set_max_hp(int64_t{1} << 36);
+  state->MutateMobs([](auto& mobs) { mobs["arm"].set_max_hp(int64_t{1} << 36); });
   Boss boss = TwoPhaseBoss();
   SpawnWindow* window = boss.mutable_difficulties(0)
                             ->mutable_phases(0)
@@ -485,7 +485,8 @@ TEST(BossRunTest, ALoneBossOutOfReachWaitsOutItsWindow) {
 // a gap, and what holds at its end heals her.
 TEST(BossRunTest, AFormsShieldRisesWithItsForm) {
   std::unique_ptr<GameState> state = MakeState(1, 1);
-  state->mobs["body"].set_max_hp(int64_t{1} << 40);
+  state->MutateMobs(
+      [](auto& mobs) { mobs["body"].set_max_hp(int64_t{1} << 40); });
   Boss boss = TwoPhaseBoss();
   BossPhase* second = boss.mutable_difficulties(0)->mutable_phases(1);
   for (const char* name : {"Noon", "Dawn"}) {
@@ -676,7 +677,8 @@ Boss KnightsBoss() {
 // yet both bars fall together.
 TEST(BossRunTest, MonstersSharingHpFallTogether) {
   std::unique_ptr<GameState> state = MakeState(1000000000, 1);
-  state->mobs["twin"] = MakeMob("Tanadian Ruin", 1000000000, 0);
+  state->MutateMobs(
+      [](auto& mobs) { mobs["twin"] = MakeMob("Tanadian Ruin", 1000000000, 0); });
   Boss boss = KnightsBoss();
   BossRun run("black_mage", boss, 0);
   run.Advance(*state, kBossCountdownSeconds + 5.0);
@@ -690,7 +692,8 @@ TEST(BossRunTest, MonstersSharingHpFallTogether) {
 // it, and the wall sends both home.
 TEST(BossRunTest, AKnightDivesBesideTheOtherAndGoesHomeAtTheWall) {
   std::unique_ptr<GameState> state = MakeState(1000000000, 1);
-  state->mobs["twin"] = MakeMob("Tanadian Ruin", 1000000000, 0);
+  state->MutateMobs(
+      [](auto& mobs) { mobs["twin"] = MakeMob("Tanadian Ruin", 1000000000, 0); });
   Boss boss = KnightsBoss();
   BossPhase* phase = boss.mutable_difficulties(0)->mutable_phases(0);
   ArenaWalk* dive = phase->mutable_spawns(0)->mutable_walk();
@@ -1593,9 +1596,9 @@ TEST(BossRunTest, OnlyFirstRealClearPaysNoblesse) {
   Skill spider;
   spider.set_name("True Arachnid Reflection");
   spider.set_unlock_boss("zakum");
-  state->skills[spider.name()] = spider;
+  state->MutateSkills([&](auto& skills) { skills[spider.name()] = spider; });
   Boss boss = RewardingBoss(/*mark_chance=*/0.0);
-  state->bosses["zakum"] = boss;
+  state->MutateBosses([&](auto& bosses) { bosses["zakum"] = boss; });
 
   BossOptions practice_only;
   practice_only.set_practice(true);
@@ -2281,9 +2284,11 @@ std::unique_ptr<GameState> AscentHolder(double ascent_share) {
   state->character.PickUp(std::make_unique<EquipInstance>(bow));
   state->character.Equip(0);
   // A low-level character, so the monsters match it.
-  for (const char* mob : {"arm", "body"}) {
-    state->mobs[mob].set_level(state->character.proto().level());
-  }
+  state->MutateMobs([&](auto& mobs) {
+    for (const char* mob : {"arm", "body"}) {
+      mobs[mob].set_level(state->character.proto().level());
+    }
+  });
   // Each monster gets HP enough that one Ascent is `ascent_share` of the
   // fight's three (two arms and the body).
   Boss boss = TwoPhaseBoss();
@@ -2297,9 +2302,11 @@ std::unique_ptr<GameState> AscentHolder(double ascent_share) {
   }
   EXPECT_GT(cast, 0.0);
   int64_t hp = static_cast<int64_t>(cast / ascent_share / 3.0);
-  for (const char* mob : {"arm", "body"}) {
-    state->mobs[mob].set_max_hp(hp);
-  }
+  state->MutateMobs([&](auto& mobs) {
+    for (const char* mob : {"arm", "body"}) {
+      mobs[mob].set_max_hp(hp);
+    }
+  });
   return state;
 }
 
@@ -2352,7 +2359,7 @@ TEST(BossRunTest, AscentsGoOutAtTheQuarterMarks) {
   std::unique_ptr<GameState> state = AscentHolder(0.1);
   Boss boss = TwoPhaseBoss(/*time_limit=*/100000);
   BossRun run("zakum", boss, 0);
-  int64_t hp = state->mobs["arm"].max_hp();
+  int64_t hp = state->catalogs.mobs().at("arm").max_hp();
   std::vector<double> marks = AscentMarks(run, *state, {2 * hp, hp});
   EXPECT_EQ(run.state(), BossRunState::kWon);
   ASSERT_EQ(marks.size(), 3u);
@@ -2370,7 +2377,7 @@ TEST(BossRunTest, ATimedPhaseTakesEveryAscent) {
   Boss boss = TwoPhaseBoss(/*time_limit=*/100000);
   boss.mutable_difficulties(0)->mutable_phases(1)->set_time_limit_seconds(600);
   BossRun run("zakum", boss, 0);
-  int64_t hp = state->mobs["arm"].max_hp();
+  int64_t hp = state->catalogs.mobs().at("arm").max_hp();
   std::vector<double> marks = AscentMarks(run, *state, {2 * hp, hp});
   // Back to back from the body's full third, so aimed once without a break.
   ASSERT_EQ(marks.size(), 1u);
@@ -2415,9 +2422,11 @@ TEST(BossRunTest, ACastCutByAPhaseEndCarriesOn) {
   bow.mutable_base_stats()->set_attack(100);
   state->character.PickUp(std::make_unique<EquipInstance>(bow));
   state->character.Equip(0);
-  for (const char* mob : {"arm", "body"}) {
-    state->mobs[mob].set_level(state->character.proto().level());
-  }
+  state->MutateMobs([&](auto& mobs) {
+    for (const char* mob : {"arm", "body"}) {
+      mobs[mob].set_level(state->character.proto().level());
+    }
+  });
   Boss boss = TwoPhaseBoss(/*time_limit=*/30);
   CombatParams params =
       ComputeBossParams(*state, "zakum", boss.difficulties(0), 0);
@@ -2430,8 +2439,10 @@ TEST(BossRunTest, ACastCutByAPhaseEndCarriesOn) {
   ASSERT_GT(strike, 0.0);
   // Each strike fells an arm, so the phase ends on the second; the body
   // outlasts the fight.
-  state->mobs["arm"].set_max_hp(static_cast<int64_t>(strike * 0.9));
-  state->mobs["body"].set_max_hp(static_cast<int64_t>(strike * 1000.0));
+  state->MutateMobs([&](auto& mobs) {
+    mobs["arm"].set_max_hp(static_cast<int64_t>(strike * 0.9));
+    mobs["body"].set_max_hp(static_cast<int64_t>(strike * 1000.0));
+  });
 
   BossRun run("zakum", boss, 0);
   for (int step = 0; step < 100000 && !run.done(); ++step) {

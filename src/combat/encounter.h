@@ -709,6 +709,10 @@ CombatParams ComputeCombatParams(const GameState& state);
 // The same on `map` instead of the character's own.
 CombatParams ComputeCombatParams(const GameState& state,
                                  const std::string& map);
+// The same for a synthetic map and single mob without mutating state.catalogs.
+CombatParams ComputeCombatParams(const GameState& state, const MapData& map,
+                                 const Mob& mob,
+                                 const std::string& encounter = "");
 
 // A Liberation mission's handicaps on an ordinary boss fight; see
 // src/combat/boss/liberation.h. The default changes nothing.
@@ -731,6 +735,9 @@ CombatParams ComputeBossParams(const GameState& state,
                                const std::string& boss_key,
                                const BossDifficulty& difficulty, int phase,
                                const MissionRules& rules = {});
+// Single-mob boss measurement without mutating state.catalogs.
+CombatParams ComputeBossParams(const GameState& state, const Mob& mob,
+                               const std::string& encounter = "");
 
 // The CombatParams::encounter value for one boss phase. Unique per phase, which
 // makes a new phase rebuild the mobs, and distinct from map names.

@@ -41,7 +41,7 @@ void SpendPoints(CharacterInstance& character) {
 // gain, such as a utility skill; spending it in catalog order beats leaving it.
 // Noblesse SP is left to SpendNoblessePoints, which ranks every point.
 void LearnTheRest(GameState& state) {
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     // HEXA nodes have their own spender, SpendSolErda.
     if (entry.second.guild() == GUILD_SKILL_NOBLESSE ||
         entry.second.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
@@ -82,7 +82,7 @@ PlanKey PlanKeyFor(const GameState& state) {
   PlanKey key;
   const Character& proto = state.character.proto();
   key.worn = WornNames(state);
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (entry.second.v_node() != V_NODE_KIND_UNSPECIFIED) {
       continue;
     }
@@ -113,8 +113,8 @@ void AdvanceIfReady(GameState& state, const std::vector<Job>& path, int* taken,
   scout.settled = EQUIP_TYPE_UNSPECIFIED;
   for (const std::string& key : StarterEquipsFor(job)) {
     std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(key);
-    if (it != state.equips.end()) {
+        state.catalogs.equips().find(key);
+    if (it != state.catalogs.equips().end()) {
       EquipByName(state.character, it->second.name());
     }
   }
@@ -156,7 +156,7 @@ void SpendSolErda(Session& run) {
     return boss > 0.0 ? boss : BookRate(inner, basis);
   };
   // Unlock Sol Janus: Dawn Lv1 first when affordable for fast mobbing.
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (entry.second.name() == "Sol Janus: Dawn") {
       if (state.character.skill_level(entry.second) == 0 &&
           state.character.LevelsAffordable(entry.second) >= 1) {

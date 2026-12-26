@@ -295,8 +295,9 @@ SimCheckpoint SaveRun(const Session& run, const ClimbCursor& cursor) {
 }
 
 void LoadRun(const SimCheckpoint& saved, Session& run, ClimbCursor* cursor) {
-  run.state.character.RestoreFrom(saved.character(), run.state.equips,
-                                  run.state.items);
+  run.state.character.RestoreFromIndexed(saved.character(),
+                                         run.state.catalogs.equips_by_name(),
+                                         run.state.catalogs.items_by_name());
   run.state.current_map = saved.current_map();
   run.taken = saved.taken();
   run.purse.earned = saved.earned();

@@ -14,6 +14,7 @@
 #include "src/protos/equip.pb.h"
 #include "src/protos/mob.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -183,13 +184,7 @@ std::string EmpoweredSkillName(const std::string& target);
 // agree.
 std::vector<std::string> BoostTargetNames(const SkillBoost& boost);
 
-// For each skill name, the skills that inherit its boosts: those with
-// Skill.inherits_boosts that supersede it. Read from the catalog alone, since
-// a boost filed under a skill nobody swings changes nothing.
-using BoostHeirs = std::map<std::string, std::vector<std::string>>;
-BoostHeirs BoostHeirsIn(const std::map<std::string, Skill>& skills);
-
-// BoostTargetNames, and every heir of each.
+// BoostTargetNames, and every heir of each (BoostHeirs lives on SkillCatalog).
 std::vector<std::string> BoostTargetNames(const SkillBoost& boost,
                                           const BoostHeirs& heirs);
 

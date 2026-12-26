@@ -78,8 +78,8 @@ int64_t PhaseHp(const GameState& state, const BossPhase& phase) {
   int64_t hp = 0;
   for (const Spawn& spawn : phase.spawns()) {
     std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it != state.mobs.end()) {
+        state.catalogs.mobs().find(spawn.mob());
+    if (it != state.catalogs.mobs().end()) {
       hp += static_cast<int64_t>(HpCount(spawn)) * it->second.max_hp();
     }
   }
@@ -99,8 +99,8 @@ int BossLevel(const GameState& state, const BossDifficulty& difficulty) {
   for (const BossPhase& phase : difficulty.phases()) {
     for (const Spawn& spawn : phase.spawns()) {
       std::map<std::string, Mob>::const_iterator it =
-          state.mobs.find(spawn.mob());
-      if (it != state.mobs.end()) {
+          state.catalogs.mobs().find(spawn.mob());
+      if (it != state.catalogs.mobs().end()) {
         level = std::max(level, it->second.level());
       }
     }
@@ -116,8 +116,8 @@ int PhasePdr(const GameState& state, const BossPhase& phase) {
   int pdr = 0;
   for (const Spawn& spawn : phase.spawns()) {
     std::map<std::string, Mob>::const_iterator it =
-        state.mobs.find(spawn.mob());
-    if (it != state.mobs.end()) {
+        state.catalogs.mobs().find(spawn.mob());
+    if (it != state.catalogs.mobs().end()) {
       pdr = std::max(pdr, it->second.pdr());
     }
   }
@@ -167,7 +167,7 @@ BossSelectPanel::BossSelectPanel(const GameState& state)
   // since one boss has in one body what another spreads over six parts. A fight
   // with no unlock level isn't built yet and sorts last, by its stated HP.
   std::vector<std::tuple<int, int64_t, std::string, std::string>> sorted;
-  for (const std::pair<const std::string, Boss>& entry : state_.bosses) {
+  for (const std::pair<const std::string, Boss>& entry : state_.catalogs.bosses()) {
     int64_t hp = 0;
     int unlock = std::numeric_limits<int>::max();
     if (entry.second.difficulties_size() > 0) {
@@ -194,7 +194,7 @@ BossSelectPanel::BossSelectPanel(const GameState& state)
 }
 
 const Boss& BossSelectPanel::BossAt(const std::string& key) const {
-  return key == kLiberationKey ? liberation_ : state_.bosses.at(key);
+  return key == kLiberationKey ? liberation_ : state_.catalogs.bosses().at(key);
 }
 
 bool BossSelectPanel::selected_liberation() const {
@@ -449,7 +449,7 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildDetail(
   std::string force_name;
   for (int i = 0; i < std::max(1, difficulty.phases_size()); ++i) {
     MapForce force =
-        BossForceFor(difficulty, i, state_.character, state_.skills);
+        BossForceFor(difficulty, i, state_.character, state_.catalogs.skills());
     if (force.required > 0) {
       force_name = force.name;
       forces.push_back(
@@ -517,10 +517,10 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildLiberationDetail(
   for (int i = 0; i < kLiberationMissionCount; ++i) {
     const LiberationMission& mission = kLiberationMissions[i];
     std::map<std::string, Boss>::const_iterator boss =
-        state_.bosses.find(mission.boss);
+        state_.catalogs.bosses().find(mission.boss);
     const std::string name =
         std::string(mission.difficulty) + " " +
-        (boss == state_.bosses.end() ? mission.boss : boss->second.name());
+        (boss == state_.catalogs.bosses().end() ? mission.boss : boss->second.name());
     const MissionRules rules = LiberationRules(i);
     std::string handicap;
     auto add = [&](const std::string& part) {

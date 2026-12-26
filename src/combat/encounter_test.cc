@@ -1870,7 +1870,7 @@ TEST(ComputeCombatParamsTest, AFinalAttackLandsItsOwnStrikes) {
   double one = single.attacks[0].final_attack_damage[0];
 
   mark.mutable_base()->set_final_attack_lines(3);
-  state.skills["mark"] = mark;
+  state.MutateSkills([&](auto& skills) { skills["mark"] = mark; });
   CombatParams params = ComputeCombatParams(state);
   const AttackOption& poke = params.attacks[0];
   EXPECT_NEAR(poke.final_attack_damage[0], one * 3.0, 1e-9);
@@ -2523,12 +2523,12 @@ TEST(ComputeCombatParamsTest, AShellReachesTheCasterAndThePartyAlike) {
   // A shell that isn't a party buff protects only its caster. Divine Shield is
   // the White Knight's own. See Shield.party.
   shell.mutable_buff()->mutable_shield()->set_party(false);
-  state.skills["holy_magic_shell"] = shell;
+  state.MutateSkills([&](auto& skills) { skills["holy_magic_shell"] = shell; });
   params = ComputeCombatParams(state);
   ASSERT_EQ(params.buffs.size(), 1u);
   EXPECT_EQ(params.buffs[0].shield_hits, 0);
   shell.mutable_buff()->mutable_shield()->set_party(true);
-  state.skills["holy_magic_shell"] = shell;
+  state.MutateSkills([&](auto& skills) { skills["holy_magic_shell"] = shell; });
   params = ComputeCombatParams(state);
 
   // Learning it themselves puts the shell on their own clock instead.
@@ -3116,7 +3116,7 @@ TEST(ComputeCombatParamsTest, ASwingCanLeaveABurn) {
   burn->set_max_stacks(2.1666667);
   burn->set_max_stacks_per_level(0.1666667);
   *sweep.mutable_dot() = *burn;
-  state.skills["flame_sweep"] = sweep;
+  state.MutateSkills([&](auto& skills) { skills["flame_sweep"] = sweep; });
   const int kStacksAt[12] = {2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4};
   for (int level = 1; level <= 12; ++level) {
     if (level > 1) {
@@ -3765,7 +3765,7 @@ TEST(ComputeCombatParamsTest, ABuffOnAnAttackIsLaidByThatSwing) {
   Skill on_a_wait = puncture;
   on_a_wait.set_kind(SKILL_KIND_ACTIVE);
   on_a_wait.set_cooldown_seconds(70.0);
-  state.skills["puncture"] = on_a_wait;
+  state.MutateSkills([&](auto& skills) { skills["puncture"] = on_a_wait; });
   EXPECT_EQ(ComputeCombatParams(state).buffs[0].laid_by_attack, -1);
 
   // The buff's bleed is gated on it in both the base and buffed tables, so it
@@ -3776,7 +3776,7 @@ TEST(ComputeCombatParamsTest, ABuffOnAnAttackIsLaidByThatSwing) {
   tick->set_cast_interval_seconds(2.0);
   tick->set_lines(1);
   tick->mutable_base()->set_skill_pct(1.65);
-  state.skills["puncture"] = puncture;
+  state.MutateSkills([&](auto& skills) { skills["puncture"] = puncture; });
   CombatParams gated = ComputeCombatParams(state);
   ASSERT_EQ(gated.auto_attacks.size(), 1u);
   EXPECT_EQ(gated.auto_attacks[0].needs_buff, 0);
@@ -3796,7 +3796,7 @@ TEST(ComputeCombatParamsTest, ABuffOnAnAttackIsLaidByThatSwing) {
   // the cast.
   tick->mutable_base()->set_hp_recover_pct(0.03);
   tick->mutable_per_level()->set_hp_recover_pct(0.01);
-  state.skills["puncture"] = puncture;
+  state.MutateSkills([&](auto& skills) { skills["puncture"] = puncture; });
   CombatParams healing = ComputeCombatParams(state);
   ASSERT_EQ(healing.auto_attacks.size(), 1u);
   EXPECT_DOUBLE_EQ(healing.auto_attacks[0].hp_recover_pct, 0.03);
@@ -3807,7 +3807,7 @@ TEST(ComputeCombatParamsTest, ABuffOnAnAttackIsLaidByThatSwing) {
   tick->set_max_enemies(6);
   tick->set_casts(3);
   tick->set_max_pulses(12);
-  state.skills["puncture"] = puncture;
+  state.MutateSkills([&](auto& skills) { skills["puncture"] = puncture; });
   CombatParams capped = ComputeCombatParams(state);
   ASSERT_EQ(capped.auto_attacks.size(), 1u);
   EXPECT_EQ(capped.auto_attacks[0].max_enemies, 6);
@@ -3858,7 +3858,7 @@ TEST(ComputeCombatParamsTest, APulseThatGrowsWithTheCrowdCarriesOneMoreLine) {
 
   // A ramp without a cap isn't a ramp, so nothing is built.
   rain->clear_max_extra_lines();
-  state.skills["storm_of_arrows"] = storm;
+  state.MutateSkills([&](auto& skills) { skills["storm_of_arrows"] = storm; });
   EXPECT_EQ(ComputeCombatParams(state).auto_attacks[0].extra_line, nullptr);
 }
 
@@ -3898,7 +3898,7 @@ TEST(ComputeCombatParamsTest, APulseWithALoneFormCarriesItAtItsOwnDamage) {
   EXPECT_EQ(pulse.lone_target->lines, 6);
 
   emblem->clear_lone_skill_pct();
-  state.skills["solar_crest"] = crest;
+  state.MutateSkills([&](auto& skills) { skills["solar_crest"] = crest; });
   EXPECT_EQ(ComputeCombatParams(state).auto_attacks[0].lone_target, nullptr);
 }
 
@@ -3947,7 +3947,7 @@ TEST(ComputeCombatParamsTest, ARampedPulseCarriesAFormPerHelping) {
 
   // A step without a cap isn't a ramp, so nothing is built.
   blast->clear_max_repeats();
-  state.skills["poison_chain"] = chain;
+  state.MutateSkills([&](auto& skills) { skills["poison_chain"] = chain; });
   EXPECT_TRUE(ComputeCombatParams(state).auto_attacks[0].repeats.empty());
 }
 
@@ -4018,7 +4018,7 @@ TEST(ComputeCombatParamsTest, APulseThrowsItsFixedStrikesAndBurstsAsItLeaves) {
   // stands alone.
   stars->clear_fixed_strikes();
   stars->clear_final_strike();
-  state.skills["omen"] = omen;
+  state.MutateSkills([&](auto& skills) { skills["omen"] = omen; });
   CombatParams bare = ComputeCombatParams(state);
   ASSERT_EQ(bare.auto_attacks.size(), 1u);
   EXPECT_EQ(bare.auto_attacks[0].final_strike, nullptr);
@@ -4074,7 +4074,7 @@ TEST(ComputeCombatParamsTest, APulseRidesTheSwingItNames) {
   // The timing comes from the attack, not the tear's own animation: a slower
   // Raging Blow means a slower tear.
   blow.set_base_delay_ms(900);
-  state.skills["raging_blow"] = blow;
+  state.MutateSkills([&](auto& skills) { skills["raging_blow"] = blow; });
   CombatParams slower = ComputeCombatParams(state);
   ASSERT_EQ(slower.auto_attacks.size(), 1u);
   EXPECT_GT(slower.auto_attacks[0].interval_seconds,
@@ -4084,7 +4084,7 @@ TEST(ComputeCombatParamsTest, APulseRidesTheSwingItNames) {
 
   // And following an attack nobody in the book has does nothing.
   tear->set_paced_by_skill_name("Nothing At All");
-  state.skills["instinctual_combo"] = instinct;
+  state.MutateSkills([&](auto& skills) { skills["instinctual_combo"] = instinct; });
   EXPECT_TRUE(ComputeCombatParams(state).auto_attacks.empty());
 }
 
@@ -4234,7 +4234,7 @@ TEST(ComputeCombatParamsTest, ASwingCanLandTwoHitsPricedSeparately) {
   // That's why the two parts are priced separately instead of averaged.
   Skill plain = mark;
   plain.mutable_extra_hit(0)->mutable_base()->clear_normal_skill_pct();
-  state.skills["divine_mark"] = plain;
+  state.MutateSkills([&](auto& skills) { skills["divine_mark"] = plain; });
   EXPECT_DOUBLE_EQ(ComputeCombatParams(state).attacks[1].damage_per_hit[0],
                    31.0 * poke);
 }
@@ -4318,7 +4318,7 @@ TEST(ComputeCombatParamsTest, ASwingCanLandTheSameStrikeSeveralTimes) {
   whole->set_label("Explosion");
   whole->set_lines(25);
   whole->mutable_base()->set_skill_pct(2.60);
-  state.skills["sword_illusion"] = folded;
+  state.MutateSkills([&](auto& skills) { skills["sword_illusion"] = folded; });
   CombatParams flattened = ComputeCombatParams(state);
   const AttackOption& flat = flattened.attacks[1];
   EXPECT_NEAR(flat.damage_per_hit[0], swing.damage_per_hit[0], 1e-6);
@@ -4363,7 +4363,7 @@ TEST(ComputeCombatParamsTest, AHalfOfASwingCanBeCertainToCrit) {
   // The same attack without the certain crit is eight plain basic attacks'
   // worth, which is what the line above is really checking.
   blow.mutable_extra_hit(0)->mutable_base()->clear_crit_rate();
-  state.skills["raging_blow"] = blow;
+  state.MutateSkills([&](auto& skills) { skills["raging_blow"] = blow; });
   EXPECT_NEAR(ComputeCombatParams(state).attacks[1].damage_per_hit[0],
               poke * 8.0, 1e-6);
 }
@@ -4405,7 +4405,7 @@ TEST(ComputeCombatParamsTest, AHalfOfASwingCanCarryItsOwnFinalDamage) {
   Skill whole = strike;
   whole.mutable_extra_hit(0)->mutable_base()->clear_final_dmg_pct();
   whole.mutable_base()->set_final_dmg_pct(0.50);
-  state.skills["assassinate"] = whole;
+  state.MutateSkills([&](auto& skills) { skills["assassinate"] = whole; });
   EXPECT_NEAR(ComputeCombatParams(state).attacks[1].damage_per_hit[0],
               poke * 12.0, 1e-6);
 }
@@ -4735,11 +4735,13 @@ TEST(ComputeCombatParamsTest, ABoostAddsAStrikeToASwingsSecondHits) {
   double swing = before->damage_per_hit[0];
   double form_swing = before->empowered->damage_per_hit[0];
 
-  SkillBoost* boost = state.skills["piercing_arrow_extra_strike"].add_boost();
-  boost->set_skill_name("Piercing Arrow II");
-  boost->set_lines(1);
-  boost->set_extra_hit_lines(1);
-  boost->set_reach(BOOST_REACH_BOTH);
+  state.MutateSkills([&](auto& skills) {
+    SkillBoost* boost = skills["piercing_arrow_extra_strike"].add_boost();
+    boost->set_skill_name("Piercing Arrow II");
+    boost->set_lines(1);
+    boost->set_extra_hit_lines(1);
+    boost->set_reach(BOOST_REACH_BOTH);
+  });
   CombatParams boosted = ComputeCombatParams(state);
   const AttackOption* after = FindAttack(boosted, "Piercing Arrow II");
   ASSERT_NE(after, nullptr);
@@ -4811,8 +4813,10 @@ TEST(ComputeCombatParamsTest, ABoostLandsWhereItsReachSays) {
   EXPECT_EQ(arrow->empowered->max_enemies, 10);
   double plain_form = arrow->empowered->damage_per_hit[0];
 
-  state.skills["piercing_arrow_spread"].mutable_boost(0)->set_reach(
-      BOOST_REACH_BOTH);
+  state.MutateSkills([](auto& skills) {
+    skills["piercing_arrow_spread"].mutable_boost(0)->set_reach(
+        BOOST_REACH_BOTH);
+  });
   CombatParams follows = ComputeCombatParams(state);
   arrow = FindAttack(follows, "Piercing Arrow II");
   ASSERT_NE(arrow, nullptr);
@@ -4825,8 +4829,10 @@ TEST(ComputeCombatParamsTest, ABoostLandsWhereItsReachSays) {
   // Empowered form only: the normal attack is unchanged, which is what the
   // Paladin's Blast node needs for Divine Brand's own tier.
   double plain_swing = arrow->damage_per_hit[0] / 1.2;
-  state.skills["piercing_arrow_spread"].mutable_boost(0)->set_reach(
-      BOOST_REACH_EMPOWERED);
+  state.MutateSkills([](auto& skills) {
+    skills["piercing_arrow_spread"].mutable_boost(0)->set_reach(
+        BOOST_REACH_EMPOWERED);
+  });
   CombatParams form_only = ComputeCombatParams(state);
   arrow = FindAttack(form_only, "Piercing Arrow II");
   ASSERT_NE(arrow, nullptr);
@@ -5024,9 +5030,11 @@ TEST(ComputeCombatParamsTest, AModeOfAnAttackTakesTheAttacksBoosts) {
               1e-9);
   double form_swing = before->empowered->damage_per_hit[0];
 
-  SkillBoost* boost = state.skills["volley_reinforce"].add_boost();
-  boost->set_skill_name("Volley");
-  boost->mutable_effect()->set_damage_pct(0.30);
+  state.MutateSkills([](auto& skills) {
+    SkillBoost* boost = skills["volley_reinforce"].add_boost();
+    boost->set_skill_name("Volley");
+    boost->mutable_effect()->set_damage_pct(0.30);
+  });
   CombatParams boosted = ComputeCombatParams(state);
   const AttackOption* after = FindAttack(boosted, "Volley");
   ASSERT_NE(after, nullptr);
@@ -6206,10 +6214,18 @@ TEST(ComputeCombatParamsTest, SolHecatesDefenseAndBossDamageStayOnItsSkills) {
     if (level == 30) {
       EXPECT_NEAR(gained[2], gained[0], 1e-9);
     }
-    EXPECT_NEAR(DerivedStatsFor(shipped->character, shipped->skills).ied,
-                DerivedStatsFor(bare->character, bare->skills).ied, 1e-12);
-    EXPECT_NEAR(DerivedStatsFor(shipped->character, shipped->skills).boss_pct,
-                DerivedStatsFor(bare->character, bare->skills).boss_pct, 1e-12);
+    EXPECT_NEAR(DerivedStatsFor(shipped->character,
+                                shipped->catalogs.skill_catalog())
+                    .ied,
+                DerivedStatsFor(bare->character, bare->catalogs.skill_catalog())
+                    .ied,
+                1e-12);
+    EXPECT_NEAR(DerivedStatsFor(shipped->character,
+                                shipped->catalogs.skill_catalog())
+                    .boss_pct,
+                DerivedStatsFor(bare->character, bare->catalogs.skill_catalog())
+                    .boss_pct,
+                1e-12);
   }
   // The second step is worth more than the first.
   std::unique_ptr<GameState> ten = HecateHero(HecateBook(), 10);
@@ -6631,7 +6647,8 @@ TEST(ComputeCombatParamsTest, ReportsThePlayersPoolAndHowOftenItIsHit) {
   CombatParams params = ComputeCombatParams(state);
   ASSERT_TRUE(params.active);
   EXPECT_EQ(params.max_player_hp,
-            DerivedStatsFor(state.character, state.skills).max_hp);
+            DerivedStatsFor(state.character, state.catalogs.skill_catalog())
+                .max_hp);
   EXPECT_GT(params.hit_seconds, 0.0);
   // This is the only healing, so a real encounter must include it, or a map
   // could only be survived by clearing it.
@@ -6822,7 +6839,7 @@ TEST(ComputeBossParamsTest, RunsRealTimeWithNoRespawnAndNoIncomingHits) {
   Spawn* spawn = field.add_spawns();
   spawn->set_mob("arm");
   spawn->set_count(1);
-  state.maps["field"] = field;
+  state.MutateMaps([&](auto& maps) { maps["field"] = field; });
   state.current_map = "field";
   CombatParams mapped = ComputeCombatParams(state);
   double speed = GameSpeedFactor(state.character.proto().level());
@@ -6954,7 +6971,8 @@ TEST(ComputeBossParamsTest, TheFightPicksTheAllocationForTheActivity) {
   state.MirrorAccount();
   Character grown = state.character.ToProto();
   grown.set_level(200);
-  state.character.RestoreFrom(grown, state.equips, state.items);
+  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   EquipSword(state);
   ASSERT_TRUE(state.character.AllocateHyperStat(HYPER_STAT_FIELD_ATTACK,
                                                 StatPreset::kSecond, 10));
@@ -7029,7 +7047,8 @@ TEST(ComputeBossParamsTest, TheGreenPotionPassesTheSpeedCapInAFightAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(200);
-  state.character.RestoreFrom(grown, state.equips, state.items);
+  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   // Already at the cap, the only place the potion helps.
   EquipSwordAt(state, ATTACK_SPEED_FASTEST_3);
 
@@ -7062,7 +7081,8 @@ TEST(ComputeBossParamsTest, TheWildTotemHalvesTheBeatOnAMapAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(220);
-  state.character.RestoreFrom(grown, state.equips, state.items);
+  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   EquipSword(state);
   double speed = GameSpeedFactor(220);
 
@@ -7088,7 +7108,8 @@ TEST(ComputeBossParamsTest, TheFrenzyTotemSetsTheBeatOnAMapAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(240);
-  state.character.RestoreFrom(grown, state.equips, state.items);
+  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+                                     state.catalogs.items_by_name());
   EquipSword(state);
 
   ASSERT_TRUE(state.character.ToggleConsumable(CONSUMABLE_TYPE_FRENZY_TOTEM));

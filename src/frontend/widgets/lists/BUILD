@@ -190,6 +190,7 @@ cc_library(
     hdrs = ["stat_rows.h"],
     deps = [
         "//src:account",
+        "//src:skill_catalog",
         "//src/character",
         "//src/character:character_stats",
         "//src/character:converted_stat",
@@ -214,6 +215,7 @@ cc_test(
     srcs = ["stat_rows_test.cc"],
     deps = [
         ":stat_rows",
+        "//src:skill_catalog",
         "//src/character:character_stats",
         "//src/character:consumables",
         "//src/character:converted_stat",

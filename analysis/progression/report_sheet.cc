@@ -71,7 +71,7 @@ void PrintBook(const GameState& state) {
     }
     int order = 0;
     bool hyper = false;
-    for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
       JobAdvancement book = state.character.BookHeldFor(entry.second);
       if (entry.second.name() == held.first &&
           book != JOB_ADVANCEMENT_UNSPECIFIED) {
@@ -185,10 +185,9 @@ void PrintHyperRow(const char* label, const HyperStatPreset& preset) {
 void PrintCharacterSheet(const Catalogs& catalogs, Job branch,
                          const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.bosses = catalogs.bosses;
-  state.character.RestoreFrom(climb.final_character, state.equips, state.items);
+  state.character.RestoreFromIndexed(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   const Character& proto = state.character.proto();
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
 
   std::printf(
       "\nThe weakest branch's character, as the run left them -- most of a "
@@ -203,7 +202,7 @@ void PrintCharacterSheet(const Catalogs& catalogs, Job branch,
   // Both presets: they differ in every lever a fight reads, and quoting the
   // farming preset against bosses makes a branch look ready for fights it can't
   // touch.
-  DerivedStats bossing = DerivedStatsFor(state.character, state.skills, {},
+  DerivedStats bossing = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
                                          state.party, Activity::kBossing);
   std::printf("  HP %d   MP %d\n", derived.max_hp, derived.max_mp);
   const std::pair<const char*, const DerivedStats*> presets[] = {

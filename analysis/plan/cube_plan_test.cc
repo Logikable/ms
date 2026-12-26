@@ -120,7 +120,7 @@ TEST(ReplaceableTest, HigherLevelWithinReach) {
   WearNew(*state, Hat("Cap", 30));
   EXPECT_TRUE(Replaceable(*state, EQUIP_SLOT_HAT));
 
-  state->equips["helm"] = Hat("Helm", 150);
+  state->MutateEquips([](auto& equips) { equips["helm"] = Hat("Helm", 150); });
   EXPECT_FALSE(Replaceable(*state, EQUIP_SLOT_HAT));
 }
 
@@ -134,7 +134,9 @@ TEST(ReplaceableTest, OnlyALongerLadderOfTheSameWeaponType) {
   WearNew(*state, Weapon("Axe", 30, EQUIP_TYPE_ONE_HANDED_AXE));
   EXPECT_FALSE(Replaceable(*state, EQUIP_SLOT_PRIMARY_WEAPON));
 
-  state->equips["big_axe"] = Weapon("Big Axe", 60, EQUIP_TYPE_ONE_HANDED_AXE);
+  state->MutateEquips([](auto& equips) {
+    equips["big_axe"] = Weapon("Big Axe", 60, EQUIP_TYPE_ONE_HANDED_AXE);
+  });
   EXPECT_TRUE(Replaceable(*state, EQUIP_SLOT_PRIMARY_WEAPON));
 }
 

@@ -76,8 +76,8 @@ void LoadAccount(const SaveGame& save, GameState& state) {
     state.account.SetCreatedUnixSeconds(created);
   }
   state.account.RestoreBank(save.account().bank(),
-                            IndexByDisplayName(state.equips),
-                            IndexByDisplayName(state.items));
+                            state.catalogs.equips_by_name(),
+                            state.catalogs.items_by_name());
   for (const CharacterSave& slot : save.characters()) {
     state.account.RecordProgress(slot.character().level(),
                                  slot.character().job_stage());
@@ -227,8 +227,8 @@ LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
     return {LoadStatus::kFromTheFuture,
             "The save file was written by a newer version of the game"};
   }
-  if (!UpgradeSave(save.format_version(), bytes, state.items, state.equips,
-                   save)) {
+  if (!UpgradeSave(save.format_version(), bytes, state.catalogs.items(),
+                   state.catalogs.equips(), save)) {
     return {LoadStatus::kUnreadable,
             "The save file is damaged and cannot be read"};
   }
@@ -242,18 +242,22 @@ LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
   return {LoadStatus::kLoaded, "", resumed};
 }
 
-std::unique_ptr<GameState> RestoreCopy(const GameState& state,
+std::unique_ptr<GameState> RestoreCopy(const Catalogs& catalogs,
+                                       int played_slot,
                                        const std::string& bytes) {
   auto copy = std::make_unique<GameState>(
-      state.equips, state.scrolls, state.items, state.mobs, state.maps,
-      state.skills, GameMode::kPlay, TestOptions(), /*seed=*/1u,
-      state.equip_sets, state.bosses);
+      catalogs, GameMode::kPlay, TestOptions(), /*seed=*/1u);
   if (LoadGameFromBytes(*copy, bytes).status != LoadStatus::kLoaded) {
     return nullptr;
   }
   // The load opens on the offline character; the copy is of who is played.
-  PlayCharacter(*copy, state.played_slot);
+  PlayCharacter(*copy, played_slot);
   return copy;
+}
+
+std::unique_ptr<GameState> RestoreCopy(const GameState& state,
+                                       const std::string& bytes) {
+  return RestoreCopy(state.catalogs, state.played_slot, bytes);
 }
 
 SavePolicy::SavePolicy(std::string path,

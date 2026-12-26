@@ -79,10 +79,12 @@ std::string SaveGameToBytes(const GameState& state);
 LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
                              const ReloadNote& note = ReloadNote());
 
-// A separate game holding `state`'s catalogs and a copy of its account, with
-// the same character in play, for a measurement run on another thread while
-// `state` plays on. `bytes` is SaveGameToBytes(state), taken on the thread
-// that owns `state`; the catalogs are only read, and no one writes them.
+// A separate game sharing `catalogs` and a copy of the saved account, with
+// `played_slot` in play, for measurement runs on another thread while the main
+// session plays on.
+std::unique_ptr<GameState> RestoreCopy(const Catalogs& catalogs,
+                                       int played_slot,
+                                       const std::string& bytes);
 std::unique_ptr<GameState> RestoreCopy(const GameState& state,
                                        const std::string& bytes);
 

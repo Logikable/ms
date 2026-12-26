@@ -110,9 +110,9 @@ class PlayerInspectPanelTest : public PanelTest {
       them.PickUp(std::make_unique<EquipInstance>(item));
       them.Equip(0);
     }
-    them.UseEquipSets(state_.equip_sets);
+    them.UseEquipSets(state_.catalogs.equip_sets_ptr());
     if (power != nullptr) {
-      *power = CharacterCombatPower(them, state_.skills);
+      *power = CharacterCombatPower(them, state_.catalogs.skill_catalog());
     }
     PlayerInfo player;
     player.set_account_id("them");

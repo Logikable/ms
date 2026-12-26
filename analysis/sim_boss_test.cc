@@ -53,7 +53,7 @@ std::unique_ptr<GameState> WallState() {
   normal->set_time_limit_seconds(1800);
   AddPhase(normal, "opener");
   AddPhase(normal, "wall");
-  state->bosses["wall"] = boss;
+  state->MutateBosses([&](auto& bosses) { bosses["wall"] = boss; });
   state->character.PickUp(std::make_unique<EquipInstance>(PlainSword()));
   state->character.Equip(0);
   return state;
@@ -77,10 +77,12 @@ TEST(FightBossTest, AWalkOutReadsByHpAndAtItsPace) {
 // the fight's clock isn't there to carry the pace to.
 TEST(FightBossTest, APhaseClockLossReadsWhatWasLeft) {
   std::unique_ptr<GameState> state = WallState();
-  state->bosses["wall"]
-      .mutable_difficulties(0)
-      ->mutable_phases(1)
-      ->set_time_limit_seconds(30);
+  state->MutateBosses([](auto& bosses) {
+    bosses["wall"]
+        .mutable_difficulties(0)
+        ->mutable_phases(1)
+        ->set_time_limit_seconds(30);
+  });
   BossOutcome outcome = FightBoss(*state, "wall", 0);
   EXPECT_FALSE(outcome.won);
   EXPECT_LT(outcome.seconds, 60.0);
@@ -92,19 +94,21 @@ TEST(FightBossTest, APhaseClockLossReadsWhatWasLeft) {
 // the plain sword's type.
 std::unique_ptr<GameState> LiberationState(const std::string& wall) {
   std::unique_ptr<GameState> state = WallState();
-  for (const LiberationMission& mission : kLiberationMissions) {
-    Boss boss;
-    boss.set_name(mission.boss);
-    BossDifficulty* difficulty = boss.add_difficulties();
-    difficulty->set_name(mission.difficulty);
-    difficulty->set_time_limit_seconds(600);
-    AddPhase(difficulty, mission.boss == wall ? "wall" : "opener");
-    state->bosses[mission.boss] = boss;
-  }
+  state->MutateBosses([&](auto& bosses) {
+    for (const LiberationMission& mission : kLiberationMissions) {
+      Boss boss;
+      boss.set_name(mission.boss);
+      BossDifficulty* difficulty = boss.add_difficulties();
+      difficulty->set_name(mission.difficulty);
+      difficulty->set_time_limit_seconds(600);
+      AddPhase(difficulty, mission.boss == wall ? "wall" : "opener");
+      bosses[mission.boss] = boss;
+    }
+  });
   EquipPrototype genesis = PlainSword();
   genesis.set_name("Genesis Sword");
   genesis.set_set_family("Genesis Warrior Weapon");
-  state->equips["genesis_sword"] = genesis;
+  state->MutateEquips([&](auto& equips) { equips["genesis_sword"] = genesis; });
   return state;
 }
 
@@ -130,8 +134,10 @@ TEST(FightLiberationTest, ALossEndsTheRunAndCountsWhatWasLeft) {
 
 TEST(AimedFightTest, TargetsNextUnclearedProgressionBoss) {
   std::unique_ptr<GameState> state = WallState();
-  state->mobs["mid"] = MakeMob("Mid", 100'000'000LL);
-  state->mobs["hard"] = MakeMob("Hard", 10'000'000'000'000LL);
+  state->MutateMobs([](auto& mobs) {
+    mobs["mid"] = MakeMob("Mid", 100'000'000LL);
+    mobs["hard"] = MakeMob("Hard", 10'000'000'000'000LL);
+  });
   Boss easy_hard;
   easy_hard.set_name("BossA");
   BossDifficulty* d_easy = easy_hard.add_difficulties();
@@ -146,8 +152,7 @@ TEST(AimedFightTest, TargetsNextUnclearedProgressionBoss) {
   d_hard->set_name("Hard");
   d_hard->set_unlock_level(1);
   AddPhase(d_hard, "hard");
-  state->bosses.clear();
-  state->bosses["boss_a"] = easy_hard;
+  state->UpdateBosses({{"boss_a", easy_hard}});
 
   std::pair<std::string, int> fight;
   ASSERT_TRUE(AimedFight(*state, &fight));

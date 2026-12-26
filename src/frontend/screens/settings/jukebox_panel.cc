@@ -141,17 +141,17 @@ void JukeboxPanel::BuildSongs(const GameState& state) {
   // several maps sharing one region's music the lowest-level map wins, since
   // that is where a player first hears it.
   std::map<std::string, std::pair<double, std::string>> places;
-  for (const auto& [key, map] : state.maps) {
+  for (const auto& [key, map] : state.catalogs.maps()) {
     if (map.bgm().empty()) {
       continue;
     }
-    double level = MapLevel(state.mobs, map);
+    double level = MapLevel(state.catalogs.mobs(), map);
     auto it = places.find(map.bgm());
     if (it == places.end() || level < it->second.first) {
       places[map.bgm()] = {level, map.name()};
     }
   }
-  for (const auto& [key, boss] : state.bosses) {
+  for (const auto& [key, boss] : state.catalogs.bosses()) {
     for (const auto& [track, place] : BossPlaces(boss)) {
       if (!places.count(track)) {
         places[track] = {0.0, place};

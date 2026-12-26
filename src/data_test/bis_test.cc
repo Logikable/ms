@@ -195,7 +195,7 @@ TEST_F(BisTest, WearsEverySymbolItsLevelCanAtItsTop) {
                 SymbolMaxLevel(piece->prototype()));
     }
   }
-  for (const auto& [key, proto] : bis_->equips) {
+  for (const auto& [key, proto] : bis_->catalogs.equips()) {
     if (IsSymbol(proto) && c().MeetsLevel(proto)) {
       EXPECT_EQ(worn.count(proto.name()), 1u) << proto.name();
     }
@@ -203,7 +203,7 @@ TEST_F(BisTest, WearsEverySymbolItsLevelCanAtItsTop) {
 }
 
 TEST_F(BisTest, BuysTheWholeVMatrix) {
-  for (const auto& [name, skill] : bis_->skills) {
+  for (const auto& [name, skill] : bis_->catalogs.skills()) {
     if (skill.v_node() != V_NODE_KIND_UNSPECIFIED && c().ReachesVNode(skill)) {
       EXPECT_EQ(c().skill_level(skill), SkillMaxLevel(skill)) << name;
     }
@@ -254,7 +254,8 @@ TEST_F(BisTest, WearsTheTablesBuild) {
   for (const BisPiece& piece : build->pieces()) {
     const EquipInstance* worn = c().WornAt(StatPreset::kFirst, piece.slot());
     ASSERT_NE(worn, nullptr) << EquipSlot_Name(piece.slot());
-    EXPECT_EQ(worn->prototype().name(), bis_->equips.at(piece.item()).name());
+    EXPECT_EQ(worn->prototype().name(),
+              bis_->catalogs.equips().at(piece.item()).name());
   }
 }
 
@@ -274,7 +275,7 @@ TEST(BisSixthJobTest, BuysTheHexaMatrixAndOpensEveryStatNode) {
   const CharacterInstance& character = state->character;
   EXPECT_EQ(character.hexa_stats().nodes_size(), HexaStatNodesOpen(kHexaLevel));
   EXPECT_TRUE(HexaStatsAllowed(character.hexa_stats()));
-  for (const auto& [name, skill] : state->skills) {
+  for (const auto& [name, skill] : state->catalogs.skills()) {
     if (skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED &&
         character.ReachesHexaNode(skill)) {
       EXPECT_EQ(

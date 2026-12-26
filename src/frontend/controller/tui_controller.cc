@@ -63,7 +63,7 @@ TuiController::TuiController(GameState& state, Panels& panels,
                              int& panel_focus, MultiplayerSession* multiplayer)
     : state_(state),
       panels_(panels),
-      books_(state.skills),
+      books_(state.catalogs.skills()),
       analysis_(analysis),
       keys_(keys),
       panel_focus_(panel_focus),
@@ -189,7 +189,7 @@ int TuiController::skill_inspect_level() const {
 }
 
 int TuiController::skill_inspect_bonus() const {
-  return BonusSkillLevels(card_character(), state_.skills);
+  return BonusSkillLevels(card_character(), state_.catalogs.skill_catalog());
 }
 
 std::vector<InspectedSkill> TuiController::BoostedBy(const Skill& skill) const {
@@ -198,7 +198,7 @@ std::vector<InspectedSkill> TuiController::BoostedBy(const Skill& skill) const {
   std::vector<InspectedSkill> boosted;
   for (const std::string& name : BoostedSkillNames(skill)) {
     const Skill* found = nullptr;
-    for (const auto& [key, candidate] : state_.skills) {
+    for (const auto& [key, candidate] : state_.catalogs.skills()) {
       if (candidate.name() == name &&
           (found == nullptr || character.HasBookFor(candidate))) {
         found = &candidate;
@@ -271,7 +271,7 @@ void TuiController::OpenStatInspect(InspectStat stat, Activity activity,
 }
 
 StatBreakdown TuiController::stat_inspect_breakdown() const {
-  return StatBreakdownFor(card_character(), state_.skills, view_.stat_inspect,
+  return StatBreakdownFor(card_character(), state_.catalogs.skill_catalog(), view_.stat_inspect,
                           stat_inspect_activity_, stat_inspect_gear_);
 }
 
@@ -763,7 +763,7 @@ const EquipPrototype* TuiController::ShopInspectProto() const {
   if (!entry->has_equip()) {
     return nullptr;
   }
-  return FindEquipByName(state_.equips, entry->equip().equip_name());
+  return FindEquipByName(state_.catalogs.equips(), entry->equip().equip_name());
 }
 
 TuiController::ComparisonSubject TuiController::InspectSubject() const {
@@ -849,7 +849,7 @@ std::optional<int64_t> TuiController::CombatPowerDelta(
 int64_t TuiController::PowerAt(const CharacterInstance& character,
                                StatPreset gear) const {
   return CombatPowerWearing(state_.account.power_display(), character,
-                            state_.skills, gear);
+                            state_.catalogs.skill_catalog(), gear);
 }
 
 std::optional<int64_t> TuiController::flame_delta() const {
@@ -930,12 +930,12 @@ RunningCombatPower TuiController::familiar_cube_running() const {
   // would price every roll at 0.
   const PowerDisplay display = POWER_DISPLAY_CUSTOM_CP;
   const int64_t start = CombatPowerWearing(
-      display, state_.character.WithFamiliars(book), state_.skills, gear);
+      display, state_.character.WithFamiliars(book), state_.catalogs.skill_catalog(), gear);
   if (!panels_.familiar_cube.rolled()) {
     return {start, std::nullopt};
   }
   const int64_t now =
-      CombatPowerWearing(display, state_.character, state_.skills, gear);
+      CombatPowerWearing(display, state_.character, state_.catalogs.skill_catalog(), gear);
   return {start, now - start};
 }
 
@@ -1287,7 +1287,7 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return;
     case kVMatrixReset:
       if (OnConfirm(view_.v_matrix_reset_prompt.OnEvent(event), kMain)) {
-        state_.character.ResetVMatrix(state_.skills);
+        state_.character.ResetVMatrix(state_.catalogs.skills());
       }
       return;
     case kAbilityReroll:
@@ -2284,9 +2284,9 @@ void TuiController::OnBoxConfirmEvent(ftxui::Event event) {
     state_.character.OpenBox(box, *pick.equip);
   } else if (!pick.item_key.empty()) {
     state_.character.OpenBox(box, pick.item_key,
-                             state_.items.at(pick.item_key));
+                             state_.catalogs.items().at(pick.item_key));
   } else if (const EquipPrototype* ring = state_.character.OpenRingBox(
-                 box, pick.ring_skill, state_.equips)) {
+                 box, pick.ring_skill, state_.catalogs.equips())) {
     // The level was the box's to choose, so the player is told which.
     OpenNotice(kBoxResult, {"You received a", ring->name() + "."},
                /*refusal=*/false, "Close");
@@ -2321,7 +2321,7 @@ void TuiController::OnHammerEvent(ftxui::Event event) {
 const ItemPrototype* TuiController::polish_stone() const {
   const EquipInstance* ring = upgrade_item();
   return ring == nullptr ? nullptr
-                         : GrindstoneFor(ring->prototype(), state_.items);
+                         : GrindstoneFor(ring->prototype(), state_.catalogs.items());
 }
 
 const Skill* TuiController::polish_skill() const {
@@ -2329,7 +2329,7 @@ const Skill* TuiController::polish_skill() const {
   if (ring == nullptr) {
     return nullptr;
   }
-  for (const auto& [key, skill] : state_.skills) {
+  for (const auto& [key, skill] : state_.catalogs.skills()) {
     if (skill.name() == ring->prototype().equipment_skill().skill()) {
       return &skill;
     }
@@ -2354,7 +2354,7 @@ void TuiController::OnPolishEvent(ftxui::Event event) {
     const std::string name = ring->prototype().name();
     const int level = ring->prototype().equipment_skill().level();
     view_.polish_result = {
-        PolishItem(state_.character, subject_, *stone, state_.equips), name,
+        PolishItem(state_.character, subject_, *stone, state_.catalogs.equips()), name,
         level};
     OpenNotice(kPolishResult);
   }
@@ -2559,18 +2559,18 @@ void TuiController::SeatParty(const MultiplayerSnapshot& lobby) {
     // against this build's catalogs, the same way the inspect screen reads one
     // and a save is loaded.
     CharacterInstance ally(state_.rng, Character());
-    ally.RestoreFrom(member.player().sheet(), state_.equips, state_.items);
+    ally.RestoreFromIndexed(member.player().sheet(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
     ally.set_autoswap_presets(member.player().autoswap_presets());
-    ally.UseEquipSets(state_.equip_sets);
+    ally.UseEquipSets(state_.catalogs.equip_sets_ptr());
     state_.party.push_back(std::move(ally));
   }
 }
 
 void TuiController::OpenPartyFight(const MultiplayerSnapshot& lobby) {
   std::map<std::string, Boss>::const_iterator it =
-      state_.bosses.find(party_fight_->boss_key());
+      state_.catalogs.bosses().find(party_fight_->boss_key());
   int index = party_fight_->difficulty_index();
-  if (it == state_.bosses.end() || index < 0 ||
+  if (it == state_.catalogs.bosses().end() || index < 0 ||
       index >= it->second.difficulties_size()) {
     // A fight this build doesn't have, so nothing can be drawn for it.
     party_fight_->Forget();
@@ -2886,7 +2886,7 @@ void TuiController::ApplyCompletedTrade(const TradeOffer& received) {
   // Recorded before anything moves: offered items are identified by their bag
   // position, which the first removal changes.
   const OwnTradeOffer& mine = panels_.trade.own();
-  ApplyTrade(state_.character, state_.equips, state_.items, mine.equips,
+  ApplyTrade(state_.character, state_.catalogs.equips(), state_.catalogs.items(), mine.equips,
              mine.ToWire(state_.character), received);
   panels_.trade.Reset();
   view_.trade_prompt.Close();
@@ -3020,7 +3020,7 @@ void TuiController::ToggleTradeAccept() {
   }
   MultiplayerSnapshot lobby = Lobby();
   if (!lobby.trade.mine_accepted() &&
-      !HasRoomForTrade(state_.character, state_.items,
+      !HasRoomForTrade(state_.character, state_.catalogs.items(),
                        panels_.trade.own().ToWire(state_.character),
                        lobby.trade.theirs())) {
     RaisePartyNotice(kBagTooFullMessage, /*refusal=*/true);
@@ -3111,13 +3111,13 @@ void TuiController::OpenTradeInspect() {
   }
   if (is_equip) {
     const EquipPrototype* proto =
-        FindEquipByName(state_.equips, equip.equip_name());
+        FindEquipByName(state_.catalogs.equips(), equip.equip_name());
     if (proto == nullptr) {
       return;
     }
     view_.trade_inspect_equip = EquipItemFromState(*proto, equip);
   } else {
-    view_.trade_inspect_stack = FindItemByName(state_.items, stack_name);
+    view_.trade_inspect_stack = FindItemByName(state_.catalogs.items(), stack_name);
     if (view_.trade_inspect_stack == nullptr) {
       return;
     }
@@ -3486,7 +3486,7 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
       // so the one under the cursor may not be the one cleared.
       OpenSentenceNotice(
           kBossNotice,
-          state_.bosses.at(panels_.boss_select.selected_boss()).name() +
+          state_.catalogs.bosses().at(panels_.boss_select.selected_boss()).name() +
               " has already been killed today.",
           /*refusal=*/false, "Close");
     } else {
@@ -3520,8 +3520,8 @@ void TuiController::OnBossConfirmEvent(ftxui::Event event) {
   boss_run_key_ = panels_.boss_select.selected_boss();
   const BossDifficulty* difficulty = panels_.boss_select.selected();
   std::map<std::string, Boss>::const_iterator it =
-      state_.bosses.find(boss_run_key_);
-  if (difficulty == nullptr || it == state_.bosses.end()) {
+      state_.catalogs.bosses().find(boss_run_key_);
+  if (difficulty == nullptr || it == state_.catalogs.bosses().end()) {
     screen_ = kBossSelect;
     return;
   }
@@ -3649,7 +3649,7 @@ void TuiController::OpenSymbolClaim() {
   sacred_shares_ =
       sacred_worker_.Shares(state_, std::chrono::steady_clock::now());
   std::vector<DailyReward> claimable =
-      ClaimableSymbols(state_.character, state_.equips, sacred_shares_);
+      ClaimableSymbols(state_.character, state_.catalogs.equips(), sacred_shares_);
   if (claimable.empty()) {
     // Nothing to claim: the character has no symbol of a kind their
     // advancement opens, or holds enough of every one to max it. It is reported
@@ -3669,7 +3669,7 @@ void TuiController::OpenSymbolClaim() {
 
 void TuiController::OnDailiesEvent(ftxui::Event event) {
   if (OnConfirm(panels_.dailies.OnEvent(event), kMain) &&
-      !ClaimDailies(state_.character, state_.equips,
+      !ClaimDailies(state_.character, state_.catalogs.equips(),
                     static_cast<int64_t>(std::time(nullptr)), sacred_shares_)) {
     // Only a full bag can refuse an offered claim; taking part would lose the
     // rest until tomorrow.
@@ -4095,7 +4095,7 @@ void TuiController::OpenBuyBackDialog(const BuyBackEntry& entry) {
     return;
   }
   buy_item_ = entry.stack().name();
-  const ItemPrototype* proto = FindItemByName(state_.items, buy_item_);
+  const ItemPrototype* proto = FindItemByName(state_.catalogs.items(), buy_item_);
   panels_.buy.Reset(
       buy_item_, static_cast<int>(entry.unit_price()), state_.character.meso(),
       std::min(entry.stack().count(),
@@ -4113,7 +4113,7 @@ void TuiController::BuyWhatTheDialogAgreedTo() {
                                           : entry->stack().name();
     if (panels_.shop.selected_row() == buy_back_row_ && name == buy_item_) {
       state_.character.BuyBack(buy_back_row_, panels_.buy.quantity(),
-                               state_.equips, state_.items);
+                               state_.catalogs.equips(), state_.catalogs.items());
     }
     return;
   }

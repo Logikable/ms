@@ -71,35 +71,18 @@ int TokenLevel(const std::string& token) {
 
 }  // namespace
 
-GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
-                     std::map<std::string, Scroll> scrolls_arg,
-                     std::map<std::string, ItemPrototype> items_arg,
-                     std::map<std::string, Mob> mobs_arg,
-                     std::map<std::string, MapData> maps_arg,
-                     std::map<std::string, Skill> skills_arg, GameMode mode,
-                     TestOptions test, std::optional<unsigned int> seed,
-                     std::map<std::string, EquipSet> sets,
-                     std::map<std::string, Boss> bosses_arg)
-    : equips(std::move(equips_arg)),
-      scrolls(std::move(scrolls_arg)),
-      items(std::move(items_arg)),
-      mobs(std::move(mobs_arg)),
-      maps(std::move(maps_arg)),
-      skills(std::move(skills_arg)),
-      equip_sets(std::move(sets)),
-      bosses(std::move(bosses_arg)),
+GameState::GameState(Catalogs catalogs_arg, GameMode mode, TestOptions test,
+                     std::optional<unsigned int> seed)
+    : catalogs(std::move(catalogs_arg)),
       rng(seed.has_value() ? *seed : std::random_device{}()),
       character(rng, MakeBaseBeginnerProto()),
       last_played_unix_seconds(static_cast<int64_t>(std::time(nullptr))),
       created_unix_seconds(static_cast<int64_t>(std::time(nullptr))) {
   account.SetCreatedUnixSeconds(created_unix_seconds);
-  FillTokenShelves(equips, items);
-  FillBowAttack(equips);
-  FillShardLevels(bosses, items);
   // Before seeding: max mode measures allocations against fights that read
   // autoswap and worn set bonuses.
   account.SetAutoswapPresets(test.autoswap_presets);
-  character.UseEquipSets(equip_sets);
+  character.UseEquipSets(catalogs.equip_sets_ptr());
   MirrorAccount();
   if (mode == GameMode::kTest) {
     SeedTest(*this, test);
@@ -111,6 +94,55 @@ GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
     SeedPlay(*this);
   }
   MirrorAccount();
+}
+
+GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
+                     std::map<std::string, Scroll> scrolls_arg,
+                     std::map<std::string, ItemPrototype> items_arg,
+                     std::map<std::string, Mob> mobs_arg,
+                     std::map<std::string, MapData> maps_arg,
+                     std::map<std::string, Skill> skills_arg, GameMode mode,
+                     TestOptions test, std::optional<unsigned int> seed,
+                     std::map<std::string, EquipSet> sets,
+                     std::map<std::string, Boss> bosses_arg)
+    : GameState(Catalogs::Finalize(RawCatalogs{
+                    std::move(equips_arg), std::move(scrolls_arg),
+                    std::move(items_arg), std::move(mobs_arg),
+                    std::move(maps_arg), std::move(skills_arg), std::move(sets),
+                    std::move(bosses_arg), {}}),
+                mode, std::move(test), seed) {}
+
+void GameState::UpdateEquips(std::map<std::string, EquipPrototype> equips) {
+  catalogs = catalogs.WithEquips(std::move(equips));
+}
+
+void GameState::UpdateScrolls(std::map<std::string, Scroll> scrolls) {
+  catalogs = catalogs.WithScrolls(std::move(scrolls));
+}
+
+void GameState::UpdateItems(std::map<std::string, ItemPrototype> items) {
+  catalogs = catalogs.WithItems(std::move(items));
+}
+
+void GameState::UpdateMobs(std::map<std::string, Mob> mobs) {
+  catalogs = catalogs.WithMobs(std::move(mobs));
+}
+
+void GameState::UpdateMaps(std::map<std::string, MapData> maps) {
+  catalogs = catalogs.WithMaps(std::move(maps));
+}
+
+void GameState::UpdateSkills(std::map<std::string, Skill> skills) {
+  catalogs = catalogs.WithSkills(std::move(skills));
+}
+
+void GameState::UpdateEquipSets(std::map<std::string, EquipSet> equip_sets) {
+  catalogs = catalogs.WithEquipSets(std::move(equip_sets));
+  character.UseEquipSets(catalogs.equip_sets_ptr());
+}
+
+void GameState::UpdateBosses(std::map<std::string, Boss> bosses) {
+  catalogs = catalogs.WithBosses(std::move(bosses));
 }
 
 void SeedNewCharacter(GameState& state) {
@@ -133,7 +165,8 @@ void GameState::MirrorAccountOnto(CharacterInstance& into,
                                   int theirs) const {
   into.set_autoswap_presets(account.autoswap_presets());
   into.set_account_max_level(account.max_level());
-  into.set_noblesse_sp_earned(NoblesseSpEarned(account.solo_clears(), bosses));
+  into.set_noblesse_sp_earned(
+      NoblesseSpEarned(account.solo_clears(), catalogs.bosses()));
   // Only the others: a character provides their own line's link skill
   // themselves, since their level can change mid-session while a slot's can't.
   LinkTally tally;
@@ -165,8 +198,8 @@ void GrantLevelRewards(GameState& state, int from_level, int to_level) {
     return;
   }
   std::map<std::string, EquipPrototype>::const_iterator symbol =
-      state.equips.find(kStarterSymbol);
-  if (symbol == state.equips.end()) {
+      state.catalogs.equips().find(kStarterSymbol);
+  if (symbol == state.catalogs.equips().end()) {
     return;
   }
   state.character.PickUp(std::make_unique<EquipInstance>(symbol->second));

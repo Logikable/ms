@@ -37,7 +37,8 @@ std::unique_ptr<GameState> Hero(bool bare = false) {
 }
 
 const BossDifficulty& Difficulty(const GameState& state, int mission) {
-  const Boss& boss = state.bosses.at(kLiberationMissions[mission].boss);
+  const Boss& boss =
+      state.catalogs.bosses().at(kLiberationMissions[mission].boss);
   for (const BossDifficulty& difficulty : boss.difficulties()) {
     if (difficulty.name() == kLiberationMissions[mission].difficulty) {
       return difficulty;
@@ -97,7 +98,7 @@ TEST(LiberationTest, TheRulesScaleDamageAndHp) {
   EXPECT_NEAR(static_cast<double>(cut.types[0].mob->max_hp()) /
                   static_cast<double>(plain.types[0].mob->max_hp()),
               0.75, 1e-6);
-  EXPECT_EQ(state->mobs.at(hilla.phases(0).spawns(0).mob()).max_hp(),
+  EXPECT_EQ(state->catalogs.mobs().at(hilla.phases(0).spawns(0).mob()).max_hp(),
             plain.types[0].mob->max_hp())
       << "the catalog's mob is untouched";
 }
@@ -141,7 +142,7 @@ TEST(LiberationTest, ASealedMissionFightsInTheBareWeapon) {
   std::unique_ptr<BossRun> sealed =
       LiberationMissionRun(*state, 0, BossOptions());
   ASSERT_NE(sealed, nullptr);
-  const Boss& arkarium = state->bosses.at("arkarium");
+  const Boss& arkarium = state->catalogs.bosses().at("arkarium");
   int normal = 0;
   while (arkarium.difficulties(normal).name() != "Normal") {
     ++normal;

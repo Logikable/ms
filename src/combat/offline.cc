@@ -167,8 +167,8 @@ OfflineReport ApplyOfflineProgress(GameState& state, double seconds) {
     return report;  // nothing to farm: no map, no weapon, or no mobs
   }
   std::map<std::string, MapData>::const_iterator map =
-      state.maps.find(state.current_map);
-  if (map != state.maps.end()) {
+      state.catalogs.maps().find(state.current_map);
+  if (map != state.catalogs.maps().end()) {
     report.map_name = map->second.name();
   }
   report.farmed = true;

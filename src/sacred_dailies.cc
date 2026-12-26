@@ -29,8 +29,8 @@ double TotemRespawn(ConsumableType type) {
 bool DropsFrom(const GameState& state, const MapData& map,
                const std::string& symbol_key) {
   for (const Spawn& spawn : map.spawns()) {
-    auto mob = state.mobs.find(spawn.mob());
-    if (mob == state.mobs.end()) {
+    auto mob = state.catalogs.mobs().find(spawn.mob());
+    if (mob == state.catalogs.mobs().end()) {
       continue;
     }
     for (const MobDrop& drop : mob->second.drops()) {
@@ -48,7 +48,7 @@ std::string SacredSymbolMap(const GameState& state,
                             const std::string& symbol_key) {
   std::string best;
   int least = 0;
-  for (const auto& [key, map] : state.maps) {
+  for (const auto& [key, map] : state.catalogs.maps()) {
     if (map.sacred_power() <= 0 || !DropsFrom(state, map, symbol_key)) {
       continue;
     }
@@ -81,7 +81,7 @@ std::vector<SacredArea> MeasureSacredAreas(const GameState& state,
                                            ClearStat stat) {
   std::vector<SacredArea> areas;
   std::vector<std::pair<const std::string*, const EquipPrototype*>> symbols;
-  for (const auto& [key, proto] : state.equips) {
+  for (const auto& [key, proto] : state.catalogs.equips()) {
     if (IsSacredSymbol(proto)) {
       symbols.emplace_back(&key, &proto);
     }
@@ -155,14 +155,19 @@ void SacredDailiesWorker::Start(const GameState& state,
   }
   started_ = now;
   pending_for_ = who;
-  // Copied here, on the thread that owns `state`; only the catalogs are read
-  // from the other thread.
+  // Copied here, on the thread that owns `state`; catalogs are shared immutable
+  // handles, so the worker reads zero references to `state`.
+  Catalogs catalogs = state.catalogs;
+  int played_slot = state.played_slot;
   std::string bytes = SaveGameToBytes(state);
-  pending_ = std::async(std::launch::async, [&state, bytes]() {
-    std::unique_ptr<GameState> copy = RestoreCopy(state, bytes);
-    return copy == nullptr ? std::map<std::string, double>()
-                           : SacredShares(MeasureSacredAreas(*copy));
-  });
+  pending_ = std::async(
+      std::launch::async,
+      [catalogs = std::move(catalogs), played_slot, bytes = std::move(bytes)]() {
+        std::unique_ptr<GameState> copy =
+            RestoreCopy(catalogs, played_slot, bytes);
+        return copy == nullptr ? std::map<std::string, double>()
+                               : SacredShares(MeasureSacredAreas(*copy));
+      });
 }
 
 std::map<std::string, double> SacredDailiesWorker::Shares(

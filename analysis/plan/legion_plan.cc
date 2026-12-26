@@ -31,7 +31,7 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
   const Activity activity =
       preset == StatPreset::kSecond ? Activity::kBossing : Activity::kFarming;
   const DerivedStats d =
-      DerivedStatsFor(character, state.skills, {}, {}, activity);
+      DerivedStatsFor(character, state.catalogs.skill_catalog(), {}, {}, activity);
   worth.crit_cap = std::max(
       0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 - 1e-9)));
   for (int i = LegionStat_MIN + 1; i <= LegionStat_MAX; ++i) {
@@ -50,9 +50,9 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
     }
     character.set_legion(trial);
     worth.per_point[i] = (rate(state) - base) / points;
-    character.RestoreFrom(before, state.equips, state.items);
+    character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
-  character.RestoreFrom(before, state.equips, state.items);
+  character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   character.set_legion(kept);
   return worth;
 }

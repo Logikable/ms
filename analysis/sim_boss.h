@@ -37,7 +37,7 @@ struct BossOutcome {
 
 // Fights `difficulty_index` of `boss_key` and returns the outcome, collecting
 // the clear's rewards. Gives up once the fight is clearly lost. The caller must
-// have filled state.bosses.
+// have filled state.catalogs.bosses().
 BossOutcome FightBoss(GameState& state, const std::string& boss_key,
                       int difficulty_index);
 

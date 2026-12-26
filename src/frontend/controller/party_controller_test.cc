@@ -68,7 +68,7 @@ std::unique_ptr<GameState> MakeState() {
       TestMobs(), std::map<std::string, MapData>{}, SkillCatalog());
   // The same fight the server has, since both ends must mean the same thing by
   // its name.
-  state->bosses = TestBosses();
+  state->UpdateBosses(TestBosses());
   return state;
 }
 
@@ -102,8 +102,8 @@ struct Client {
 
   // Gives them a weapon, without which they can't attack.
   void Arm() {
-    state->character.PickUp(
-        std::make_unique<EquipInstance>(state->equips.at("iron_sword")));
+    state->character.PickUp(std::make_unique<EquipInstance>(
+        state->catalogs.equips().at("iron_sword")));
     state->character.Equip(0);
   }
 
@@ -1165,7 +1165,7 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   std::unique_ptr<Client> guest = Connect("Wand");
   MakeParty(*leader, *guest);
   leader->state->character.AdvanceJob(JOB_SWORDMAN);
-  const Skill& strike = leader->state->skills.at("power_strike");
+  const Skill& strike = leader->state->catalogs.skills().at("power_strike");
   ASSERT_TRUE(leader->state->character.LearnSkill(strike, 3));
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&guest]() {
     return guest->panels->party_select.in_party();
@@ -1177,7 +1177,7 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   ASSERT_EQ(guest->controller->screen(), kPlayerInspect);
   ASSERT_TRUE(WaitFor({leader.get(), guest.get()}, [&guest]() {
     return guest->panels->player_inspect.character().skill_level(
-               guest->state->skills.at("power_strike")) == 3;
+               guest->state->catalogs.skills().at("power_strike")) == 3;
   })) << "the leader's learned skill never reached the reader";
   guest->controller->OnEvent(ftxui::Event::Tab);
 
@@ -1190,7 +1190,8 @@ TEST_F(PartyControllerTest, TheInspectScreenRaisesTheMembersOwnCards) {
   EXPECT_EQ(guest->controller->view().stat_inspect, InspectStat::kLuk);
   EXPECT_EQ(guest->controller->stat_inspect_breakdown().total,
             StatBreakdownFor(guest->panels->player_inspect.character(),
-                             guest->state->skills, InspectStat::kLuk)
+                             guest->state->catalogs.skill_catalog(),
+                             InspectStat::kLuk)
                 .total);
   guest->controller->OnEvent(ftxui::Event::Escape);
   ASSERT_EQ(guest->controller->screen(), kPlayerInspect);

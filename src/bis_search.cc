@@ -196,7 +196,7 @@ void BuyHexaMatrix(GameState& state) {
   CharacterInstance& character = state.character;
   for (bool grew = true; grew;) {
     grew = false;
-    for (const auto& [name, skill] : state.skills) {
+    for (const auto& [name, skill] : state.catalogs.skills()) {
       if (skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED ||
           !character.ReachesHexaNode(skill)) {
         continue;
@@ -251,9 +251,12 @@ void WearBuilt(CharacterInstance& character, EquipSlot slot,
 }
 
 void RespendMaxAllocations(GameState& state) {
-  SpendMaxLegion(state.character, state.skills, state.bosses, state.mobs);
-  SpendMaxNoblesse(state.character, state.skills, state.bosses, state.mobs);
-  SpendMaxHyperStats(state.character, state.skills, state.bosses, state.mobs);
+  SpendMaxLegion(state.character, state.catalogs.skill_catalog(),
+                 state.catalogs.bosses(), state.catalogs.mobs());
+  SpendMaxNoblesse(state.character, state.catalogs.skill_catalog(),
+                   state.catalogs.bosses(), state.catalogs.mobs());
+  SpendMaxHyperStats(state.character, state.catalogs.skill_catalog(),
+                     state.catalogs.bosses(), state.catalogs.mobs());
 }
 
 const std::vector<EquipSlot>& GearSlots() {
@@ -382,7 +385,7 @@ class Search {
                                                 const EquipInstance* held) {
     std::vector<const EquipPrototype*> found;
     const std::vector<EquipSlot> family = SlotFamily(slot);
-    for (const auto& [key, proto] : state_.equips) {
+    for (const auto& [key, proto] : state_.catalogs.equips()) {
       // A Genesis weapon waits for the level the Liberation opens at.
       if (IsSymbol(proto) || SlotFamily(proto.equip_slot()) != family ||
           !c().MeetsLevel(proto) || !c().MeetsJob(proto) ||
@@ -747,7 +750,7 @@ BisBuild ReadBisBuild(const GameState& state) {
     }
     BisPiece& piece = *build.add_pieces();
     piece.set_slot(slot);
-    for (const auto& [key, entry] : state.equips) {
+    for (const auto& [key, entry] : state.catalogs.equips()) {
       if (entry.name() == proto.name()) {
         piece.set_item(key);
       }
@@ -757,7 +760,7 @@ BisBuild ReadBisBuild(const GameState& state) {
       const Equip built = BisUpgradedWith(state, proto, scroll);
       if (built.scroll_stats().SerializeAsString() ==
           worn->equip_state().scroll_stats().SerializeAsString()) {
-        for (const auto& [key, entry] : state.scrolls) {
+        for (const auto& [key, entry] : state.catalogs.scrolls()) {
           if (&entry == scroll) {
             piece.set_scroll(key);
           }
@@ -796,16 +799,17 @@ BisBuild ReadBisBuild(const GameState& state) {
 void ApplyBisBuild(GameState& state, const BisBuild& build) {
   CharacterInstance& character = state.character;
   for (const BisPiece& piece : build.pieces()) {
-    auto found = state.equips.find(piece.item());
-    if (found == state.equips.end() || !character.MeetsLevel(found->second) ||
+    auto found = state.catalogs.equips().find(piece.item());
+    if (found == state.catalogs.equips().end() ||
+        !character.MeetsLevel(found->second) ||
         !character.MeetsJob(found->second)) {
       continue;
     }
     const EquipPrototype& proto = found->second;
-    auto scroll = state.scrolls.find(piece.scroll());
+    auto scroll = state.catalogs.scrolls().find(piece.scroll());
     Equip built = BisUpgradedWith(
         state, proto,
-        scroll == state.scrolls.end() ? nullptr : &scroll->second);
+        scroll == state.catalogs.scrolls().end() ? nullptr : &scroll->second);
     const EquipInstance probe(proto, built);
     if (probe.CanCube()) {
       *built.mutable_main_potential() = piece.main_potential();
@@ -855,8 +859,8 @@ void ApplyBisBuild(GameState& state, const BisBuild& build) {
 }
 
 double BisSwingRate(GameState& state) {
-  return MaxBossSwingRate(state.character, state.skills, state.bosses,
-                          state.mobs);
+  return MaxBossSwingRate(state.character, state.catalogs.skill_catalog(),
+                          state.catalogs.bosses(), state.catalogs.mobs());
 }
 
 }  // namespace ms

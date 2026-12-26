@@ -209,7 +209,7 @@ TEST_F(CharacterSelectPanelTest, TheCardReadsTheAccountBehindThem) {
   // applied.
   ASSERT_TRUE(PlayCharacter(state_, slot));
   const std::string played = CombatPowerText(CharacterCombatPower(
-      state_.character, state_.skills, Activity::kFarming));
+      state_.character, state_.catalogs.skill_catalog(), Activity::kFarming));
   EXPECT_NE(card.find(played), std::string::npos)
       << "the card reads " << card << ", playing them reads " << played;
 }

@@ -292,20 +292,22 @@ Catalogs LoadCatalogsWithDummy(int level) {
   dummy.set_max_hp(kMeasuredMobHp);
   dummy.set_boss(absl::GetFlag(FLAGS_boss));
   dummy.set_pdr(absl::GetFlag(FLAGS_boss_pdr));
-  c.mobs[kDummyMob] = dummy;
+  std::map<std::string, Mob> mobs = c.mobs();
+  mobs[kDummyMob] = dummy;
 
   MapData map;
   map.set_name("Dummy");
   Spawn* spawn = map.add_spawns();
   const std::string clear = absl::GetFlag(FLAGS_clear_mob);
-  if (!clear.empty() && c.mobs.count(clear) == 0) {
+  if (!clear.empty() && mobs.count(clear) == 0) {
     std::fprintf(stderr, "no mob %s\n", clear.c_str());
     std::exit(1);
   }
   spawn->set_mob(clear.empty() ? kDummyMob : clear);
   spawn->set_count(1);
-  c.maps[kDummyMap] = map;
-  return c;
+  std::map<std::string, MapData> maps = c.maps();
+  maps[kDummyMap] = map;
+  return c.WithMobs(std::move(mobs)).WithMaps(std::move(maps));
 }
 
 // Whether the row is measured against a boss: the made-up one --boss creates,
@@ -347,8 +349,8 @@ Fight ChosenFight(const Catalogs& catalogs) {
     fight.data = DummyFight();
     return fight;
   }
-  std::map<std::string, Boss>::const_iterator it = catalogs.bosses.find(named);
-  if (it == catalogs.bosses.end()) {
+  std::map<std::string, Boss>::const_iterator it = catalogs.bosses().find(named);
+  if (it == catalogs.bosses().end()) {
     LOG(FATAL) << "Unknown --fight '" << named << "'";
   }
   int index = BossDifficultyIndex(it->second, absl::GetFlag(FLAGS_difficulty));
@@ -371,7 +373,7 @@ CombatParams ParamsFor(GameState& state, const Fight& fight) {
     return ComputeCombatParams(state);
   }
   return ComputeBossParams(state, fight.boss, fight.data,
-                           BossObjectivePhase(state.mobs, fight.data));
+                           BossObjectivePhase(state.catalogs.mobs(), fight.data));
 }
 
 // How long one spending decision is played out: twice the slowest cooldown, if
@@ -379,7 +381,7 @@ CombatParams ParamsFor(GameState& state, const Fight& fight) {
 // damage in a window too short for it to come back.
 double PlanWindow(const GameState& state) {
   double cycle = 0.0;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     if (state.character.HoldsSkillFrom(entry.second)) {
       cycle = std::max(cycle, entry.second.cooldown_seconds());
     }
@@ -440,7 +442,7 @@ std::string BestOfType(const Catalogs& catalogs, EquipType type, int level,
   std::string best;
   int best_level = -1;
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       catalogs.equips) {
+       catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (proto.equip_type() != type || proto.required_level() > level ||
         proto.required_level() <= best_level ||
@@ -457,8 +459,8 @@ std::string BestOfType(const Catalogs& catalogs, EquipType type, int level,
 // was there. Returns false if the catalog has no such item.
 bool Wear(GameState& state, const std::string& key) {
   std::map<std::string, EquipPrototype>::const_iterator it =
-      state.equips.find(key);
-  if (it == state.equips.end()) {
+      state.catalogs.equips().find(key);
+  if (it == state.catalogs.equips().end()) {
     return false;
   }
   state.character.Unequip(it->second.equip_slot());
@@ -537,8 +539,8 @@ void RecordBook(const GameState& state, const DerivedStats& derived,
     result->unspent_sp += entry.second;
   }
   // At the levels the fight reads, Combat Orders' included.
-  int bonus = BonusSkillLevels(state.character, state.skills);
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  int bonus = BonusSkillLevels(state.character, state.catalogs.skill_catalog());
+  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
     int learned = EffectiveSkillLevel(state.character, entry.second, bonus,
                                       derived.activity);
     if (learned <= 0) {
@@ -651,7 +653,7 @@ constexpr int kTokensGiven = 999;
 void GiveTokens(GameState& state) {
   std::set<std::string> shelves;
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     for (const TokenPrice& price : entry.second.token_prices()) {
       if (!IsBossCoin(price.token_item())) {
         shelves.insert(price.token_item());
@@ -660,8 +662,8 @@ void GiveTokens(GameState& state) {
   }
   for (const std::string& key : shelves) {
     std::map<std::string, ItemPrototype>::const_iterator it =
-        state.items.find(key);
-    if (it != state.items.end()) {
+        state.catalogs.items().find(key);
+    if (it != state.catalogs.items().end()) {
       state.character.AddItem(it->second, kTokensGiven);
     }
   }
@@ -749,7 +751,6 @@ bool Outfit(const Catalogs& catalogs, int level, const Build& build,
             const Fight& fight, GameState& state, Result& result) {
   bool max = Seeded();
   bool endowed = absl::GetFlag(FLAGS_endowed);
-  state.bosses = catalogs.bosses;
   if (endowed) {
     result.spend = Endow(state, catalogs, level, build, fight);
     result.meso_left = state.character.meso();
@@ -806,7 +807,7 @@ bool Outfit(const Catalogs& catalogs, int level, const Build& build,
       stats->set_int_(base.int_() + bonus.int_());
       stats->set_luk(base.luk() + bonus.luk());
     }
-    state.equips[kCharm] = charm;
+    state.MutateEquips([&](auto& equips) { equips[kCharm] = charm; });
     state.character.Unequip(EQUIP_SLOT_MEDAL);
     state.character.PickUp(std::make_unique<EquipInstance>(charm, kept));
     state.character.Equip(state.character.inventory().size() - 1);
@@ -852,7 +853,7 @@ Result Measure(const Catalogs& catalogs, int level, const Build& build,
 
   const Character& proto = state.character.proto();
   DerivedStats derived =
-      DerivedStatsFor(state.character, state.skills, {}, {}, activity);
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {}, activity);
   OffenseStats bare = OffenseStatsFor(
       proto.job(), proto.level(), proto.allocated_stats(),
       TotalEquipStats(state.character, derived), state.character.weapon_type(),
@@ -1177,7 +1178,7 @@ void Run(int level) {
         BestOfType(catalogs, build.weapon, level, /*below_absolab=*/false);
     std::string weapon = result.weapon;
     if (weapon.empty() || weapon == "-") {
-      weapon = catalogs.equips.count(key) > 0 ? catalogs.equips.at(key).name()
+      weapon = catalogs.equips().count(key) > 0 ? catalogs.equips().at(key).name()
                                               : "(none this level can wear)";
     }
     // A charm big enough to equalise two jobs pushes the character's CP past an

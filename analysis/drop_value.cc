@@ -122,7 +122,7 @@ DropBasis DropBasisFor(const GameState& state, double power_per_meso,
                        HeldYardstick& held, bool by_tier) {
   DropBasis basis;
   basis.by_tier = by_tier;
-  basis.derived = DerivedStatsFor(state.character, state.skills);
+  basis.derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   basis.worn = TotalEquipStats(state.character, basis.derived);
   basis.yard = held.For(state);
   basis.power = PowerWith(state, basis, basis.worn);
@@ -131,7 +131,7 @@ DropBasis DropBasisFor(const GameState& state, double power_per_meso,
   // bought with a token that is itself bought with tokens, so the basis without
   // tokens is enough.
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (proto.token_prices().empty()) {
       continue;
@@ -146,12 +146,12 @@ DropBasis DropBasisFor(const GameState& state, double power_per_meso,
     }
   }
   // Only boss loot holds boxes, and each one's stock sorts the whole catalog.
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.items) {
+  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
     if (!by_tier || !(entry.second.has_box() || entry.second.has_pick_box())) {
       continue;
     }
-    for (const std::string& key : BoxStock(entry.second, state.equips)) {
-      const EquipPrototype& piece = state.equips.at(key);
+    for (const std::string& key : BoxStock(entry.second, state.catalogs.equips())) {
+      const EquipPrototype& piece = state.catalogs.equips().at(key);
       if (state.character.MeetsJob(piece)) {
         double& best = basis.boxes[entry.first];
         best = std::max(best, EquipDropValue(state, basis, piece));
@@ -214,8 +214,8 @@ double ClearLootPerDropRate(const GameState& state, const DropBasis& basis,
     int wanted = 1;
     if (drop.has_item()) {
       std::map<std::string, ItemPrototype>::const_iterator it =
-          state.items.find(drop.item());
-      if (it == state.items.end()) {
+          state.catalogs.items().find(drop.item());
+      if (it == state.catalogs.items().end()) {
         continue;
       }
       value = ItemDropValue(basis, drop.item(), it->second);
@@ -228,8 +228,8 @@ double ClearLootPerDropRate(const GameState& state, const DropBasis& basis,
       }
     } else if (drop.has_equip()) {
       std::map<std::string, EquipPrototype>::const_iterator it =
-          state.equips.find(drop.equip());
-      if (it != state.equips.end()) {
+          state.catalogs.equips().find(drop.equip());
+      if (it != state.catalogs.equips().end()) {
         value = EquipDropValue(state, basis, it->second);
       }
       scaled = drop.per_kill() - std::floor(drop.per_kill());
@@ -253,15 +253,15 @@ double DropUnitValue(const GameState& state, const DropBasis& basis,
                      const MobDrop& drop) {
   if (drop.has_item()) {
     std::map<std::string, ItemPrototype>::const_iterator it =
-        state.items.find(drop.item());
-    return it == state.items.end()
+        state.catalogs.items().find(drop.item());
+    return it == state.catalogs.items().end()
                ? 0.0
                : ItemDropValue(basis, drop.item(), it->second);
   }
   if (drop.has_equip()) {
     std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(drop.equip());
-    return it == state.equips.end() ? 0.0
+        state.catalogs.equips().find(drop.equip());
+    return it == state.catalogs.equips().end() ? 0.0
                                     : EquipDropValue(state, basis, it->second);
   }
   return 0.0;

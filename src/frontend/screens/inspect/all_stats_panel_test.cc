@@ -18,6 +18,7 @@
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 namespace {
@@ -36,7 +37,7 @@ class AllStatsPanelTest : public PanelTest {
 
   // The panel holds the catalog by reference, so it must outlive the panel; a
   // `{}` at the call would dangle.
-  const std::map<std::string, Skill> no_skills_;
+  const SkillCatalog no_skills_;
 
   // The panel's rows as plain characters, one per column, read from the screen
   // grid, since the borders are box-drawing characters and byte offsets don't
@@ -110,7 +111,7 @@ TEST_F(AllStatsPanelTest, ALongValueKeepsTheColumn) {
   PlaceIn(marks, JOB_ADVANCEMENT_SWORDMAN);
   marks.set_max_level(1);
   marks.mutable_base()->set_attack_pct(0.25);
-  std::map<std::string, Skill> skills = {{"marksmanship", marks}};
+  SkillCatalog skills = SkillCatalog::Build({{"marksmanship", marks}});
   ASSERT_TRUE(c.LearnSkill(marks, 1));
 
   EquipPrototype wand;

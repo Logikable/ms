@@ -781,7 +781,7 @@ ftxui::Element Tui::RenderBossFight() {
 ftxui::Element Tui::RenderBuyBackInspect(const BuyBackEntry& entry) {
   if (entry.has_stack()) {
     const ItemPrototype* proto =
-        FindItemByName(state_.items, entry.stack().name());
+        FindItemByName(state_.catalogs.items(), entry.stack().name());
     if (proto == nullptr) {
       return Centred(panels_.shop.Render());
     }
@@ -789,7 +789,7 @@ ftxui::Element Tui::RenderBuyBackInspect(const BuyBackEntry& entry) {
     return Centred(panels_.inspect.Render());
   }
   const EquipPrototype* proto =
-      FindEquipByName(state_.equips, entry.equip().equip_name());
+      FindEquipByName(state_.catalogs.equips(), entry.equip().equip_name());
   if (proto == nullptr) {
     return Centred(panels_.shop.Render());
   }
@@ -988,7 +988,7 @@ ftxui::Element Tui::RenderPolish() {
   std::optional<EquipInstance> after;
   const EquipmentSkill& granted = ring->prototype().equipment_skill();
   const EquipPrototype* next =
-      RingAt(granted.skill(), granted.level() + 1, state_.equips);
+      RingAt(granted.skill(), granted.level() + 1, state_.catalogs.equips());
   if (stone != nullptr && next != nullptr) {
     Equip state = ring->equip_state();
     state.set_equip_name(next->name());
@@ -1659,8 +1659,8 @@ std::string Tui::NormalTrack() const {
   if (const BossRun* run = controller_.boss_run(); run != nullptr) {
     return std::string(run->bgm());
   }
-  auto map = state_.maps.find(state_.current_map);
-  return map == state_.maps.end() ? "" : std::string(map->second.bgm());
+  auto map = state_.catalogs.maps().find(state_.current_map);
+  return map == state_.catalogs.maps().end() ? "" : std::string(map->second.bgm());
 }
 
 void Tui::UpdateMusic() {

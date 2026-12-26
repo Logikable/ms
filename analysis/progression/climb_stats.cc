@@ -176,10 +176,10 @@ void AddWhereStats(RunStats& stats, const Climb& climb,
     if (seconds < kDaySeconds / 2.0) {
       continue;
     }
-    auto map = catalogs.maps.find(key);
+    auto map = catalogs.maps().find(key);
     stats.Add(
         absl::StrCat("map_days/",
-                     map == catalogs.maps.end() ? key : map->second.name()),
+                     map == catalogs.maps().end() ? key : map->second.name()),
         seconds / kDaySeconds);
   }
   stats.Add("maps_farmed", static_cast<double>(climb.map_seconds.size()));

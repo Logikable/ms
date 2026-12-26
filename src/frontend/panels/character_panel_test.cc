@@ -35,6 +35,7 @@
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 #include "src/testing/prototypes.h"
 
 namespace ms {
@@ -91,16 +92,16 @@ Skill MakePowerStrike() {
   return skill;
 }
 
-const std::map<std::string, Skill> kNoSkills;
+const SkillCatalog kNoSkills;
 
 // Keeps a catalog alive for the panel that will point into it.
-const std::map<std::string, Skill>& Held(std::map<std::string, Skill> catalog) {
-  static std::deque<std::map<std::string, Skill>> kept;
-  return kept.emplace_back(std::move(catalog));
+const SkillCatalog& Held(std::map<std::string, Skill> catalog) {
+  static std::deque<SkillCatalog> kept;
+  return kept.emplace_back(SkillCatalog::Build(std::move(catalog)));
 }
 
 // A catalog with one skill, the stage-1 Slash Blast.
-std::map<std::string, Skill> SkillCatalog() {
+std::map<std::string, Skill> MakeSkillCatalog() {
   std::map<std::string, Skill> catalog;
   catalog["slash_blast"] = MakeSlashBlast();
   return catalog;
@@ -120,7 +121,7 @@ Skill MakeFairyBlessing() {
 
 // One skill in each of a Spearman's two books.
 std::map<std::string, Skill> TwoStageCatalog() {
-  std::map<std::string, Skill> catalog = SkillCatalog();  // slash_blast
+  std::map<std::string, Skill> catalog = MakeSkillCatalog();  // slash_blast
   catalog["spear_sweep"] = MakeSpearSweep();
   return catalog;
 }
@@ -163,7 +164,7 @@ std::map<std::string, Skill> HyperCatalog() {
 
 // Two stage-1 skills, for a list long enough to move through.
 std::map<std::string, Skill> TwoSkillCatalog() {
-  std::map<std::string, Skill> catalog = SkillCatalog();
+  std::map<std::string, Skill> catalog = MakeSkillCatalog();
   catalog["power_strike"] = MakePowerStrike();
   return catalog;
 }
@@ -366,7 +367,7 @@ TEST_F(CharacterPanelTest, DropsTheAdvanceTabOnceTheJobIsPicked) {
 // arrow keys would go to the skill rows.
 TEST_F(CharacterPanelTest, AdvancingLeavesTheCursorOnTheTabBar) {
   CharacterInstance c = MakePendingBeginner(rng_);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowRight);  // Skills -> Advance
@@ -383,7 +384,7 @@ TEST_F(CharacterPanelTest, AdvancingLeavesTheCursorOnTheTabBar) {
 // cursor.
 TEST_F(CharacterPanelTest, AdvancingLeavesTheSkillsContentOneKeyAway) {
   CharacterInstance c = MakePendingBeginner(rng_);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowRight);  // Skills -> Advance
@@ -475,7 +476,7 @@ TEST_F(CharacterPanelTest, ALongValueKeepsTheRowWidth) {
   c.PickUp(std::make_unique<EquipInstance>(sword));
   c.Equip(0);
 
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   std::vector<std::string> rows = PanelRows(panel.Render());
   std::string attack;
   std::string other;
@@ -694,7 +695,7 @@ TEST_F(CharacterPanelTest, SkillsAdvBarUpReturnsToOuterTabs) {
 
 TEST_F(CharacterPanelTest, SkillsTabListsTheStagesSkills) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   std::string rendered = RenderComponent(comp);
@@ -738,7 +739,7 @@ TEST_F(CharacterPanelTest, AWornRingsSkillHasItsOwnBlock) {
   expertise.set_guild(GUILD_SKILL_PASSIVE);
   expertise.set_max_level(1);
   catalog["guild_expertise"] = expertise;
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowDown);   // outer tabs -> the page bar
@@ -788,7 +789,7 @@ TEST_F(CharacterPanelTest, NoblesseRowsSpendAndRefundTheAccountsPoints) {
   slayers.set_guild(GUILD_SKILL_NOBLESSE);
   slayers.set_max_level(15);
   catalog["boss_slayers"] = slayers;
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   std::vector<std::string> learned;
   std::vector<std::string> unlearned;
   CharacterPanelActions actions;
@@ -968,7 +969,7 @@ TEST_F(CharacterPanelTest, TheListFollowsSkillOrderAndNotKind) {
   }
 
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   std::string rendered = RenderComponent(comp);
@@ -1005,7 +1006,7 @@ TEST_F(CharacterPanelTest, ALongSkillNameDoesNotWidenThePanel) {
   // The width the panel asks its layout for, which a long name must not
   // increase. Compared with a book whose names all fit: the two must match.
   ftxui::Element wordy = panel.Render();
-  CharacterPanel narrow(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel narrow(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component narrow_comp = narrow.MakeComponent();
   narrow_comp->OnEvent(ftxui::Event::ArrowRight);
   ftxui::Element brief = narrow.Render();
@@ -1048,7 +1049,7 @@ TEST_F(CharacterPanelTest, AWideColumnHoldsTheWholeName) {
 TEST_F(CharacterPanelTest, TheTabsRightColumnsAgreeOnANarrowPanel) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
   for (int width : {kLeftColumnMin, kLeftColumnMin + 1}) {
-    CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+    CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
     panel.SetWidth(width);
     ftxui::Screen stats = PanelScreen(panel, width);
     ftxui::Component comp = panel.MakeComponent();
@@ -1072,7 +1073,7 @@ TEST_F(CharacterPanelTest, NamesAndLevelsStayColumnsWhateverTheNameLength) {
   catalog["rush"] = brief;
 
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
 
@@ -1101,7 +1102,7 @@ std::map<std::string, Skill> LendingCatalog() {
   orders.set_max_level(10);
   orders.mutable_base()->set_skill_level_bonus(1.0);
   orders.mutable_per_level()->set_skill_level_bonus(0.11111111111);
-  std::map<std::string, Skill> catalog = SkillCatalog();  // slash_blast
+  std::map<std::string, Skill> catalog = MakeSkillCatalog();  // slash_blast
   catalog["combat_orders"] = orders;
   return catalog;
 }
@@ -1205,7 +1206,7 @@ TEST_F(CharacterPanelTest, OnlyALenderPaysForTheLentColumn) {
   wide_comp->OnEvent(ftxui::Event::ArrowRight);
 
   CharacterInstance plain = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel narrow(plain, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel narrow(plain, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component narrow_comp = narrow.MakeComponent();
   narrow_comp->OnEvent(ftxui::Event::ArrowRight);
 
@@ -1260,7 +1261,7 @@ TEST_F(CharacterPanelTest, ASkillIsListedUnderTheOneItWaitsOn) {
   catalog["d_endure"] = endure;
 
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   std::string rendered = RenderComponent(comp);
@@ -1287,7 +1288,7 @@ TEST_F(CharacterPanelTest, AnOffPageRequirementStillListsItsSkill) {
   catalog["spear_sweep"] = gated;
 
   CharacterInstance c = MakeSpearman(rng_);
-  CharacterPanel panel(c, account_, panel_focus_, catalog);
+  CharacterPanel panel(c, account_, panel_focus_, Held(std::move(catalog)));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowDown);   // outer tabs -> advancement bar
@@ -1299,7 +1300,7 @@ TEST_F(CharacterPanelTest, AnOffPageRequirementStillListsItsSkill) {
 
 TEST_F(CharacterPanelTest, DownIntoSkillRowsThenEnterFiresLearn) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   std::string learned;
   CharacterPanelActions actions;
   actions.learn = [&](const Skill& s) { learned = s.name(); };
@@ -1314,7 +1315,7 @@ TEST_F(CharacterPanelTest, DownIntoSkillRowsThenEnterFiresLearn) {
 
 TEST_F(CharacterPanelTest, DownIntoSkillRowsLandsOnTheNameNotThePlus) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool learned = false;
   std::string inspected;
   CharacterPanelActions actions;
@@ -1333,7 +1334,7 @@ TEST_F(CharacterPanelTest, DownIntoSkillRowsLandsOnTheNameNotThePlus) {
 // put: moving to the [+] and back must not leave the row on the wrong column.
 TEST_F(CharacterPanelTest, LeftAndRightWalkBetweenTheTwoColumns) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool learned = false;
   bool inspected = false;
   CharacterPanelActions actions;
@@ -1354,7 +1355,7 @@ TEST_F(CharacterPanelTest, LeftAndRightWalkBetweenTheTwoColumns) {
 // two highlights would look like two cursors.
 TEST_F(CharacterPanelTest, TheHighlightFollowsTheSelectedColumn) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowDown);   // outer tabs -> advancement bar
@@ -1384,7 +1385,7 @@ TEST_F(CharacterPanelTest, InspectIsNotGatedBySpOrMaxLevel) {
   proto.set_job_stage(1);
   (*proto.mutable_skill_levels())["Slash Blast"] = 20;  // maxed, and 0 SP
   CharacterInstance c(rng_, std::move(proto));
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   std::string inspected;
   CharacterPanelActions actions;
   actions.menu = [&](const Skill& s) { inspected = s.name(); };
@@ -1398,7 +1399,7 @@ TEST_F(CharacterPanelTest, InspectIsNotGatedBySpOrMaxLevel) {
 
 TEST_F(CharacterPanelTest, NoSpEntersTheSkillRowsButEnterDoesNothing) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/0);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool fired = false;
   CharacterPanelActions actions;
   actions.learn = [&](const Skill&) { fired = true; };
@@ -1425,7 +1426,7 @@ TEST_F(CharacterPanelTest, EnterOnAMaxedSkillDoesNotFireLearn) {
   (*proto.mutable_sp_by_stage())[1] = 5;
   (*proto.mutable_skill_levels())["Slash Blast"] = 20;  // already maxed
   CharacterInstance c(rng_, std::move(proto));
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool fired = false;
   CharacterPanelActions actions;
   actions.learn = [&](const Skill&) { fired = true; };
@@ -1442,7 +1443,7 @@ TEST_F(CharacterPanelTest, EnterOnAMaxedSkillDoesNotFireLearn) {
 
 TEST_F(CharacterPanelTest, UpFromSkillRowsReturnsToTheAdvancementBar) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Skills
   comp->OnEvent(ftxui::Event::ArrowDown);   // advancement bar
@@ -1457,7 +1458,7 @@ TEST_F(CharacterPanelTest, UpFromSkillRowsReturnsToTheAdvancementBar) {
 // the page bar under it, then the skills. Up from the top wraps to the bottom.
 TEST_F(CharacterPanelTest, UpFromTheTabBarLandsOnTheLastSkill) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool fired = false;
   CharacterPanelActions actions;
   actions.learn = [&fired](const Skill&) { fired = true; };
@@ -1472,7 +1473,7 @@ TEST_F(CharacterPanelTest, UpFromTheTabBarLandsOnTheLastSkill) {
 
 TEST_F(CharacterPanelTest, DownFromTheLastSkillReturnsToTheBar) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   ftxui::Component comp = panel.MakeComponent();
   comp->OnEvent(ftxui::Event::ArrowRight);  // Stats -> Skills
   comp->OnEvent(ftxui::Event::ArrowDown);   // advancement bar
@@ -1523,7 +1524,7 @@ TEST_F(CharacterPanelTest, WalkingBetweenSkillRowsKeepsTheColumn) {
 
 TEST_F(CharacterPanelTest, SpendingTheLastSpLeavesTheCursorOnTheRows) {
   CharacterInstance c = MakeWarrior(rng_, /*sp=*/1);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   bool fired = false;
   CharacterPanelActions actions;
   actions.learn = [&](const Skill&) { fired = true; };
@@ -2589,7 +2590,7 @@ CharacterInstance MakeInspectedHero(std::mt19937& rng) {
 TEST_F(CharacterPanelTest, ReadOnlyDropsEverythingThatSpends) {
   CharacterInstance c = MakeInspectedHero(rng_);
   UnlockEverything();
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   panel.SetReadOnly(true);
   panel_focus_ = kCharPanel;
   ftxui::Component comp = panel.MakeComponent();
@@ -2762,7 +2763,7 @@ TEST_F(CharacterPanelTest, ReadOnlyDropsTheVPagesReset) {
 // read, and opening the card is all Enter does on those rows.
 TEST_F(CharacterPanelTest, ReadOnlyKeepsTheCardsAndNothingElse) {
   CharacterInstance c = MakeInspectedHero(rng_);
-  CharacterPanel panel(c, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c, account_, panel_focus_, Held(MakeSkillCatalog()));
   panel.SetReadOnly(true);
   panel_focus_ = kCharPanel;
   std::vector<std::string> opened;
@@ -2965,7 +2966,7 @@ TEST_F(CharacterPanelTest, ReadOnlyDropsTheLinkSkillsRow) {
 TEST_F(CharacterPanelTest, NoTabWeldsARowToTheRightBorder) {
   LevelTo(200);
   UnlockEverything();
-  CharacterPanel panel(c_, account_, panel_focus_, Held(SkillCatalog()));
+  CharacterPanel panel(c_, account_, panel_focus_, Held(MakeSkillCatalog()));
   panel.SetWidth(kLeftColumnMin);
   ftxui::Component comp = panel.MakeComponent();
   for (int tab = 0; tab < 6; ++tab) {

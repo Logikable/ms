@@ -4,7 +4,8 @@ namespace ms {
 
 Panels::Panels(GameState& state, BattleAnalysis& analysis, KeyMap& keys,
                MusicDirector& music, int& focus)
-    : character(state.character, state.account, focus, state.skills),
+    : character(state.character, state.account, focus,
+                state.catalogs.skill_catalog()),
       equipped(state.character, state.account, focus),
       inventory(state.character, state.account, focus),
       menu(state, analysis, focus),
@@ -12,19 +13,20 @@ Panels::Panels(GameState& state, BattleAnalysis& analysis, KeyMap& keys,
       map_select(state),
       player_inspect(state),
       mob_inspect(state),
-      job_inspect(state.skills),
-      all_stats(state.character, &state.account, state.account, state.skills),
-      scroll(state.character, state.scrolls),
+      job_inspect(state.catalogs.skills()),
+      all_stats(state.character, &state.account, state.account,
+                state.catalogs.skill_catalog()),
+      scroll(state.character, state.catalogs.scrolls()),
       trace_recover(state.character),
-      shop(state.character, state.equips, state.items),
+      shop(state.character, state.catalogs.equips(), state.catalogs.items()),
       multi_sell(state.character, state.account),
-      box(state.character, state.equips, state.items),
-      bank(state.character, state.account, state.items),
+      box(state.character, state.catalogs.equips(), state.catalogs.items()),
+      bank(state.character, state.account, state.catalogs.items()),
       trade(state.character, state.account),
       boss_select(state),
       character_select(state),
       legion(state),
-      link_skill(state.character, state.skills),
+      link_skill(state.character, state.catalogs.skill_catalog()),
       keybinds(keys),
       options(state.account),
       jukebox(state, music, state.account) {
@@ -33,11 +35,11 @@ Panels::Panels(GameState& state, BattleAnalysis& analysis, KeyMap& keys,
   inspect.UseCharacter(state.character);
   preview_inspect.UseCharacter(state.character);
   player_item.UseCharacter(player_inspect.character());
-  inspect.UseSkills(state.skills);
-  preview_inspect.UseSkills(state.skills);
-  player_item.UseSkills(state.skills);
-  equipped.UseItems(&state.items);
-  inventory.UseItems(&state.items);
+  inspect.UseSkills(state.catalogs.skills());
+  preview_inspect.UseSkills(state.catalogs.skills());
+  player_item.UseSkills(state.catalogs.skills());
+  equipped.UseItems(&state.catalogs.items());
+  inventory.UseItems(&state.catalogs.items());
 }
 
 }  // namespace ms

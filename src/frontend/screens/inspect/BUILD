@@ -57,6 +57,7 @@ cc_library(
     hdrs = ["all_stats_panel.h"],
     deps = [
         "//src:account",
+        "//src:skill_catalog",
         "//src/character",
         "//src/character:job_name",
         "//src/character:progression",
@@ -76,6 +77,7 @@ cc_test(
     srcs = ["all_stats_panel_test.cc"],
     deps = [
         ":all_stats_panel",
+        "//src:skill_catalog",
         "//src/character/matrix:hyper_stats",
         "//src/frontend/testing:panel_test_base",
         "//src/frontend/testing:screen_text",

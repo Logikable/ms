@@ -135,6 +135,7 @@ cc_library(
     srcs = ["link_skill_panel.cc"],
     hdrs = ["link_skill_panel.h"],
     deps = [
+        "//src:skill_catalog",
         "//src/character",
         "//src/character:character_stats",
         "//src/character:job_branch",
@@ -160,6 +161,7 @@ cc_test(
     srcs = ["link_skill_panel_test.cc"],
     deps = [
         ":link_skill_panel",
+        "//src:skill_catalog",
         "//src/character/account:link",
         "//src/frontend/testing:panel_test_base",
         "//src/frontend/testing:screen_text",

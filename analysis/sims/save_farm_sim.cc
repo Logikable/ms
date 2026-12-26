@@ -53,7 +53,6 @@ struct FarmRate {
 };
 
 bool Load(const Catalogs& catalogs, const std::string& path, GameState& state) {
-  state.bosses = catalogs.bosses;
   const LoadResult load = LoadGameFromFile(state, path);
   if (load.status != LoadStatus::kLoaded) {
     std::fprintf(stderr, "%s: %s\n", path.c_str(), load.message.c_str());
@@ -64,10 +63,10 @@ bool Load(const Catalogs& catalogs, const std::string& path, GameState& state) {
 
 // The catalog key for `name_or_key`, or "" when no map matches.
 std::string MapKey(const Catalogs& catalogs, const std::string& name_or_key) {
-  if (catalogs.maps.count(name_or_key) > 0) {
+  if (catalogs.maps().count(name_or_key) > 0) {
     return name_or_key;
   }
-  for (const auto& [key, map] : catalogs.maps) {
+  for (const auto& [key, map] : catalogs.maps()) {
     if (map.name() == name_or_key) {
       return key;
     }
@@ -192,7 +191,7 @@ int Run() {
         return 1;
       }
       const std::string name =
-          map.empty() ? "(saved)" : catalogs.maps.at(map).name();
+          map.empty() ? "(saved)" : catalogs.maps().at(map).name();
       if (rate.died) {
         std::printf("%-34s %-7s died\n", name.c_str(), totem.c_str());
         continue;

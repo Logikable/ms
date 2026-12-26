@@ -7,7 +7,6 @@
 #ifndef MS_SRC_FRONTEND_WIDGETS_STAT_ROWS_H_
 #define MS_SRC_FRONTEND_WIDGETS_STAT_ROWS_H_
 
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,7 +15,7 @@
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
 #include "src/character/matrix/hyper_stats.h"
-#include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -42,8 +41,7 @@ inline StatLine StatRule() {
 // both callers drop the tail. `preset` picks which Hyper Stat allocation is
 // read, and `gear` overrides which preset the worn items come from.
 std::vector<StatLine> ExtraStatLines(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills,
+    const CharacterInstance& character, const SkillCatalog& skills,
     Activity preset = Activity::kFarming,
     std::optional<StatPreset> gear = std::nullopt);
 
@@ -54,15 +52,13 @@ std::vector<StatLine> ExtraStatLines(
 // the panel has already worked out.
 std::vector<StatLine> PanelExtraStatLines(
     const CharacterInstance& character, const AccountInstance& account,
-    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
-    Activity preset);
+    const SkillCatalog& skills, const DerivedStats& derived, Activity preset);
 
 // The four AP stats, ordered to fill the All Stats screen's left column and
 // then its right, so the rows read STR/INT and DEX/LUK. A stat that gear or a
 // skill has added to reads "(base+bonus) total". HP and MP are drawn as gauges.
 std::vector<StatLine> MainStatLines(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills,
+    const CharacterInstance& character, const SkillCatalog& skills,
     Activity preset = Activity::kFarming,
     std::optional<StatPreset> gear = std::nullopt);
 
@@ -85,8 +81,7 @@ struct StatBreakdown {
   int total = 0;
 };
 StatBreakdown StatBreakdownFor(const CharacterInstance& character,
-                               const std::map<std::string, Skill>& skills,
-                               InspectStat stat,
+                               const SkillCatalog& skills, InspectStat stat,
                                Activity preset = Activity::kFarming,
                                std::optional<StatPreset> gear = std::nullopt);
 
@@ -102,7 +97,7 @@ std::string CombatPowerText(int64_t power,
 // they always read the whole Boss loadout.
 int64_t ShownCombatPower(const AccountInstance& reader,
                          const CharacterInstance& character,
-                         const std::map<std::string, Skill>& skills,
+                         const SkillCatalog& skills,
                          Activity preset = Activity::kFarming,
                          std::optional<StatPreset> gear = std::nullopt);
 
@@ -111,8 +106,7 @@ int64_t ShownCombatPower(const AccountInstance& reader,
 // for HEXA Converted, which never prices a change.
 int64_t CombatPowerWearing(PowerDisplay display,
                            const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
-                           StatPreset gear);
+                           const SkillCatalog& skills, StatPreset gear);
 
 }  // namespace ms
 

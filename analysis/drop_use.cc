@@ -49,7 +49,7 @@ bool BoxGives(const BoxContents& box, const EquipPrototype& proto) {
 }  // namespace
 
 DropUse::DropUse(const GameState& state) {
-  for (const auto& [boss_key, boss] : state.bosses) {
+  for (const auto& [boss_key, boss] : state.catalogs.bosses()) {
     for (const BossDifficulty& difficulty : boss.difficulties()) {
       if (difficulty.coming_soon()) {
         continue;
@@ -66,8 +66,8 @@ DropUse::DropUse(const GameState& state) {
         Row row;
         if (drop.has_equip()) {
           std::map<std::string, EquipPrototype>::const_iterator equip =
-              state.equips.find(drop.equip());
-          if (equip == state.equips.end()) {
+              state.catalogs.equips().find(drop.equip());
+          if (equip == state.catalogs.equips().end()) {
             continue;
           }
           row.kind = Kind::kPiece;
@@ -75,8 +75,8 @@ DropUse::DropUse(const GameState& state) {
           row.required_level = equip->second.required_level();
         } else {
           std::map<std::string, ItemPrototype>::const_iterator item =
-              state.items.find(drop.item());
-          if (item == state.items.end()) {
+              state.catalogs.items().find(drop.item());
+          if (item == state.catalogs.items().end()) {
             continue;
           }
           row.key = drop.item();
@@ -87,16 +87,16 @@ DropUse::DropUse(const GameState& state) {
             row.kind = Kind::kPickBox;
             for (const std::string& piece : item->second.pick_box().equips()) {
               std::map<std::string, EquipPrototype>::const_iterator equip =
-                  state.equips.find(piece);
+                  state.catalogs.equips().find(piece);
               row.pieces.insert(
-                  equip == state.equips.end() ? piece : equip->second.name());
+                  equip == state.catalogs.equips().end() ? piece : equip->second.name());
             }
           } else if (item->second.has_ring_box()) {
             row.kind = Kind::kRingBox;
             row.ring_box = item->second.ring_box();
           } else {
             row.kind = Kind::kCurrency;
-            for (const auto& [key, equip] : state.equips) {
+            for (const auto& [key, equip] : state.catalogs.equips()) {
               if (PricedIn(equip, drop.item())) {
                 row.pieces.insert(equip.name());
               }
@@ -176,7 +176,7 @@ int DropUse::InUse(const GameState& state, const Row& row) const {
     bool counts = false;
     switch (row.kind) {
       case Kind::kPiece:
-        counts = proto.name() == state.equips.at(row.key).name();
+        counts = proto.name() == state.catalogs.equips().at(row.key).name();
         break;
       case Kind::kCurrency:
       case Kind::kPickBox:
@@ -238,7 +238,7 @@ void DropUse::Look(const GameState& state,
     auto raise = [magic](const Scroll& scroll) {
       return magic ? scroll.stats().magic_attack() : scroll.stats().attack();
     };
-    for (const auto& [key, scroll] : state.scrolls) {
+    for (const auto& [key, scroll] : state.catalogs.scrolls()) {
       if (DroppedScrollFits(scroll, piece->prototype(), job) &&
           (best == nullptr || raise(scroll) > raise(*best))) {
         best = &scroll;
@@ -254,9 +254,9 @@ void DropUse::Look(const GameState& state,
             .first->second;
     if (wait.piece.empty()) {
       std::map<std::string, ItemPrototype>::const_iterator item =
-          state.items.find(best->paid_with());
+          state.catalogs.items().find(best->paid_with());
       wait.scroll =
-          item == state.items.end() ? best->paid_with() : item->second.name();
+          item == state.catalogs.items().end() ? best->paid_with() : item->second.name();
       wait.piece = piece->prototype().name();
       wait.start_day = day;
     }

@@ -71,7 +71,8 @@ std::string Report(const Catalogs& catalogs, Job branch, int level) {
   const double bis_rate = BisFightRate(bis);
   const double max_rate = BisFightRate(max);
   const CharacterInstance& c = bis.character;
-  const Mob* target = MaxBossTarget(bis.bosses, bis.mobs, level);
+  const Mob* target =
+      MaxBossTarget(bis.catalogs.bosses(), bis.catalogs.mobs(), level);
 
   std::string out;
   char line[512];
@@ -139,8 +140,7 @@ std::string Report(const Catalogs& catalogs, Job branch, int level) {
 
 // Every branch at every checkpoint, searched afresh, one file per branch.
 void Write(const std::vector<Job>& branches) {
-  Catalogs catalogs = LoadCatalogs();
-  catalogs.bis_tables.clear();
+  Catalogs catalogs = LoadCatalogs().WithBisTables({});
   const int checkpoints = static_cast<int>(std::size(kBisCheckpoints));
   std::vector<BisBuild> builds(branches.size() * checkpoints);
   ParallelFor(static_cast<int>(builds.size()), [&](int i) {

@@ -13,6 +13,7 @@
 #include "src/frontend/testing/screen_text.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 namespace {
@@ -36,13 +37,15 @@ class LinkSkillPanelTest : public PanelTest {
   void SetUp() override {
     PanelTest::SetUp();
     UnlockEverything();
-    skills_["warrior"] = Link("Invincible Belief", JOB_SWORDMAN, 0.03);
-    skills_["magician"] = Link("Empirical Knowledge", JOB_MAGICIAN, 0.04);
-    skills_["archer"] = Link("Adventurer's Curiosity", JOB_ARCHER, 0.05);
-    skills_["rogue"] = Link("Thief's Cunning", JOB_ROGUE, 0.06);
-    skills_["archer"].mutable_placement(0)->set_skill_order(3);
-    skills_["magician"].mutable_placement(0)->set_skill_order(2);
-    skills_["rogue"].mutable_placement(0)->set_skill_order(4);
+    std::map<std::string, Skill> raw;
+    raw["warrior"] = Link("Invincible Belief", JOB_SWORDMAN, 0.03);
+    raw["magician"] = Link("Empirical Knowledge", JOB_MAGICIAN, 0.04);
+    raw["archer"] = Link("Adventurer's Curiosity", JOB_ARCHER, 0.05);
+    raw["rogue"] = Link("Thief's Cunning", JOB_ROGUE, 0.06);
+    raw["archer"].mutable_placement(0)->set_skill_order(3);
+    raw["magician"].mutable_placement(0)->set_skill_order(2);
+    raw["rogue"].mutable_placement(0)->set_skill_order(4);
+    skills_ = SkillCatalog::Build(std::move(raw));
 
     UseCharacter(JOB_HERO, 210, 4);
   }
@@ -98,7 +101,7 @@ class LinkSkillPanelTest : public PanelTest {
   }
 
   std::mt19937 rng_{1};
-  std::map<std::string, Skill> skills_;
+  SkillCatalog skills_;
   std::unique_ptr<CharacterInstance> hero_;
   std::unique_ptr<LinkSkillPanel> panel_;
 };

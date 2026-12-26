@@ -58,7 +58,7 @@ const EquipPrototype* GenesisWeaponFor(const GameState& state) {
     return nullptr;
   }
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (IsGenesisWeapon(proto) && proto.equip_type() == worn->equip_type()) {
       return &proto;

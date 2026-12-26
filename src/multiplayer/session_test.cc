@@ -145,9 +145,10 @@ TEST_F(SessionTest, AccountStateTravelsWithThePlayer) {
 // The server can't read a clear on its own clock, so the game sends when its
 // lock ends instead, and only for a boss a clear still holds.
 TEST_F(SessionTest, ABossLockTravelsAsTheInstantItEnds) {
-  Boss& lucid = state_->bosses["lucid"];
-  lucid.add_difficulties()->set_name("Normal");
-  state_->bosses["zakum"].add_difficulties()->set_name("Normal");
+  state_->MutateBosses([](auto& bosses) {
+    bosses["lucid"].add_difficulties()->set_name("Normal");
+    bosses["zakum"].add_difficulties()->set_name("Normal");
+  });
   EXPECT_TRUE(PlayerFor(*state_).boss_locked_until().empty());
 
   state_->character.RecordBossClear("lucid", "Normal", 1'700'000'000);

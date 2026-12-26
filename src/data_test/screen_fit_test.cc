@@ -151,7 +151,8 @@ TEST_F(ScreenFitTest, MapSelect) {
 
 TEST_F(ScreenFitTest, MobInspect) {
   MobInspectPanel panel(state_);
-  for (const std::pair<const std::string, MapData>& entry : state_.maps) {
+  for (const std::pair<const std::string, MapData>& entry :
+       state_.catalogs.maps()) {
     panel.SetMap(entry.first);
     ExpectFits(panel.Render(), "the mobs of " + entry.first);
   }
@@ -174,7 +175,8 @@ TEST_F(ScreenFitTest, CharacterSelect) {
 }
 
 TEST_F(ScreenFitTest, Shop) {
-  ShopPanel panel(state_.character, state_.equips, state_.items);
+  ShopPanel panel(state_.character, state_.catalogs.equips(),
+                  state_.catalogs.items());
   // Every shelf. The token shelves show a balance panel next to the window, and
   // the catalog decides how many currencies it holds.
   for (int tab = 0; tab < kNumShopTabs; ++tab) {
@@ -217,7 +219,7 @@ TEST_F(ScreenFitTest, Trade) {
 // Two windows stacked, both at a fixed height: the tightest screen in the game,
 // where one more row in either half would push it off.
 TEST_F(ScreenFitTest, Bank) {
-  BankPanel panel(state_.character, state_.account, state_.items);
+  BankPanel panel(state_.character, state_.account, state_.catalogs.items());
   panel.Reset();
   ExpectFits(panel.Render(), "the bank screen, both purses full");
 }
@@ -226,7 +228,7 @@ TEST_F(ScreenFitTest, Bank) {
 // holds), so this guards the constants more than the catalog: the top two leave
 // the bottom one exactly eight rows.
 TEST_F(ScreenFitTest, LinkSkills) {
-  LinkSkillPanel panel(state_.character, state_.skills);
+  LinkSkillPanel panel(state_.character, state_.catalogs.skill_catalog());
   panel.Reset();
   for (int i = 0; i < 3; ++i) {
     ExpectFits(panel.Render(), "the link skills screen");
@@ -236,7 +238,7 @@ TEST_F(ScreenFitTest, LinkSkills) {
 
 TEST_F(ScreenFitTest, AllStats) {
   AllStatsPanel panel(state_.character, &state_.account, state_.account,
-                      state_.skills);
+                      state_.catalogs.skill_catalog());
   ExpectFits(panel.Render(), "the all-stats sheet");
 }
 
@@ -299,7 +301,8 @@ TEST_F(ScreenFitTest, SkillInspect) {
   SkillInspectPanel panel;
   panel.SetMaxRows(kMinTerminalRows);
   panel.SetWidthBounds(0, kMinTerminalColumns);
-  for (const std::pair<const std::string, Skill>& entry : state_.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state_.catalogs.skills()) {
     const Skill& skill = entry.second;
     panel.SetSkill(&skill, /*level=*/1, /*bonus=*/0);
     ExpectFits(panel.Render(), entry.first + "'s card at level 1");
@@ -311,7 +314,7 @@ TEST_F(ScreenFitTest, SkillInspect) {
 // Every job's book beside its tallest card. The screen is sized for that,
 // however short the card under the cursor is.
 TEST_F(ScreenFitTest, JobInspect) {
-  JobInspectPanel book(state_.skills);
+  JobInspectPanel book(state_.catalogs.skills());
   SkillInspectPanel card;
   card.SetMaxRows(kMinTerminalRows);
   int books = 0;
@@ -349,7 +352,7 @@ TEST_F(ScreenFitTest, Inspect) {
   panel.SetMaxRows(kMinTerminalRows);
   panel.SetMaxColumns(kMinTerminalColumns);
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state_.equips) {
+       state_.catalogs.equips()) {
     EquipInstance item(entry.second);
     panel.SetItem(&item);
     panel.SetComparison(&item);
@@ -368,13 +371,13 @@ TEST_F(ScreenFitTest, EveryItemCardIsOneWidth) {
     EXPECT_EQ(Measure(panel.RenderItemOnly()).columns, kEquipCardWidth) << what;
   };
   for (const std::pair<const std::string, EquipPrototype>& weapon :
-       state_.equips) {
+       state_.catalogs.equips()) {
     expect_width(EquipInstance(weapon.second), weapon.first);
     if (!TakesSoul(weapon.second)) {
       continue;
     }
     for (const std::pair<const std::string, ItemPrototype>& shard :
-         state_.items) {
+         state_.catalogs.items()) {
       if (shard.second.soul_tier() == SOUL_TIER_UNSPECIFIED) {
         continue;
       }
@@ -405,7 +408,7 @@ TEST_F(ScreenFitTest, SoulQuestionIsOneWidth) {
   staff.mutable_base_stats()->set_magic_attack(200);
   CurrencyPurse purse;
   for (const std::pair<const std::string, ItemPrototype>& entry :
-       state_.items) {
+       state_.catalogs.items()) {
     if (entry.second.kind() == ITEM_KIND_SOUL_SHARD) {
       purse.Add(entry.second, kShardsPerSoul);
     }
@@ -440,9 +443,9 @@ TEST_F(ScreenFitTest, SoulQuestionIsOneWidth) {
 
 // Every equip's scroll list, which is as long as the catalog makes it.
 TEST_F(ScreenFitTest, Scroll) {
-  ScrollPanel panel(state_.character, state_.scrolls);
+  ScrollPanel panel(state_.character, state_.catalogs.scrolls());
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state_.equips) {
+       state_.catalogs.equips()) {
     if (!panel.SetFilterForPrototype(entry.second)) {
       continue;
     }
@@ -457,7 +460,7 @@ TEST_F(ScreenFitTest, TokenTab) {
   std::vector<CurrencyAmount> tokens;
   std::vector<CurrencyAmount> shards;
   for (const std::pair<const std::string, ItemPrototype>& entry :
-       state_.items) {
+       state_.catalogs.items()) {
     if (entry.second.kind() == ITEM_KIND_TOKEN) {
       tokens.emplace_back(entry.second, kLargeCount);
     } else if (entry.second.kind() == ITEM_KIND_SOUL_SHARD) {
@@ -491,9 +494,10 @@ TEST_F(ScreenFitTest, EveryBox) {
     sheet.set_job(static_cast<Job>(i));
     sheet.set_level(kSixthJobLevel);
     CharacterInstance character(rng, sheet);
-    BoxPanel panel(character, state_.equips, state_.items);
+    BoxPanel panel(character, state_.catalogs.equips(),
+                   state_.catalogs.items());
     for (const std::pair<const std::string, ItemPrototype>& entry :
-         state_.items) {
+         state_.catalogs.items()) {
       const ItemPrototype& box = entry.second;
       if (!box.has_box() && !box.has_ring_box() && !box.has_pick_box()) {
         continue;
@@ -509,8 +513,9 @@ TEST_F(ScreenFitTest, EveryBox) {
 // Every phase's arena on the fight screen, the player and the monsters on
 // each row side by side. A phase is reached by dropping the ones before it.
 TEST_F(ScreenFitTest, BossFight) {
-  GameState state({}, {}, {}, state_.mobs, {});
-  for (const std::pair<const std::string, Boss>& entry : state_.bosses) {
+  GameState state({}, {}, {}, state_.catalogs.mobs(), {});
+  for (const std::pair<const std::string, Boss>& entry :
+       state_.catalogs.bosses()) {
     for (int d = 0; d < entry.second.difficulties_size(); ++d) {
       const BossDifficulty& difficulty = entry.second.difficulties(d);
       for (int phase = 0; phase < difficulty.phases_size(); ++phase) {
@@ -531,7 +536,8 @@ TEST_F(ScreenFitTest, BossFight) {
 // of every Final Attack and magazine, which get rows of their own.
 TEST_F(ScreenFitTest, BossAnalysis) {
   std::set<std::string> names;
-  for (const std::pair<const std::string, Skill>& entry : state_.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state_.catalogs.skills()) {
     const Skill& skill = entry.second;
     if (skill.kind() == SKILL_KIND_ATTACK ||
         skill.kind() == SKILL_KIND_AUTO_ATTACK) {
@@ -568,7 +574,7 @@ TEST_F(ScreenFitTest, SoulList) {
   sword.mutable_base_stats()->set_attack(100);
   CurrencyPurse purse;
   for (const std::pair<const std::string, ItemPrototype>& entry :
-       state_.items) {
+       state_.catalogs.items()) {
     if (entry.second.kind() == ITEM_KIND_SOUL_SHARD) {
       purse.Add(entry.second, kShardsPerSoul);
     }

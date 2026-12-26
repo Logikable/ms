@@ -194,7 +194,8 @@ TEST(GameStateTest, SkillsZeroLeavesTheJobsOwnBookUnbought) {
   } else if (!sixth) {
     EXPECT_GT(state.character.sp(top), 0);
   }
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     const Skill& skill = entry.second;
     int stage = StageForAdvancement(BookOf(skill));
     bool held = skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED &&
@@ -214,7 +215,8 @@ TEST(GameStateTest, SkillsMaxBuysEveryBookOutright) {
   }
   // Below the 6th job there is no HEXA book to buy from.
   const bool sixth = state.character.proto().job_stage() >= kSixthJobStage;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     const bool reached =
         sixth || entry.second.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED;
     EXPECT_EQ(state.character.skill_level(entry.second),
@@ -463,7 +465,8 @@ TEST(GameStateTest, ChosenJobStartsAtTheTopOfThatAdvancement) {
   EXPECT_EQ(archer.character.proto().job(), JOB_ARCHER);
   EXPECT_EQ(archer.character.proto().level(), 30);
   EXPECT_GT(archer.character.sp(1), 0);
-  for (const std::pair<const std::string, Skill>& entry : archer.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       archer.catalogs.skills()) {
     EXPECT_EQ(archer.character.skill_level(entry.second), 0) << entry.first;
   }
   ASSERT_TRUE(archer.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
@@ -478,7 +481,8 @@ TEST(GameStateTest, ChosenJobStartsAtTheTopOfThatAdvancement) {
   EXPECT_GT(hunter.character.proto().allocated_stats().dex(), 200);
   EXPECT_EQ(hunter.character.sp(1), 0);
   EXPECT_GT(hunter.character.sp(2), 0);
-  for (const std::pair<const std::string, Skill>& entry : hunter.skills) {
+  for (const std::pair<const std::string, Skill>& entry :
+       hunter.catalogs.skills()) {
     int stage = StageForAdvancement(BookOf(entry.second));
     int expected = stage < 2 ? entry.second.max_level() : 0;
     EXPECT_EQ(hunter.character.skill_level(entry.second), expected)
@@ -1167,7 +1171,8 @@ TEST(GameStateTest, MaxModeFillsTheMatrixAsTheSweepDid) {
   for (int level : {200, 230, kSixthJobLevel}) {
     GameState state = MakeMaxState(level);
     int nodes = 0;
-    for (const std::pair<const std::string, Skill>& entry : state.skills) {
+    for (const std::pair<const std::string, Skill>& entry :
+         state.catalogs.skills()) {
       if (entry.second.v_node() == V_NODE_KIND_UNSPECIFIED) {
         continue;
       }
@@ -1201,8 +1206,9 @@ TEST(GameStateTest, MaxModeFillsTheHexaMatrixAndStatsAsTheSweepDid) {
     GameState state(MaxCatalog(), MaxTraces(), {}, MaxMobs(), {}, skills,
                     GameMode::kMax, options, std::nullopt, {}, MaxBosses());
     ASSERT_EQ(state.character.proto().job_stage(), kSixthJobStage);
-    EXPECT_EQ(state.character.skill_level(state.skills.at("mastery")),
-              MaxHexaMatrixLevel(mastery, level))
+    EXPECT_EQ(
+        state.character.skill_level(state.catalogs.skills().at("mastery")),
+        MaxHexaMatrixLevel(mastery, level))
         << level;
     EXPECT_EQ(state.character.hexa_stats().nodes_size(),
               MaxHexaStats(level).nodes_size())

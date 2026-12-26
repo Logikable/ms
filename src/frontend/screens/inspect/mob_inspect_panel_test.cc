@@ -197,7 +197,7 @@ TEST(MobInspectPanelTest, WritesAHugeHpCompactlyAndKeepsItsWidth) {
     panel.SetMap("green_field");
     narrow = Width(panel);
   }
-  state.mobs["snail"].set_max_hp(99999999999LL);
+  state.MutateMobs([](auto& mobs) { mobs["snail"].set_max_hp(99999999999LL); });
   MobInspectPanel panel(state);
   panel.SetMap("green_field");
   std::string out = Render(panel);

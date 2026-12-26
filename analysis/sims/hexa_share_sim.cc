@@ -48,7 +48,7 @@ constexpr int kDifficulty = 1;
 constexpr double kStepSeconds = 0.02;
 
 double Fight(GameState& state, int64_t hp) {
-  Boss boss = state.bosses.at(kFight);
+  Boss boss = state.catalogs.bosses().at(kFight);
   BossDifficulty& fight = *boss.mutable_difficulties(kDifficulty);
   fight.set_time_limit_seconds(86400);
   BossPhase first = fight.phases(0);
@@ -59,7 +59,7 @@ double Fight(GameState& state, int64_t hp) {
   *first.add_spawns() = lone;
   fight.clear_phases();
   *fight.add_phases() = first;
-  state.mobs.at(lone.mob()).set_max_hp(hp);
+  state.MutateMobs([&](auto& mobs) { mobs.at(lone.mob()).set_max_hp(hp); });
   BossOptions options;
   options.set_practice(true);
   BossRun run(kFight, boss, kDifficulty, /*authority=*/nullptr, options);
@@ -74,18 +74,20 @@ double Fight(GameState& state, int64_t hp) {
 // since max mode has already learned the Origin.
 void SetNodes(GameState& state,
               const std::function<int(const std::string&)>& level_of) {
-  for (auto it = state.skills.begin(); it != state.skills.end();) {
-    const Skill& skill = it->second;
-    const bool node = skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED;
-    const std::string& core = node ? skill.name() : skill.hexa_core();
-    it = !core.empty() && level_of(core) == 0 ? state.skills.erase(it)
-                                              : std::next(it);
-  }
+  state.MutateSkills([&](auto& skills) {
+    for (auto it = skills.begin(); it != skills.end();) {
+      const Skill& skill = it->second;
+      const bool node = skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED;
+      const std::string& core = node ? skill.name() : skill.hexa_core();
+      it = !core.empty() && level_of(core) == 0 ? skills.erase(it)
+                                                : std::next(it);
+    }
+  });
   CharacterInstance& character = state.character;
   // Repeated, since a node can need another first.
   for (bool grew = true; grew;) {
     grew = false;
-    for (const auto& [key, skill] : state.skills) {
+    for (const auto& [key, skill] : state.catalogs.skills()) {
       if (skill.hexa_node() == HEXA_NODE_KIND_UNSPECIFIED) {
         continue;
       }
@@ -110,7 +112,6 @@ double Dps(const Catalogs& catalogs, Job branch,
     GameState state =
         NewMaxState(catalogs, AdvancementForJobStage(branch, StageOf(branch)),
                     absl::GetFlag(FLAGS_level), seed);
-    state.bosses = catalogs.bosses;
     SetNodes(state, level_of);
     // Ascents go out as the HP falls, so the dummy's HP is what one run
     // deals.
@@ -132,7 +133,7 @@ void Run() {
                     absl::GetFlag(FLAGS_level), 1);
     LearnHexaTo(state, 30);
     std::vector<std::string> nodes;
-    for (const auto& [key, skill] : state.skills) {
+    for (const auto& [key, skill] : state.catalogs.skills()) {
       if (skill.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED &&
           !skill.farming_only() && state.character.skill_level(skill) > 0) {
         nodes.push_back(skill.name());

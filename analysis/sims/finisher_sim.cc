@@ -50,7 +50,6 @@ int Run() {
     return AdvancementForJobStage(branch, StageOf(branch));
   };
   auto prepare = [&](GameState& state) {
-    state.bosses = catalogs.bosses;
     if (absl::GetFlag(FLAGS_hexa) > 0) {
       LearnHexaTo(state, absl::GetFlag(FLAGS_hexa));
     }
@@ -68,7 +67,7 @@ int Run() {
       rows.push_back(
           {branch,
            fight.first + " " +
-               state.bosses.at(fight.first).difficulties(fight.second).name(),
+               state.catalogs.bosses().at(fight.first).difficulties(fight.second).name(),
            {}});
     }
   }
@@ -80,7 +79,7 @@ int Run() {
     const std::string key = name.substr(0, name.find(' '));
     const std::string difficulty = name.substr(name.find(' ') + 1);
     rows[i].outcome = FightBoss(
-        state, key, BossDifficultyIndex(state.bosses.at(key), difficulty));
+        state, key, BossDifficultyIndex(state.catalogs.bosses().at(key), difficulty));
   });
 
   std::map<Job, std::pair<double, int>> totals;

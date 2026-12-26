@@ -46,7 +46,7 @@ PlayerInfo PlayerFor(const GameState& state) {
   *player.mutable_sheet() = PublicSheet(state.character);
   // Worked out here, not on the server: the reset is at 4am on this player's
   // clock, which the server's zone would put hours off.
-  for (const auto& [key, boss] : state.bosses) {
+  for (const auto& [key, boss] : state.catalogs.bosses()) {
     int64_t until =
         BossLockedUntil(key, boss, state.character.proto().boss_clears());
     if (until > 0) {

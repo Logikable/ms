@@ -84,7 +84,8 @@ void ClaimDailySymbols(Session& run) {
     }
   }
   if (available) {
-    ClaimDailies(run.state.character, run.state.equips, now, run.sacred_shares);
+    ClaimDailies(run.state.character, run.state.catalogs.equips(), now,
+                 run.sacred_shares);
   }
 }
 
@@ -415,9 +416,6 @@ Climb Play(const Catalogs& catalogs, Job branch,
            const std::vector<std::string>& maps, unsigned int seed,
            const Checkpointing& saves, const AltLadders* ladders) {
   GameState state = NewState(catalogs, seed);
-  // A plain field rather than a constructor argument, so a sim that fights
-  // bosses must opt in. This one runs the dailies.
-  state.bosses = catalogs.bosses;
   Climb climb;
   if (absl::GetFlag(FLAGS_drop_use)) {
     climb.drop_tracker = std::make_shared<DropUse>(state);
@@ -453,12 +451,14 @@ Climb Play(const Catalogs& catalogs, Job branch,
     climb.scroll_waits = climb.drop_tracker->ScrollWaits();
     climb.drop_tracker.reset();
   }
-  const DerivedStats farming = DerivedStatsFor(state.character, state.skills);
+  const DerivedStats farming =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   climb.farm_meso = MesoBonus(farming);
   climb.farm_drop = farming.item_drop_pct;
-  climb.loot_drop = DerivedStatsFor(state.character, state.skills, {}, {},
-                                    Activity::kBossing, kDropGear)
-                        .item_drop_pct;
+  climb.loot_drop =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing, kDropGear)
+          .item_drop_pct;
   CheckpointPotentials end =
       PotentialsNow(state, state.character.proto().level(), run.seconds);
   end.set_end(true);
@@ -492,7 +492,7 @@ Climb Play(const Catalogs& catalogs, Job branch,
 
 AltLadder ClimbAlt(const Catalogs& catalogs, Job branch,
                    const std::vector<std::string>& maps, unsigned int seed) {
-  GameState state = NewState(catalogs, seed);
+  GameState state = NewAltState(catalogs, seed);
   state.inactive_characters.emplace_back().mutable_character()->set_level(
       kLinkRungLevels[kLinkRungsPerLine - 1]);
   Climb climb;

@@ -78,10 +78,12 @@ std::unique_ptr<GameState> WithBosses(bool two = false) {
           {"zakum", BossMob("Zakum", 110, 7000000, 40)},
           {"balrog", BossMob("Balrog", 80, 100000, 20)}},
       std::map<std::string, MapData>{});
-  state->bosses["zakum"] = Zakum();
-  if (two) {
-    state->bosses["balrog"] = Balrog();
-  }
+  state->MutateBosses([two](auto& bosses) {
+    bosses["zakum"] = Zakum();
+    if (two) {
+      bosses["balrog"] = Balrog();
+    }
+  });
   return state;
 }
 
@@ -150,13 +152,16 @@ ftxui::Screen RenderScreen(const BossSelectPanel& panel) {
 TEST(BossSelectPanelTest, TheRewardsListNamesTheSolErdaAClearPays) {
   std::unique_ptr<GameState> owner = WithBosses();
   GameState& state = *owner;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
+  state.MutateBosses([](auto& bosses) {
+    bosses["zakum"].mutable_difficulties(0)->set_meso(3062500);
+  });
   {
     BossSelectPanel panel(state);
     EXPECT_EQ(RowOf(RenderRows(panel), "Sol Erda"), -1);
   }
-  normal->set_sol_erda_energy(50);
+  state.MutateBosses([](auto& bosses) {
+    bosses["zakum"].mutable_difficulties(0)->set_sol_erda_energy(50);
+  });
   BossSelectPanel panel(state);
   std::vector<std::string> rows = RenderRows(panel);
   ASSERT_NE(RowOf(rows, "Sol Erda"), -1);
@@ -174,14 +179,17 @@ TEST(BossSelectPanelTest, ALongRewardNameSlidesRatherThanWidenThePanel) {
   GameState& state = *owner;
   EquipPrototype crystal;
   crystal.set_name("Aquatic Letter Eye Accessory of the Depths");
-  state.equips["aquatic_letter_eye_accessory"] = crystal;
+  state.MutateEquips(
+      [&](auto& equips) { equips["aquatic_letter_eye_accessory"] = crystal; });
   BossSelectPanel bare(state);
   int narrow = Width(bare);
 
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  MobDrop* drop = normal->add_drops();
-  drop->set_equip("aquatic_letter_eye_accessory");
-  drop->set_per_kill(0.5);
+  state.MutateBosses([](auto& bosses) {
+    BossDifficulty* normal = bosses["zakum"].mutable_difficulties(0);
+    MobDrop* drop = normal->add_drops();
+    drop->set_equip("aquatic_letter_eye_accessory");
+    drop->set_per_kill(0.5);
+  });
   BossSelectPanel wide(state);
   EXPECT_EQ(Width(wide), narrow);
   EXPECT_NE(Render(wide).find("Aquatic Letter"), std::string::npos);
@@ -198,16 +206,18 @@ TEST(BossSelectPanelTest, ALongRewardNameSlidesRatherThanWidenThePanel) {
 TEST(BossSelectPanelTest, TheScreenIsTheSameSizeForEveryFight) {
   std::unique_ptr<GameState> owner = WithBosses(/*two=*/true);
   GameState& state = *owner;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
   ItemPrototype shard;
   shard.set_name("Zakum's Soul Shard");
-  state.items["zakums_soul_shard"] = shard;
-  for (int i = 0; i < 4; ++i) {
-    MobDrop* drop = normal->add_drops();
-    drop->set_item("zakums_soul_shard");
-    drop->set_per_kill(1.0);
-  }
+  state.MutateItems([&](auto& items) { items["zakums_soul_shard"] = shard; });
+  state.MutateBosses([](auto& bosses) {
+    BossDifficulty* normal = bosses["zakum"].mutable_difficulties(0);
+    normal->set_meso(3062500);
+    for (int i = 0; i < 4; ++i) {
+      MobDrop* drop = normal->add_drops();
+      drop->set_item("zakums_soul_shard");
+      drop->set_per_kill(1.0);
+    }
+  });
   BossSelectPanel panel(state);
   ftxui::Element zakum = panel.Render(kHead);
   int width = Width(panel);
@@ -221,7 +231,7 @@ TEST(BossSelectPanelTest, TheScreenIsTheSameSizeForEveryFight) {
 TEST(BossSelectPanelTest, PhaseHpAndLevelReadOffTheMobs) {
   std::unique_ptr<GameState> owner = WithBosses();
   GameState& state = *owner;
-  const BossDifficulty& normal = state.bosses["zakum"].difficulties(0);
+  const BossDifficulty& normal = state.catalogs.bosses().at("zakum").difficulties(0);
   EXPECT_EQ(PhaseHp(state, normal.phases(0)), 5600000);
   EXPECT_EQ(PhaseHp(state, normal.phases(1)), 7000000);
   EXPECT_EQ(BossLevel(state, normal), 110);
@@ -251,7 +261,7 @@ TEST(BossSelectPanelTest, TheListSortsByLevelAndTheCursorWraps) {
 TEST(BossSelectPanelTest, TheTabRowTurnsThePage) {
   std::unique_ptr<GameState> owner = WithBosses(/*two=*/true);
   GameState& state = *owner;
-  state.bosses["zakum"].set_page(2);
+  state.MutateBosses([](auto& bosses) { bosses["zakum"].set_page(2); });
   BossSelectPanel panel(state);
   EXPECT_EQ(panel.selected_boss(), "balrog");
   EXPECT_EQ(RowOf(RenderRows(panel), "Zakum"), -1);
@@ -284,11 +294,13 @@ TEST(BossSelectPanelTest, TheTabRowTurnsThePage) {
 TEST(BossSelectPanelTest, AFullPageFitsUnderTheTabRow) {
   std::unique_ptr<GameState> owner = WithBosses();
   GameState& state = *owner;
-  for (int i = 1; i < kBossListCapacity; ++i) {
-    Boss boss = Zakum();
-    boss.set_name("Zakum " + std::to_string(i));
-    state.bosses["zakum_" + std::to_string(i)] = boss;
-  }
+  state.MutateBosses([](auto& bosses) {
+    for (int i = 1; i < kBossListCapacity; ++i) {
+      Boss boss = Zakum();
+      boss.set_name("Zakum " + std::to_string(i));
+      bosses["zakum_" + std::to_string(i)] = boss;
+    }
+  });
   BossSelectPanel panel(state);
   const std::vector<std::string> rows = RenderRows(panel);
   const int last =
@@ -407,7 +419,7 @@ TEST(BossSelectPanelTest, TheListSortsByTheHpOfTheEasiestDifficulty) {
   BossSelectPanel small(state);
   EXPECT_EQ(small.selected_boss(), "balrog") << "100k against Zakum's 12.6M";
   // Raising his HP above Zakum's arms and body combined must move him below.
-  state.mobs["balrog"].set_max_hp(20000000);
+  state.MutateMobs([](auto& mobs) { mobs["balrog"].set_max_hp(20000000); });
   BossSelectPanel big(state);
   EXPECT_EQ(big.selected_boss(), "zakum");
   big.MoveCursor(1);
@@ -416,13 +428,16 @@ TEST(BossSelectPanelTest, TheListSortsByTheHpOfTheEasiestDifficulty) {
 
 // Adds a Chaos difficulty to Zakum that is defined but not built, with a body
 // large enough to need a 64-bit HP.
-BossDifficulty* AddChaosZakum(GameState& state) {
-  state.mobs["chaos_zakum"] = BossMob("Chaos Zakum", 180, 84000000000LL, 100);
-  BossDifficulty* chaos = state.bosses["zakum"].add_difficulties();
-  chaos->set_name("Chaos");
-  chaos->set_coming_soon(true);
-  AddPhase(chaos, "chaos_zakum", 1);
-  return chaos;
+void AddChaosZakum(GameState& state) {
+  state.MutateMobs([](auto& mobs) {
+    mobs["chaos_zakum"] = BossMob("Chaos Zakum", 180, 84000000000LL, 100);
+  });
+  state.MutateBosses([](auto& bosses) {
+    BossDifficulty* chaos = bosses["zakum"].add_difficulties();
+    chaos->set_name("Chaos");
+    chaos->set_coming_soon(true);
+    AddPhase(chaos, "chaos_zakum", 1);
+  });
 }
 
 // Dimming marks a fight that can't be entered, and this one never can at any
@@ -474,15 +489,17 @@ TEST(BossSelectPanelTest, TabWalksTheThreeWindows) {
 void CrowdZakum(GameState& state) {
   ItemPrototype shard;
   shard.set_name("Zakum's Soul Shard");
-  state.items["zakums_soul_shard"] = shard;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_unlock_level(50);
-  normal->set_arcane_force(30);
-  for (int i = 0; i < 12; ++i) {
-    MobDrop* drop = normal->add_drops();
-    drop->set_item("zakums_soul_shard");
-    drop->set_per_kill(1.0 / (i + 1));
-  }
+  state.MutateItems([&](auto& items) { items["zakums_soul_shard"] = shard; });
+  state.MutateBosses([](auto& bosses) {
+    BossDifficulty* normal = bosses["zakum"].mutable_difficulties(0);
+    normal->set_unlock_level(50);
+    normal->set_arcane_force(30);
+    for (int i = 0; i < 12; ++i) {
+      MobDrop* drop = normal->add_drops();
+      drop->set_item("zakums_soul_shard");
+      drop->set_per_kill(1.0 / (i + 1));
+    }
+  });
 }
 
 // A fight card with more details than fit scrolls them with a bar, while the
@@ -554,7 +571,9 @@ TEST(BossSelectPanelTest, AnOptionsRowRunsUnderBothPanels) {
 TEST(BossSelectPanelTest, ALongFightNameSlidesUnderItsColumn) {
   std::unique_ptr<GameState> owner = WithBosses();
   GameState& state = *owner;
-  state.bosses["zakum"].set_name("Zakum The Everlasting Flame");
+  state.MutateBosses([](auto& bosses) {
+    bosses["zakum"].set_name("Zakum The Everlasting Flame");
+  });
   BossSelectPanel panel(state);
   // The grid's first fight; the card beside it has room for the whole name.
   constexpr int kFirstFight = 4;
@@ -578,18 +597,20 @@ TEST(BossSelectPanelTest, VoidDropsDimsOnlyTheEquips) {
   GameState& state = *owner;
   EquipPrototype mark;
   mark.set_name("Mark");
-  state.equips["mark"] = mark;
+  state.MutateEquips([&](auto& equips) { equips["mark"] = mark; });
   ItemPrototype shard;
   shard.set_name("Shard");
-  state.items["shard"] = shard;
-  BossDifficulty* normal = state.bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
-  MobDrop* equip_drop = normal->add_drops();
-  equip_drop->set_equip("mark");
-  equip_drop->set_per_kill(0.5);
-  MobDrop* item_drop = normal->add_drops();
-  item_drop->set_item("shard");
-  item_drop->set_per_kill(1.0);
+  state.MutateItems([&](auto& items) { items["shard"] = shard; });
+  state.MutateBosses([](auto& bosses) {
+    BossDifficulty* normal = bosses["zakum"].mutable_difficulties(0);
+    normal->set_meso(3062500);
+    MobDrop* equip_drop = normal->add_drops();
+    equip_drop->set_equip("mark");
+    equip_drop->set_per_kill(0.5);
+    MobDrop* item_drop = normal->add_drops();
+    item_drop->set_item("shard");
+    item_drop->set_per_kill(1.0);
+  });
   BossSelectPanel panel(state);
   EXPECT_FALSE(PixelOf(RenderScreen(panel), " Mark").dim);
 

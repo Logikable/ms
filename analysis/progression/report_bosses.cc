@@ -32,8 +32,8 @@ namespace {
 // no longer has it.
 const BossDifficulty* FightIn(const Catalogs& catalogs, const BossLog& log) {
   std::map<std::string, Boss>::const_iterator boss =
-      catalogs.bosses.find(log.boss);
-  if (boss == catalogs.bosses.end() ||
+      catalogs.bosses().find(log.boss);
+  if (boss == catalogs.bosses().end() ||
       log.difficulty >= boss->second.difficulties_size()) {
     return nullptr;
   }
@@ -48,7 +48,7 @@ void PrintReadinessRow(const Catalogs& catalogs, const BossLog& log) {
   }
   int clock = difficulty->time_limit_seconds();
   char rate[16];
-  FormatShort(BossTotalHp(catalogs.mobs, *difficulty) / log.best_seconds, rate,
+  FormatShort(BossTotalHp(catalogs.mobs(), *difficulty) / log.best_seconds, rate,
               sizeof(rate));
   std::printf("  %-18s %8s %9s %7.0f%% %10s %9lld\n", log.label.c_str(),
               FightClock(log.best_seconds).c_str(), FightClock(clock).c_str(),
@@ -81,7 +81,7 @@ void PrintBossReadiness(const Catalogs& catalogs,
 
 std::vector<FightRow> LiveFights(const Catalogs& catalogs) {
   std::vector<FightRow> fights;
-  for (const std::pair<const std::string, Boss>& entry : catalogs.bosses) {
+  for (const std::pair<const std::string, Boss>& entry : catalogs.bosses()) {
     for (int i = 0; i < entry.second.difficulties_size(); ++i) {
       const BossDifficulty& difficulty = entry.second.difficulties(i);
       if (difficulty.coming_soon()) {
@@ -213,7 +213,7 @@ void PrintFightDetail(const Catalogs& catalogs, const FightRow& fight,
                       const std::vector<Job>& branches,
                       const std::vector<Climb>& climbs) {
   char hp[16];
-  FormatShort(BossTotalHp(catalogs.mobs, *fight.difficulty), hp, sizeof(hp));
+  FormatShort(BossTotalHp(catalogs.mobs(), *fight.difficulty), hp, sizeof(hp));
   std::printf("\n%s -- opens Lv%d, %s HP, %s clock\n", fight.label.c_str(),
               fight.unlock_level, hp,
               FightClock(fight.difficulty->time_limit_seconds()).c_str());
@@ -256,7 +256,7 @@ const FightRow* HardestFight(const Catalogs& catalogs,
   const FightRow* hardest = nullptr;
   int64_t hardest_hp = 0;
   for (const FightRow& fight : fights) {
-    int64_t body = BossTotalHp(catalogs.mobs, *fight.difficulty);
+    int64_t body = BossTotalHp(catalogs.mobs(), *fight.difficulty);
     if (hardest == nullptr ||
         std::make_pair(fight.unlock_level, body) >
             std::make_pair(hardest->unlock_level, hardest_hp)) {
@@ -276,9 +276,8 @@ constexpr double kDpmSeconds = 30.0 * 60.0;
 double FinalDpm(const Catalogs& catalogs, const FightRow& fight,
                 const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.bosses = catalogs.bosses;
-  state.character.RestoreFrom(climb.final_character, state.equips, state.items);
-  int phase = BossObjectivePhase(state.mobs, *fight.difficulty);
+  state.character.RestoreFromIndexed(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  int phase = BossObjectivePhase(state.catalogs.mobs(), *fight.difficulty);
   CombatParams params =
       ComputeBossParams(state, fight.boss, *fight.difficulty, phase);
   if (!params.active) {
@@ -299,7 +298,7 @@ void PrintFinalDpm(const Catalogs& catalogs,
   if (fight == nullptr) {
     return;
   }
-  int64_t body = BossTotalHp(catalogs.mobs, *fight->difficulty);
+  int64_t body = BossTotalHp(catalogs.mobs(), *fight->difficulty);
   char hp[16];
   FormatShort(static_cast<double>(body), hp, sizeof(hp));
   std::printf(

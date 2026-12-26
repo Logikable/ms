@@ -157,7 +157,7 @@ class TuiControllerTest : public testing::Test {
     // One HP: these tests are about the fight's screen, not how long it takes.
     arm.set_max_hp(1);
     arm.set_boss(true);
-    state_->mobs["zakum_arm"] = arm;
+    state_->MutateMobs([&](auto& mobs) { mobs["zakum_arm"] = arm; });
     Boss boss;
     boss.set_name("Zakum");
     BossDifficulty* normal = boss.add_difficulties();
@@ -166,7 +166,7 @@ class TuiControllerTest : public testing::Test {
     Spawn* spawn = normal->add_phases()->add_spawns();
     spawn->set_mob("zakum_arm");
     spawn->set_count(2);
-    state_->bosses["zakum"] = boss;
+    state_->MutateBosses([&](auto& bosses) { bosses["zakum"] = boss; });
   }
 
   // A character with no weapon is refused the fight, so every boss test that
@@ -448,14 +448,14 @@ class TuiControllerTest : public testing::Test {
     Mob golem;
     golem.set_name("Stone Golem");
     golem.set_level(15);
-    state_->mobs["golem"] = golem;
+    state_->MutateMobs([&](auto& mobs) { mobs["golem"] = golem; });
 
     MapData temple;
     temple.set_name("Temple");
     Spawn* golems = temple.add_spawns();
     golems->set_mob("golem");
     golems->set_count(3);
-    state_->maps["temple"] = temple;
+    state_->MutateMaps([&](auto& maps) { maps["temple"] = temple; });
 
     MakePanels();
   }
@@ -469,8 +469,10 @@ class TuiControllerTest : public testing::Test {
     Mob mushroom;
     mushroom.set_name("Horny Mushroom");
     mushroom.set_level(8);
-    state_->mobs["snail"] = snail;
-    state_->mobs["mushroom"] = mushroom;
+    state_->MutateMobs([&](auto& mobs) {
+      mobs["snail"] = snail;
+      mobs["mushroom"] = mushroom;
+    });
 
     MapData field;
     field.set_name("Field");
@@ -482,8 +484,10 @@ class TuiControllerTest : public testing::Test {
     Spawn* mushrooms = cave.add_spawns();
     mushrooms->set_mob("mushroom");
     mushrooms->set_count(1);
-    state_->maps["field"] = field;
-    state_->maps["cave"] = cave;
+    state_->MutateMaps([&](auto& maps) {
+      maps["field"] = field;
+      maps["cave"] = cave;
+    });
 
     MakePanels();
   }
@@ -560,8 +564,7 @@ class TuiControllerTest : public testing::Test {
     fail.add_applicable_job_categories(EQUIP_JOB_CATEGORY_WARRIOR);
     fail.set_target(SCROLL_TARGET_WEAPON);
     fail.mutable_stats()->set_attack(5);
-    state_->scrolls.clear();
-    state_->scrolls["Fail Scroll"] = fail;
+    state_->UpdateScrolls({{"Fail Scroll", fail}});
     MakePanels();
   }
 
@@ -799,8 +802,11 @@ TEST_F(TuiControllerTest, ABoostCardFindsTheSkillItBoosts) {
   Skill other = own;
   other.clear_placement();
   PlaceIn(other, JOB_ADVANCEMENT_ARCHER);
-  state_->skills["a_slash_blast"] = other;
-  state_->skills["slash_blast"] = own;
+  state_->MutateSkills([&](auto& skills) {
+    skills["a_slash_blast"] = other;
+    skills["slash_blast"] = own;
+  });
+  MakePanels();
   Skill node;
   node.set_name("Slash Blast Boost");
   node.add_boost()->set_skill_name("Slash Blast");
@@ -810,7 +816,7 @@ TEST_F(TuiControllerTest, ABoostCardFindsTheSkillItBoosts) {
   ASSERT_EQ(tabs.size(), 1u);
   const std::vector<InspectedSkill>& boosted = tabs[0].boosted;
   ASSERT_EQ(boosted.size(), 1u);
-  EXPECT_EQ(boosted[0].skill, &state_->skills["slash_blast"]);
+  EXPECT_EQ(boosted[0].skill, &state_->catalogs.skills().at("slash_blast"));
   EXPECT_EQ(boosted[0].learned, 3);
   controller_->OnEvent(ftxui::Event::Tab);
   EXPECT_EQ(controller_->screen(), kSkillInspect);
@@ -827,18 +833,22 @@ TEST_F(TuiControllerTest, AHexaNodeCardCarriesTheSkillsRidingOnIt) {
   node.set_name("HEXA Spear");
   node.set_hexa_node(HEXA_NODE_KIND_MASTERY);
   PlaceIn(node, JOB_ADVANCEMENT_DARK_KNIGHT_VI);
-  state_->skills["hexa_spear"] = node;
-  for (const auto& [key, name, order] :
-       std::vector<std::tuple<std::string, std::string, int>>{
-           {"a_second", "Second Rider", 3}, {"z_first", "First Rider", 2}}) {
-    Skill rider;
-    rider.set_name(name);
-    rider.set_hexa_core("HEXA Spear");
-    rider.add_boost()->set_skill_name("HEXA Spear");
-    rider.add_placement()->set_job_advancement(JOB_ADVANCEMENT_DARK_KNIGHT_VI);
-    rider.mutable_placement(0)->set_skill_order(order);
-    state_->skills[key] = rider;
-  }
+  state_->MutateSkills([&](auto& skills) {
+    skills["hexa_spear"] = node;
+    for (const auto& [key, name, order] :
+         std::vector<std::tuple<std::string, std::string, int>>{
+             {"a_second", "Second Rider", 3}, {"z_first", "First Rider", 2}}) {
+      Skill rider;
+      rider.set_name(name);
+      rider.set_hexa_core("HEXA Spear");
+      rider.add_boost()->set_skill_name("HEXA Spear");
+      rider.add_placement()->set_job_advancement(
+          JOB_ADVANCEMENT_DARK_KNIGHT_VI);
+      rider.mutable_placement(0)->set_skill_order(order);
+      skills[key] = rider;
+    }
+  });
+  MakePanels();
 
   controller_->OpenSkillInspect(node);
   std::vector<InspectedTab> tabs = controller_->skill_inspect_tabs();
@@ -848,7 +858,8 @@ TEST_F(TuiControllerTest, AHexaNodeCardCarriesTheSkillsRidingOnIt) {
   EXPECT_EQ(tabs[1].skill.skill->name(), "First Rider");
   EXPECT_EQ(tabs[2].skill.skill->name(), "Second Rider");
   ASSERT_EQ(tabs[1].boosted.size(), 1u);
-  EXPECT_EQ(tabs[1].boosted[0].skill, &state_->skills["hexa_spear"]);
+  EXPECT_EQ(tabs[1].boosted[0].skill,
+            &state_->catalogs.skills().at("hexa_spear"));
 }
 
 // --- Job advancement ---
@@ -1729,11 +1740,14 @@ TEST_F(TuiControllerTest, NoSlotsShowsTheNoSlotsOutcome) {
 
 // Not refused as slotless: it is the one scroll for an item with none left.
 TEST_F(TuiControllerTest, AnInnocenceScrollUndoesEveryScrollAndKeepsTheStars) {
-  Scroll& innocence = state_->scrolls["Innocence"];
-  innocence.set_name("Innocence");
-  innocence.set_success_rate(100);
-  innocence.set_scroll_category(SCROLL_CATEGORY_INNOCENCE);
-  innocence.set_trace_cost(20000);
+  state_->MutateScrolls([](auto& scrolls) {
+    Scroll& innocence = scrolls["Innocence"];
+    innocence.set_name("Innocence");
+    innocence.set_success_rate(100);
+    innocence.set_scroll_category(SCROLL_CATEGORY_INNOCENCE);
+    innocence.set_trace_cost(20000);
+  });
+  MakePanels();
   state_->character.set_account_max_level(kInnocenceScrollLevel);
   sword_.set_upgrade_slots(1);
   Equip* worn = sword_.mutable_dropped_as();
@@ -1812,7 +1826,8 @@ TEST_F(TuiControllerTest, ScrollingAPetSpendsOneOfItsScrolls) {
   premium.mutable_stats()->set_attack(5);
   premium.mutable_stats()->set_magic_attack(5);
   premium.set_paid_with("Pet Scroll");
-  state_->scrolls["Pet Scroll"] = premium;
+  state_->MutateScrolls([&](auto& scrolls) { scrolls["Pet Scroll"] = premium; });
+  MakePanels();
   WearASwordAndDraw();
   GiveTraces(100);
   ItemPrototype held;
@@ -1844,7 +1859,8 @@ TEST_F(TuiControllerTest, TheLastHeldScrollLeavesTheList) {
   magical.add_applicable_job_categories(EQUIP_JOB_CATEGORY_WARRIOR);
   magical.mutable_stats()->set_attack(10);
   magical.set_paid_with("Magical");
-  state_->scrolls["Magical"] = magical;
+  state_->MutateScrolls([&](auto& scrolls) { scrolls["Magical"] = magical; });
+  MakePanels();
   WearASwordAndDraw();
   ItemPrototype held;
   held.set_name("Magical");
@@ -2044,25 +2060,27 @@ TEST_F(TuiControllerTest, AHammerFromTheMenuWinsTheFirstStage) {
 // stone moves it up a level, and with nothing left to polish the result closes
 // the screen.
 TEST_F(TuiControllerTest, PolishFromTheMenuRaisesTheRing) {
-  for (int level : {4, 5}) {
-    EquipPrototype ring;
-    ring.set_name("Continuous Ring Lv. " + std::to_string(level));
-    ring.set_equip_slot(EQUIP_SLOT_CONT_RING);
-    ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
-    ring.mutable_equipment_skill()->set_skill("Continuous Ring");
-    ring.mutable_equipment_skill()->set_level(level);
-    state_->equips["cont" + std::to_string(level)] = ring;
-  }
+  state_->MutateEquips([](auto& equips) {
+    for (int level : {4, 5}) {
+      EquipPrototype ring;
+      ring.set_name("Continuous Ring Lv. " + std::to_string(level));
+      ring.set_equip_slot(EQUIP_SLOT_CONT_RING);
+      ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+      ring.mutable_equipment_skill()->set_skill("Continuous Ring");
+      ring.mutable_equipment_skill()->set_level(level);
+      equips["cont" + std::to_string(level)] = ring;
+    }
+  });
   ItemPrototype life;
   life.set_name("Grindstone of Life");
   life.mutable_grindstone()->set_ring_level(4);
   life.mutable_grindstone()->set_chance_per_stone(1.0);
   life.mutable_grindstone()->set_max_stones(10);
-  state_->items["grindstone_of_life"] = life;
-  panels_->equipped.UseItems(&state_->items);
+  state_->MutateItems([&](auto& items) { items["grindstone_of_life"] = life; });
+  MakePanels();
   state_->character.AddItem(life, 1);
   state_->character.PickUp(
-      std::make_unique<EquipInstance>(state_->equips.at("cont4")));
+      std::make_unique<EquipInstance>(state_->catalogs.equips().at("cont4")));
   ASSERT_TRUE(state_->character.Equip(0));
   RenderEquipPanel();
 
@@ -2444,14 +2462,15 @@ TEST_F(TuiControllerTest, RedCubeDeltaIsEverythingRolledSinceOpening) {
   Equip bare = worn.equip_state();
   bare.clear_main_potential();
   const EquipInstance before(worn.prototype(), bare);
-  const int64_t now =
-      ShownCombatPower(state_->account, state_->character, state_->skills,
-                       Activity::kFarming, StatPreset::kFirst);
+  const int64_t now = ShownCombatPower(state_->account, state_->character,
+                                       state_->catalogs.skill_catalog(),
+                                       Activity::kFarming, StatPreset::kFirst);
   const int64_t then =
       ShownCombatPower(state_->account,
                        state_->character.Wearing(before, StatPreset::kFirst,
                                                  EQUIP_SLOT_PRIMARY_WEAPON),
-                       state_->skills, Activity::kFarming, StatPreset::kFirst);
+                       state_->catalogs.skill_catalog(), Activity::kFarming,
+                       StatPreset::kFirst);
   ASSERT_GT(now, then);
   EXPECT_EQ(start, then);
   EXPECT_EQ(controller_->cube_running().delta, now - then);
@@ -2473,11 +2492,11 @@ TEST_F(TuiControllerTest, GearDeltasReadGmsCpUnderHexa) {
   WalkGearMenuTo(kGearMenuCube);
   controller_->OnEvent(ftxui::Event::Return);  // the screen
   controller_->OnEvent(ftxui::Event::Return);  // the question
-  const int64_t gms =
-      CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
-                         state_->skills, StatPreset::kFirst);
+  const int64_t gms = CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
+                                         state_->catalogs.skill_catalog(),
+                                         StatPreset::kFirst);
   ASSERT_NE(gms, ShownCombatPower(state_->account, state_->character,
-                                  state_->skills));
+                                  state_->catalogs.skill_catalog()));
   EXPECT_EQ(controller_->cube_running().start, gms);
 }
 
@@ -3017,7 +3036,9 @@ TEST_F(TuiControllerTest, ARingBoxNamesTheRingItGave) {
   ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
   ring.mutable_equipment_skill()->set_skill("Ring of Restraint");
   ring.mutable_equipment_skill()->set_level(4);
-  state_->equips["ring_of_restraint_4"] = ring;
+  state_->MutateEquips(
+      [&](auto& equips) { equips["ring_of_restraint_4"] = ring; });
+  MakePanels();
   ItemPrototype box;
   box.set_name("Black Jade Boss Ring Box");
   box.mutable_ring_box()->add_skills("Ring of Restraint");
@@ -3049,15 +3070,18 @@ TEST_F(TuiControllerTest, ARingBoxNamesTheRingItGave) {
 // compares the lowest level the box rolls. Back returns to the list, and Close
 // on the menu does too.
 TEST_F(TuiControllerTest, InspectingABoxRowSpendsNothing) {
-  for (int level : {3, 4}) {
-    EquipPrototype ring;
-    ring.set_name("Ring of Restraint Lv. " + std::to_string(level));
-    ring.set_equip_slot(EQUIP_SLOT_RING);
-    ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
-    ring.mutable_equipment_skill()->set_skill("Ring of Restraint");
-    ring.mutable_equipment_skill()->set_level(level);
-    state_->equips["ring_of_restraint_" + std::to_string(level)] = ring;
-  }
+  state_->MutateEquips([](auto& equips) {
+    for (int level : {3, 4}) {
+      EquipPrototype ring;
+      ring.set_name("Ring of Restraint Lv. " + std::to_string(level));
+      ring.set_equip_slot(EQUIP_SLOT_RING);
+      ring.add_equip_job_categories(EQUIP_JOB_CATEGORY_UNIVERSAL);
+      ring.mutable_equipment_skill()->set_skill("Ring of Restraint");
+      ring.mutable_equipment_skill()->set_level(level);
+      equips["ring_of_restraint_" + std::to_string(level)] = ring;
+    }
+  });
+  MakePanels();
   ItemPrototype box;
   box.set_name("Black Jade Boss Ring Box");
   box.mutable_ring_box()->add_skills("Ring of Restraint");
@@ -3148,7 +3172,8 @@ TEST_F(TuiControllerTest, BuyingBackPartOfAStackLeavesTheRest) {
   ItemPrototype shell;
   shell.set_name("Green Snail Shell");
   shell.set_sell_price(7);
-  state_->items["green_snail_shell"] = shell;
+  state_->MutateItems([&](auto& items) { items["green_snail_shell"] = shell; });
+  MakePanels();
   state_->character.AddItem(shell, 50);
   state_->character.SellStackable(0, 50);
   int64_t meso = state_->character.meso();
@@ -4098,7 +4123,7 @@ TEST_F(TuiControllerTest, TheAnalysisEntryTakesBackAPendingStop) {
 TEST_F(TuiControllerTest, TheDailiesClaimPaysEverySymbolListed) {
   ReachSymbols(*state_);
   state_->character.PickUp(std::make_unique<EquipInstance>(
-      state_->equips.at("Arcane Symbol: Chu Chu Island")));
+      state_->catalogs.equips().at("Arcane Symbol: Chu Chu Island")));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
   ASSERT_EQ(controller_->screen(), kDailies);
 
@@ -4115,7 +4140,8 @@ TEST_F(TuiControllerTest, TheDailiesClaimPaysEverySymbolListed) {
 TEST_F(TuiControllerTest, CancellingTheClaimTakesNothing) {
   ReachSymbols(*state_);
   state_->character.PickUp(
-      std::make_unique<EquipInstance>(state_->equips.at(symbol_.name())));
+      std::make_unique<EquipInstance>(
+          state_->catalogs.equips().at(symbol_.name())));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -4129,7 +4155,8 @@ TEST_F(TuiControllerTest, CancellingTheClaimTakesNothing) {
 TEST_F(TuiControllerTest, AClaimedDaySaysSo) {
   ReachSymbols(*state_);
   state_->character.PickUp(
-      std::make_unique<EquipInstance>(state_->equips.at(symbol_.name())));
+      std::make_unique<EquipInstance>(
+          state_->catalogs.equips().at(symbol_.name())));
   state_->character.RecordDailiesClaim(
       static_cast<int64_t>(std::time(nullptr)));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
@@ -4149,7 +4176,7 @@ TEST_F(TuiControllerTest, AClaimedDaySaysSo) {
 TEST_F(TuiControllerTest, AFullBagRefusesTheWholeClaim) {
   ReachSymbols(*state_);
   state_->character.PickUp(std::make_unique<EquipInstance>(
-      state_->equips.at("Arcane Symbol: Chu Chu Island")));
+      state_->catalogs.equips().at("Arcane Symbol: Chu Chu Island")));
   while (!state_->character.inventory().full()) {
     state_->character.PickUp(std::make_unique<EquipInstance>(sword_));
   }
@@ -4244,10 +4271,13 @@ TEST_F(TuiControllerTest, AClearedFightSaysWhenItComesBack) {
 // the boss rather than the difficulty under the cursor.
 TEST_F(TuiControllerTest, AClearOfOneDifficultyClosesTheOthers) {
   HoldASword();
-  BossDifficulty* chaos = state_->bosses["zakum"].add_difficulties();
-  chaos->set_name("Chaos");
-  chaos->set_time_limit_seconds(300);
-  *chaos->mutable_phases() = state_->bosses["zakum"].difficulties(0).phases();
+  state_->MutateBosses([](auto& bosses) {
+    BossDifficulty* chaos = bosses["zakum"].add_difficulties();
+    chaos->set_name("Chaos");
+    chaos->set_time_limit_seconds(300);
+    *chaos->mutable_phases() = bosses["zakum"].difficulties(0).phases();
+  });
+  MakePanels();
   state_->character.RecordBossClear("zakum", "Normal",
                                     static_cast<int64_t>(std::time(nullptr)));
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
@@ -4263,7 +4293,10 @@ TEST_F(TuiControllerTest, AClearOfOneDifficultyClosesTheOthers) {
 // is dimmed on the list, and this is what Enter on it shows.
 TEST_F(TuiControllerTest, ALockedFightNamesTheLevelItOpensAt) {
   HoldASword();
-  state_->bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
+  state_->MutateBosses([](auto& bosses) {
+    bosses["zakum"].mutable_difficulties(0)->set_unlock_level(130);
+  });
+  MakePanels();
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossNotice);
@@ -4276,12 +4309,15 @@ TEST_F(TuiControllerTest, ALockedFightNamesTheLevelItOpensAt) {
 // A fight that isn't built yet says only that, not the weapon, level or reset,
 // since none of those is the reason.
 TEST_F(TuiControllerTest, AComingSoonFightSaysSoAndStartsNothing) {
-  BossDifficulty* chaos = state_->bosses["zakum"].add_difficulties();
-  chaos->set_name("Chaos");
-  chaos->set_coming_soon(true);
-  Spawn* spawn = chaos->add_phases()->add_spawns();
-  spawn->set_mob("zakum");
-  spawn->set_count(1);
+  state_->MutateBosses([](auto& bosses) {
+    BossDifficulty* chaos = bosses["zakum"].add_difficulties();
+    chaos->set_name("Chaos");
+    chaos->set_coming_soon(true);
+    Spawn* spawn = chaos->add_phases()->add_spawns();
+    spawn->set_mob("zakum");
+    spawn->set_count(1);
+  });
+  MakePanels();
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::ArrowRight);
   controller_->OnEvent(ftxui::Event::Return);
@@ -4361,47 +4397,55 @@ int BagCount(const CharacterInstance& character, const std::string& name) {
 // beaten in its clock; a Genesis weapon of the sword's type; and the character
 // at the level it opens at, on its row.
 void SetUpLiberation(GameState& state, CharacterInstance& character,
-                     TuiController& controller, const std::string& tough = "") {
+                     std::unique_ptr<TuiController>& controller,
+                     const std::function<void()>& rebuild,
+                     const std::string& tough = "") {
   Mob weak;
   weak.set_name("Commander");
   weak.set_level(200);
   weak.set_max_hp(1);
   weak.set_boss(true);
-  state.mobs["commander"] = weak;
   Mob strong = weak;
   strong.set_max_hp(int64_t{1} << 50);
-  state.mobs["strong_commander"] = strong;
-  for (const LiberationMission& mission : kLiberationMissions) {
-    Boss boss;
-    boss.set_name(mission.boss);
-    BossDifficulty* difficulty = boss.add_difficulties();
-    difficulty->set_name(mission.difficulty);
-    difficulty->set_time_limit_seconds(60);
-    Spawn* spawn = difficulty->add_phases()->add_spawns();
-    spawn->set_mob(mission.boss == tough ? "strong_commander" : "commander");
-    spawn->set_count(1);
-    state.bosses[mission.boss] = boss;
-  }
+  state.MutateMobs([&](auto& mobs) {
+    mobs["commander"] = weak;
+    mobs["strong_commander"] = strong;
+  });
+  state.MutateBosses([&](auto& bosses) {
+    for (const LiberationMission& mission : kLiberationMissions) {
+      Boss boss;
+      boss.set_name(mission.boss);
+      BossDifficulty* difficulty = boss.add_difficulties();
+      difficulty->set_name(mission.difficulty);
+      difficulty->set_time_limit_seconds(60);
+      Spawn* spawn = difficulty->add_phases()->add_spawns();
+      spawn->set_mob(mission.boss == tough ? "strong_commander" : "commander");
+      spawn->set_count(1);
+      bosses[mission.boss] = boss;
+    }
+  });
   EquipPrototype genesis;
   genesis.set_name("Genesis Sword");
   genesis.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
   genesis.set_set_family("Genesis Warrior Weapon");
   genesis.mutable_dropped_as()->set_stars(22);
-  state.equips["genesis_sword"] = genesis;
+  state.MutateEquips([&](auto& equips) { equips["genesis_sword"] = genesis; });
+  rebuild();
   while (character.proto().level() < kLiberationLevel) {
     character.LevelUp();
   }
-  controller.OpenDailiesEntry(DailiesEntry::kBoss);
-  controller.OnEvent(ftxui::Event::ArrowUp);     // the tab row
-  controller.OnEvent(ftxui::Event::ArrowRight);  // its page
-  controller.OnEvent(ftxui::Event::ArrowDown);   // the Liberation
+  controller->OpenDailiesEntry(DailiesEntry::kBoss);
+  controller->OnEvent(ftxui::Event::ArrowUp);     // the tab row
+  controller->OnEvent(ftxui::Event::ArrowRight);  // its page
+  controller->OnEvent(ftxui::Event::ArrowDown);   // the Liberation
 }
 
 // One run, every mission back to back, and the weapon at the end. It is won
 // once, and never again.
 TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
   HoldASword();
-  SetUpLiberation(*state_, state_->character, *controller_);
+  SetUpLiberation(*state_, state_->character, controller_,
+                  [this] { MakePanels(); });
   ASSERT_TRUE(panels_->boss_select.selected_liberation());
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossConfirm);
@@ -4432,7 +4476,8 @@ TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
 // Losing any mission ends the run there, and pays nothing.
 TEST_F(TuiControllerTest, LosingAMissionEndsTheLiberation) {
   HoldASword();
-  SetUpLiberation(*state_, state_->character, *controller_, "will");
+  SetUpLiberation(*state_, state_->character, controller_,
+                  [this] { MakePanels(); }, "will");
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::Return);
   RunFightToEnd();
@@ -4508,15 +4553,18 @@ TEST_F(TuiControllerTest, ConfirmingEntersTheFight) {
 
 // The only choice the player makes during a fight: where to stand.
 TEST_F(TuiControllerTest, TheArrowsWalkThePlayerAroundTheArena) {
-  BossPhase* phase =
-      state_->bosses["zakum"].mutable_difficulties(0)->mutable_phases(0);
-  // The middle of the floor first, where the phase starts them.
-  const int kSpots[3][2] = {{3, 1}, {0, 1}, {6, 1}};
-  for (const int (&spot)[2] : kSpots) {
-    ArenaSpot* at = phase->add_player_spots();
-    at->set_x(spot[0]);
-    at->set_y(spot[1]);
-  }
+  state_->MutateBosses([](auto& bosses) {
+    BossPhase* phase =
+        bosses["zakum"].mutable_difficulties(0)->mutable_phases(0);
+    // The middle of the floor first, where the phase starts them.
+    const int kSpots[3][2] = {{3, 1}, {0, 1}, {6, 1}};
+    for (const int (&spot)[2] : kSpots) {
+      ArenaSpot* at = phase->add_player_spots();
+      at->set_x(spot[0]);
+      at->set_y(spot[1]);
+    }
+  });
+  MakePanels();
   EnterFight();
   ASSERT_NE(controller_->boss_run(), nullptr);
   ASSERT_EQ(controller_->boss_run()->player_spot().x(), 3);
@@ -4572,7 +4620,9 @@ TEST_F(TuiControllerTest, ConfirmingTheLeavePromptEndsTheFight) {
 TEST_F(TuiControllerTest, RunningOutOfTimeSaysSo) {
   // A mob the character can't kill within the time limit. The fixture's arms
   // die in one hit, and a won fight is a different ending.
-  state_->mobs["zakum_arm"].set_max_hp(2000000000);
+  state_->MutateMobs(
+      [](auto& mobs) { mobs["zakum_arm"].set_max_hp(2000000000); });
+  MakePanels();
   EnterFight();
   controller_->AdvanceBossRun(kBossCountdownSeconds + 301.0);
   ASSERT_NE(controller_->boss_run(), nullptr) << "the closing beat is running";
@@ -4605,7 +4655,9 @@ TEST_F(TuiControllerTest, RunningOutOfTimeSaysSo) {
 // A lost fight has a breakdown too, and Escape from it returns to the timeout
 // card rather than the clear card.
 TEST_F(TuiControllerTest, TheTimeoutCardOpensTheAnalysisAndComesBack) {
-  state_->mobs["zakum_arm"].set_max_hp(2000000000);
+  state_->MutateMobs(
+      [](auto& mobs) { mobs["zakum_arm"].set_max_hp(2000000000); });
+  MakePanels();
   EnterFight();
   controller_->AdvanceBossRun(kBossCountdownSeconds + 301.0);
   controller_->AdvanceBossRun(kBossEndHoldSeconds);
@@ -4641,11 +4693,14 @@ TEST_F(TuiControllerTest, ClearingTheFightBanksTheDaily) {
 // The card outlives the run it reports on, so its contents must be copied from
 // the run rather than read through a pointer that is now null.
 TEST_F(TuiControllerTest, TheClearCardNamesTheFightAndWhatItPaid) {
-  BossDifficulty* normal = state_->bosses["zakum"].mutable_difficulties(0);
-  normal->set_meso(3062500);
-  MobDrop* shard = normal->add_drops();
-  shard->set_item("zakums_soul_shard");
-  shard->set_per_kill(1.0);
+  state_->MutateBosses([](auto& bosses) {
+    BossDifficulty* normal = bosses["zakum"].mutable_difficulties(0);
+    normal->set_meso(3062500);
+    MobDrop* shard = normal->add_drops();
+    shard->set_item("zakums_soul_shard");
+    shard->set_per_kill(1.0);
+  });
+  MakePanels();
   EnterFight();
   RunFightToEnd();
 
@@ -4761,7 +4816,8 @@ TEST_F(TuiControllerTest, TheVMatrixResetHandsTheNodesBack) {
   PlaceIn(node, JOB_ADVANCEMENT_COMMON);
   node.set_v_node(V_NODE_KIND_COMMON);
   node.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
-  state_->skills["rope_lift"] = node;
+  state_->MutateSkills([&](auto& skills) { skills["rope_lift"] = node; });
+  MakePanels();
   LevelTo(200);
   state_->character.AdvanceJob(JOB_SPEARMAN);
   state_->character.AdvanceJob(JOB_BERSERKER);
@@ -4920,21 +4976,26 @@ Skill LinkSkillFor(const std::string& name, Job line) {
 
 // The catalog, a roster that has levelled the other lines, and the screen open
 // on the preset in use.
-void OpenLinkScreen(GameState& state, TuiController& controller) {
-  state.skills["thiefs_cunning"] = LinkSkillFor("Thief's Cunning", JOB_ROGUE);
-  state.skills["empirical"] = LinkSkillFor("Empirical Knowledge", JOB_MAGICIAN);
+void OpenLinkScreen(GameState& state,
+                    std::unique_ptr<TuiController>& controller,
+                    const std::function<void()>& rebuild) {
+  state.MutateSkills([](auto& skills) {
+    skills["thiefs_cunning"] = LinkSkillFor("Thief's Cunning", JOB_ROGUE);
+    skills["empirical"] = LinkSkillFor("Empirical Knowledge", JOB_MAGICIAN);
+  });
+  rebuild();
   state.character.set_account_max_level(kLinkSkillsLevel);
   LinkTally tally;
   tally.Record(JOB_NIGHT_LORD, 210);
   tally.Record(JOB_BISHOP, 210);
   state.character.set_link_tally(tally);
-  controller.OpenLinkSkills();
+  controller->OpenLinkSkills();
 }
 
 // Add on a row of the bottom window equips the skill in the displayed preset,
 // and Remove unequips it.
 TEST_F(TuiControllerTest, TheLinkScreenEquipsAndUnequipsASkill) {
-  OpenLinkScreen(*state_, *controller_);
+  OpenLinkScreen(*state_, controller_, [this] { MakePanels(); });
   ASSERT_EQ(controller_->screen(), kLinkSkills);
 
   // Tab twice to All Skills, Enter for its menu, Down to Add, Enter.
@@ -4959,7 +5020,7 @@ TEST_F(TuiControllerTest, TheLinkScreenEquipsAndUnequipsASkill) {
 
 // A full preset refuses the next skill, and says so rather than dropping it.
 TEST_F(TuiControllerTest, AFullLinkPresetSaysSo) {
-  OpenLinkScreen(*state_, *controller_);
+  OpenLinkScreen(*state_, controller_, [this] { MakePanels(); });
   for (int i = 0; i < kMaxEquippedLinkSkills; ++i) {
     ASSERT_TRUE(state_->character.EquipLinkSkill("Filler " + std::to_string(i),
                                                  StatPreset::kFirst));
@@ -4975,7 +5036,7 @@ TEST_F(TuiControllerTest, AFullLinkPresetSaysSo) {
 // Inspect opens the skill card, which shows the level the account has reached
 // rather than 0, and returns to the screen that opened it.
 TEST_F(TuiControllerTest, TheLinkCardReadsTheAccountsLevelAndComesBack) {
-  OpenLinkScreen(*state_, *controller_);
+  OpenLinkScreen(*state_, controller_, [this] { MakePanels(); });
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::Tab);
   controller_->OnEvent(ftxui::Event::Return);
@@ -4991,7 +5052,7 @@ TEST_F(TuiControllerTest, TheLinkCardReadsTheAccountsLevelAndComesBack) {
 // Enter on the preset bar opens the Hyper tab's menu, and Use makes that preset
 // active.
 TEST_F(TuiControllerTest, ThePresetBarPutsALinkPresetInUse) {
-  OpenLinkScreen(*state_, *controller_);
+  OpenLinkScreen(*state_, controller_, [this] { MakePanels(); });
   state_->character.set_autoswap_presets(false);
   controller_->OnEvent(ftxui::Event::Tab);  // -> Enabled Skills, on its bar
   controller_->OnEvent(ftxui::Event::ArrowRight);
@@ -5051,7 +5112,8 @@ TEST_F(TuiControllerTest, TheBankMovesAnEquipAcrossAndBack) {
 TEST_F(TuiControllerTest, TheBankMenusCloseAndSort) {
   LevelTo(UnlockLevel(Feature::kBank));
   state_->character.PickUp(
-      std::make_unique<EquipInstance>(state_->equips.at("wooden_staff")));
+      std::make_unique<EquipInstance>(
+          state_->catalogs.equips().at("wooden_staff")));
   state_->character.PickUp(std::make_unique<EquipInstance>(sword_));
   OpenBankScreen();
 
@@ -5268,10 +5330,10 @@ TEST_F(FamiliarControllerTest, CubeDeltaIsEverythingRolledSinceOpening) {
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_TRUE(controller_->familiar_cube_running().delta.has_value());
   const int64_t now =
-      CharacterCombatPower(state_->character, state_->skills,
+      CharacterCombatPower(state_->character, state_->catalogs.skill_catalog(),
                            Activity::kFarming, StatPreset::kFirst);
   const int64_t then = CharacterCombatPower(
-      state_->character.WithFamiliars(opened), state_->skills,
+      state_->character.WithFamiliars(opened), state_->catalogs.skill_catalog(),
       Activity::kFarming, StatPreset::kFirst);
   EXPECT_EQ(controller_->familiar_cube_running().start, then);
   EXPECT_EQ(controller_->familiar_cube_running().delta, now - then);

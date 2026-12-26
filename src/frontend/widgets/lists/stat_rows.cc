@@ -117,9 +117,9 @@ void AddDamageLines(const CharacterInstance& character,
 // requirements. Meso Drop Rate is the size of a drop and Item Drop Rate the
 // chance of one, so they sit together.
 void AddIncomeLines(const CharacterInstance& character,
-                    const std::map<std::string, Skill>& skills,
-                    const DerivedStats& derived, double item_drop_pct,
-                    Activity preset, std::vector<StatLine>& lines) {
+                    const SkillCatalog& skills, const DerivedStats& derived,
+                    double item_drop_pct, Activity preset,
+                    std::vector<StatLine>& lines) {
   lines.push_back(StatRule());
   // How much more a kill pays than it would with no bonus, so a potion that
   // multiplies meso and a passive that adds to it show on the same row. A 20%
@@ -143,10 +143,9 @@ void AddIncomeLines(const CharacterInstance& character,
 // middle of the list rather than at the end, so leaving one out closes a gap
 // instead of cutting off the tail.
 std::vector<StatLine> CombatStatLines(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
-    bool with_percents, bool with_advanced, Activity preset,
-    std::optional<StatPreset> gear) {
+    const CharacterInstance& character, const SkillCatalog& skills,
+    const DerivedStats& derived, bool with_percents, bool with_advanced,
+    Activity preset, std::optional<StatPreset> gear) {
   const EquipStats e = TotalEquipStats(character, derived);
   // The gear the row shows: the preset for the activity, unless overridden.
   const StatPreset slot =
@@ -188,7 +187,7 @@ std::vector<StatLine> CombatStatLines(
 }  // namespace
 
 std::vector<StatLine> ExtraStatLines(const CharacterInstance& character,
-                                     const std::map<std::string, Skill>& skills,
+                                     const SkillCatalog& skills,
                                      Activity preset,
                                      std::optional<StatPreset> gear) {
   return CombatStatLines(character, skills,
@@ -198,10 +197,11 @@ std::vector<StatLine> ExtraStatLines(const CharacterInstance& character,
                          /*with_advanced=*/true, preset, gear);
 }
 
-std::vector<StatLine> PanelExtraStatLines(
-    const CharacterInstance& character, const AccountInstance& account,
-    const std::map<std::string, Skill>& skills, const DerivedStats& derived,
-    Activity preset) {
+std::vector<StatLine> PanelExtraStatLines(const CharacterInstance& character,
+                                          const AccountInstance& account,
+                                          const SkillCatalog& skills,
+                                          const DerivedStats& derived,
+                                          Activity preset) {
   if (!Unlocked(Feature::kCombatStats, character, account)) {
     return {};
   }
@@ -212,8 +212,7 @@ std::vector<StatLine> PanelExtraStatLines(
 }
 
 std::vector<StatLine> MainStatLines(const CharacterInstance& character,
-                                    const std::map<std::string, Skill>& skills,
-                                    Activity preset,
+                                    const SkillCatalog& skills, Activity preset,
                                     std::optional<StatPreset> gear) {
   DerivedStats derived = DerivedStatsFor(character, skills, /*buffs_up=*/{},
                                          /*allies=*/{}, preset, gear);
@@ -246,8 +245,8 @@ std::string InspectStatName(InspectStat stat) {
 }
 
 StatBreakdown StatBreakdownFor(const CharacterInstance& character,
-                               const std::map<std::string, Skill>& skills,
-                               InspectStat stat, Activity preset,
+                               const SkillCatalog& skills, InspectStat stat,
+                               Activity preset,
                                std::optional<StatPreset> gear) {
   DerivedStats derived = DerivedStatsFor(character, skills, /*buffs_up=*/{},
                                          /*allies=*/{}, preset, gear);
@@ -286,8 +285,8 @@ std::string CombatPowerText(int64_t power, PowerDisplay display) {
 
 int64_t ShownCombatPower(const AccountInstance& reader,
                          const CharacterInstance& character,
-                         const std::map<std::string, Skill>& skills,
-                         Activity preset, std::optional<StatPreset> gear) {
+                         const SkillCatalog& skills, Activity preset,
+                         std::optional<StatPreset> gear) {
   switch (reader.power_display()) {
     case POWER_DISPLAY_GMS_CP:
       return GmsCharacterCombatPower(character, skills, Activity::kBossing);
@@ -300,8 +299,7 @@ int64_t ShownCombatPower(const AccountInstance& reader,
 
 int64_t CombatPowerWearing(PowerDisplay display,
                            const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
-                           StatPreset gear) {
+                           const SkillCatalog& skills, StatPreset gear) {
   switch (display) {
     case POWER_DISPLAY_GMS_CP:
     case POWER_DISPLAY_HEXA_CONVERTED:

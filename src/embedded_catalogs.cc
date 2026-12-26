@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "src/build_config.h"
 #include "src/embedded_data.h"
 #include "src/proto_loader.h"
 #include "src/protos/bis.pb.h"
@@ -27,8 +28,10 @@ const Catalogs& EmbeddedCatalogs() {
     raw.skills = LoadTextProtoMap<Skill>(EmbeddedSkills());
     raw.equip_sets = LoadTextProtoMap<EquipSet>(EmbeddedSets());
     raw.bosses = LoadTextProtoMap<Boss>(EmbeddedBosses());
-    for (auto& [job, table] : LoadTextProtoMap<BisTable>(EmbeddedBis())) {
-      raw.bis_tables.push_back(std::move(table));
+    if (!kWebBuild) {
+      for (auto& [job, table] : LoadTextProtoMap<BisTable>(EmbeddedBis())) {
+        raw.bis_tables.push_back(std::move(table));
+      }
     }
     return Catalogs::Finalize(std::move(raw));
   }();

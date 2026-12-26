@@ -82,7 +82,7 @@ bool RaisesTheStage(GameState& state) {
                                   weapon->attack_speed());
   auto helps = [&](Activity activity) {
     DerivedStats derived =
-        DerivedStatsFor(state.character, state.skills, {}, {}, activity);
+        DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {}, activity);
     return AttackSpeedStage(base, derived.attack_speed_bonus,
                             kGreenPotionAttackSpeed) >
            AttackSpeedStage(base, derived.attack_speed_bonus, 0);

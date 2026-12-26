@@ -67,8 +67,8 @@ std::string EffectText(const Skill& skill, int level) {
 }  // namespace
 
 LinkSkillPanel::LinkSkillPanel(CharacterInstance& character,
-                               const std::map<std::string, Skill>& skills)
-    : character_(character), skills_(skills), books_(skills) {
+                               const SkillCatalog& skills)
+    : character_(character), skills_(skills), books_(skills.all()) {
 }
 
 void LinkSkillPanel::Reset() {

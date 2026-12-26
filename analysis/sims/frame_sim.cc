@@ -76,11 +76,8 @@ void Draw(const ftxui::Element& element) {
 std::unique_ptr<GameState> MaxState(const Catalogs& catalogs) {
   TestOptions test;
   test.job = JOB_ADVANCEMENT_HERO;
-  std::unique_ptr<GameState> state = std::make_unique<GameState>(
-      catalogs.equips, catalogs.scrolls, catalogs.items, catalogs.mobs,
-      catalogs.maps, catalogs.skills, GameMode::kMax, test, /*seed=*/1,
-      catalogs.sets);
-  state->bosses = catalogs.bosses;
+  std::unique_ptr<GameState> state =
+      std::make_unique<GameState>(catalogs, GameMode::kMax, test, /*seed=*/1);
   // The hardest map the game ships, where a max-level character farms. Both the
   // panels and the fight cost more with more on the map.
   std::vector<std::string> grounds = HuntingGrounds(catalogs);
@@ -105,7 +102,8 @@ void Run() {
 
   std::printf("The fight\n");
   Time("DerivedStatsFor", reps, [&state] {
-    DerivedStatsFor(state.character, state.skills, {}, {}, Activity::kFarming);
+    DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                    Activity::kFarming);
   });
   double params_cost = Time("ComputeCombatParams", reps,
                             [&state] { ComputeCombatParams(state); });
@@ -120,7 +118,7 @@ void Run() {
   std::printf("\nThe screen\n");
   int panel_focus = 0;
   CharacterPanel char_panel(state.character, state.account, panel_focus,
-                            state.skills);
+                            state.catalogs.skill_catalog());
   EquippedPanel equip_panel(state.character, state.account, panel_focus);
   InventoryPanel bag_panel(state.character, state.account, panel_focus);
   CombatPanel combat_panel(state, sim, panel_focus);

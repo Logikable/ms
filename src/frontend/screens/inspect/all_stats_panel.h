@@ -31,7 +31,7 @@
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/stat_preset.h"
 #include "src/frontend/widgets/lists/stat_rows.h"
-#include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -50,11 +50,11 @@ class AllStatsPanel {
   // account looking, whose options decide how the sheet is drawn.
   AllStatsPanel(const CharacterInstance& character,
                 const AccountInstance* account, const AccountInstance& reader,
-                const std::map<std::string, Skill>& skills);
+                const SkillCatalog& skills);
   // The catalog is held by reference, so a temporary one would dangle.
   AllStatsPanel(const CharacterInstance& character,
                 const AccountInstance* account, const AccountInstance& reader,
-                std::map<std::string, Skill>&& skills) = delete;
+                SkillCatalog&& skills) = delete;
   ftxui::Element Render() const;
 
   // Which allocation the screen shows. Set from the Character panel when the
@@ -111,7 +111,7 @@ class AllStatsPanel {
   const CharacterInstance& character_;
   const AccountInstance* account_ = nullptr;
   const AccountInstance& reader_;
-  const std::map<std::string, Skill>& skills_;
+  const SkillCatalog& skills_;
   // What the Character panel was showing, which the first tab reads when there
   // is no Farm/Boss pair.
   Activity preset_ = Activity::kFarming;

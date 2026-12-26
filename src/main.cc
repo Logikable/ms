@@ -18,22 +18,14 @@
 #include "src/character/exp_table.h"
 #include "src/combat/bis_rate.h"
 #include "src/combat/offline.h"
-#include "src/embedded_data.h"
+#include "src/embedded_catalogs.h"
 #include "src/frontend/tui.h"
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
 #include "src/multiplayer/protocol.h"
-#include "src/proto_loader.h"
-#include "src/protos/boss.pb.h"
 #include "src/protos/character.pb.h"
-#include "src/protos/equip.pb.h"
-#include "src/protos/equip_set.pb.h"
-#include "src/protos/map.pb.h"
-#include "src/protos/mob.pb.h"
 #include "src/protos/reload_note.pb.h"
-#include "src/protos/scroll.pb.h"
-#include "src/protos/skill.pb.h"
 #include "src/save/save.h"
 #include "src/web/page.h"
 
@@ -150,27 +142,7 @@ ms::JobAdvancement ParseJob(const std::string& job, ms::GameMode mode) {
 // to the executable to lose.
 std::unique_ptr<ms::GameState> NewGameState(ms::GameMode mode,
                                             const ms::TestOptions& test) {
-  std::map<std::string, ms::EquipPrototype> equips =
-      ms::LoadTextProtoMap<ms::EquipPrototype>(ms::EmbeddedEquips());
-  std::map<std::string, ms::Scroll> scrolls =
-      ms::LoadTextProtoMap<ms::Scroll>(ms::EmbeddedScrolls());
-  std::map<std::string, ms::ItemPrototype> items =
-      ms::LoadTextProtoMap<ms::ItemPrototype>(ms::EmbeddedItems());
-  std::map<std::string, ms::Mob> mobs =
-      ms::LoadTextProtoMap<ms::Mob>(ms::EmbeddedMobs());
-  std::map<std::string, ms::MapData> maps =
-      ms::LoadTextProtoMap<ms::MapData>(ms::EmbeddedMaps());
-  std::map<std::string, ms::Skill> skills =
-      ms::LoadTextProtoMap<ms::Skill>(ms::EmbeddedSkills());
-  std::map<std::string, ms::EquipSet> sets =
-      ms::LoadTextProtoMap<ms::EquipSet>(ms::EmbeddedSets());
-  std::map<std::string, ms::Boss> bosses =
-      ms::LoadTextProtoMap<ms::Boss>(ms::EmbeddedBosses());
-
-  return std::make_unique<ms::GameState>(
-      std::move(equips), std::move(scrolls), std::move(items), std::move(mobs),
-      std::move(maps), std::move(skills), mode, test, std::nullopt,
-      std::move(sets), std::move(bosses));
+  return std::make_unique<ms::GameState>(ms::EmbeddedCatalogs(), mode, test);
 }
 
 // The note an automatic reload left for this launch, or an empty one.
@@ -229,10 +201,7 @@ int main(int argc, char** argv) {
   test.bis_rate = ms::BisFightRate;
   // The page only ever plays, so its download leaves the tables out.
   if (!ms::kWebBuild && mode == ms::GameMode::kBis) {
-    for (auto& [job, table] :
-         ms::LoadTextProtoMap<ms::BisTable>(ms::EmbeddedBis())) {
-      test.bis_tables.push_back(std::move(table));
-    }
+    test.bis_tables = ms::EmbeddedCatalogs().bis_tables();
   }
 
   std::unique_ptr<ms::GameState> owned = NewGameState(mode, test);

@@ -150,9 +150,9 @@ CubeBasis CubeBasisFor(const GameState& state, const Yardstick& yard) {
   CubeBasis basis;
   // Use the bossing preset: DerivedStatsFor defaults to farming, whose Hyper
   // Stats and Inner Ability differ on ignored defence.
-  basis.derived = DerivedStatsFor(state.character, state.skills, {}, {},
+  basis.derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                   Activity::kBossing);
-  basis.farm = DerivedStatsFor(state.character, state.skills, {}, {},
+  basis.farm = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
                                Activity::kFarming);
   const EquipStats sources[] = {state.character.equip_stats(basis.derived.gear),
                                 basis.derived.skill_stats};
@@ -504,8 +504,8 @@ bool WithinReach(const GameState& state, const EquipPrototype& proto) {
   }
   for (const TokenPrice& price : proto.token_prices()) {
     std::map<std::string, ItemPrototype>::const_iterator token =
-        state.items.find(price.token_item());
-    if (token != state.items.end() &&
+        state.catalogs.items().find(price.token_item());
+    if (token != state.catalogs.items().end() &&
         state.character.CountItem(token->second.name()) > 0) {
       return true;
     }
@@ -541,7 +541,7 @@ bool Replaceable(const GameState& state, EquipSlot slot) {
     }
     std::set<std::string> higher_unworn;
     for (const std::pair<const std::string, EquipPrototype>& entry :
-         state.equips) {
+         state.catalogs.equips()) {
       const EquipPrototype& proto = entry.second;
       if (proto.equip_slot() != wants || proto.required_level() <= level ||
           proto.required_level() > reached || proto.has_equipment_skill()) {
@@ -557,7 +557,7 @@ bool Replaceable(const GameState& state, EquipSlot slot) {
     return static_cast<int>(higher_unworn.size()) > weaker_slots;
   }
   for (const std::pair<const std::string, EquipPrototype>& entry :
-       state.equips) {
+       state.catalogs.equips()) {
     const EquipPrototype& proto = entry.second;
     if (proto.equip_slot() != wants || proto.required_level() <= level ||
         proto.required_level() > reached) {

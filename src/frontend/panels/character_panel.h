@@ -35,6 +35,7 @@
 #include "src/frontend/widgets/text/text_field.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -88,7 +89,7 @@ class CharacterPanel {
 
   // `skills` is the loaded catalog, which must outlive the panel.
   CharacterPanel(CharacterInstance& character, AccountInstance& account,
-                 int& panel_focus, const std::map<std::string, Skill>& skills);
+                 int& panel_focus, const SkillCatalog& skills);
   ftxui::Element Render() const;
 
   // The most rows the panel may take, borders included; 0 means no limit. Past
@@ -576,7 +577,7 @@ class CharacterPanel {
   CharacterInstance& character_;
   // Not const, because opening a tab is recorded on the account.
   AccountInstance& account_;
-  const std::map<std::string, Skill>& skills_;
+  const SkillCatalog& skills_;
   SkillBooks books_;
   int& panel_focus_;
   int active_tab_ = 0;  // index into VisibleTabs(): the selected tab

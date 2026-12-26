@@ -243,8 +243,8 @@ void CharacterSelectPanel::PreviewSelected() const {
   if (slot >= static_cast<int>(all.size())) {
     return;
   }
-  preview_.RestoreFrom(all[slot].character(), state_.equips, state_.items);
-  preview_.UseEquipSets(state_.equip_sets);
+  preview_.RestoreFromIndexed(all[slot].character(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
+  preview_.UseEquipSets(state_.catalogs.equip_sets_ptr());
   // RestoreFrom loads the character sheet but none of the account behind it.
   // Without this the card would show a character with no Link Skills, no
   // account level for Blessing of the Fairy, and their first preset worn
@@ -263,7 +263,7 @@ ftxui::Element CharacterSelectPanel::RenderCard() const {
                            ShortJobName(p.job())));
   const Activity doing = activity();
   rows.push_back(CardTitle(CombatPowerText(
-      ShownCombatPower(state_.account, preview_, state_.skills, doing),
+      ShownCombatPower(state_.account, preview_, state_.catalogs.skill_catalog(), doing),
       state_.account.power_display())));
   rows.push_back(ThemedSeparator());
   if (ShowsActivityBar()) {
@@ -274,18 +274,18 @@ ftxui::Element CharacterSelectPanel::RenderCard() const {
     rows.push_back(TabBar(specs, doing == Activity::kBossing ? 1 : 0,
                           /*row_focused=*/!on_buttons(), kCardWidth));
   }
-  DerivedStats derived = DerivedStatsFor(preview_, state_.skills,
+  DerivedStats derived = DerivedStatsFor(preview_, state_.catalogs.skill_catalog(),
                                          /*buffs_up=*/{}, /*allies=*/{}, doing);
   rows.push_back(CardRow("HP", FormatWithCommas(derived.max_hp)));
   rows.push_back(CardRow("MP", FormatWithCommas(derived.max_mp)));
-  for (const StatLine& line : MainStatLines(preview_, state_.skills, doing)) {
+  for (const StatLine& line : MainStatLines(preview_, state_.catalogs.skill_catalog(), doing)) {
     rows.push_back(CardRow(line.label, line.value));
   }
   rows.push_back(ThemedSeparator());
   // What is left of the window after the block above, which the stats get. The
   // end is cut instead of the window growing: both windows are the same height,
   // and a card taller than the list would move the border.
-  std::vector<StatLine> extras = ExtraStatLines(preview_, state_.skills, doing);
+  std::vector<StatLine> extras = ExtraStatLines(preview_, state_.catalogs.skill_catalog(), doing);
   int room = kCharacterPanelHeight - 2 - static_cast<int>(rows.size());
   int shown = std::clamp(static_cast<int>(extras.size()), 0, room);
   // A rule with nothing under it looks like a row that failed to draw.

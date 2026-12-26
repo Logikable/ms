@@ -57,7 +57,6 @@ StatPreset BossGear(const CharacterInstance& c) {
 }
 
 bool Load(const Catalogs& catalogs, GameState& state) {
-  state.bosses = catalogs.bosses;
   const LoadResult load = LoadGameFromFile(state, absl::GetFlag(FLAGS_save));
   if (load.status != LoadStatus::kLoaded) {
     LOG(ERROR) << load.message;
@@ -71,7 +70,7 @@ bool Wear(const Catalogs& catalogs, GameState& state, const std::string& name,
           EquipSlot slot) {
   CharacterInstance& c = state.character;
   const EquipPrototype* proto = nullptr;
-  for (const auto& [key, entry] : catalogs.equips) {
+  for (const auto& [key, entry] : catalogs.equips()) {
     if (entry.name() == name) {
       proto = &entry;
     }
@@ -105,13 +104,13 @@ std::vector<double> Measure(const Catalogs& catalogs, const Swap& swap,
   if (!Load(catalogs, state) || !swap(catalogs, state)) {
     return {};
   }
-  const Boss& boss = state.bosses.at(absl::GetFlag(FLAGS_boss));
+  const Boss& boss = state.catalogs.bosses().at(absl::GetFlag(FLAGS_boss));
   const int difficulty =
       BossDifficultyIndex(boss, absl::GetFlag(FLAGS_difficulty));
   const BossDifficulty& chosen = boss.difficulties(difficulty);
   int phase = absl::GetFlag(FLAGS_phase);
   if (phase < 0) {
-    phase = BossObjectivePhase(state.mobs, chosen);
+    phase = BossObjectivePhase(state.catalogs.mobs(), chosen);
   }
   CombatParams params =
       ComputeBossParams(state, absl::GetFlag(FLAGS_boss), chosen, phase);

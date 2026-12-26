@@ -101,12 +101,12 @@ void MobInspectPanel::SetMap(const std::string& map) {
   map_ = map;
   mobs_.clear();
   selected_ = 0;
-  std::map<std::string, MapData>::const_iterator it = state_.maps.find(map);
-  if (it == state_.maps.end()) {
+  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map);
+  if (it == state_.catalogs.maps().end()) {
     return;
   }
   for (const Spawn& spawn : it->second.spawns()) {
-    if (state_.mobs.count(spawn.mob()) > 0) {
+    if (state_.catalogs.mobs().count(spawn.mob()) > 0) {
       mobs_.push_back({spawn.mob(), SpawnCount(spawn)});
     }
   }
@@ -128,11 +128,11 @@ std::string MobInspectPanel::selected_mob() const {
 // multipliers that result. Two rows, or none on a map that requires neither
 // force.
 void MobInspectPanel::RenderForce(std::vector<ftxui::Element>& rows) const {
-  std::map<std::string, MapData>::const_iterator it = state_.maps.find(map_);
-  if (it == state_.maps.end() || !AsksForForce(it->second)) {
+  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
+  if (it == state_.catalogs.maps().end() || !AsksForForce(it->second)) {
     return;
   }
-  MapForce force = MapForceFor(it->second, state_.character, state_.skills);
+  MapForce force = MapForceFor(it->second, state_.character, state_.catalogs.skill_catalog());
   rows.push_back(ftxui::text("  " + PadRight(force.name, kTollLabelWidth) +
                              std::to_string(force.owned) + " / " +
                              std::to_string(force.required)));
@@ -155,15 +155,15 @@ ftxui::Element MobInspectPanel::RenderMobList() const {
     rows.push_back(EmptyState("empty", 2));
   }
   for (int i = 0; i < static_cast<int>(mobs_.size()); ++i) {
-    const Mob& mob = state_.mobs.at(mobs_[i].first);
+    const Mob& mob = state_.catalogs.mobs().at(mobs_[i].first);
     std::string row = i == selected_ ? "> " : "  ";
     row += PadRight(mob.name(), kMobNameWidth);
     row += PadRight(std::to_string(mob.level()), kLevelWidth);
     row += PadRight(std::to_string(mobs_[i].second), kCountWidth);
     rows.push_back(HighlightRow(ftxui::text(row), i == selected_));
   }
-  std::map<std::string, MapData>::const_iterator it = state_.maps.find(map_);
-  std::string title = it == state_.maps.end() ? "Mobs" : it->second.name();
+  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
+  std::string title = it == state_.catalogs.maps().end() ? "Mobs" : it->second.name();
   return ThemedWindow(" " + title + " ", ftxui::vbox(std::move(rows)));
 }
 
@@ -212,13 +212,13 @@ ftxui::Element MobInspectPanel::RenderDrops(const Mob& mob) const {
   // V Points drop only in Arcane River and Grandis. They are listed here
   // because the drop table is where a player looks to find out where the
   // currency comes from.
-  std::map<std::string, MapData>::const_iterator it = state_.maps.find(map_);
-  if (it != state_.maps.end() && AsksForForce(it->second)) {
+  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
+  if (it != state_.catalogs.maps().end() && AsksForForce(it->second)) {
     rows.push_back(DropRow("V Point", DropChance(kVPointDropChance)));
   }
   // Sol Erda drops only in Grandis, the maps that ask Sacred Power. A drop of
   // energy shows what it holds, since that is not one Sol Erda.
-  if (it != state_.maps.end() && it->second.sacred_power() > 0) {
+  if (it != state_.catalogs.maps().end() && it->second.sacred_power() > 0) {
     rows.push_back(DropRow("Sol Erda " + FormatSolErda(kEnergyPerDrop),
                            DropChance(kEnergyDropChance)));
     rows.push_back(DropRow("Fragment", DropChance(kFragmentDropChance)));
@@ -227,12 +227,12 @@ ftxui::Element MobInspectPanel::RenderDrops(const Mob& mob) const {
     std::string name;
     if (drop.has_equip()) {
       std::map<std::string, EquipPrototype>::const_iterator it =
-          state_.equips.find(drop.equip());
-      name = it == state_.equips.end() ? "" : it->second.name();
+          state_.catalogs.equips().find(drop.equip());
+      name = it == state_.catalogs.equips().end() ? "" : it->second.name();
     } else {
       std::map<std::string, ItemPrototype>::const_iterator it =
-          state_.items.find(drop.item());
-      name = it == state_.items.end() ? "" : it->second.name();
+          state_.catalogs.items().find(drop.item());
+      name = it == state_.catalogs.items().end() ? "" : it->second.name();
     }
     if (name.empty()) {
       continue;  // a drop nothing would grant
@@ -261,7 +261,7 @@ ftxui::Element MobInspectPanel::RenderInfo() const {
                             ftxui::text(std::string(kFlavourWidth, ' ')),
                         }));
   }
-  const Mob& mob = state_.mobs.at(selected);
+  const Mob& mob = state_.catalogs.mobs().at(selected);
   std::vector<ftxui::Element> rows;
   RenderFlavour(rows, mob);
   rows.push_back(ThemedSeparator());

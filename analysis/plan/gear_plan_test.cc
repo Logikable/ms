@@ -116,7 +116,7 @@ class GearPlanTest : public ::testing::Test {
     wall.set_level(200);
     wall.set_max_hp(1'000'000'000'000);
     wall.set_boss(true);
-    state_->mobs["wall"] = wall;
+    state_->MutateMobs([&](auto& mobs) { mobs["wall"] = wall; });
     Boss boss;
     boss.set_name("Wall");
     BossDifficulty* normal = boss.add_difficulties();
@@ -131,7 +131,7 @@ class GearPlanTest : public ::testing::Test {
     ArenaSpot* stand = phase->add_player_spots();
     stand->set_x(2);
     stand->set_y(1);
-    state_->bosses["wall"] = boss;
+    state_->MutateBosses([&](auto& bosses) { bosses["wall"] = boss; });
 
     const EquipPrototype symbol = VanishingJourneySymbol();
     Equip banked;
@@ -153,11 +153,11 @@ class GearPlanTest : public ::testing::Test {
     weapon.add_unsupported_upgrades(UPGRADE_STAR_FORCE);
     Grow(200, weapon);
     // Trying on a scroll rebuilds the character from the catalog.
-    state_->equips["sword"] = weapon;
+    state_->MutateEquips([&](auto& equips) { equips["sword"] = weapon; });
     ItemPrototype trace;
     trace.set_name("Spell Trace");
     trace.set_shop_price(100);
-    state_->items["spell_trace"] = trace;
+    state_->MutateItems([&](auto& items) { items["spell_trace"] = trace; });
     Scroll traced;
     traced.set_name("Trace");
     traced.set_tier(TierForLevel(200));
@@ -167,7 +167,7 @@ class GearPlanTest : public ::testing::Test {
     traced.set_trace_cost(10);
     traced.mutable_stats()->set_attack(3);
     traced.add_applicable_job_categories(EQUIP_JOB_CATEGORY_WARRIOR);
-    state_->scrolls["trace"] = traced;
+    state_->MutateScrolls([&](auto& scrolls) { scrolls["trace"] = traced; });
     state_->character.AddMeso(1'000'000'000);
     return traced;
   }
@@ -298,17 +298,17 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   fifteen.set_success_rate(15);
   fifteen.set_trace_cost(20);
   fifteen.mutable_stats()->set_attack(9);
-  state_->scrolls["fifteen"] = fifteen;
+  state_->MutateScrolls([&](auto& scrolls) { scrolls["fifteen"] = fifteen; });
   Scroll slate;
   slate.set_name("Clean Slate");
   slate.set_scroll_category(SCROLL_CATEGORY_CLEAN_SLATE);
   slate.set_tier(traced.tier());
   slate.set_success_rate(100);
   slate.set_trace_cost(50);
-  state_->scrolls["slate"] = slate;
+  state_->MutateScrolls([&](auto& scrolls) { scrolls["slate"] = slate; });
   const Character before = state_->character.ToProto();
   auto scrolled_attack = [this, &before]() {
-    state_->character.RestoreFrom(before, state_->equips, state_->items);
+    state_->character.RestoreFromIndexed(before, state_->catalogs.equips_by_name(), state_->catalogs.items_by_name());
     GearShopper shopper{GearPlan()};
     shopper.Spend(*state_);
     const Equip& sword =
@@ -322,10 +322,10 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   EXPECT_EQ(scrolled_attack(), 9 * slots);
 
   // A sword at a later tier would replace this one, and the grind with it.
-  EquipPrototype later = state_->equips.at("sword");
+  EquipPrototype later = state_->catalogs.equips().at("sword");
   later.set_name("Later Sword");
   later.set_required_level(250);
-  state_->equips["later_sword"] = later;
+  state_->MutateEquips([&](auto& equips) { equips["later_sword"] = later; });
   EXPECT_EQ(scrolled_attack(), 3 * slots);
 }
 
@@ -376,7 +376,7 @@ TEST_F(GearPlanTest, TokensForASpareLengthenTheRunPastFifteen) {
     ItemPrototype coin;
     coin.set_name("Coin");
     coin.set_kind(ITEM_KIND_TOKEN);
-    state_->items["coin"] = coin;
+    state_->MutateItems([&](auto& items) { items["coin"] = coin; });
     Equip fifteen;
     fifteen.set_stars(15);
     character.PickUp(std::make_unique<EquipInstance>(piece, fifteen));
@@ -609,7 +609,7 @@ TEST_F(GearPlanTest, Level230WithUnder10BStillBuysHigherRoiGearNotFrozen) {
   target.set_max_hp(1'000'000'000'000LL);
   target.set_boss(true);
   target.set_pdr(50);
-  state_->mobs["boss"] = target;
+  state_->MutateMobs([&](auto& mobs) { mobs["boss"] = target; });
   Boss boss;
   boss.set_name("Boss");
   BossDifficulty* normal = boss.add_difficulties();
@@ -623,7 +623,7 @@ TEST_F(GearPlanTest, Level230WithUnder10BStillBuysHigherRoiGearNotFrozen) {
   ArenaSpot* stand = phase->add_player_spots();
   stand->set_x(2);
   stand->set_y(1);
-  state_->bosses["boss"] = boss;
+  state_->MutateBosses([&](auto& bosses) { bosses["boss"] = boss; });
 
   // Give 1B (<10B permanent price of Other Consumables): cheap scrolls have far
   // higher damage per meso and must not be frozen behind Other Consumables.
@@ -656,7 +656,7 @@ TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
   target.set_max_hp(1'000'000'000'000LL);
   target.set_boss(true);
   target.set_pdr(50);
-  state_->mobs["boss"] = target;
+  state_->MutateMobs([&](auto& mobs) { mobs["boss"] = target; });
   Boss boss;
   boss.set_name("Boss");
   BossDifficulty* normal = boss.add_difficulties();
@@ -670,7 +670,7 @@ TEST_F(GearPlanTest, OtherConsumablesCompetesOnShelfAndBuysWhenAffordable) {
   ArenaSpot* stand = phase->add_player_spots();
   stand->set_x(2);
   stand->set_y(1);
-  state_->bosses["boss"] = boss;
+  state_->MutateBosses([&](auto& bosses) { bosses["boss"] = boss; });
 
   // Give a 22* weapon so 23* star attempts are lower ROI than 10B Other
   // Consumables. At 5B meso the shopper must hold back lower-ROI stars to save
@@ -715,7 +715,7 @@ TEST_F(GearPlanTest, RecoverWaitingBuysTheCopyBeforeOutfitBuysAFreshPiece) {
 
   Grow(260);
   CharacterInstance& character = state_->character;
-  state_->equips["eternal_hat"] = eternal_hat;
+  state_->MutateEquips([&](auto& equips) { equips["eternal_hat"] = eternal_hat; });
 
   // Boom a 20* Legendary hat with too little meso for a copy, so the trace
   // waits in the bag and shopper.waiting() tracks it.
@@ -917,19 +917,19 @@ TEST_F(GearPlanTest, CountsBoxAndPickBoxSparesAndRecoversBoom) {
   price->set_token_item("kalos_token");
   price->set_count(10);
   Grow(250);
-  state_->equips["eternal_hat"] = helm;
+  state_->MutateEquips([&](auto& equips) { equips["eternal_hat"] = helm; });
 
   ItemPrototype pick_box;
   pick_box.set_name("Divine Eternal Armor Box");
   pick_box.mutable_pick_box()->add_equips("Eternal Archer Hat");
   pick_box.mutable_pick_box()->add_equips("Eternal Archer Hood");
-  state_->items["divine_eternal_armor_box"] = pick_box;
+  state_->MutateItems([&](auto& items) { items["divine_eternal_armor_box"] = pick_box; });
 
   ItemPrototype token_box;
   token_box.set_name("Armor Box");
   token_box.mutable_box()->add_token_items("kalos_token");
   token_box.mutable_box()->add_slots(EQUIP_SLOT_HAT);
-  state_->items["armor_box"] = token_box;
+  state_->MutateItems([&](auto& items) { items["armor_box"] = token_box; });
 
   CharacterInstance& character = state_->character;
   Equip twenty;
@@ -996,8 +996,8 @@ TEST_F(GearPlanTest, OffersSacredSymbolsForBossAndGrandIncome) {
   seren_mob.set_name("Seren");
   seren_mob.set_level(260);
   seren_mob.set_max_hp(1'000'000'000LL);
-  state_->mobs["seren_mob"] = seren_mob;
-  state_->bosses["seren"] = seren;
+  state_->MutateMobs([&](auto& mobs) { mobs["seren_mob"] = seren_mob; });
+  state_->MutateBosses([&](auto& bosses) { bosses["seren"] = seren; });
 
   EquipPrototype cernium;
   cernium.set_name("Sacred Symbol: Cernium");

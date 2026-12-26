@@ -23,8 +23,8 @@ void PerformJobAdvancement(GameState& state, Job job) {
   }
   for (const std::string& name : StarterEquipsFor(job)) {
     std::map<std::string, EquipPrototype>::const_iterator it =
-        state.equips.find(name);
-    if (it == state.equips.end()) {
+        state.catalogs.equips().find(name);
+    if (it == state.catalogs.equips().end()) {
       continue;  // job_advancement_test pins the catalog against this list
     }
     state.character.PickUp(std::make_unique<EquipInstance>(it->second));

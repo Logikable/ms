@@ -122,7 +122,7 @@ TEST(YardstickForTest, AFasterWeaponLandsTheSameSwingMoreOften) {
 TEST(WorthOfTest, RisesWithTheAttackItIsHanded) {
   std::unique_ptr<GameState> state = ArmedOnAField();
   Yardstick yard = YardstickFor(*state);
-  DerivedStats derived = DerivedStatsFor(state->character, state->skills);
+  DerivedStats derived = DerivedStatsFor(state->character, state->catalogs.skill_catalog());
   PassiveOffense passives = PassiveOffenseFor(derived);
 
   EquipStats worn = TotalEquipStats(state->character, derived);
@@ -138,7 +138,7 @@ TEST(WorthOfTest, RisesWithTheAttackItIsHanded) {
 // nothing they buy changes damage they can't deal.
 TEST(WorthOfTest, IsNothingWithoutAStrand) {
   std::unique_ptr<GameState> state = ArmedOnAField();
-  DerivedStats derived = DerivedStatsFor(state->character, state->skills);
+  DerivedStats derived = DerivedStatsFor(state->character, state->catalogs.skill_catalog());
 
   Yardstick bare;
   bare.target = YardstickFor(*state).target;
@@ -201,7 +201,7 @@ Boss OneBodyBoss(GameState& state, const std::string& body, int unlock) {
   mob.set_name(body);
   mob.set_boss(true);
   mob.set_max_hp(1'000'000'000);
-  state.mobs[body] = mob;
+  state.MutateMobs([&](auto& mobs) { mobs[body] = mob; });
   Boss boss;
   boss.set_name(body);
   BossDifficulty* normal = boss.add_difficulties();
@@ -222,26 +222,33 @@ Boss OneBodyBoss(GameState& state, const std::string& body, int unlock) {
 // AimedFight would pick.
 TEST(HeldYardstickTest, AnAimedFightIsJudgedInsteadOfTheDefault) {
   std::unique_ptr<GameState> state = ArmedOnAField();
-  state->bosses["open"] = OneBodyBoss(*state, "Open Body", 1);
-  state->bosses["other"] = OneBodyBoss(*state, "Other Body", 1);
+  Boss open = OneBodyBoss(*state, "Open Body", 1);
+  Boss other = OneBodyBoss(*state, "Other Body", 1);
+  state->MutateBosses([&](auto& bosses) {
+    bosses["open"] = open;
+    bosses["other"] = other;
+  });
   HeldYardstick held;
   Fight fight;
   ASSERT_TRUE(held.Aimed(*state, &fight));
   const std::string defaulted = fight.first;
   const std::string aimed = defaulted == "open" ? "other" : "open";
-  EXPECT_EQ(held.For(*state).target.name(), state->bosses[defaulted].name());
+  EXPECT_EQ(held.For(*state).target.name(),
+            state->catalogs.bosses().at(defaulted).name());
 
   held.Aim({aimed, 0});
   ASSERT_TRUE(held.Aimed(*state, &fight));
   EXPECT_EQ(fight.first, aimed);
-  EXPECT_EQ(held.For(*state).target.name(), state->bosses[aimed].name())
+  EXPECT_EQ(held.For(*state).target.name(),
+            state->catalogs.bosses().at(aimed).name())
       << "a held yardstick taken before the aim must be retaken";
 }
 
 TEST(YardstickForTest, UsesBossingGearForStrandRate) {
   std::unique_ptr<GameState> state = ArmedOnAField(ATTACK_SPEED_AVERAGE, 100);
   state->character.set_autoswap_presets(true);
-  state->bosses["open"] = OneBodyBoss(*state, "Open Body", 1);
+  Boss open = OneBodyBoss(*state, "Open Body", 1);
+  state->MutateBosses([&](auto& bosses) { bosses["open"] = open; });
   // Equip a much stronger weapon on the Bossing preset only.
   state->character.PickUp(std::make_unique<EquipInstance>(
       Sword(ATTACK_SPEED_AVERAGE, 500, "Boss Sword")));
