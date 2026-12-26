@@ -30,6 +30,36 @@ void AddFlameFields(EquipStats& into, const EquipStats& part, int sign) {
   into.set_boss_damage(into.boss_damage() + sign * part.boss_damage());
 }
 
+// Damage after adding `flat` stats, `all_stat_pct`% All Stat (e.g. 6 for +6%),
+// and `damage_pct`% Damage on top of `basis`.
+double PowerWithDelta(const GameState& state, const CubeBasis& basis,
+                      const EquipStats& flat, double all_stat_pct,
+                      double damage_pct, PassiveOffense& passives) {
+  PotentialTotals totals = basis.worn;
+  const double all_stat = all_stat_pct / 100.0;
+  for (double* share :
+       {&totals.str_pct, &totals.dex_pct, &totals.int_pct, &totals.luk_pct}) {
+    *share += all_stat;
+  }
+  const EquipStats paid =
+      PotentialStatGrant(state.character, basis.derived, totals, flat);
+  const EquipStats& was = basis.derived.potential_stats;
+
+  EquipStats stats = basis.raw;
+  AddFlameFields(stats, flat, 1);
+  stats.set_str(stats.str() + paid.str() - was.str());
+  stats.set_dex(stats.dex() + paid.dex() - was.dex());
+  stats.set_int_(stats.int_() + paid.int_() - was.int_());
+  stats.set_luk(stats.luk() + paid.luk() - was.luk());
+  stats.set_attack(FoldAttack(stats.attack(), basis.derived.attack_pct));
+  stats.set_magic_attack(
+      FoldAttack(stats.magic_attack(), basis.derived.magic_attack_pct));
+
+  passives = basis.passives;
+  passives.damage_pct += damage_pct / 100.0;
+  return WorthOf(state, basis.yard, stats, passives);
+}
+
 // Everything a flame on one piece is valued against, computed once per piece.
 struct FlamePricing {
   const GameState* state = nullptr;
@@ -47,32 +77,8 @@ struct FlamePricing {
     EquipStats flat = FlameStats(lines, *proto);
     AddFlameFields(flat, held_flat, -1);
     const FlamePercents pct = FlamePercentsOf(lines, *proto);
-    const double all_stat = (pct.all_stat - held_pct.all_stat) / 100.0;
-    const double damage = (pct.damage - held_pct.damage) / 100.0;
-
-    PotentialTotals totals = basis.worn;
-    for (double* share :
-         {&totals.str_pct, &totals.dex_pct, &totals.int_pct, &totals.luk_pct}) {
-      *share += all_stat;
-    }
-    const CharacterInstance& character = state->character;
-    const EquipStats paid =
-        PotentialStatGrant(character, basis.derived, totals, flat);
-    const EquipStats& was = basis.derived.potential_stats;
-
-    EquipStats stats = basis.raw;
-    AddFlameFields(stats, flat, 1);
-    stats.set_str(stats.str() + paid.str() - was.str());
-    stats.set_dex(stats.dex() + paid.dex() - was.dex());
-    stats.set_int_(stats.int_() + paid.int_() - was.int_());
-    stats.set_luk(stats.luk() + paid.luk() - was.luk());
-    stats.set_attack(FoldAttack(stats.attack(), basis.derived.attack_pct));
-    stats.set_magic_attack(
-        FoldAttack(stats.magic_attack(), basis.derived.magic_attack_pct));
-
-    passives = basis.passives;
-    passives.damage_pct += damage;
-    return WorthOf(*state, basis.yard, stats, passives);
+    return PowerWithDelta(*state, basis, flat, pct.all_stat - held_pct.all_stat,
+                          pct.damage - held_pct.damage, passives);
   }
 };
 
@@ -214,6 +220,69 @@ std::vector<double> FlameGains(const GameState& state, const CubeBasis& basis,
 }
 
 }  // namespace
+
+FlameWeights FlameWeightsFor(const GameState& state, const CubeBasis& basis) {
+  FlameWeights weights;
+  const Job job = state.character.proto().job();
+  const StatField main = PrimaryStatField(job);
+  const StatField secondary = SecondaryStatField(job);
+  const auto set_stat = [](EquipStats& stats, StatField field, int amount) {
+    switch (field) {
+      case STAT_FIELD_STR:
+        stats.set_str(amount);
+        break;
+      case STAT_FIELD_DEX:
+        stats.set_dex(amount);
+        break;
+      case STAT_FIELD_INT:
+        stats.set_int_(amount);
+        break;
+      case STAT_FIELD_LUK:
+        stats.set_luk(amount);
+        break;
+      default:
+        break;
+    }
+  };
+  PassiveOffense scratch;
+  const double base =
+      PowerWithDelta(state, basis, EquipStats(), 0.0, 0.0, scratch);
+  // Probe a scaled step and divide back so std::floor in PotentialStatGrant
+  // and FoldAttack doesn't quantize a +1 delta (ExpectedAttackDamage is linear
+  // in each perturbed term).
+  constexpr int kFlatStep = 10000;
+  constexpr double kAllStatStep = 100.0;
+  EquipStats main_delta;
+  set_stat(main_delta, main, kFlatStep);
+  const double per_main =
+      (PowerWithDelta(state, basis, main_delta, 0.0, 0.0, scratch) - base) /
+      kFlatStep;
+  if (per_main <= 0.0) {
+    return weights;
+  }
+  EquipStats sec_delta;
+  set_stat(sec_delta, secondary, kFlatStep);
+  const double per_sec =
+      (PowerWithDelta(state, basis, sec_delta, 0.0, 0.0, scratch) - base) /
+      kFlatStep;
+  EquipStats att_delta;
+  if (main == STAT_FIELD_INT) {
+    att_delta.set_magic_attack(kFlatStep);
+  } else {
+    att_delta.set_attack(kFlatStep);
+  }
+  const double per_att =
+      (PowerWithDelta(state, basis, att_delta, 0.0, 0.0, scratch) - base) /
+      kFlatStep;
+  const double per_all_stat =
+      (PowerWithDelta(state, basis, EquipStats(), kAllStatStep, 0.0, scratch) -
+       base) /
+      kAllStatStep;
+  weights.secondary = per_sec / per_main;
+  weights.attack = per_att / per_main;
+  weights.all_stat = per_all_stat / per_main;
+  return weights;
+}
 
 FlameProgram BestFlameProgram(const GameState& state, const CubeBasis& basis,
                               EquipSlot slot, FlameType flame,

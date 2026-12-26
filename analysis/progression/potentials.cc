@@ -13,10 +13,13 @@
 #include "absl/log/log.h"
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
+#include "analysis/plan/cube_plan.h"
+#include "analysis/plan/flame_plan.h"
 #include "analysis/progression/climb_record.h"
 #include "analysis/progression/flags.h"
 #include "analysis/sim_checkpoint.pb.h"
 #include "analysis/sim_gear.h"
+#include "analysis/yardstick.h"
 #include "src/character/account/familiar.h"
 #include "src/character/account/legion.h"
 #include "src/character/account/link.h"
@@ -32,6 +35,7 @@
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/equip_set.pb.h"
+#include "src/protos/mob.pb.h"
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
 
@@ -119,11 +123,11 @@ bool FlameGrants(FlameStat stat, StatField field) {
   }
 }
 
-// The community's flame score, not this game's power: main stat, an eighth
-// of the secondary, 4 per ATT (MATT for a mage) and 10 per All Stats %. Boss
-// and Damage lines count nothing, as there.
-int FlameScoreOf(const EquipPrototype& proto, const FlameLines& flame,
-                 Job job) {
+// Flame score weighted by the character's current marginal damage ratios
+// (`weights`, each per +1 main stat). Boss and Damage lines stay out, as in
+// the usual score. Report-only; never feeds a decision.
+int FlameScoreOf(const EquipPrototype& proto, const FlameLines& flame, Job job,
+                 const FlameWeights& weights) {
   const StatField main = PrimaryStatField(job);
   const StatField secondary = SecondaryStatField(job);
   const FlameStat attack =
@@ -135,13 +139,13 @@ int FlameScoreOf(const EquipPrototype& proto, const FlameLines& flame,
       score += value;
     }
     if (FlameGrants(line.stat(), secondary)) {
-      score += value / 8.0;
+      score += value * weights.secondary;
     }
     if (line.stat() == attack) {
-      score += 4.0 * value;
+      score += value * weights.attack;
     }
     if (line.stat() == FLAME_STAT_ALL_STAT) {
-      score += 10.0 * value;
+      score += value * weights.all_stat;
     }
   }
   return static_cast<int>(std::lround(score));
@@ -192,7 +196,7 @@ int StatPercentOf(const Potential& potential, EquipSlot slot, int item_level,
 // Appends what `item`, worn in `at`, holds on both tracks, and its stars.
 void AddSlotPotential(const GameState& held, EquipSlot at,
                       const EquipInstance& item, bool farm,
-                      CheckpointPotentials& now) {
+                      const FlameWeights& weights, CheckpointPotentials& now) {
   CheckpointSlotPotential& slot = *now.add_slots();
   slot.set_slot(at);
   slot.set_plain(!item.CanCube() && item.max_stars() == 0);
@@ -215,7 +219,8 @@ void AddSlotPotential(const GameState& held, EquipSlot at,
   slot.set_set(SetLabelOf(held, item.prototype()));
   // A weapon's flame is read by its ATT tier, which the score would swamp.
   if (PotentialGroupOf(at) != PotentialGroup::kWeaponry) {
-    slot.set_flame_score(FlameScoreOf(item.prototype(), state.flame(), job));
+    slot.set_flame_score(
+        FlameScoreOf(item.prototype(), state.flame(), job, weights));
   }
   slot.set_main_percent(StatPercentOf(state.main_potential(), at,
                                       item.prototype().required_level(), job));
@@ -230,6 +235,17 @@ CheckpointPotentials PotentialsNow(const GameState& state, int level,
   CheckpointPotentials now;
   now.set_level(level);
   now.set_seconds(seconds);
+  // 0-PDR same-level stand-in with a single 100% swing: every target and skill
+  // multiplier cancels in FlameWeightsFor's ratios, so this stays positive even
+  // below a boss's defence wall and touches no shopper state.
+  Yardstick probe;
+  probe.target.set_level(state.character.proto().level());
+  probe.strands.push_back({/*swing=*/nullptr, /*level=*/0, /*per_second=*/1.0});
+  const FlameWeights weights =
+      FlameWeightsFor(state, CubeBasisFor(state, probe));
+  now.set_flame_secondary_weight(weights.secondary);
+  now.set_flame_attack_weight(weights.attack);
+  now.set_flame_all_stat_weight(weights.all_stat);
   for (StatPreset gear : {kBossGear, kFarmGear}) {
     const bool farm = gear == kFarmGear;
     for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
@@ -240,11 +256,12 @@ CheckpointPotentials PotentialsNow(const GameState& state, int level,
                                 entry.second)) {
         continue;
       }
-      AddSlotPotential(state, entry.first, *entry.second, farm, now);
+      AddSlotPotential(state, entry.first, *entry.second, farm, weights, now);
     }
   }
   const CharacterInstance& character = state.character;
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     if (entry.second.v_node() != V_NODE_KIND_UNSPECIFIED &&
         character.skill_level(entry.second) > 0) {
       (*now.mutable_v_nodes())[entry.first] =
@@ -270,7 +287,8 @@ CheckpointPotentials PotentialsNow(const GameState& state, int level,
            .names()) {
     now.add_bossing_familiars(name);
   }
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     const std::string& item = entry.second.paid_with();
     if (!item.empty()) {
       (*now.mutable_scroll_items_held())[item] = character.CountItem(item);

@@ -40,6 +40,18 @@ struct FlameProgram {
   }
 };
 
+// Damage gained from +1 of each non-main flame stat, divided by the damage
+// gained from +1 main stat, at a character's current bossing stats.
+struct FlameWeights {
+  double secondary = 0.0;
+  double attack = 0.0;    // ATT, or MATT for a magician
+  double all_stat = 0.0;  // per 1% All Stats
+};
+
+// Computes FlameWeights through `basis` and WorthOf (bossing gear and the
+// game's damage formula). Zeroed when +main stat adds no damage.
+FlameWeights FlameWeightsFor(const GameState& state, const CubeBasis& basis);
+
 // The run of `flame` on what boss fights wear in `slot`, with each roll costing
 // `power_per_meso` times its price; empty when no roll pays. Solved on every
 // roll's exact chance, or with `samples` above zero, on that many draws.

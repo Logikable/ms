@@ -144,6 +144,11 @@ message CheckpointPotentials {
   HexaStats hexa_stats = 13;
   // The familiars the bossing preset summons, for max mode's mains.
   repeated string bossing_familiars = 14;
+  // Flame-score weights (per +1 main stat) from the character's bossing stats
+  // at this snapshot: secondary stat, ATT/MATT, and 1% All Stats.
+  double flame_secondary_weight = 15;
+  double flame_attack_weight = 16;
+  double flame_all_stat_weight = 17;
 }
 
 // Everything the tables have collected so far. Mirrors Climb field for field: a
