@@ -9,6 +9,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __linux__
+#include <sched.h>
+#endif
+
 namespace ms {
 namespace {
 
@@ -53,10 +57,8 @@ class Pool {
  private:
   Pool() {
     const int limit = g_max_threads.load();
-    const unsigned int cores =
-        limit > 0 ? static_cast<unsigned int>(limit)
-                  : std::max(1u, std::thread::hardware_concurrency());
-    for (unsigned int i = 1; i < cores; ++i) {
+    const int cores = limit > 0 ? limit : DefaultParallelThreads();
+    for (int i = 1; i < cores; ++i) {
       std::thread([this] { Loop(); }).detach();
     }
   }
@@ -105,6 +107,20 @@ class Pool {
 
 void SetParallelThreads(int threads) {
   g_max_threads.store(threads);
+}
+
+int DefaultParallelThreads() {
+#ifdef __linux__
+  cpu_set_t mask;
+  CPU_ZERO(&mask);
+  if (sched_getaffinity(0, sizeof(mask), &mask) == 0) {
+    const int allowed = CPU_COUNT(&mask);
+    if (allowed > 0) {
+      return allowed;
+    }
+  }
+#endif
+  return static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
 }
 
 void ParallelFor(int count, const std::function<void(int)>& body) {
