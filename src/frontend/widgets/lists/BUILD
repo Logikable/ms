@@ -127,7 +127,7 @@ cc_library(
     hdrs = ["familiar_list.h"],
     deps = [
         ":item_row",
-        "//src/character",
+        "//src/character:username",
         "//src/character/account:familiar",
         "//src/frontend/widgets/text:format",
         "//src/frontend/widgets/text:game_names",

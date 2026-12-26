@@ -58,6 +58,7 @@ cc_library(
 
 cc_test(
     name = "jukebox_test",
+    size = "small",
     srcs = ["jukebox_test.cc"],
     deps = [
         ":jukebox",
@@ -68,6 +69,7 @@ cc_test(
 
 cc_test(
     name = "track_title_test",
+    size = "small",
     srcs = ["track_title_test.cc"],
     deps = [
         ":track_title",
@@ -78,6 +80,7 @@ cc_test(
 
 cc_test(
     name = "music_director_test",
+    size = "small",
     srcs = ["music_director_test.cc"],
     deps = [
         ":music_director",
@@ -89,6 +92,7 @@ cc_test(
 
 cc_test(
     name = "music_player_test",
+    size = "small",
     srcs = ["music_player_test.cc"],
     deps = [
         ":music_player",

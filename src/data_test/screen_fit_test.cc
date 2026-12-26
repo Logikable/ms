@@ -506,8 +506,6 @@ TEST_F(ScreenFitTest, EveryBox) {
   EXPECT_GT(boxes, 0);
 }
 
-// A table naming everything that can deal damage: every attack, and the label
-// of every Final Attack and magazine, which get rows of their own.
 // Every phase's arena on the fight screen, the player and the monsters on
 // each row side by side. A phase is reached by dropping the ones before it.
 TEST_F(ScreenFitTest, BossFight) {
@@ -529,6 +527,8 @@ TEST_F(ScreenFitTest, BossFight) {
   }
 }
 
+// A table naming everything that can deal damage: every attack, and the label
+// of every Final Attack and magazine, which get rows of their own.
 TEST_F(ScreenFitTest, BossAnalysis) {
   std::set<std::string> names;
   for (const std::pair<const std::string, Skill>& entry : state_.skills) {

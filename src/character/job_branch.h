@@ -109,6 +109,15 @@ JobBranch BranchOf(Job job);
 // skills are counted per line; see //src/character/account:link.
 Job LineOf(Job job);
 
+// The job stage whose SP pool buys skills of `advancement` (1 = 1st job).
+// Returns 0 for JOB_ADVANCEMENT_UNSPECIFIED.
+int StageForAdvancement(JobAdvancement advancement);
+
+// The job an advancement turns a character into. It is the inverse of
+// AdvancementForJobStage: several jobs share an advancement at stage 1, but
+// only one reaches it at its own stage.
+Job JobForAdvancement(JobAdvancement advancement);
+
 }  // namespace ms
 
 #endif  // MS_SRC_CHARACTER_JOB_BRANCH_H_

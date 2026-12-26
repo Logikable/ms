@@ -34,12 +34,12 @@
 namespace ms {
 namespace {
 
-std::map<std::string, EquipPrototype> LoadEquips() {
-  return LoadTestData<EquipPrototype>("equip");
+const std::map<std::string, EquipPrototype>& LoadEquips() {
+  return TestData<EquipPrototype>("equip");
 }
 
-std::map<std::string, ItemPrototype> LoadItems() {
-  return LoadTestData<ItemPrototype>("items");
+const std::map<std::string, ItemPrototype>& LoadItems() {
+  return TestData<ItemPrototype>("items");
 }
 
 // The name column's width on a wide terminal is set for the longest name in the
@@ -178,7 +178,7 @@ std::vector<Job> EveryOfferedJob() {
 // The job inspect screen tells the player what to buy, so no job may list
 // another branch's weapon, and every row must point at something buyable.
 TEST(EquipDataTest, EveryJobOnOfferNamesWeaponsOfItsOwnBranch) {
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
   std::vector<Job> offered = EveryOfferedJob();
   ASSERT_GE(offered.size(), 20u);  // every branch at every stage
   for (Job job : offered) {
@@ -407,7 +407,7 @@ TEST(EquipDataTest, NoTrophyTakesAnUpgrade) {
 // file defines would sit on the shelf at a price nobody can pay, and the loader
 // wouldn't report it.
 TEST(EquipDataTest, EveryTokenPriceNamesATokenThatExists) {
-  std::map<std::string, ItemPrototype> items = LoadItems();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
   int seen = 0;
   for (const std::pair<const std::string, EquipPrototype>& entry :
        LoadEquips()) {
@@ -573,15 +573,15 @@ TEST(EquipDataTest, ATierHasOnePrice) {
   }
 }
 
-std::map<std::string, EquipSet> LoadSets() {
-  return LoadTestData<EquipSet>("sets");
+const std::map<std::string, EquipSet>& LoadSets() {
+  return TestData<EquipSet>("sets");
 }
 
 // A set names its pieces by display name, and a name that matches nothing is a
 // piece that never counts toward the bonus. It fails silently, since counting
 // worn pieces can't tell a misspelling from an item nobody has found yet.
 TEST(EquipDataTest, EverySetMemberIsAnItemThatExists) {
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
   int checked = 0;
   for (const std::pair<const std::string, EquipSet>& entry : LoadSets()) {
     EXPECT_FALSE(FormatEquipSet(entry.second.name()).empty())
@@ -652,8 +652,8 @@ TEST(EquipDataTest, TheRingBoxesRollGmsLevelsOfRingsThatExist) {
       {"white_jade_boss_ring_box", {{3, 0.65}, {4, 0.35}}},
       {"life_boss_ring_box", {{3, 0.3}, {4, 0.7}}},
   };
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
-  std::map<std::string, ItemPrototype> items = LoadItems();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
   int boxes = 0;
   for (const std::pair<const std::string, ItemPrototype>& entry : items) {
     if (!entry.second.has_ring_box()) {
