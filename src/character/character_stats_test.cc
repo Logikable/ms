@@ -4543,5 +4543,123 @@ TEST(LegionStatsTest, ThePlayedCharacterCountsAtTheirOwnLevel) {
   EXPECT_EQ(summary.job_effects.str, 100);
 }
 
+TEST(OffenseBasisTest, MatchesCharacterOffenseAcrossMutations) {
+  std::mt19937 rng(7);
+  Character proto;
+  proto.set_level(260);
+  proto.set_job(JOB_HERO);
+  proto.set_job_stage(6);
+  proto.mutable_allocated_stats()->set_str(1000);
+  proto.mutable_allocated_stats()->set_dex(200);
+  (*proto.mutable_sp_by_stage())[4] = 100;
+  CharacterInstance c(rng, std::move(proto));
+  c.set_autoswap_presets(true);
+  JoinLegion(c, 42);
+
+  EquipPrototype weapon;
+  weapon.set_name("Sword");
+  weapon.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  weapon.set_equip_type(EQUIP_TYPE_TWO_HANDED_SWORD);
+  weapon.set_required_level(200);
+  weapon.mutable_base_stats()->set_attack(300);
+  weapon.mutable_base_stats()->set_boss_damage(30);
+  weapon.mutable_base_stats()->set_ignore_enemy_defense(20);
+  Equip weapon_state;
+  Potential* main_pot = weapon_state.mutable_main_potential();
+  main_pot->set_rank(POTENTIAL_RANK_LEGENDARY);
+  for (PotentialLineType t : {POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40,
+                              POTENTIAL_LINE_TYPE_ATTACK_PCT,
+                              POTENTIAL_LINE_TYPE_STR_PCT}) {
+    PotentialLine* line = main_pot->add_lines();
+    line->set_type(t);
+    line->set_rank(POTENTIAL_RANK_LEGENDARY);
+  }
+  c.PickUp(std::make_unique<EquipInstance>(weapon, weapon_state));
+  ASSERT_TRUE(c.Equip(0));
+
+  FamiliarBook book;
+  Familiar* fam = book.add_familiars();
+  fam->set_name("Snail");
+  fam->set_level(4);
+  for (FamiliarLineType t : {FAMILIAR_LINE_TYPE_BOSS_DAMAGE_40,
+                             FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40}) {
+    FamiliarLine* line = fam->add_lines();
+    line->set_type(t);
+    line->set_rank(POTENTIAL_RANK_LEGENDARY);
+  }
+  c.set_familiars(book);
+
+  Skill passive;
+  passive.set_name("Passive Mastery");
+  passive.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(passive, JOB_ADVANCEMENT_HERO);
+  passive.set_max_level(30);
+  passive.mutable_base()->set_mastery(0.70);
+  passive.mutable_base()->set_final_dmg_pct(0.25);
+  passive.mutable_base()->set_ap_stat_pct(0.15);
+  passive.mutable_base()->set_crit_dmg_per_crit_rate(0.10);
+  passive.set_combo_orbs(5);
+  passive.mutable_base()->set_attack_per_combo_orb(2);
+  std::map<std::string, Skill> skills{{"passive", passive}};
+  ASSERT_TRUE(c.LearnSkill(passive, 10));
+
+  auto expect_same = [&](const OffenseBasis& basis) {
+    const OffenseStats fast = basis.Offense();
+    const DerivedStats derived =
+        DerivedStatsFor(c, skills, {}, {}, Activity::kBossing);
+    const OffenseStats ref = OffenseStatsFor(
+        c.proto().job(), c.proto().level(), c.proto().allocated_stats(),
+        TotalEquipStats(c, derived), c.weapon_type(derived.gear), nullptr, 0,
+        PassiveOffenseFor(derived, nullptr));
+    EXPECT_EQ(fast.primary, ref.primary);
+    EXPECT_EQ(fast.secondary, ref.secondary);
+    EXPECT_EQ(fast.attack, ref.attack);
+    EXPECT_DOUBLE_EQ(fast.mastery, ref.mastery);
+    EXPECT_DOUBLE_EQ(fast.damage_pct, ref.damage_pct);
+    EXPECT_DOUBLE_EQ(fast.boss_pct, ref.boss_pct);
+    EXPECT_DOUBLE_EQ(fast.normal_pct, ref.normal_pct);
+    EXPECT_DOUBLE_EQ(fast.crit_rate, ref.crit_rate);
+    EXPECT_DOUBLE_EQ(fast.crit_dmg, ref.crit_dmg);
+    EXPECT_DOUBLE_EQ(fast.final_dmg_pct, ref.final_dmg_pct);
+    EXPECT_DOUBLE_EQ(fast.ied, ref.ied);
+    EXPECT_DOUBLE_EQ(fast.ier, ref.ier);
+    EXPECT_DOUBLE_EQ(fast.weapon_constant, ref.weapon_constant);
+  };
+
+  OffenseBasis basis(c, skills, Activity::kBossing);
+  expect_same(basis);
+
+  const StatPreset boss_slot = AutoswapSlotFor(Activity::kBossing);
+  SpendLegion(c, boss_slot, LEGION_STAT_STR, 15);
+  SpendLegion(c, boss_slot, LEGION_STAT_IED, 20);
+  SpendLegion(c, boss_slot, LEGION_STAT_CRIT_DAMAGE, 20);
+  expect_same(basis);
+
+  ASSERT_TRUE(c.AllocateHyperStat(HYPER_STAT_FIELD_BOSS_DAMAGE, boss_slot, 5));
+  ASSERT_TRUE(c.AllocateHyperStat(HYPER_STAT_FIELD_IED, boss_slot, 5));
+  expect_same(basis);
+
+  AbilityPreset ab;
+  ab.set_rank(ABILITY_RANK_LEGENDARY);
+  AbilityLine* l0 = ab.add_lines();
+  l0->set_type(ABILITY_LINE_TYPE_BOSS_DAMAGE);
+  l0->set_rank(ABILITY_RANK_LEGENDARY);
+  AbilityLine* l1 = ab.add_lines();
+  l1->set_type(ABILITY_LINE_TYPE_CRIT_RATE);
+  l1->set_rank(ABILITY_RANK_EPIC);
+  AbilityLine* l2 = ab.add_lines();
+  l2->set_type(ABILITY_LINE_TYPE_ATTACK);
+  l2->set_rank(ABILITY_RANK_EPIC);
+  c.SetAbility(ab, boss_slot);
+  expect_same(basis);
+
+  Soul soul;
+  soul.set_boss("Wall");
+  soul.set_tier(SOUL_TIER_SS);
+  soul.set_line(SOUL_LINE_BOSS_DAMAGE);
+  ASSERT_TRUE(c.TakeSoul(EQUIP_SLOT_PRIMARY_WEAPON, soul));
+  expect_same(basis);
+}
+
 }  // namespace
 }  // namespace ms

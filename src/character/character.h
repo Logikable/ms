@@ -112,6 +112,7 @@ class CharacterInstance {
  public:
   CharacterInstance(std::mt19937& rng, Character character);
   CharacterInstance(CharacterInstance&&) = default;
+  CharacterInstance& operator=(CharacterInstance&&) = delete;
 
   // Grants 5 AP and 3 SP to the new level's stage; ignores kMaxLevel.
   void LevelUp();
@@ -347,6 +348,9 @@ class CharacterInstance {
   const Legion& legion() const {
     return legion_;
   }
+  Legion& mutable_legion() {
+    return legion_;
+  }
   // Excludes this character; legion_summary() folds them in at current level.
   void set_legion_roster(std::vector<LegionMember> others) {
     legion_roster_ = std::move(others);
@@ -577,14 +581,14 @@ class CharacterInstance {
   bool has_secondary(StatPreset preset = StatPreset::kFirst) const;
 
   void UseEquipSets(std::map<std::string, EquipSet> sets);
+  void UseEquipSets(
+      std::shared_ptr<const std::map<std::string, EquipSet>> sets);
   // Cumulative earned tiers across all worn sets.
   const std::vector<SkillEffect>& set_bonuses(
       StatPreset preset = StatPreset::kFirst) const {
     return set_bonuses_[IndexOf(preset)];
   }
-  const std::map<std::string, EquipSet>& equip_sets() const {
-    return equip_sets_;
-  }
+  const std::map<std::string, EquipSet>& equip_sets() const;
   bool IsWearing(const std::string& item_name,
                  StatPreset preset = StatPreset::kFirst) const;
   std::string WornOfFamily(const std::string& family,
@@ -599,6 +603,9 @@ class CharacterInstance {
                             StatPreset preset) const;
   // Copy with resolved_ pointers rebound to its own worn_ maps.
   CharacterInstance Snapshot() const;
+  // Restores live state in-memory without proto round-trip or save migrations,
+  // keeping this character's RNG reference intact.
+  void Restore(const CharacterInstance& saved);
   using PresetGear =
       std::array<std::map<EquipSlot, EquipInstance>, kNumStatPresets>;
   // Swaps worn gear in place without checks; pair with ScopedGear.
@@ -606,6 +613,7 @@ class CharacterInstance {
 
  private:
   CharacterInstance(const CharacterInstance&) = default;
+  CharacterInstance& operator=(const CharacterInstance&) = default;
 
   bool LearnVNode(const Skill& skill, int amount);
   bool LearnHexaNode(const Skill& skill, int amount);
@@ -646,6 +654,8 @@ class CharacterInstance {
                     const std::map<std::string, ItemPrototype>& items);
 
   int ReconcileHyperPreset(StatPreset preset);
+  // Rebuilds resolved_ pointers from worn_ without recomputing totals.
+  void RebindResolved();
   // Full rebuild including resolved_ and set_bonuses_.
   void RecomputeEquipStats();
   // Rebuilds stat totals when worn item set is unchanged (skips set_bonuses_).
@@ -657,7 +667,7 @@ class CharacterInstance {
   EquipInstance* WornIn(StatPreset preset, EquipSlot slot);
   std::optional<EquipInstance> TakeWorn(StatPreset preset, EquipSlot slot);
   void RecomputeSetBonuses(StatPreset preset);
-  std::mt19937& rng_;
+  std::mt19937* rng_;
   Character character_;
   InventoryInstance inventory_;
   std::array<std::map<EquipSlot, EquipInstance>, kNumStatPresets> worn_;
@@ -671,7 +681,7 @@ class CharacterInstance {
   std::array<int, kNumStatPresets> sacred_power_ = {};
   // Fractional meso (< 1) accumulated by per-second consumables; not saved.
   double consumable_debt_ = 0.0;
-  std::map<std::string, EquipSet> equip_sets_;
+  std::shared_ptr<const std::map<std::string, EquipSet>> equip_sets_;
   std::array<std::vector<SkillEffect>, kNumStatPresets> set_bonuses_;
 };
 

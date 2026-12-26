@@ -302,7 +302,7 @@ bool CharacterInstance::EnhanceHexaStatNode(int index) {
   if (price <= 0 || !SpendSolErda(0, price)) {
     return false;
   }
-  return RollHexaStatLevel(node, rng_);
+  return RollHexaStatLevel(node, *rng_);
 }
 
 bool CharacterInstance::ResetHexaStatNode(int index) {
@@ -519,7 +519,7 @@ const EquipPrototype* CharacterInstance::OpenRingBox(
     return nullptr;
   }
   const EquipPrototype* ring =
-      RingAt(skill, RollRingLevel(box.ring_box(), rng_), equips);
+      RingAt(skill, RollRingLevel(box.ring_box(), *rng_), equips);
   if (ring == nullptr || !OpenBox(box, *ring)) {
     return nullptr;
   }

@@ -4324,5 +4324,96 @@ TEST_F(FamiliarTest, FamiliarsRideTheCharactersSave) {
   EXPECT_EQ(loaded.summoned_familiars(StatPreset::kSecond)[1], "Yeti");
 }
 
+TEST_F(CharacterTest, SnapshotAndRestoreRebindResolvedAndPreserveRng) {
+  std::mt19937 rng_a(42);
+  Character proto;
+  proto.set_level(200);
+  proto.set_job(JOB_HERO);
+  proto.set_job_stage(4);
+  CharacterInstance c(rng_a, std::move(proto));
+
+  EquipSet set;
+  set.add_members()->mutable_items()->add_name("Alpha Sword");
+  EquipSetTier* tier = set.add_tiers();
+  tier->set_pieces(1);
+  tier->mutable_effect()->set_attack(15);
+  auto sets = std::make_shared<const std::map<std::string, EquipSet>>(
+      std::map<std::string, EquipSet>{{"test_set", set}});
+  c.UseEquipSets(sets);
+
+  EquipPrototype sword;
+  sword.set_name("Alpha Sword");
+  sword.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  sword.mutable_base_stats()->set_attack(100);
+  EquipPrototype ring;
+  ring.set_name("Boss Ring");
+  ring.set_equip_slot(EQUIP_SLOT_RING);
+  ring.mutable_base_stats()->set_str(25);
+  c.PickUp(std::make_unique<EquipInstance>(sword));
+  ASSERT_TRUE(c.Equip(0, StatPreset::kFirst));
+  c.PickUp(std::make_unique<EquipInstance>(ring));
+  ASSERT_TRUE(c.Equip(0, StatPreset::kSecond));
+  c.AddMeso(500);
+  c.AddHonor(1'000'000);
+
+  const CharacterInstance snap = c.Snapshot();
+  // Snapshot keeps cached stats/set bonuses and rebinds resolved_ to its own
+  // worn_ nodes (both direct and inherited presets).
+  EXPECT_EQ(snap.equip_stats(StatPreset::kFirst).attack(), 100);
+  EXPECT_EQ(snap.equip_stats(StatPreset::kSecond).str(), 25);
+  EXPECT_EQ(snap.set_bonuses(StatPreset::kSecond).size(), 1u);
+  EXPECT_NE(snap.WornAt(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON),
+            c.WornAt(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON));
+  EXPECT_NE(snap.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON),
+            c.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON));
+  EXPECT_EQ(snap.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON),
+            snap.WornAt(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON));
+
+  // Mutate the original heavily, then restore from snap.
+  ASSERT_TRUE(c.Unequip(EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kFirst));
+  c.SpendMeso(500);
+  ASSERT_EQ(c.equip_stats(StatPreset::kFirst).attack(), 0);
+  c.Restore(snap);
+  EXPECT_EQ(c.equip_stats(StatPreset::kFirst).attack(), 100);
+  EXPECT_EQ(c.equip_stats(StatPreset::kSecond).str(), 25);
+  EXPECT_EQ(c.meso(), 500);
+  EXPECT_EQ(c.set_bonuses(StatPreset::kFirst).size(), 1u);
+  EXPECT_NE(c.WornAt(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON),
+            snap.WornAt(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON));
+  // Self-restore is a no-op.
+  c.Restore(c);
+  EXPECT_EQ(c.equip_stats(StatPreset::kFirst).attack(), 100);
+
+  // Restoring into another character preserves the destination's RNG.
+  std::mt19937 rng_b(99);
+  std::mt19937 ref_b(99);
+  CharacterInstance other(rng_b, Character{});
+  const uint32_t a_before = rng_a();
+  (void)a_before;
+  const std::mt19937 a_state = rng_a;
+  other.Restore(snap);
+  EXPECT_NE(other.WornAt(StatPreset::kSecond, EQUIP_SLOT_RING),
+            snap.WornAt(StatPreset::kSecond, EQUIP_SLOT_RING));
+  ASSERT_TRUE(other.ResetAbility(StatPreset::kFirst));
+  EXPECT_EQ(rng_a, a_state) << "destination must keep its own RNG";
+  AbilityPreset ref_preset = PresetOf(snap.proto().inner_ability(),
+                                      StatPreset::kFirst);
+  RerollAbility(ref_preset, ref_b);
+  EXPECT_EQ(rng_b, ref_b);
+
+  // Without() strips both own and inherited slots in one pass, moving both to
+  // the bag and updating stats.
+  CharacterInstance stripped =
+      c.Without({EQUIP_SLOT_PRIMARY_WEAPON, EQUIP_SLOT_RING},
+                StatPreset::kSecond);
+  EXPECT_EQ(stripped.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON),
+            nullptr);
+  EXPECT_EQ(stripped.WornAt(StatPreset::kSecond, EQUIP_SLOT_RING), nullptr);
+  EXPECT_EQ(stripped.equip_stats(StatPreset::kSecond).attack(), 0);
+  EXPECT_EQ(stripped.equip_stats(StatPreset::kSecond).str(), 0);
+  EXPECT_EQ(stripped.set_bonuses(StatPreset::kSecond).size(), 0u);
+  EXPECT_EQ(stripped.inventory().size(), 2);
+}
+
 }  // namespace
 }  // namespace ms

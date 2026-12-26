@@ -483,7 +483,7 @@ LevelGains GainsForLevels(int from_level, int to_level) {
 }
 
 CharacterInstance::CharacterInstance(std::mt19937& rng, Character character)
-    : rng_(rng), character_(std::move(character)) {
+    : rng_(&rng), character_(std::move(character)) {
   EnsureUsername();
   EnsureInnerAbility();
 }
@@ -769,7 +769,7 @@ int CharacterInstance::ReconcileSkills(
         continue;
       }
       std::uniform_int_distribution<std::size_t> pick(0, takers.size() - 1);
-      (*character_.mutable_skill_levels())[takers[pick(rng_)]->name()] += 1;
+      (*character_.mutable_skill_levels())[takers[pick(*rng_)]->name()] += 1;
     }
   }
   return moved;
@@ -1028,7 +1028,7 @@ bool CharacterInstance::ResetAbility(StatPreset preset) {
     return false;
   }
   character_.set_honor(character_.honor() - cost);
-  RerollAbility(PresetOf(*character_.mutable_inner_ability(), preset), rng_);
+  RerollAbility(PresetOf(*character_.mutable_inner_ability(), preset), *rng_);
   return true;
 }
 
@@ -1412,14 +1412,14 @@ int64_t CharacterInstance::AddFamiliarExp(int64_t kills) {
 }
 
 bool CharacterInstance::LevelUpFamiliar(const std::string& name) {
-  return ms::LevelUpFamiliar(*character_.mutable_familiars(), name, rng_);
+  return ms::LevelUpFamiliar(*character_.mutable_familiars(), name, *rng_);
 }
 
 bool CharacterInstance::CubeFamiliar(const std::string& name) {
   if (FamiliarLevel(familiars(), name) < 1 || !SpendMeso(kFamiliarCubeMeso)) {
     return false;
   }
-  return ms::CubeFamiliar(*character_.mutable_familiars(), name, rng_);
+  return ms::CubeFamiliar(*character_.mutable_familiars(), name, *rng_);
 }
 
 FamiliarTotals CharacterInstance::familiar_totals(Activity activity) const {
