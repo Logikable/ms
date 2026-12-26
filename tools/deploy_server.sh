@@ -14,7 +14,7 @@
 # own log, so the check runs here every time.
 set -euo pipefail
 
-HOST=${MS_SERVER_HOST:-38.81.229.97}
+HOST=${MS_SERVER_HOST:-play.logikable.com}
 SSH_PORT=${MS_SERVER_SSH_PORT:-21967}
 LOGIN=${MS_SERVER_USER:-logikable}
 REMOTE=$LOGIN@$HOST
