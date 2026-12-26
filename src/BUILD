@@ -97,6 +97,62 @@ cc_test(
 )
 
 cc_library(
+    name = "catalogs",
+    srcs = ["catalogs.cc"],
+    hdrs = ["catalogs.h"],
+    deps = [
+        ":skill_catalog",
+        "//src/item",
+        "//src/item/upgrade:soul",
+        "//src/protos:bis_proto_cc",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:equip_set_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:map_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "//src/protos:scroll_proto_cc",
+        "//src/protos:skill_proto_cc",
+    ],
+)
+
+cc_test(
+    name = "catalogs_test",
+    size = "small",
+    srcs = ["catalogs_test.cc"],
+    deps = [
+        ":catalogs",
+        "//src/character:skill_placement",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:character_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "embedded_catalogs",
+    srcs = ["embedded_catalogs.cc"],
+    hdrs = ["embedded_catalogs.h"],
+    deps = [
+        ":catalogs",
+        ":embedded_data",
+        ":proto_loader",
+        "//src/protos:bis_proto_cc",
+        "//src/protos:boss_proto_cc",
+        "//src/protos:equip_proto_cc",
+        "//src/protos:equip_set_proto_cc",
+        "//src/protos:item_proto_cc",
+        "//src/protos:map_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "//src/protos:scroll_proto_cc",
+        "//src/protos:skill_proto_cc",
+    ],
+)
+
+cc_library(
     name = "spawn",
     hdrs = ["spawn.h"],
     deps = ["//src/protos:mob_proto_cc"],

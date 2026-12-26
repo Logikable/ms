@@ -508,6 +508,10 @@ class CharacterInstance {
   void RestoreFrom(const Character& saved,
                    const std::map<std::string, EquipPrototype>& equips,
                    const std::map<std::string, ItemPrototype>& items);
+  void RestoreFromIndexed(
+      const Character& saved,
+      const std::map<std::string, const EquipPrototype*>& equips_by_name,
+      const std::map<std::string, const ItemPrototype*>& items_by_name);
 
   // Load-time reconciliation; each returns total points adjusted.
   int ReconcileAp();

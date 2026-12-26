@@ -1602,6 +1602,14 @@ void CharacterInstance::SetUsername(const std::string& name) {
 void CharacterInstance::RestoreFrom(
     const Character& saved, const std::map<std::string, EquipPrototype>& equips,
     const std::map<std::string, ItemPrototype>& items) {
+  RestoreFromIndexed(saved, IndexByDisplayName(equips),
+                     IndexByDisplayName(items));
+}
+
+void CharacterInstance::RestoreFromIndexed(
+    const Character& saved,
+    const std::map<std::string, const EquipPrototype*>& equips_by_name,
+    const std::map<std::string, const ItemPrototype*>& items_by_name) {
   character_ = saved;
   // Handles a save from before characters had names or Inner Ability existed.
   // Assigning over character_ loses what the constructor set up, so both
@@ -1614,11 +1622,6 @@ void CharacterInstance::RestoreFrom(
   character_.clear_legacy_equipped();
   character_.clear_stacks();
   character_.clear_currencies();
-
-  std::map<std::string, const EquipPrototype*> equips_by_name =
-      IndexByDisplayName(equips);
-  std::map<std::string, const ItemPrototype*> items_by_name =
-      IndexByDisplayName(items);
 
   inventory_ = InventoryInstance();
   for (const ms::Equip& state : saved.inventory().equip_tab()) {
