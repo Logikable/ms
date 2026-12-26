@@ -44,7 +44,7 @@ inline constexpr int kScoutEveryLevels = 5;
 
 // How much stronger the character must get before the worth tables are
 // re-measured, since the ranking changes with the kit.
-inline constexpr double kRemeasureGrowth = 1.05;
+inline constexpr double kRemeasureGrowth = 2.0;
 
 // The same for the money map. Double rather than half again: past 230 cubes
 // lift a character that far every few days, and a redo probes every map.
