@@ -1426,6 +1426,22 @@ TEST(BossRunTest, AbortingEndsItWithNoClosingBeat) {
   EXPECT_DOUBLE_EQ(run.seconds_left(), left);
 }
 
+// Leaving during the end pause once dropped the clear after it had paid, so a
+// daily boss could be farmed without limit.
+TEST(BossRunTest, AbortingAPaidWinStillCountsAsAClear) {
+  std::unique_ptr<GameState> state = MakeState();
+  Boss boss = RewardingBoss(/*mark_chance=*/0.0);
+  BossRun run("zakum", boss, 0);
+  for (int i = 0; i < 100000 && !run.won(); ++i) {
+    run.Advance(*state, 0.05);
+  }
+  ASSERT_TRUE(run.won());
+  ASSERT_FALSE(run.done());
+  run.Abort();
+  EXPECT_TRUE(run.won());
+  EXPECT_TRUE(run.done());
+}
+
 // A clear pays the reward table, and the run remembers what it paid so the
 // clear card can list it.
 TEST(BossRunTest, AClearPaysTheMesoAndTheCertainDrop) {

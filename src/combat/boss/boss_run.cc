@@ -290,9 +290,11 @@ bool BossRun::done() const {
 }
 
 void BossRun::Abort() {
-  if (!done()) {
-    Finish(BossRunState::kAborted);
+  if (state_ == BossRunState::kWon || state_ == BossRunState::kTimedOut) {
+    hold_left_ = 0.0;
+    return;
   }
+  Finish(BossRunState::kAborted);
 }
 
 void BossRun::Finish(BossRunState outcome) {

@@ -123,7 +123,8 @@ class BossRun {
   // only. Does nothing once the run has ended, won or lost.
   void ClaimClear(GameState& state, double seconds);
   // Gives up the run. The screen returns immediately instead of pausing, since
-  // the player chose to leave.
+  // the player chose to leave. A run already won or timed out keeps its result
+  // and only skips the end pause: a win has paid, so it must count as a clear.
   void Abort();
   // Moves the player one spot in the pressed direction. Does nothing once the
   // fight is over, or if the phase has nowhere else to stand.
