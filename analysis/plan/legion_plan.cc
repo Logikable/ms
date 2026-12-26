@@ -1,7 +1,6 @@
 #include "analysis/plan/legion_plan.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -9,7 +8,6 @@
 #include "analysis/parallel.h"
 #include "src/character/account/legion.h"
 #include "src/character/character.h"
-#include "src/character/character_stats.h"
 #include "src/game_state.h"
 #include "src/protos/legion.pb.h"
 
@@ -46,29 +44,13 @@ void MeasureLegionPresets(const GameState& world, const LegionPresetTask* tasks,
     ResetLegionPreset(empty, tasks[p].preset);
     CharacterInstance empty_char = character.Snapshot();
     empty_char.set_legion(empty);
-    const Activity activity = tasks[p].preset == StatPreset::kSecond
-                                  ? Activity::kBossing
-                                  : Activity::kFarming;
-    const DerivedStats d = DerivedStatsFor(
-        empty_char, world.catalogs.skill_catalog(), {}, {}, activity);
-    tasks[p].out->crit_cap = std::max(
-        0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 - 1e-9)));
     trials.push_back(std::move(empty_char));
     probes.push_back({p, -1, 0});
     for (int i = LegionStat_MIN + 1; i <= LegionStat_MAX; ++i) {
       const LegionStat stat = static_cast<LegionStat>(i);
       Legion trial_legion = empty;
-      int want = summary.points;
-      if (stat == LEGION_STAT_CRIT_RATE) {
-        want = std::min(want, tasks[p].out->crit_cap);
-      } else {
-        want = std::min(want, 5);
-      }
-      const int points =
-          want > 0
-              ? SpendLegionPoints(trial_legion, tasks[p].preset, stat, want,
-                                  summary)
-              : 0;
+      const int points = SpendLegionPoints(trial_legion, tasks[p].preset, stat,
+                                           summary.points, summary);
       if (points <= 0) {
         continue;
       }
@@ -132,19 +114,7 @@ int SpendLegionByWorth(CharacterInstance& character, StatPreset preset,
   ResetLegionPreset(legion, preset);
   int spent = 0;
   for (LegionStat stat : order) {
-    int want = summary.points;
-    if (stat == LEGION_STAT_CRIT_RATE) {
-      want = std::min(want, worth.crit_cap);
-    }
-    if (want > 0) {
-      spent += SpendLegionPoints(legion, preset, stat, want, summary);
-    }
-  }
-  if (spent < summary.points) {
-    // Dump any leftover points after crit-cap savings into remaining stats.
-    for (LegionStat stat : order) {
-      spent += SpendLegionPoints(legion, preset, stat, summary.points, summary);
-    }
+    spent += SpendLegionPoints(legion, preset, stat, summary.points, summary);
   }
   character.set_legion(legion);
   return spent;

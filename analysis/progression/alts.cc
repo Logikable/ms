@@ -256,38 +256,6 @@ std::optional<RosterChange> RaiseMulesTo140(const Session& run) {
   return change;
 }
 
-// Raises the quickest Lv140 mule to Lv200, between Rank 12 and 16 for a main at
-// Lv285+.
-std::optional<RosterChange> RaiseAMuleTo200(const Session& run) {
-  const int rank = run.state.character.legion_summary().rank;
-  if (rank < 12 || rank >= 16 || run.state.character.proto().level() < 285) {
-    return std::nullopt;
-  }
-  const AltLadders& ladders = *run.ladders;
-  RosterChange change = Standing(run);
-  LegionMember* quickest = nullptr;
-  for (LegionMember& mule : change.mules) {
-    if (mule.level < 140 || mule.level >= 200 || ladders.count(mule.job) == 0) {
-      continue;
-    }
-    const AltLadder& ladder = ladders.at(mule.job);
-    const double seconds = ladder.seconds_200 - ladder.seconds_140;
-    if (seconds <= 0.0 || (quickest != nullptr && seconds >= change.seconds)) {
-      continue;
-    }
-    quickest = &mule;
-    change.seconds = seconds;
-    change.meso = std::max<int64_t>(0, ladder.meso_200 - ladder.meso_140);
-  }
-  if (quickest == nullptr) {
-    return std::nullopt;
-  }
-  quickest->level = 200;
-  change.line = quickest->job;
-  change.level = 200;
-  return change;
-}
-
 // Every change on offer today: the next rung of each link line, then the mules.
 std::vector<RosterChange> RosterChanges(const Session& run) {
   std::vector<RosterChange> changes;
@@ -311,7 +279,7 @@ std::vector<RosterChange> RosterChanges(const Session& run) {
     return changes;
   }
   for (std::optional<RosterChange> change :
-       {AddMules(run), RaiseMulesTo140(run), RaiseAMuleTo200(run)}) {
+       {AddMules(run), RaiseMulesTo140(run)}) {
     if (change.has_value()) {
       changes.push_back(*std::move(change));
     }

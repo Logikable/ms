@@ -21,9 +21,6 @@ namespace ms {
 // What one point in each stat is worth to the rate, by LegionStat.
 struct LegionWorth {
   double per_point[LegionStat_ARRAYSIZE] = {};
-  // Maximum Crit Rate points that still increase effective Crit Rate (below
-  // 100%). Avoids overcapping Crit Rate.
-  int crit_cap = 40;
 };
 
 // Thread-safe rate reading an isolated CharacterInstance snapshot.

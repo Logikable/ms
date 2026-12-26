@@ -163,5 +163,40 @@ TEST_F(FlamePlanTest, NothingIsOfferedWhereAFlameCannotGo) {
                    .worth());
 }
 
+TEST_F(FlamePlanTest, WeightsTrackCurrentStats) {
+  const FlameWeights base = FlameWeightsFor(*state_, basis_);
+  EXPECT_NEAR(base.secondary, 0.25, 0.01);
+  EXPECT_GT(base.attack, 0.0);
+  EXPECT_GT(base.all_stat, 0.0);
+
+  // Adding flat STR makes ATT and 1% All Stats worth more per main stat.
+  EquipPrototype heavy_str = Piece("Heavy Hat", EQUIP_SLOT_HAT);
+  heavy_str.mutable_base_stats()->set_str(2000);
+  state_->character.PickUp(std::make_unique<EquipInstance>(heavy_str));
+  ASSERT_TRUE(
+      state_->character.Equip(state_->character.inventory().size() - 1));
+  const FlameWeights more_str =
+      FlameWeightsFor(*state_, CubeBasisFor(*state_, yard_));
+  EXPECT_GT(more_str.attack, base.attack * 2.0);
+  EXPECT_GT(more_str.all_stat, base.all_stat * 2.0);
+
+  // Adding %STR lowers secondary's weight and 1% All Stats' weight per main.
+  EquipPrototype pct_hat = heavy_str;
+  Equip pct_state;
+  pct_state.mutable_main_potential()->set_rank(POTENTIAL_RANK_LEGENDARY);
+  for (int i = 0; i < 3; ++i) {
+    PotentialLine* line = pct_state.mutable_main_potential()->add_lines();
+    line->set_type(POTENTIAL_LINE_TYPE_STR_PCT);
+    line->set_rank(POTENTIAL_RANK_LEGENDARY);
+  }
+  state_->character.PickUp(std::make_unique<EquipInstance>(pct_hat, pct_state));
+  ASSERT_TRUE(
+      state_->character.Equip(state_->character.inventory().size() - 1));
+  const FlameWeights more_pct =
+      FlameWeightsFor(*state_, CubeBasisFor(*state_, yard_));
+  EXPECT_LT(more_pct.secondary, more_str.secondary);
+  EXPECT_LT(more_pct.all_stat, more_str.all_stat);
+}
+
 }  // namespace
 }  // namespace ms

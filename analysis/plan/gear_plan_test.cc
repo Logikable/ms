@@ -905,81 +905,6 @@ TEST_F(GearPlanTest, RecoverWaitingKeepsSplitBossTraceWhenFarmWearsSameItem) {
             POTENTIAL_RANK_LEGENDARY);
 }
 
-TEST_F(GearPlanTest, CountsBoxAndPickBoxSparesAndRecoversBoom) {
-  EquipPrototype helm = Sword();
-  helm.set_name("Eternal Archer Hat");
-  helm.set_equip_slot(EQUIP_SLOT_HAT);
-  helm.set_required_level(250);
-  helm.clear_shop_price();
-  helm.add_unsupported_upgrades(UPGRADE_SCROLL);
-  helm.add_unsupported_upgrades(UPGRADE_CUBE);
-  TokenPrice* price = helm.add_token_prices();
-  price->set_token_item("kalos_token");
-  price->set_count(10);
-  Grow(250);
-  state_->MutateEquips([&](auto& equips) { equips["eternal_hat"] = helm; });
-
-  ItemPrototype pick_box;
-  pick_box.set_name("Divine Eternal Armor Box");
-  pick_box.mutable_pick_box()->add_equips("Eternal Archer Hat");
-  pick_box.mutable_pick_box()->add_equips("Eternal Archer Hood");
-  state_->MutateItems([&](auto& items) { items["divine_eternal_armor_box"] = pick_box; });
-
-  ItemPrototype token_box;
-  token_box.set_name("Armor Box");
-  token_box.mutable_box()->add_token_items("kalos_token");
-  token_box.mutable_box()->add_slots(EQUIP_SLOT_HAT);
-  state_->MutateItems([&](auto& items) { items["armor_box"] = token_box; });
-
-  CharacterInstance& character = state_->character;
-  Equip twenty;
-  twenty.set_stars(20);
-  character.PickUp(std::make_unique<EquipInstance>(helm, twenty));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-  for (int i = character.inventory().size() - 1; i >= 0; --i) {
-    if (character.inventory().equip_instance(i) != nullptr) {
-      character.SellEquip(i);
-    }
-  }
-  character.AddMeso(1'000'000'000'000LL);
-  GearShopper shopper{GearPlan()};
-  auto max_star_to = [&]() {
-    int best = 0;
-    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-      if (offer.star && offer.slot == EQUIP_SLOT_HAT) {
-        best = std::max(best, offer.star_to);
-      }
-    }
-    return best;
-  };
-  // With 0 spares, uncovered booms above 15* are refused.
-  EXPECT_EQ(max_star_to(), 0);
-
-  // Adding a pick_box (Divine Eternal Armor Box) unlocks starring up to 22*.
-  character.AddItem(pick_box, 1);
-  const int with_pick_box = max_star_to();
-  EXPECT_GT(with_pick_box, 20);
-  EXPECT_LE(with_pick_box, 22);
-
-  // Removing pick_box and adding a regular token box also unlocks starring.
-  ASSERT_TRUE(character.SpendItem(pick_box.name(), 1));
-  character.AddItem(token_box, 1);
-  EXPECT_GT(max_star_to(), 20);
-
-  // Boom recovery opens a pick_box on demand when no spare sits in bag/bank.
-  ASSERT_TRUE(character.SpendItem(token_box.name(), 1));
-  character.AddItem(pick_box, 10);
-  GearShopper::Candidate push;
-  push.slot = EQUIP_SLOT_HAT;
-  push.gear = kBossGear;
-  push.star = true;
-  push.star_to = 22;
-  GearSpend spend;
-  EXPECT_TRUE(shopper.Buy(*state_, push, spend));
-  ASSERT_NE(character.WornAt(kBossGear, EQUIP_SLOT_HAT), nullptr);
-  EXPECT_EQ(character.WornAt(kBossGear, EQUIP_SLOT_HAT)->stars(), 22);
-}
-
 TEST_F(GearPlanTest, OffersSacredSymbolsForBossAndGrandIncome) {
   Grow(260);
   CharacterInstance& character = state_->character;
@@ -1030,77 +955,17 @@ TEST_F(GearPlanTest, OffersSacredSymbolsForBossAndGrandIncome) {
   GearShopper shopper{GearPlan()};
   shopper.yardstick().Aim({"seren", 0});
   shopper.SetIncome(income);
-  bool has_force_run = false;
   double grand_gain = 0.0;
   double cernium_gain = 0.0;
   for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-    if (!offer.symbol_run.empty()) {
-      has_force_run = true;
-    } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
+    if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
       grand_gain = offer.gain;
     } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_CERNIUM) {
       cernium_gain = offer.gain;
     }
   }
-  EXPECT_TRUE(has_force_run);
   EXPECT_GT(grand_gain, 0.0);
   EXPECT_GT(cernium_gain, 0.0);
-}
-
-TEST_F(GearPlanTest, The23rdStarAvoidsDeadlockOnUnstarrable21Star) {
-  Grow(260);
-  CharacterInstance& character = state_->character;
-  EquipPrototype hat = Sword();
-  hat.set_name("Test Eternal Hat");
-  hat.set_equip_slot(EQUIP_SLOT_HAT);
-  hat.set_required_level(250);
-  hat.clear_shop_price();
-  hat.add_unsupported_upgrades(UPGRADE_SCROLL);
-  hat.add_unsupported_upgrades(UPGRADE_CUBE);
-
-  EquipPrototype belt = Sword();
-  belt.set_name("Test Pitched Belt");
-  belt.set_equip_slot(EQUIP_SLOT_BELT);
-  belt.set_required_level(200);
-  belt.clear_shop_price();
-  belt.add_unsupported_upgrades(UPGRADE_SCROLL);
-  belt.add_unsupported_upgrades(UPGRADE_CUBE);
-
-  Equip hat_state;
-  hat_state.set_stars(21);
-  character.PickUp(std::make_unique<EquipInstance>(hat, hat_state));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-
-  Equip belt_state;
-  belt_state.set_stars(22);
-  character.PickUp(std::make_unique<EquipInstance>(belt, belt_state));
-  ASSERT_TRUE(character.Equip(character.inventory().size() - 1));
-
-  // Give belt 10 spares so 22->23* is covered, and hat only 1 spare
-  // (below StarForceRunTo(250, 21, 22).booms, so 21->22* cannot start yet).
-  for (int i = 0; i < 10; ++i) {
-    character.PickUp(std::make_unique<EquipInstance>(belt, Equip()));
-  }
-  character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
-  character.AddMeso(1'000'000'000'000LL);
-
-  auto has_23_belt = [&]() {
-    GearShopper shopper{GearPlan()};
-    for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-      if (offer.star && offer.slot == EQUIP_SLOT_BELT && offer.star_to >= 23) {
-        return true;
-      }
-    }
-    return false;
-  };
-  EXPECT_TRUE(has_23_belt());
-
-  // Once the 21* hat has enough spares to attempt 21->22*, 23* on the belt
-  // waits until the hat finishes 22*.
-  for (int i = 0; i < 4; ++i) {
-    character.PickUp(std::make_unique<EquipInstance>(hat, Equip()));
-  }
-  EXPECT_FALSE(has_23_belt());
 }
 
 TEST_F(GearPlanTest, FarmStarsStopAt10AndTheShelfRateStaysNonZero) {

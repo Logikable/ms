@@ -132,36 +132,5 @@ TEST(FightLiberationTest, ALossEndsTheRunAndCountsWhatWasLeft) {
   EXPECT_LT(outcome.left, 3.0 / kLiberationMissionCount);
 }
 
-TEST(AimedFightTest, TargetsNextUnclearedProgressionBoss) {
-  std::unique_ptr<GameState> state = WallState();
-  state->MutateMobs([](auto& mobs) {
-    mobs["mid"] = MakeMob("Mid", 100'000'000LL);
-    mobs["hard"] = MakeMob("Hard", 10'000'000'000'000LL);
-  });
-  Boss easy_hard;
-  easy_hard.set_name("BossA");
-  BossDifficulty* d_easy = easy_hard.add_difficulties();
-  d_easy->set_name("Easy");
-  d_easy->set_unlock_level(1);
-  AddPhase(d_easy, "opener");
-  BossDifficulty* d_mid = easy_hard.add_difficulties();
-  d_mid->set_name("Normal");
-  d_mid->set_unlock_level(1);
-  AddPhase(d_mid, "mid");
-  BossDifficulty* d_hard = easy_hard.add_difficulties();
-  d_hard->set_name("Hard");
-  d_hard->set_unlock_level(1);
-  AddPhase(d_hard, "hard");
-  state->UpdateBosses({{"boss_a", easy_hard}});
-
-  std::pair<std::string, int> fight;
-  ASSERT_TRUE(AimedFight(*state, &fight));
-  EXPECT_EQ(fight.second, 0);  // Easy (lowest HP uncleared)
-  // Clearing Normal also counts Easy as cleared; next target is Hard.
-  state->character.RecordBossClear("boss_a", "Normal", 1000);
-  ASSERT_TRUE(AimedFight(*state, &fight));
-  EXPECT_EQ(fight.second, 2);  // Hard
-}
-
 }  // namespace
 }  // namespace ms

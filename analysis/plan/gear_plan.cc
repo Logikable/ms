@@ -23,7 +23,6 @@
 #include "src/character/consumables.h"
 #include "src/character/exp_table.h"
 #include "src/character/force/arcane_force.h"
-#include "src/character/force/sacred_power.h"
 #include "src/character/force/symbol.h"
 #include "src/character/progression.h"
 #include "src/combat/damage.h"
@@ -32,7 +31,6 @@
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
-#include "src/item/shop.h"
 #include "src/item/upgrade/soul.h"
 #include "src/item/upgrade/spell_trace_cost.h"
 #include "src/item/upgrade/star_force_cost.h"
@@ -122,21 +120,8 @@ int SparesInBag(const CharacterInstance& character, const std::string& name) {
   return CountEquipsIn(character.inventory(), name);
 }
 
-bool OpenBoxSpare(GameState& state, const EquipPrototype& proto) {
-  if (state.character.inventory().full()) {
-    return false;
-  }
-  for (const StackableItem& stack : state.character.stackables()) {
-    if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
-      const ItemPrototype box = stack.prototype();
-      return state.character.OpenBox(box, proto);
-    }
-  }
-  return false;
-}
-
 // How many booms on this piece could be recovered from: spares in the bag and
-// bank, boxes, and copies the tokens held would buy. Unlimited for shop pieces.
+// bank, and copies the tokens held would buy. Unlimited for shop pieces.
 double CopiesFor(const GameState& state, const EquipPrototype& proto) {
   if (proto.shop_price() > 0) {
     return std::numeric_limits<double>::infinity();
@@ -199,33 +184,6 @@ void DispatchPricing(int count, int samples, const Fn& price) {
   } else {
     ParallelFor(count, price);
   }
-}
-
-bool HasStarablePieceUnder22(const GameState& state) {
-  for (const std::pair<const EquipSlot, const EquipInstance*>& worn :
-       state.character.equipped(kBossGear)) {
-    const EquipInstance* piece = worn.second;
-    if (!piece->CanStarForce() ||
-        piece->equip_state().remaining_upgrade_slots() > 0) {
-      continue;
-    }
-    const int cap =
-        EquipTabItem::MaxStarsForLevel(piece->prototype().required_level());
-    if (cap < 22 || piece->stars() >= 22) {
-      continue;
-    }
-    if (piece->stars() < 15) {
-      return true;
-    }
-    const double piece_copies = CopiesFor(state, piece->prototype());
-    if (piece_copies >= 1.0 &&
-        StarForceRunTo(piece->prototype().required_level(), piece->stars(),
-                       piece->stars() + 1)
-                .booms <= piece_copies) {
-      return true;
-    }
-  }
-  return false;
 }
 
 int MinWornStars(const CharacterInstance& character, const std::string& name,
@@ -482,12 +440,6 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
   if (item == nullptr) {
     return std::nullopt;
   }
-  if (ceiling > 22 && HasStarablePieceUnder22(state)) {
-    ceiling = 22;
-    if (stars >= ceiling) {
-      return std::nullopt;
-    }
-  }
   const double copies = CopiesFor(state, item->prototype());
   double spare = static_cast<double>(SpareCost(item->prototype()));
   if (item->prototype().shop_price() <= 0 && power_per_meso() > 0.0 &&
@@ -510,10 +462,6 @@ std::optional<GearShopper::Candidate> GearShopper::StarOffer(GameState& state,
       BestStarRun(level, stars, ceiling, spare, copies, gain_fn);
   if (run.to == 0 || run.cost <= 0.0 ||
       run.cost >= static_cast<double>(std::numeric_limits<int64_t>::max())) {
-    return std::nullopt;
-  }
-  if (run.to > 22 && item->prototype().shop_price() <= 0 &&
-      copies < StarForceBoomsCovering(stars, run.to, 0.75)) {
     return std::nullopt;
   }
   // The whole run, bought through once started as a player sits at the Star
@@ -560,16 +508,6 @@ std::optional<GearShopper::Candidate> GearShopper::SymbolOffer(
   offer.gain = PowerWith(state, basis.yard, basis.derived,
                          AddEquipStats(basis.worn, added)) -
                basis.power;
-  if (IsSacredSymbol(item->prototype()) &&
-      !item->prototype().sacred_symbol().boss().empty() &&
-      level + 1 == kMaxSacredSymbolLevel) {
-    Fight fight;
-    const bool aimed_boss =
-        yard_.Aimed(state, &fight) &&
-        fight.first == item->prototype().sacred_symbol().boss();
-    offer.gain += basis.power * (aimed_boss ? kSacredMaxBossDamagePct
-                                            : 0.25 * kSacredMaxBossDamagePct);
-  }
   offer.stats = added;
   return offer;
 }
@@ -633,13 +571,13 @@ struct HeldSymbol {
   ms::Equip worn;
 };
 
-std::vector<HeldSymbol> CollectForceSymbols(const CharacterInstance& character,
-                                            bool sacred) {
+std::vector<HeldSymbol> CollectArcaneSymbols(
+    const CharacterInstance& character) {
   std::vector<HeldSymbol> held;
   for (const std::pair<const EquipSlot, const EquipInstance*>& entry :
        character.equipped(kBossGear)) {
     const EquipPrototype& proto = entry.second->prototype();
-    if (sacred ? IsSacredSymbol(proto) : IsArcaneSymbol(proto)) {
+    if (IsArcaneSymbol(proto)) {
       held.push_back({entry.first, proto, entry.second->equip_state()});
     }
   }
@@ -647,14 +585,11 @@ std::vector<HeldSymbol> CollectForceSymbols(const CharacterInstance& character,
 }
 
 HeldSymbol* CheapestSymbolUpgrade(std::vector<HeldSymbol>& held,
-                                  const std::string& only_boss,
                                   int64_t* price_out) {
   HeldSymbol* cheapest = nullptr;
   int64_t price = 0;
   for (HeldSymbol& symbol : held) {
-    if (!SymbolCanLevelUp(symbol.proto, symbol.worn) ||
-        (!only_boss.empty() &&
-         symbol.proto.sacred_symbol().boss() != only_boss)) {
+    if (!SymbolCanLevelUp(symbol.proto, symbol.worn)) {
       continue;
     }
     const int64_t cost =
@@ -671,24 +606,15 @@ HeldSymbol* CheapestSymbolUpgrade(std::vector<HeldSymbol>& held,
 }  // namespace
 
 std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
-    const GameState& state, const Basis& basis, const MapForce& force,
-    const std::string& boss_key) {
-  const bool sacred = force.abbreviation == "SAC";
-  std::vector<HeldSymbol> held = CollectForceSymbols(state.character, sacred);
-  auto factor_for = [sacred, required = force.required](int owned_force) {
-    return sacred ? SacredFactorsFor(owned_force, required).damage_dealt
-                  : ArcaneFactorsFor(owned_force, required).damage_dealt;
+    const GameState& state, const Basis& basis, const MapForce& force) {
+  std::vector<HeldSymbol> held = CollectArcaneSymbols(state.character);
+  auto factor_for = [required = force.required](int owned_force) {
+    return ArcaneFactorsFor(owned_force, required).damage_dealt;
   };
   // The yardstick is read at a factor of 1, so every other offer's gain is
   // damage over the current factor; the run's is put in the same units.
   const double now = force.factors.damage_dealt;
-  const double top =
-      factor_for(sacred ? force.required + 50 : force.required * 2);
-  const bool track_boss = sacred && !boss_key.empty();
-  const double base_boss_bonus =
-      track_boss ? SymbolBossDamagePct(state.character, boss_key, kBossGear)
-                 : 0.0;
-  double boss_bonus = base_boss_bonus;
+  const double top = factor_for(force.required * 2);
   const StatField primary = PrimaryStatField(state.character.proto().job());
   EquipStats worn = basis.worn;
   int owned = force.owned;
@@ -696,15 +622,9 @@ std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
   Candidate run;
   run.symbol = true;
   std::optional<Candidate> best;
-  const std::string kAnyBoss;
-  while (true) {
+  while (factor < top) {
     int64_t price = 0;
-    const bool need_boss_only = factor >= top;
-    if (need_boss_only && !track_boss) {
-      break;
-    }
-    HeldSymbol* cheapest = CheapestSymbolUpgrade(
-        held, need_boss_only ? boss_key : kAnyBoss, &price);
+    HeldSymbol* cheapest = CheapestSymbolUpgrade(held, &price);
     if (cheapest == nullptr) {
       break;
     }
@@ -716,11 +636,6 @@ std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
                            SymbolStatsFor(cheapest->proto, primary, level)));
     owned += SymbolForce(cheapest->proto, level + 1) -
              SymbolForce(cheapest->proto, level);
-    const double prev_boss_bonus = boss_bonus;
-    if (track_boss && cheapest->proto.sacred_symbol().boss() == boss_key &&
-        SymbolMaxed(cheapest->proto, cheapest->worn)) {
-      boss_bonus += kSacredMaxBossDamagePct;
-    }
     if (run.symbol_run.empty()) {
       run.slot = cheapest->slot;
       run.outlay = price;
@@ -728,16 +643,12 @@ std::optional<GearShopper::Candidate> GearShopper::BestForceRun(
     run.symbol_run.push_back(cheapest->slot);
     run.cost += price;
     const double reached = factor_for(owned);
-    if (reached <= factor && boss_bonus <= prev_boss_bonus) {
+    if (reached <= factor) {
       continue;
     }
-    factor = std::max(factor, reached);
+    factor = reached;
     const double power = PowerWith(state, basis.yard, basis.derived, worn);
-    const double scaled =
-        boss_key.empty() ? power * factor / now
-                         : power * ((factor / now) * ((1.0 + boss_bonus) /
-                                                      (1.0 + base_boss_bonus)));
-    run.gain = (scaled - basis.power) * basis.scale;
+    run.gain = (power * factor / now - basis.power) * basis.scale;
     if (!best.has_value() || run.gain / run.cost > best->gain / best->cost) {
       run.stats = SubtractEquipStats(worn, basis.worn);
       best = run;
@@ -757,8 +668,6 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
   if (boss == state.catalogs.bosses().end()) {
     return std::nullopt;
   }
-  // Symbols are bought for the phase asking the most, the one a short
-  // character is held back by longest.
   const BossDifficulty& difficulty = boss->second.difficulties(fight.second);
   int hardest = 0;
   for (int i = 1; i < difficulty.phases_size(); ++i) {
@@ -769,28 +678,10 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
   }
   const MapForce force = BossForceFor(difficulty, hardest, state.character,
                                       state.catalogs.skill_catalog());
-  if (force.required <= 0) {
+  if (force.required <= 0 || force.abbreviation == "SAC") {
     return std::nullopt;
   }
-  return BestForceRun(state, basis, force, fight.first);
-}
-
-std::optional<GearShopper::Candidate> GearShopper::FarmForceRunOffer(
-    GameState& state, const Basis& farm) {
-  if (farm.scale <= 0.0) {
-    return std::nullopt;
-  }
-  std::map<std::string, MapData>::const_iterator map_it =
-      state.catalogs.maps().find(state.current_map);
-  if (map_it == state.catalogs.maps().end()) {
-    return std::nullopt;
-  }
-  const MapForce force =
-      MapForceFor(map_it->second, state.character, state.catalogs.skill_catalog());
-  if (force.abbreviation != "SAC" || force.required <= 0) {
-    return std::nullopt;
-  }
-  return BestForceRun(state, farm, force);
+  return BestForceRun(state, basis, force);
 }
 
 std::optional<GearShopper::Candidate> GearShopper::ConsumableOffer(
@@ -951,9 +842,6 @@ std::vector<GearShopper::Candidate> GearShopper::Offers(GameState& state) {
       splits_ = SplitOffers(state, farm);
     }
     offers.insert(offers.end(), splits_->begin(), splits_->end());
-    if (std::optional<Candidate> farm_force = FarmForceRunOffer(state, farm)) {
-      offers.push_back(*farm_force);
-    }
   }
   const int level = state.character.proto().level();
   const bool want_cubes =
@@ -1599,9 +1487,6 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
     }
   }
   if (spare_index < 0 && WithdrawSpare(state, proto.name())) {
-    spare_index = state.character.inventory().size() - 1;
-  }
-  if (spare_index < 0 && OpenBoxSpare(state, proto)) {
     spare_index = state.character.inventory().size() - 1;
   }
   const bool held = spare_index >= 0;

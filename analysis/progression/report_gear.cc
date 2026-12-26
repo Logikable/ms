@@ -48,11 +48,11 @@ void PrintDefence(const Catalogs& catalogs, const std::vector<Job>& branches,
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     GameState state = NewState(catalogs, 1);
     state.character.RestoreFrom(climbs[i].final_character,
-                                       state.catalogs.equips_by_name(),
-                                       state.catalogs.items_by_name());
-    DerivedStats derived = DerivedStatsFor(
-        state.character, state.catalogs.skill_catalog(), {}, state.party,
-        Activity::kBossing);
+                                state.catalogs.equips_by_name(),
+                                state.catalogs.items_by_name());
+    DerivedStats derived =
+        DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
+                        state.party, Activity::kBossing);
     std::pair<std::string, int> fight;
     if (!AimedFight(state, &fight)) {
       continue;
@@ -363,6 +363,21 @@ void PrintPotentialLevels(const std::vector<Job>& branches,
                 reached, branches.size());
     if (reached == 0) {
       continue;
+    }
+    for (std::size_t i = 0; i < branches.size(); ++i) {
+      const CheckpointPotentials* held = PotentialsAt(climbs[i], level);
+      if (held == nullptr || (held->flame_secondary_weight() == 0.0 &&
+                              held->flame_attack_weight() == 0.0 &&
+                              held->flame_all_stat_weight() == 0.0)) {
+        continue;
+      }
+      const char* atk =
+          PrimaryStatField(branches[i]) == STAT_FIELD_INT ? "MATT" : "ATT";
+      std::printf(
+          "  flame weights (%s, per main stat): %.3f sec, %.2f %s, %.2f "
+          "all%%\n",
+          BranchName(branches[i]).c_str(), held->flame_secondary_weight(),
+          held->flame_attack_weight(), atk, held->flame_all_stat_weight());
     }
     std::printf("  %-15s %-18s %-12s %-9s %-12s %-9s %-24s %s\n", "slot", "set",
                 "main", "main %", "bonus", "bonus %", "stars", "flame score");

@@ -32,8 +32,8 @@ int CountEquipsIn(const InventoryInstance& inventory, const std::string& name);
 // Non-trace copies of `name` in the character's bag and the account bank.
 int CountEquipsOwned(const GameState& state, const std::string& name);
 
-// Non-shop copies of `proto` available without spending meso: bag, bank, boxes
-// that hold `proto`, and copies payable with held tokens.
+// Non-shop copies of `proto` available without spending meso: bag, bank, and
+// copies payable with held tokens.
 int AvailableCopies(const GameState& state, const EquipPrototype& proto);
 
 // Field-wise sum and difference of EquipStats (SubtractEquipStats covers the

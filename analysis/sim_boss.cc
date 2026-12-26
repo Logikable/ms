@@ -90,9 +90,8 @@ BossOutcome FightBoss(GameState& state, const std::string& boss_key,
   }
   double clock =
       found->second.difficulties(difficulty_index).time_limit_seconds();
-  const std::vector<int64_t> phase_hp =
-      PhaseHps(state.catalogs.mobs(),
-               found->second.difficulties(difficulty_index));
+  const std::vector<int64_t> phase_hp = PhaseHps(
+      state.catalogs.mobs(), found->second.difficulties(difficulty_index));
   BossRun run(boss_key, found->second, difficulty_index, /*authority=*/nullptr,
               BossOptions(), BossRunMode::kHeadless);
   bool walked_out = false;
@@ -128,8 +127,8 @@ BossOutcome FightLiberation(GameState& state) {
     return outcome;
   }
   for (int i = 0; i < kLiberationMissionCount; ++i) {
-    std::unique_ptr<BossRun> run = LiberationMissionRun(
-        state, i, BossOptions(), BossRunMode::kHeadless);
+    std::unique_ptr<BossRun> run =
+        LiberationMissionRun(state, i, BossOptions(), BossRunMode::kHeadless);
     if (run == nullptr) {
       outcome.left = outcome.left_at_clock = 1.0;
       return outcome;
@@ -138,7 +137,8 @@ BossOutcome FightLiberation(GameState& state) {
     const Boss& boss = state.catalogs.bosses().at(mission.boss);
     const BossDifficulty& difficulty =
         boss.difficulties(BossDifficultyIndex(boss, mission.difficulty));
-    const std::vector<int64_t> phase_hp = PhaseHps(state.catalogs.mobs(), difficulty);
+    const std::vector<int64_t> phase_hp =
+        PhaseHps(state.catalogs.mobs(), difficulty);
     while (!run->done() &&
            !WalkedOut(LeftStanding(*run, phase_hp), run->FightSeconds(),
                       difficulty.time_limit_seconds())) {
@@ -204,7 +204,8 @@ int BossPdr(const std::map<std::string, Mob>& mobs,
 std::vector<std::pair<std::string, int>> UnlockedBosses(const GameState& state,
                                                         int level) {
   std::vector<std::pair<int, std::pair<std::string, int>>> open;
-  for (const std::pair<const std::string, Boss>& entry : state.catalogs.bosses()) {
+  for (const std::pair<const std::string, Boss>& entry :
+       state.catalogs.bosses()) {
     for (int i = 0; i < entry.second.difficulties_size(); ++i) {
       const BossDifficulty& difficulty = entry.second.difficulties(i);
       if (difficulty.coming_soon() || difficulty.unlock_level() > level) {
@@ -225,43 +226,12 @@ bool AimedFight(const GameState& state, std::pair<std::string, int>* fight) {
   int level = state.character.proto().level();
   std::vector<std::pair<std::string, int>> open = UnlockedBosses(state, level);
   if (!open.empty()) {
-    // Aim at the next progression boss: the lowest-HP unlocked difficulty
-    // that has not yet been cleared (counting a clear of any equal-or-higher
-    // HP difficulty on the same boss as having cleared easier ones).
-    bool found = false;
-    int64_t best_hp = 0;
-    std::pair<std::string, int> best;
-    for (const std::pair<std::string, int>& candidate : open) {
-      const Boss& boss = state.catalogs.bosses().at(candidate.first);
-      const BossDifficulty& diff = boss.difficulties(candidate.second);
-      const int64_t hp = BossTotalHp(state.catalogs.mobs(), diff);
-      bool cleared = false;
-      for (int j = 0; j < boss.difficulties_size(); ++j) {
-        const BossDifficulty& other = boss.difficulties(j);
-        if (BossTotalHp(state.catalogs.mobs(), other) >= hp &&
-            state.character.BossClearedAt(candidate.first, other.name()) > 0) {
-          cleared = true;
-          break;
-        }
-      }
-      if (cleared) {
-        continue;
-      }
-      if (!found || hp < best_hp) {
-        found = true;
-        best_hp = hp;
-        best = candidate;
-      }
-    }
-    if (found) {
-      *fight = best;
-      return true;
-    }
     *fight = open.back();
     return true;
   }
   int soonest = 0;
-  for (const std::pair<const std::string, Boss>& entry : state.catalogs.bosses()) {
+  for (const std::pair<const std::string, Boss>& entry :
+       state.catalogs.bosses()) {
     for (int i = 0; i < entry.second.difficulties_size(); ++i) {
       const BossDifficulty& difficulty = entry.second.difficulties(i);
       if (difficulty.coming_soon() || difficulty.unlock_level() <= level) {
@@ -286,7 +256,9 @@ double AimedDefence(const GameState& state) {
   if (boss == state.catalogs.bosses().end()) {
     return 0.0;
   }
-  return BossPdr(state.catalogs.mobs(), boss->second.difficulties(fight.second)) / 100.0;
+  return BossPdr(state.catalogs.mobs(),
+                 boss->second.difficulties(fight.second)) /
+         100.0;
 }
 
 int BossObjectivePhase(const std::map<std::string, Mob>& mobs,
