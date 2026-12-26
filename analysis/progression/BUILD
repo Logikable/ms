@@ -293,6 +293,7 @@ cc_library(
         "//src/character:stat_preset",
         "//src/character/account:legion",
         "//src/character/account:noblesse_plan",
+        "//src/character/matrix:hyper_plan",
         "//src/character/matrix:hyper_stats",
         "//src/protos:character_proto_cc",
     ],

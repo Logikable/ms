@@ -14,19 +14,15 @@
 #include <cstdint>
 #include <functional>
 
+#include "src/character/character.h"
 #include "src/character/stat_preset.h"
 #include "src/game_state.h"
 #include "src/protos/character.pb.h"
 
 namespace ms {
 
-// Damage rate the character deals against its current target. It's called on a
-// character this file has just changed, so it must read the state passed in,
-// not any state it captured.
-using AbilityRate = std::function<double(GameState&)>;
-
 // Thread-safe rate reading an isolated CharacterInstance snapshot.
-using CharacterAbilityRate = std::function<double(const CharacterInstance&)>;
+using AbilityRate = std::function<double(const CharacterInstance&)>;
 
 // Value of one line of each type and rank, in the rate's units. Zero for a
 // combination the roll never produces.
@@ -38,19 +34,18 @@ struct AbilityWorth {
   }
 };
 
-// Measures every combination a roll can produce against `rate`: the character
-// holding one line of it, minus the same character holding none. Each is tried
-// in `preset` and the character is restored before returning, so `rate` must
-// read that preset (the crowd for farming, the fight for bossing).
-AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
-                                 const AbilityRate& rate);
+// Measures every combination a roll can produce against `rate`: `base` holding
+// one line of it, minus the default baseline. Evaluated in parallel on isolated
+// snapshots; `rate` must read `preset` (farming for kFirst, bossing for
+// kSecond).
+AbilityWorth MeasureAbilityWorth(const CharacterInstance& base,
+                                 StatPreset preset, const AbilityRate& rate);
 
 // Measures farming (kFirst) and bossing (kSecond) Inner Ability worths together
-// in parallel using isolated snapshots of `base`. Output is bit-identical to
-// calling MeasureAbilityWorth serially on each preset.
+// in one parallel sweep over isolated snapshots of `base`.
 void MeasureAbilityWorthPair(const CharacterInstance& base,
-                             const CharacterAbilityRate& farming_rate,
-                             const CharacterAbilityRate& bossing_rate,
+                             const AbilityRate& farming_rate,
+                             const AbilityRate& bossing_rate,
                              AbilityWorth* farming, AbilityWorth* bossing);
 
 // Rerolls `preset` until it settles or the honor runs out, chasing the best

@@ -14,63 +14,23 @@
 #include "src/protos/legion.pb.h"
 
 namespace ms {
+namespace {
 
-LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
-                               const std::function<double(GameState&)>& rate) {
-  LegionWorth worth;
-  CharacterInstance& character = state.character;
-  if (!character.legion_unlocked()) {
-    return worth;
-  }
-  const CharacterInstance before = character.Snapshot();
-  const Legion kept = character.legion();
-  const LegionSummary summary = character.legion_summary();
-  Legion empty = kept;
-  ResetLegionPreset(empty, preset);
-  character.set_legion(empty);
-  const double base = rate(state);
-  const Activity activity =
-      preset == StatPreset::kSecond ? Activity::kBossing : Activity::kFarming;
-  const DerivedStats d =
-      DerivedStatsFor(character, state.catalogs.skill_catalog(), {}, {}, activity);
-  worth.crit_cap = std::max(
-      0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 - 1e-9)));
-  for (int i = LegionStat_MIN + 1; i <= LegionStat_MAX; ++i) {
-    const LegionStat stat = static_cast<LegionStat>(i);
-    Legion trial = empty;
-    int probe = summary.points;
-    if (stat == LEGION_STAT_CRIT_RATE) {
-      probe = std::min(probe, worth.crit_cap);
-    } else {
-      probe = std::min(probe, 5);
-    }
-    const int points =
-        probe > 0 ? SpendLegionPoints(trial, preset, stat, probe, summary) : 0;
-    if (points <= 0) {
-      continue;
-    }
-    character.set_legion(trial);
-    worth.per_point[i] = (rate(state) - base) / points;
-    character.Restore(before);
-  }
-  character.Restore(before);
-  character.set_legion(kept);
-  return worth;
-}
+struct LegionPresetTask {
+  StatPreset preset;
+  const LegionWorthRate* rate;
+  LegionWorth* out;
+};
 
-void MeasureLegionWorthPair(const GameState& world,
-                            const CharacterLegionRate& farming_rate,
-                            const CharacterLegionRate& bossing_rate,
-                            LegionWorth* farming, LegionWorth* bossing) {
-  *farming = LegionWorth();
-  *bossing = LegionWorth();
+void MeasureLegionPresets(const GameState& world, const LegionPresetTask* tasks,
+                          int count) {
+  for (int p = 0; p < count; ++p) {
+    *tasks[p].out = LegionWorth();
+  }
   const CharacterInstance& character = world.character;
   if (!character.legion_unlocked()) {
     return;
   }
-  const StatPreset presets[2] = {StatPreset::kFirst, StatPreset::kSecond};
-  const CharacterLegionRate* rates[2] = {&farming_rate, &bossing_rate};
-  LegionWorth* out[2] = {farming, bossing};
   const Legion kept = character.legion();
   const LegionSummary summary = character.legion_summary();
 
@@ -81,17 +41,17 @@ void MeasureLegionWorthPair(const GameState& world,
   };
   std::vector<CharacterInstance> trials;
   std::vector<Probe> probes;
-  for (int p = 0; p < 2; ++p) {
+  for (int p = 0; p < count; ++p) {
     Legion empty = kept;
-    ResetLegionPreset(empty, presets[p]);
+    ResetLegionPreset(empty, tasks[p].preset);
     CharacterInstance empty_char = character.Snapshot();
     empty_char.set_legion(empty);
-    const Activity activity = presets[p] == StatPreset::kSecond
+    const Activity activity = tasks[p].preset == StatPreset::kSecond
                                   ? Activity::kBossing
                                   : Activity::kFarming;
     const DerivedStats d = DerivedStatsFor(
         empty_char, world.catalogs.skill_catalog(), {}, {}, activity);
-    out[p]->crit_cap = std::max(
+    tasks[p].out->crit_cap = std::max(
         0, static_cast<int>(std::ceil((1.0 - d.crit_rate) * 100.0 - 1e-9)));
     trials.push_back(std::move(empty_char));
     probes.push_back({p, -1, 0});
@@ -100,13 +60,15 @@ void MeasureLegionWorthPair(const GameState& world,
       Legion trial_legion = empty;
       int want = summary.points;
       if (stat == LEGION_STAT_CRIT_RATE) {
-        want = std::min(want, out[p]->crit_cap);
+        want = std::min(want, tasks[p].out->crit_cap);
       } else {
         want = std::min(want, 5);
       }
-      const int points = want > 0 ? SpendLegionPoints(trial_legion, presets[p],
-                                                      stat, want, summary)
-                                  : 0;
+      const int points =
+          want > 0
+              ? SpendLegionPoints(trial_legion, tasks[p].preset, stat, want,
+                                  summary)
+              : 0;
       if (points <= 0) {
         continue;
       }
@@ -118,17 +80,38 @@ void MeasureLegionWorthPair(const GameState& world,
   }
   std::vector<double> measured(trials.size(), 0.0);
   ParallelFor(static_cast<int>(trials.size()), [&](int k) {
-    measured[k] = (*rates[probes[k].preset])(trials[k]);
+    measured[k] = (*tasks[probes[k].preset].rate)(trials[k]);
   });
-  double base[2] = {0.0, 0.0};
+  std::vector<double> base(count, 0.0);
   for (std::size_t k = 0; k < probes.size(); ++k) {
     if (probes[k].stat < 0) {
       base[probes[k].preset] = measured[k];
     } else {
-      out[probes[k].preset]->per_point[probes[k].stat] =
+      tasks[probes[k].preset].out->per_point[probes[k].stat] =
           (measured[k] - base[probes[k].preset]) / probes[k].points;
     }
   }
+}
+
+}  // namespace
+
+LegionWorth MeasureLegionWorth(const GameState& world, StatPreset preset,
+                               const LegionWorthRate& rate) {
+  LegionWorth worth;
+  const LegionPresetTask task{preset, &rate, &worth};
+  MeasureLegionPresets(world, &task, 1);
+  return worth;
+}
+
+void MeasureLegionWorthPair(const GameState& world,
+                            const LegionWorthRate& farming_rate,
+                            const LegionWorthRate& bossing_rate,
+                            LegionWorth* farming, LegionWorth* bossing) {
+  const LegionPresetTask tasks[2] = {
+      {StatPreset::kFirst, &farming_rate, farming},
+      {StatPreset::kSecond, &bossing_rate, bossing},
+  };
+  MeasureLegionPresets(world, tasks, 2);
 }
 
 int SpendLegionByWorth(CharacterInstance& character, StatPreset preset,

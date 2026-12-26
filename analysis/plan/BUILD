@@ -21,7 +21,6 @@ cc_library(
     hdrs = ["hyper_plan.h"],
     deps = [
         "//analysis:parallel",
-        "//src:game_state",
         "//src/character",
         "//src/character:stat_preset",
         "//src/character/matrix:hyper_plan",

@@ -13,9 +13,10 @@ namespace ms {
 namespace {
 
 // Moved only by boss damage and crit damage, the second worth half as much.
-double BossPower(GameState& state) {
-  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                                         Activity::kBossing);
+double BossPower(const CharacterInstance& character,
+                 const SkillCatalog& skills) {
+  DerivedStats derived =
+      DerivedStatsFor(character, skills, {}, {}, Activity::kBossing);
   return derived.boss_pct + 0.5 * derived.crit_dmg;
 }
 
@@ -41,8 +42,11 @@ TEST(LegionPlanTest, MeasuresPerPointAndLeavesTheCharacterAsItWas) {
   PresetOf(kept, StatPreset::kSecond);
   (*PresetOf(kept, StatPreset::kSecond).mutable_points())[LEGION_STAT_DEX] = 2;
   state.character.set_legion(kept);
-  const LegionWorth worth =
-      MeasureLegionWorth(state, StatPreset::kSecond, BossPower);
+  const LegionWorth worth = MeasureLegionWorth(
+      state, StatPreset::kSecond,
+      [&state](const CharacterInstance& c) {
+        return BossPower(c, state.catalogs.skill_catalog());
+      });
   EXPECT_NEAR(worth.per_point[LEGION_STAT_BOSS_DAMAGE], 0.01, 1e-9);
   EXPECT_NEAR(worth.per_point[LEGION_STAT_CRIT_DAMAGE], 0.0025, 1e-9);
   EXPECT_DOUBLE_EQ(worth.per_point[LEGION_STAT_STR], 0.0);

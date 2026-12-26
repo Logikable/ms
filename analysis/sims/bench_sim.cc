@@ -38,7 +38,6 @@
 #include "analysis/parallel.h"
 #include "analysis/plan/ability_plan.h"
 #include "analysis/plan/gear_plan.h"
-#include "analysis/plan/hyper_plan.h"
 #include "analysis/plan/skill_plan.h"
 #include "analysis/sim_boss.h"
 #include "analysis/sim_gear.h"
@@ -46,6 +45,7 @@
 #include "analysis/sim_world.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
+#include "src/character/matrix/hyper_plan.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/matrix/v_matrix.h"
 #include "src/character/progression.h"
@@ -368,21 +368,24 @@ Fight ChosenFight(const Catalogs& catalogs) {
 // The fight's combat params. One builder serves both the measurement and every
 // spending decision, so points are ranked against the same fight the row
 // reports.
-CombatParams ParamsFor(GameState& state, const Fight& fight) {
+CombatParams ParamsFor(const GameState& state,
+                       const CharacterInstance& character, const Fight& fight) {
   if (!Bossing()) {
-    return ComputeCombatParams(state);
+    return ComputeCombatParams(state, character, state.current_map);
   }
-  return ComputeBossParams(state, fight.boss, fight.data,
-                           BossObjectivePhase(state.catalogs.mobs(), fight.data));
+  return ComputeBossParams(
+      state, character, fight.boss, fight.data,
+      BossObjectivePhase(state.catalogs.mobs(), fight.data));
 }
 
 // How long one spending decision is played out: twice the slowest cooldown, if
 // that's longer than the flag. A node on a two-minute cooldown looks like free
 // damage in a window too short for it to come back.
-double PlanWindow(const GameState& state) {
+double PlanWindow(const GameState& state, const CharacterInstance& character) {
   double cycle = 0.0;
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
-    if (state.character.HoldsSkillFrom(entry.second)) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
+    if (character.HoldsSkillFrom(entry.second)) {
       cycle = std::max(cycle, entry.second.cooldown_seconds());
     }
   }
@@ -392,16 +395,16 @@ double PlanWindow(const GameState& state) {
 // Damage per second the character deals to the fight, at 1x. Every --endowed
 // decision (gear, Hyper Stats, Inner Ability and matrix) is ranked on this one
 // rate, so all the resources go toward one answer.
-double PlanRate(GameState& state, const Fight& fight) {
-  CombatParams params = ParamsFor(state, fight);
+double PlanRate(const GameState& state, const CharacterInstance& character,
+                const Fight& fight) {
+  CombatParams params = ParamsFor(state, character, fight);
   if (!params.active) {
     return 0.0;
   }
   // A boss fight runs at 1x; a map is stretched, and MeasureFight counts in the
   // stretched clock either way. See GameSpeedFactor.
-  double speed =
-      Bossing() ? 1.0 : GameSpeedFactor(state.character.proto().level());
-  Sequence played = MeasureFight(params, PlanWindow(state) * speed,
+  double speed = Bossing() ? 1.0 : GameSpeedFactor(character.proto().level());
+  Sequence played = MeasureFight(params, PlanWindow(state, character) * speed,
                                  absl::GetFlag(FLAGS_enemies));
   return played.seconds > 0.0 ? played.damage * speed / played.seconds : 0.0;
 }
@@ -685,8 +688,10 @@ AbilityRank AbilityRankWanted() {
 // and cubes are bought around the nodes, then the two allocations, then the
 // shelf. Repeated --rounds times, because each changes the value of the others.
 GearSpend SpendEverything(GameState& state, const Fight& fight) {
-  SkillRate rate = [&fight](GameState& inner) {
-    return PlanRate(inner, fight);
+  const GameState& world = state;
+  const CharacterSkillRate rate = [&world,
+                                   &fight](const CharacterInstance& inner) {
+    return PlanRate(world, inner, fight);
   };
   GearShopper shopper{GearPlan()};
   for (int round = 0; round < absl::GetFlag(FLAGS_rounds); ++round) {
@@ -698,15 +703,13 @@ GearSpend SpendEverything(GameState& state, const Fight& fight) {
     SpendVMatrix(state, rate);
     if (state.character.proto().level() >= kHyperStatUnlockLevel) {
       SpendHyperStats(
-          state, StatPreset::kSecond,
-          MeasureHyperWorth(state, StatPreset::kSecond,
-                            [&rate](GameState& in) { return rate(in); }));
+          state.character, StatPreset::kSecond,
+          MeasureHyperWorth(state.character, StatPreset::kSecond, rate));
     }
     if (state.character.inner_ability_unlocked()) {
       SpendHonorOnAbility(
           state, AbilityRankWanted(), StatPreset::kSecond,
-          MeasureAbilityWorth(state, StatPreset::kSecond,
-                              [&rate](GameState& in) { return rate(in); }));
+          MeasureAbilityWorth(state.character, StatPreset::kSecond, rate));
     }
   }
   return shopper.life();
@@ -862,7 +865,7 @@ Result Measure(const Catalogs& catalogs, int level, const Build& build,
   // normal-monster %damage buys nothing a player of this game lacks.
   result.combat_power = CombatPower(bare, /*vs_boss=*/true);
 
-  CombatParams params = ParamsFor(state, fight);
+  CombatParams params = ParamsFor(state, state.character, fight);
   int enemies = absl::GetFlag(FLAGS_enemies);
   // Remove the map's pacing stretch so two levels compare at 1x.
   // ComputeBossParams already pins a boss fight there.

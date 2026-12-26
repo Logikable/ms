@@ -14,6 +14,7 @@
 #include "src/character/account/legion.h"
 #include "src/character/account/noblesse_plan.h"
 #include "src/character/character.h"
+#include "src/character/matrix/hyper_plan.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/stat_preset.h"
 #include "src/game_state.h"
@@ -63,16 +64,16 @@ void SpendHyperPoints(Session& run) {
     return;
   }
   RefreshWorthPair(run, run.hyper, /*force=*/false,
-                   [](const GameState& world, const CharacterHyperRate& farming,
-                      const CharacterHyperRate& bossing, HyperWorth* farm_out,
+                   [](const GameState& world, const HyperWorthRate& farming,
+                      const HyperWorthRate& bossing, HyperWorth* farm_out,
                       HyperWorth* boss_out) {
                      MeasureHyperWorthPair(world.character, farming, bossing,
                                            farm_out, boss_out);
                    });
   // Redone every look, not only when the table is re-measured: the pool grows a
   // level at a time, and a new point can make it worth moving an old one.
-  SpendHyperStats(run.state, StatPreset::kFirst, run.hyper.farming);
-  SpendHyperStats(run.state, StatPreset::kSecond, run.hyper.bossing);
+  SpendHyperStats(run.state.character, StatPreset::kFirst, run.hyper.farming);
+  SpendHyperStats(run.state.character, StatPreset::kSecond, run.hyper.bossing);
 }
 
 void SpendLegionPlan(Session& run) {
@@ -110,8 +111,8 @@ void SpendHonor(Session& run) {
   }
   if (RefreshWorthPair(
           run, run.ability, /*force=*/false,
-          [](const GameState& world, const CharacterAbilityRate& farming,
-             const CharacterAbilityRate& bossing, AbilityWorth* farm_out,
+          [](const GameState& world, const AbilityRate& farming,
+             const AbilityRate& bossing, AbilityWorth* farm_out,
              AbilityWorth* boss_out) {
             MeasureAbilityWorthPair(world.character, farming, bossing, farm_out,
                                     boss_out);

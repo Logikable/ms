@@ -99,14 +99,18 @@ double WorthOf(Session& run, const RosterBaseline& now,
         LegionStatCap(LEGION_STAT_CRIT_DAMAGE, new_summary.rank) >
             LegionStatCap(LEGION_STAT_CRIT_DAMAGE, old_summary.rank);
     if (new_outer) {
-      const LegionWorth farm_w = MeasureLegionWorth(
-          run.state, StatPreset::kFirst, [&basis](GameState& state) {
-            return CrowdRate(state, state.character, basis);
-          });
-      const LegionWorth boss_w = MeasureLegionWorth(
-          run.state, StatPreset::kSecond, [&basis](GameState& state) {
-            return BossRate(state, state.character, basis);
-          });
+      LegionWorth farm_w;
+      LegionWorth boss_w;
+      const GameState& world = run.state;
+      MeasureLegionWorthPair(
+          world,
+          [&world, &basis](const CharacterInstance& trial) {
+            return CrowdRate(world, trial, basis);
+          },
+          [&world, &basis](const CharacterInstance& trial) {
+            return BossRate(world, trial, basis);
+          },
+          &farm_w, &boss_w);
       SpendLegionByWorth(run.state.character, StatPreset::kFirst, farm_w);
       SpendLegionByWorth(run.state.character, StatPreset::kSecond, boss_w);
     } else {

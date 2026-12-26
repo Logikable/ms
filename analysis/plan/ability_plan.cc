@@ -132,49 +132,14 @@ void HoldForChase(CharacterInstance& character, StatPreset preset,
   }
 }
 
-}  // namespace
+struct AbilityPresetTask {
+  StatPreset preset;
+  const AbilityRate* rate;
+  AbilityWorth* out;
+};
 
-AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
-                                 const AbilityRate& rate) {
-  const CharacterInstance before = state.character.Snapshot();
-
-  // Matches the baseline RestoreFrom() produced: EnsureInnerAbility() refills
-  // an empty preset with DefaultAbilityPreset() (+30 All Stat). Kept for exact
-  // parity until the owner decides whether to switch to an empty baseline.
-  state.character.SetAbility(DefaultAbilityPreset(), preset);
-  const double bare = rate(state);
-
-  AbilityWorth worth;
-  for (int t = ABILITY_LINE_TYPE_STR; t < AbilityLineType_ARRAYSIZE; ++t) {
-    for (int r = ABILITY_RANK_RARE; r <= ABILITY_RANK_LEGENDARY; ++r) {
-      const AbilityLineType type = static_cast<AbilityLineType>(t);
-      const AbilityRank rank = static_cast<AbilityRank>(r);
-      if (AbilityTypeWeight(type, rank) <= 0) {
-        continue;  // a combination the roll never produces
-      }
-      AbilityPreset setup;
-      setup.set_rank(rank);  // the top line always has the ability's rank
-      AbilityLine& line = *setup.add_lines();
-      line.set_type(type);
-      line.set_rank(rank);
-      state.character.SetAbility(setup, preset);
-      worth.rate[t][r] = rate(state) - bare;
-    }
-  }
-  state.character.Restore(before);
-  return worth;
-}
-
-void MeasureAbilityWorthPair(const CharacterInstance& base,
-                             const CharacterAbilityRate& farming_rate,
-                             const CharacterAbilityRate& bossing_rate,
-                             AbilityWorth* farming, AbilityWorth* bossing) {
-  *farming = AbilityWorth();
-  *bossing = AbilityWorth();
-  const StatPreset presets[2] = {StatPreset::kFirst, StatPreset::kSecond};
-  const CharacterAbilityRate* rates[2] = {&farming_rate, &bossing_rate};
-  AbilityWorth* out[2] = {farming, bossing};
-
+void MeasureAbilityPresets(const CharacterInstance& base,
+                           const AbilityPresetTask* tasks, int count) {
   std::vector<std::pair<AbilityLineType, AbilityRank>> combos;
   for (int t = ABILITY_LINE_TYPE_STR; t < AbilityLineType_ARRAYSIZE; ++t) {
     for (int r = ABILITY_RANK_RARE; r <= ABILITY_RANK_LEGENDARY; ++r) {
@@ -186,31 +151,55 @@ void MeasureAbilityWorthPair(const CharacterInstance& base,
     }
   }
   const int stride = 1 + static_cast<int>(combos.size());
-  std::vector<double> measured(2 * stride, 0.0);
-  ParallelFor(2 * stride, [&](int task) {
+  std::vector<double> measured(count * stride, 0.0);
+  ParallelFor(count * stride, [&](int task) {
     const int p = task / stride;
     const int slot = task % stride;
     CharacterInstance trial = base.Snapshot();
     if (slot == 0) {
-      trial.SetAbility(DefaultAbilityPreset(), presets[p]);
+      // Baseline uses DefaultAbilityPreset() (+30 All Stat), matching a freshly
+      // unlocked preset.
+      trial.SetAbility(DefaultAbilityPreset(), tasks[p].preset);
     } else {
       const std::pair<AbilityLineType, AbilityRank>& combo = combos[slot - 1];
       AbilityPreset setup;
-      setup.set_rank(combo.second);
+      setup.set_rank(combo.second);  // the top line always has the ability's rank
       AbilityLine& line = *setup.add_lines();
       line.set_type(combo.first);
       line.set_rank(combo.second);
-      trial.SetAbility(setup, presets[p]);
+      trial.SetAbility(setup, tasks[p].preset);
     }
-    measured[task] = (*rates[p])(trial);
+    measured[task] = (*tasks[p].rate)(trial);
   });
-  for (int p = 0; p < 2; ++p) {
+  for (int p = 0; p < count; ++p) {
+    *tasks[p].out = AbilityWorth();
     const double bare = measured[p * stride];
     for (std::size_t k = 0; k < combos.size(); ++k) {
-      out[p]->rate[combos[k].first][combos[k].second] =
+      tasks[p].out->rate[combos[k].first][combos[k].second] =
           measured[p * stride + 1 + k] - bare;
     }
   }
+}
+
+}  // namespace
+
+AbilityWorth MeasureAbilityWorth(const CharacterInstance& base,
+                                 StatPreset preset, const AbilityRate& rate) {
+  AbilityWorth worth;
+  const AbilityPresetTask task{preset, &rate, &worth};
+  MeasureAbilityPresets(base, &task, 1);
+  return worth;
+}
+
+void MeasureAbilityWorthPair(const CharacterInstance& base,
+                             const AbilityRate& farming_rate,
+                             const AbilityRate& bossing_rate,
+                             AbilityWorth* farming, AbilityWorth* bossing) {
+  const AbilityPresetTask tasks[2] = {
+      {StatPreset::kFirst, &farming_rate, farming},
+      {StatPreset::kSecond, &bossing_rate, bossing},
+  };
+  MeasureAbilityPresets(base, tasks, 2);
 }
 
 int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
