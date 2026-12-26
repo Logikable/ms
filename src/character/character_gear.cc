@@ -71,11 +71,30 @@ bool CharacterInstance::AttackCounts(const EquipPrototype& proto,
   return weapon_type(preset) == drawn_by;
 }
 
+namespace {
+
+const std::map<std::string, EquipSet>& EmptyEquipSets() {
+  static const std::map<std::string, EquipSet> kEmpty;
+  return kEmpty;
+}
+
+}  // namespace
+
 void CharacterInstance::UseEquipSets(std::map<std::string, EquipSet> sets) {
+  UseEquipSets(
+      std::make_shared<const std::map<std::string, EquipSet>>(std::move(sets)));
+}
+
+void CharacterInstance::UseEquipSets(
+    std::shared_ptr<const std::map<std::string, EquipSet>> sets) {
   equip_sets_ = std::move(sets);
   for (int i = 0; i < kNumStatPresets; ++i) {
     RecomputeSetBonuses(StatPresetAt(i));
   }
+}
+
+const std::map<std::string, EquipSet>& CharacterInstance::equip_sets() const {
+  return equip_sets_ != nullptr ? *equip_sets_ : EmptyEquipSets();
 }
 
 bool CharacterInstance::IsWearing(const std::string& item_name,
@@ -154,7 +173,7 @@ int CharacterInstance::PiecesWornOf(const EquipSet& set,
 void CharacterInstance::RecomputeSetBonuses(StatPreset preset) {
   std::vector<SkillEffect>& bonuses = set_bonuses_[IndexOf(preset)];
   bonuses.clear();
-  for (const std::pair<const std::string, EquipSet>& entry : equip_sets_) {
+  for (const std::pair<const std::string, EquipSet>& entry : equip_sets()) {
     const EquipSet& set = entry.second;
     int worn = PiecesWornOf(set, preset);
     for (const EquipSetTier& tier : set.tiers()) {
@@ -291,7 +310,7 @@ bool OwnCopyElsewhere(const std::map<EquipSlot, EquipInstance>& own,
 
 }  // namespace
 
-void CharacterInstance::RecomputeEquipStats() {
+void CharacterInstance::RebindResolved() {
   const std::map<EquipSlot, EquipInstance>& base =
       worn_[IndexOf(StatPreset::kFirst)];
   for (int i = 0; i < kNumStatPresets; ++i) {
@@ -307,6 +326,12 @@ void CharacterInstance::RecomputeEquipStats() {
     for (const std::pair<const EquipSlot, EquipInstance>& kv : worn_[i]) {
       gear[kv.first] = &kv.second;
     }
+  }
+}
+
+void CharacterInstance::RecomputeEquipStats() {
+  RebindResolved();
+  for (int i = 0; i < kNumStatPresets; ++i) {
     RecomputeTotals(StatPresetAt(i));
     RecomputeSetBonuses(StatPresetAt(i));
   }
@@ -375,7 +400,7 @@ int CharacterInstance::CombineSymbols(EquipSlot slot, int count,
 bool CharacterInstance::CubeWorn(EquipSlot slot, CubeType cube,
                                  StatPreset preset) {
   EquipInstance* item = WornIn(preset, slot);
-  if (item == nullptr || !item->Cube(cube, rng_)) {
+  if (item == nullptr || !item->Cube(cube, *rng_)) {
     return false;
   }
   // The lines are worn stats, so the totals have changed.
@@ -393,7 +418,7 @@ bool CharacterInstance::CubeWornUpTo(EquipSlot slot, CubeType cube,
   const PotentialTrack track = CubeOf(cube).track;
   auto rank = [&] { return PotentialOf(item->equip_state(), track).rank(); };
   for (int roll = 0; roll < rolls && rank() < want; ++roll) {
-    if (!item->Cube(cube, rng_)) {
+    if (!item->Cube(cube, *rng_)) {
       break;
     }
   }
@@ -423,7 +448,7 @@ bool CharacterInstance::CubeEquipped(EquipSlot slot, CubeType cube,
 
 bool CharacterInstance::CubeInventory(int index, CubeType cube) {
   EquipInstance* item = inventory_.equip_instance(index);
-  return item != nullptr && PayForCube(*item, cube) && item->Cube(cube, rng_);
+  return item != nullptr && PayForCube(*item, cube) && item->Cube(cube, *rng_);
 }
 
 std::optional<Potential> CharacterInstance::BuyRoll(const EquipInstance* item,
@@ -433,7 +458,7 @@ std::optional<Potential> CharacterInstance::BuyRoll(const EquipInstance* item,
     return std::nullopt;
   }
   return CubePotential(from, cube,
-                       PotentialGroupOf(item->prototype().equip_slot()), rng_);
+                       PotentialGroupOf(item->prototype().equip_slot()), *rng_);
 }
 
 std::optional<Potential> CharacterInstance::BuyCube(EquipSlot slot,
@@ -489,7 +514,7 @@ std::optional<FlameLines> CharacterInstance::BuyFlameRoll(
     return std::nullopt;
   }
   character_.set_meso(character_.meso() - cost);
-  return RollFlame(flame, item->prototype(), from, rng_);
+  return RollFlame(flame, item->prototype(), from, *rng_);
 }
 
 std::optional<FlameLines> CharacterInstance::BuyFlame(EquipSlot slot,
@@ -543,7 +568,7 @@ bool CharacterInstance::SpendOnSoul(EquipInstance* item,
       !currencies_.Spend(shard.name(), kShardsPerSoul)) {
     return false;
   }
-  item->SetSoul(RollSoul(shard, rng_));
+  item->SetSoul(RollSoul(shard, *rng_));
   return true;
 }
 
@@ -598,7 +623,7 @@ RollOutcome CharacterInstance::EnhanceFound(EquipInstance* item, int hammers) {
   }
   SpendItem(rule.hammer(), hammers);
   character_.set_meso(character_.meso() - attempt->meso);
-  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
+  if (std::uniform_real_distribution<double>(0.0, 1.0)(*rng_) >=
       attempt->chance) {
     return RollOutcome::kFailed;
   }
@@ -639,7 +664,7 @@ RollOutcome CharacterInstance::PolishFound(
   }
   SpendItem(stone.name(), stones);
   character_.set_meso(character_.meso() - cost);
-  if (std::uniform_real_distribution<double>(0.0, 1.0)(rng_) >=
+  if (std::uniform_real_distribution<double>(0.0, 1.0)(*rng_) >=
       PolishChance(stone.grindstone(), stones)) {
     return RollOutcome::kFailed;
   }
@@ -742,18 +767,55 @@ CharacterInstance CharacterInstance::WithFamiliars(
 
 CharacterInstance CharacterInstance::Snapshot() const {
   CharacterInstance copy(*this);
-  copy.RecomputeEquipStats();
+  copy.RebindResolved();
   return copy;
+}
+
+void CharacterInstance::Restore(const CharacterInstance& saved) {
+  if (this == &saved) {
+    return;
+  }
+  std::mt19937* own_rng = rng_;
+  *this = saved;
+  rng_ = own_rng;
+  RebindResolved();
 }
 
 CharacterInstance CharacterInstance::Without(absl::Span<const EquipSlot> slots,
                                              StatPreset preset) const {
-  CharacterInstance probe = Snapshot();
+  CharacterInstance probe(*this);
+  bool changed_first = false;
+  bool changed_preset = false;
   for (EquipSlot slot : slots) {
-    // An inherited item belongs to the first preset.
-    if (!probe.Unequip(slot, preset)) {
-      probe.Unequip(slot, StatPreset::kFirst);
+    if (slot == EQUIP_SLOT_UNSPECIFIED) {
+      continue;
     }
+    // An inherited item belongs to the first preset.
+    std::optional<EquipInstance> taken = probe.TakeWorn(preset, slot);
+    if (taken.has_value()) {
+      probe.inventory_.add(std::make_unique<EquipInstance>(*std::move(taken)));
+      changed_preset = true;
+      if (preset == StatPreset::kFirst) {
+        changed_first = true;
+      }
+    } else if (preset != StatPreset::kFirst) {
+      taken = probe.TakeWorn(StatPreset::kFirst, slot);
+      if (taken.has_value()) {
+        probe.inventory_.add(
+            std::make_unique<EquipInstance>(*std::move(taken)));
+        changed_first = true;
+      }
+    }
+  }
+  probe.RebindResolved();
+  if (changed_first) {
+    for (int i = 0; i < kNumStatPresets; ++i) {
+      probe.RecomputeTotals(StatPresetAt(i));
+      probe.RecomputeSetBonuses(StatPresetAt(i));
+    }
+  } else if (changed_preset) {
+    probe.RecomputeTotals(preset);
+    probe.RecomputeSetBonuses(preset);
   }
   return probe;
 }
@@ -775,7 +837,16 @@ CharacterInstance CharacterInstance::Wearing(
   // it came from.
   probe.worn_[IndexOf(preset)].insert_or_assign(
       slot, EquipInstance(item.prototype(), item.equip_state()));
-  probe.RecomputeEquipStats();
+  probe.RebindResolved();
+  if (preset == StatPreset::kFirst) {
+    for (int i = 0; i < kNumStatPresets; ++i) {
+      probe.RecomputeTotals(StatPresetAt(i));
+      probe.RecomputeSetBonuses(StatPresetAt(i));
+    }
+  } else {
+    probe.RecomputeTotals(preset);
+    probe.RecomputeSetBonuses(preset);
+  }
   return probe;
 }
 
@@ -799,7 +870,7 @@ ScrollOutcome CharacterInstance::ScrollEquipped(EquipSlot slot,
   if (item == nullptr) {
     return kScrollFail;
   }
-  ScrollOutcome result = item->Scroll(scroll, rng_);
+  ScrollOutcome result = item->Scroll(scroll, *rng_);
   if (result == kScrollSuccess) {
     RecomputeWornTotals();
   }
@@ -812,7 +883,7 @@ ScrollOutcome CharacterInstance::ScrollInventory(int index,
   if (item == nullptr) {
     return kScrollFail;
   }
-  return item->Scroll(scroll, rng_);
+  return item->Scroll(scroll, *rng_);
 }
 
 // Pays for one attempt, or returns false and spends nothing. GMS charges for
@@ -836,7 +907,7 @@ StarForceOutcome CharacterInstance::StarForceEquipped(EquipSlot slot,
   if (!PayForStarForce(*item)) {
     return kStarForceNoMeso;
   }
-  StarForceOutcome outcome = item->StarForce(rng_);
+  StarForceOutcome outcome = item->StarForce(*rng_);
   if (outcome == kStarForceDestroy) {
     // equip_state() captures the item before the destroy attempt, with stars at
     // the level it was destroyed at, not stars+1. The trace goes in the bag,
@@ -861,7 +932,7 @@ StarForceOutcome CharacterInstance::StarForceInventory(int index) {
   if (!PayForStarForce(*item)) {
     return kStarForceNoMeso;
   }
-  StarForceOutcome outcome = item->StarForce(rng_);
+  StarForceOutcome outcome = item->StarForce(*rng_);
   if (outcome == kStarForceDestroy) {
     // Arguments to make_unique are evaluated before set() destructs the old
     // item, so item->prototype() and item->equip_state() are safe to call here.
