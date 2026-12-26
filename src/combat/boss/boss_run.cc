@@ -131,11 +131,13 @@ Bounds BoundsOf(const BossPhase& phase, int zone) {
 }  // namespace
 
 BossRun::BossRun(std::string boss_key, const Boss& boss, int difficulty_index,
-                 FightAuthority* authority, const BossOptions& options)
+                 FightAuthority* authority, const BossOptions& options,
+                 BossRunMode mode)
     : boss_key_(std::move(boss_key)),
       boss_(&boss),
       difficulty_index_(difficulty_index),
       options_(options),
+      mode_(mode),
       authority_(authority) {
   const BossDifficulty* chosen = difficulty();
   if (chosen == nullptr) {
@@ -522,7 +524,9 @@ void BossRun::CollectDamageLines() {
                          damage, lines[i].crit});
     }
   }
-  RecordDamageWrites(lines);
+  if (mode_ == BossRunMode::kVisual) {
+    RecordDamageWrites(lines);
+  }
 }
 
 void BossRun::InitPhaseSlots(const CombatParams& params) {
@@ -1267,6 +1271,8 @@ const CombatParams& BossRun::PhaseParams(GameState& state) {
       params_ =
           ComputeBossParams(state, boss_key_, *difficulty(), phase_, rules_);
     }
+    params_.record_damage_lines =
+        authority_ != nullptr || mode_ != BossRunMode::kHeadless;
     params_phase_ = phase_;
     params_level_ = level;
   }
@@ -1343,7 +1349,9 @@ void BossRun::FillBeforeTheStep(const CombatParams& params) {
   phase_started_ = true;
   sim_.Begin(params);
   InitPhaseSlots(params);
-  FillSlots(params);
+  if (mode_ == BossRunMode::kVisual) {
+    FillSlots(params);
+  }
 }
 
 void BossRun::RunPhase(GameState& state, double dt) {
@@ -1364,15 +1372,19 @@ void BossRun::RunPhase(GameState& state, double dt) {
   RemoveVanished(params);
   breakdown_.AddSeconds(dt);
   CollectDamageLines();
-  SyncSlots(dt);
+  if (mode_ == BossRunMode::kVisual) {
+    SyncSlots(dt);
+  }
   WalkBetweenRooms(dt);
   PlaceSelf();
   ComputePhaseHp(params);
   ReleaseAscents(state);
   seconds_left_ = std::max(0.0, seconds_left_ - dt);
-  hunt_targets_.assign(1, player_at_);
-  // After the timer update, since walking positions follow the timer.
-  DriftSlots();
+  if (mode_ == BossRunMode::kVisual) {
+    hunt_targets_.assign(1, player_at_);
+    // After the timer update, since walking positions follow the timer.
+    DriftSlots();
+  }
   player_at_ = DropFromClosedSpots(*current_phase(), FightSeconds(),
                                    GuardOpenedAt(), {player_at_})[0];
   if (!sim_.view().roster.empty()) {
@@ -1483,7 +1495,10 @@ void BossRun::PayReward(GameState& state,
 }
 
 void BossRun::AdvanceShared(GameState& state, double dt) {
-  AgeDamageNumbers(dt);
+  const bool visual = mode_ == BossRunMode::kVisual;
+  if (visual) {
+    AgeDamageNumbers(dt);
+  }
   SharedFight shared;
   if (!authority_->Fetch(shared)) {
     // Nothing has arrived yet. A party run decides nothing itself, so it waits
@@ -1498,11 +1513,13 @@ void BossRun::AdvanceShared(GameState& state, double dt) {
     // Show the monsters during the countdown, as in a solo run: a zero-length
     // step places them and nobody attacks.
     RunSharedPhase(state, 0.0, shared);
-  } else {
+  } else if (visual) {
     SyncSlots(dt);
   }
-  AddSharedStacks(shared.lines);
-  StandSelf();
+  if (visual) {
+    AddSharedStacks(shared.lines);
+    StandSelf();
+  }
   if (state_ == BossRunState::kWon && !paid) {
     // The server rolled these and says which are this player's.
     PayReward(state, shared.awards);
@@ -1566,10 +1583,12 @@ void BossRun::TakeShared(const SharedFight& shared) {
   if (shared.share_count > 0) {
     share_count_ = shared.share_count;
   }
-  hunt_targets_.clear();
-  for (const SharedPlayer& player : shared.players) {
-    if (player.present && player.spot >= 0) {
-      hunt_targets_.push_back(player.spot);
+  if (mode_ == BossRunMode::kVisual) {
+    hunt_targets_.clear();
+    for (const SharedPlayer& player : shared.players) {
+      if (player.present && player.spot >= 0) {
+        hunt_targets_.push_back(player.spot);
+      }
     }
   }
   // This player first, so their stacks have owner 0.
@@ -1637,7 +1656,9 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   if (!params.active) {
     // No weapon, or a phase the catalogs don't have. The player can still watch
     // the party fight.
-    SyncSlots(dt);
+    if (mode_ == BossRunMode::kVisual) {
+      SyncSlots(dt);
+    }
     return;
   }
   item_drop_pct_ = params.drop_roll_item_drop_pct;
@@ -1671,8 +1692,10 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   }
   sim_.ClampRoster(params, said, shields);
   TakeShields(params, shared);
-  SyncSlots(dt);
-  DriftSlots();
+  if (mode_ == BossRunMode::kVisual) {
+    SyncSlots(dt);
+    DriftSlots();
+  }
   ComputePhaseHp(params);
   ReleaseAscents(state);
 }
@@ -1754,13 +1777,18 @@ void BossRun::Advance(GameState& state, double elapsed_seconds) {
     return;
   }
   RunAlone(state, dt);
-  StandSelf();
+  if (mode_ == BossRunMode::kVisual) {
+    StandSelf();
+  }
 }
 
 void BossRun::RunAlone(GameState& state, double dt) {
+  const bool visual = mode_ == BossRunMode::kVisual;
   // Age numbers first, whatever state the run is in, so numbers from the attack
   // that ended a phase fade during the gap instead of freezing.
-  AgeDamageNumbers(dt);
+  if (visual) {
+    AgeDamageNumbers(dt);
+  }
   if (state_ == BossRunState::kCountdown) {
     // Show the monsters before the countdown starts; seeing the boss is the
     // point of the countdown.
@@ -1786,7 +1814,9 @@ void BossRun::RunAlone(GameState& state, double dt) {
       // The timer keeps running between phases, and bars of monsters that just
       // died keep fading.
       seconds_left_ = std::max(0.0, seconds_left_ - dt);
-      SyncSlots(dt);
+      if (visual) {
+        SyncSlots(dt);
+      }
       hold_left_ -= dt;
       if (hold_left_ > 0.0) {
         return;
@@ -1814,7 +1844,8 @@ void BossRun::RunAlone(GameState& state, double dt) {
 }
 
 std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
-                                              const BossOptions& options) {
+                                              const BossOptions& options,
+                                              BossRunMode mode) {
   if (index < 0 || index >= kLiberationMissionCount) {
     return nullptr;
   }
@@ -1827,7 +1858,7 @@ std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
   for (int at = 0; at < boss->second.difficulties_size(); ++at) {
     if (boss->second.difficulties(at).name() == mission.difficulty) {
       std::unique_ptr<BossRun> run = std::make_unique<BossRun>(
-          mission.boss, boss->second, at, /*authority=*/nullptr, options);
+          mission.boss, boss->second, at, /*authority=*/nullptr, options, mode);
       run->MakeMission(LiberationRules(index), index, kLiberationMissionCount);
       return run;
     }

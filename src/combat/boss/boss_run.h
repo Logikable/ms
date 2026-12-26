@@ -250,6 +250,19 @@ struct FightMember {
   int buff_count = 0;
 };
 
+// How much of a boss run's presentation and per-hit recording to maintain.
+enum class BossRunMode {
+  // Arena slots, floating damage numbers, and per-hit damage-line recording.
+  kVisual,
+  // No arena slots or floating damage numbers; still records damage lines for
+  // breakdown() (and outgoing party damage when an authority is attached).
+  kHeadlessWithBreakdown,
+  // No arena slots, no floating damage numbers, and no solo damage-line
+  // recording. Party runs still record damage lines so the server receives
+  // them.
+  kHeadless,
+};
+
 class BossRun {
  public:
   // `boss` and `authority` must outlive the run. An invalid `difficulty_index`
@@ -259,7 +272,8 @@ class BossRun {
   // `void_drops` rolls no equips; a party's server deals around them itself.
   BossRun(std::string boss_key, const Boss& boss, int difficulty_index,
           FightAuthority* authority = nullptr,
-          const BossOptions& options = BossOptions());
+          const BossOptions& options = BossOptions(),
+          BossRunMode mode = BossRunMode::kVisual);
 
   // Makes this run mission `index` of the `count` the Liberation fights: under
   // `rules`, titled with its place in the run, and paying nothing, since the
@@ -600,6 +614,7 @@ class BossRun {
   int difficulty_index_ = 0;
   std::string title_;
   BossOptions options_;
+  BossRunMode mode_ = BossRunMode::kVisual;
   std::string boss_name_;
   int phases_ = 0;
 
@@ -704,8 +719,9 @@ class BossRun {
 
 // Liberation mission `index` as a run of its boss, or null when the catalog
 // lacks that boss or difficulty. `state` must outlive the run.
-std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
-                                              const BossOptions& options);
+std::unique_ptr<BossRun> LiberationMissionRun(
+    const GameState& state, int index, const BossOptions& options,
+    BossRunMode mode = BossRunMode::kVisual);
 
 }  // namespace ms
 
