@@ -447,12 +447,16 @@ class BossRun {
   void WalkBetweenRooms(double dt);
   // Ages every damage number on screen by `dt` and removes expired ones.
   void AgeDamageNumbers(double dt);
-  // Turns the local player's latest damage into writes, one per hit per
-  // monster.
-  void CollectDamageWrites();
+  // Records the local player's latest damage into the breakdown and, in a party
+  // fight, the outgoing damage list, then hands the lines to RecordDamageWrites.
+  void CollectDamageLines();
+  // Turns damage lines into writes, one per hit per monster.
+  void RecordDamageWrites(const std::vector<DamageLine>& lines);
   // Shows `stack`, replacing whatever that member's same source last left on
   // the same monster.
   void Replace(DamageStack stack);
+  // Builds the slot-index maps, guard state, and shield clocks for a new phase.
+  void InitPhaseSlots(const CombatParams& params);
   // Creates a bar for each monster in a new phase, at its spawn position.
   void FillSlots(const CombatParams& params);
   // Brings in a new phase's monsters and their bars before its first step, so
@@ -600,6 +604,7 @@ class BossRun {
   int phases_ = 0;
 
   BossRunState state_ = BossRunState::kCountdown;
+  bool phase_started_ = false;
   int phase_ = 0;
   double countdown_left_ = kBossCountdownSeconds;
   double seconds_left_ = 0.0;

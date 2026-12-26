@@ -135,8 +135,8 @@ BossRun::BossRun(std::string boss_key, const Boss& boss, int difficulty_index,
     : boss_key_(std::move(boss_key)),
       boss_(&boss),
       difficulty_index_(difficulty_index),
-      authority_(authority),
-      options_(options) {
+      options_(options),
+      authority_(authority) {
   const BossDifficulty* chosen = difficulty();
   if (chosen == nullptr) {
     state_ = BossRunState::kAborted;
@@ -468,16 +468,12 @@ std::vector<DamageRow> DamageColumn(const std::vector<DamageWrite>& writes,
   return rows;
 }
 
-void BossRun::CollectDamageWrites() {
-  const std::vector<DamageLine>& lines = sim_.damage_lines_this_step();
+void BossRun::RecordDamageWrites(const std::vector<DamageLine>& lines) {
   // Lines from one landing arrive together, and consecutive lines with the same
   // hit number make one write. No sorting needed; they stack up the screen in
   // landing order.
   for (std::size_t i = 0; i < lines.size();) {
     int event = lines[i].event;
-    std::map<int, int>::const_iterator slot =
-        slot_of_mob_.find(lines[i].mob_id);
-    DamageSource source = lines[i].source;
     // Count hits here rather than reading them from the line: the delay depends
     // on how many hits of this landing came before.
     int strikes = 0;
@@ -489,18 +485,9 @@ void BossRun::CollectDamageWrites() {
         ++strikes;
       }
       // Round up from zero: a line that landed shows at least 1.
-      breakdown_.AddLine(sim_.damage_credit_name(lines[i].credit),
-                         lines[i].damage, lines[i].cast);
-      int64_t damage = static_cast<int64_t>(std::llround(lines[i].damage));
-      damage = std::max<int64_t>(1, damage);
+      int64_t damage = std::max<int64_t>(
+          1, static_cast<int64_t>(std::llround(lines[i].damage)));
       damage_writes_.back().lines.push_back({damage, lines[i].crit});
-      if (authority_ == nullptr || slot == slot_of_mob_.end()) {
-        continue;
-      }
-      // Report the same rounded number, so the shared HP drops by what players
-      // saw.
-      landed_.push_back({0, slot->second, event, lines[i].strike, source,
-                         damage, lines[i].crit});
     }
   }
   if (static_cast<int>(damage_writes_.size()) > kMaxDamageWrites) {
@@ -511,10 +498,34 @@ void BossRun::CollectDamageWrites() {
   }
 }
 
-void BossRun::FillSlots(const CombatParams& params) {
-  // A type's spots are handed out in mob-list order. Mobs of one type are
-  // identical, so the order doesn't matter. A type with no spots stands at the
-  // origin.
+void BossRun::CollectDamageLines() {
+  const std::vector<DamageLine>& lines = sim_.damage_lines_this_step();
+  if (lines.empty()) {
+    return;
+  }
+  for (std::size_t i = 0; i < lines.size();) {
+    int event = lines[i].event;
+    std::map<int, int>::const_iterator slot =
+        slot_of_mob_.find(lines[i].mob_id);
+    DamageSource source = lines[i].source;
+    for (; i < lines.size() && lines[i].event == event; ++i) {
+      breakdown_.AddLine(sim_.damage_credit_name(lines[i].credit),
+                         lines[i].damage, lines[i].cast);
+      if (authority_ == nullptr || slot == slot_of_mob_.end()) {
+        continue;
+      }
+      // Report the same rounded number, so the shared HP drops by what players
+      // saw.
+      int64_t damage = std::max<int64_t>(
+          1, static_cast<int64_t>(std::llround(lines[i].damage)));
+      landed_.push_back({0, slot->second, event, lines[i].strike, source,
+                         damage, lines[i].crit});
+    }
+  }
+  RecordDamageWrites(lines);
+}
+
+void BossRun::InitPhaseSlots(const CombatParams& params) {
   std::vector<int> placed(params.types.size(), 0);
   // Where each type's slots begin in the phase. Slot numbers are the same on
   // every client, even though each client's mob queue is shuffled.
@@ -533,18 +544,29 @@ void BossRun::FillSlots(const CombatParams& params) {
   phase_began_at_ = shields_until_;
   guards_.assign(counted, GuardState());
   for (const MobStatus& mob : sim_.view().roster) {
-    const std::vector<ArenaSpot>& spots = params.types[mob.type].spots;
     int taken = placed[mob.type]++;
-    ArenaSpot spot;
-    if (taken < static_cast<int>(spots.size())) {
-      spot = spots[taken];
-    }
     int slot = first[mob.type] + taken;
     if (slot < counted) {
       slot_of_mob_[mob.id] = slot;
       mob_of_slot_[slot] = mob.id;
       slot_spawns_[slot] = params.types[mob.type].spawn;
       slot_types_[slot] = mob.type;
+    }
+  }
+}
+
+void BossRun::FillSlots(const CombatParams& params) {
+  // A type's spots are handed out in mob-list order. Mobs of one type are
+  // identical, so the order doesn't matter. A type with no spots stands at the
+  // origin.
+  std::vector<int> placed(params.types.size(), 0);
+  const BossPhase* phase = current_phase();
+  for (const MobStatus& mob : sim_.view().roster) {
+    const std::vector<ArenaSpot>& spots = params.types[mob.type].spots;
+    int taken = placed[mob.type]++;
+    ArenaSpot spot;
+    if (taken < static_cast<int>(spots.size())) {
+      spot = spots[taken];
     }
     BossSlot bar;
     bar.id = mob.id;
@@ -558,7 +580,6 @@ void BossRun::FillSlots(const CombatParams& params) {
     bar.home_x = bar.x;
     bar.home_y = bar.y;
     bar.hp_bars = params.types[mob.type].hp_bars;
-    const BossPhase* phase = current_phase();
     int spawn = params.types[mob.type].spawn;
     if (phase != nullptr && spawn >= 0 && spawn < phase->spawns_size()) {
       bar.zone = phase->spawns(spawn).zone();
@@ -1057,7 +1078,7 @@ std::vector<int> BossRun::PartySpots() const {
 
 void BossRun::PlaceSelf() {
   const BossPhase* phase = current_phase();
-  if (phase == nullptr || slots_.empty() ||
+  if (phase == nullptr || !phase_started_ ||
       phase->placement() == ZONE_PLACEMENT_UNSPECIFIED) {
     return;
   }
@@ -1131,7 +1152,7 @@ void BossRun::TakeShields(const CombatParams& params,
 
 void BossRun::ApplyPhaseRules(const CombatParams& params) {
   const BossPhase* phase = current_phase();
-  if (phase == nullptr || slots_.empty() || !HasSlotRules(*phase)) {
+  if (phase == nullptr || !phase_started_ || !HasSlotRules(*phase)) {
     return;
   }
   const std::vector<bool> alive = SlotsAlive();
@@ -1177,7 +1198,7 @@ void BossRun::ApplyPhaseRules(const CombatParams& params) {
 
 void BossRun::RemoveVanished(const CombatParams& params) {
   const BossPhase* phase = current_phase();
-  if (authority_ != nullptr || phase == nullptr || slots_.empty()) {
+  if (authority_ != nullptr || phase == nullptr || !phase_started_) {
     return;
   }
   std::vector<bool> leaving =
@@ -1316,10 +1337,12 @@ void BossRun::ResetCooldownsIfDue(const CombatParams& params) {
 }
 
 void BossRun::FillBeforeTheStep(const CombatParams& params) {
-  if (!slots_.empty()) {
+  if (phase_started_) {
     return;
   }
+  phase_started_ = true;
   sim_.Begin(params);
+  InitPhaseSlots(params);
   FillSlots(params);
 }
 
@@ -1332,7 +1355,7 @@ void BossRun::RunPhase(GameState& state, double dt) {
     return;
   }
   ResetCooldownsIfDue(params);
-  if (slots_.empty()) {
+  if (!phase_started_) {
     FillBeforeTheStep(params);
     PlaceSelf();
   }
@@ -1340,7 +1363,7 @@ void BossRun::RunPhase(GameState& state, double dt) {
   AdvanceCombat(state, sim_, params, dt);
   RemoveVanished(params);
   breakdown_.AddSeconds(dt);
-  CollectDamageWrites();
+  CollectDamageLines();
   SyncSlots(dt);
   WalkBetweenRooms(dt);
   PlaceSelf();
@@ -1471,7 +1494,7 @@ void BossRun::AdvanceShared(GameState& state, double dt) {
   TakeShared(shared);
   if (state_ == BossRunState::kFighting) {
     RunSharedPhase(state, dt, shared);
-  } else if (state_ == BossRunState::kCountdown && slots_.empty()) {
+  } else if (state_ == BossRunState::kCountdown && !phase_started_) {
     // Show the monsters during the countdown, as in a solo run: a zero-length
     // step places them and nobody attacks.
     RunSharedPhase(state, 0.0, shared);
@@ -1505,6 +1528,7 @@ void BossRun::TakeShared(const SharedFight& shared) {
       clock_cut_ += CutToPhaseClock(*current_phase(), seconds_left_);
       cooldowns_due_ = current_phase()->reset_cooldowns();
     }
+    phase_started_ = false;
     slots_.clear();
     zones_alive_.clear();
     // Mob IDs are only valid within the encounter that assigned them, and
@@ -1629,7 +1653,7 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   AdvanceCombat(state, sim_, params, dt);
   breakdown_.AddSeconds(dt);
   WalkBetweenRooms(dt);
-  CollectDamageWrites();
+  CollectDamageLines();
   ReportToParty(dt);
   // The server's HP values are what everyone is hitting, so they win. This
   // local copy may be ahead of the server's, but never behind.
@@ -1740,7 +1764,7 @@ void BossRun::RunAlone(GameState& state, double dt) {
   if (state_ == BossRunState::kCountdown) {
     // Show the monsters before the countdown starts; seeing the boss is the
     // point of the countdown.
-    if (slots_.empty()) {
+    if (!phase_started_) {
       RunPhase(state, 0.0);
     }
     countdown_left_ -= dt;
@@ -1770,6 +1794,7 @@ void BossRun::RunAlone(GameState& state, double dt) {
       ++phase_;
       // Less what the step ran past the hold, which the phase has already had.
       phase_began_ = elapsed_seconds_ + hold_left_;
+      phase_started_ = false;
       slots_.clear();
       zones_alive_.clear();
       walking_to_ = -1;
