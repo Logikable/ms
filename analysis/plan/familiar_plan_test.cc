@@ -28,7 +28,7 @@ double BossPower(GameState& state) {
 void SetLevel(GameState& state, int level) {
   Character proto = state.character.ToProto();
   proto.set_level(level);
-  state.character.RestoreFromIndexed(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 // With two equal outcomes, r solves 0.5 * 3 + 0.5 * r - price = r.

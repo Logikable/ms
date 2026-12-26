@@ -5820,7 +5820,8 @@ TEST(ComputeCombatParamsTest, HexaArrowStreamRebuildsArrowBlasterToo) {
   EXPECT_NEAR(turret->damage_per_hit[0] / blaster->damage_per_hit[0],
               440.0 / 530.0, 1e-9);
 
-  DerivedStats derived = DerivedStatsFor(state.character, book);
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   ASSERT_EQ(derived.skill_bonus.count("Advanced Final Attack"), 1u);
   EXPECT_NEAR(derived.skill_bonus.at("Advanced Final Attack").skill_pct, 3.78,
               1e-9);
@@ -5876,7 +5877,8 @@ TEST(ComputeCombatParamsTest, HexaQuiverCartridgeRebuildsPhoenixAndLoadsBlood) {
   EXPECT_FALSE(
       state.character.LearnSkill(book.at("extra_quiver_cartridge"), 1));
 
-  DerivedStats derived = DerivedStatsFor(state.character, book);
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   ASSERT_EQ(derived.final_attacks.size(), 1u);
   EXPECT_EQ(derived.final_attacks[0].skill_name, "HEXA Quiver Cartridge");
   EXPECT_DOUBLE_EQ(derived.final_attacks[0].chance, 0.60);
@@ -5946,7 +5948,8 @@ TEST(ComputeCombatParamsTest, HexaSpeedMirageBoostsAndRebuildsGrittyGust) {
   ASSERT_TRUE(state.character.LearnSkill(book.at("hexa_speed_mirage"), 30));
   EXPECT_FALSE(state.character.LearnSkill(book.at("hexa_gritty_gust"), 1));
 
-  DerivedStats derived = DerivedStatsFor(state.character, book);
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   ASSERT_EQ(derived.skill_bonus.count("Speed Mirage"), 1u);
   EXPECT_NEAR(derived.skill_bonus.at("Speed Mirage").skill_pct, 7.05, 1e-9);
   ASSERT_EQ(derived.skill_bonus.count("Arrow Blaster"), 1u);
@@ -6971,7 +6974,7 @@ TEST(ComputeBossParamsTest, TheFightPicksTheAllocationForTheActivity) {
   state.MirrorAccount();
   Character grown = state.character.ToProto();
   grown.set_level(200);
-  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   EquipSword(state);
   ASSERT_TRUE(state.character.AllocateHyperStat(HYPER_STAT_FIELD_ATTACK,
@@ -7047,7 +7050,7 @@ TEST(ComputeBossParamsTest, TheGreenPotionPassesTheSpeedCapInAFightAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(200);
-  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   // Already at the cap, the only place the potion helps.
   EquipSwordAt(state, ATTACK_SPEED_FASTEST_3);
@@ -7081,7 +7084,7 @@ TEST(ComputeBossParamsTest, TheWildTotemHalvesTheBeatOnAMapAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(220);
-  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   EquipSword(state);
   double speed = GameSpeedFactor(220);
@@ -7108,7 +7111,7 @@ TEST(ComputeBossParamsTest, TheFrenzyTotemSetsTheBeatOnAMapAlone) {
   state.current_map = "field";
   Character grown = state.character.ToProto();
   grown.set_level(240);
-  state.character.RestoreFromIndexed(grown, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   EquipSword(state);
 

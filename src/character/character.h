@@ -504,11 +504,9 @@ class CharacterInstance {
   // Writes live containers back into a full Character proto for saving.
   Character ToProto() const;
   // Rebuilds live containers from `saved`, dropping items missing from the
-  // catalogs and bypassing equip requirements so worn items stay worn.
-  void RestoreFrom(const Character& saved,
-                   const std::map<std::string, EquipPrototype>& equips,
-                   const std::map<std::string, ItemPrototype>& items);
-  void RestoreFromIndexed(
+  // name-indexed catalogs and bypassing equip requirements so worn items stay
+  // worn.
+  void RestoreFrom(
       const Character& saved,
       const std::map<std::string, const EquipPrototype*>& equips_by_name,
       const std::map<std::string, const ItemPrototype*>& items_by_name);

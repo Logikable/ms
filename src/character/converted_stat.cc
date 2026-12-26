@@ -281,9 +281,4 @@ int64_t HexaConverted(const CharacterInstance& character,
       ConvertedScore(damage * HexaDamageShare(job, damage, nodes)));
 }
 
-int64_t HexaConverted(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills) {
-  return HexaConverted(character, SkillCatalog::Build(skills));
-}
-
 }  // namespace ms

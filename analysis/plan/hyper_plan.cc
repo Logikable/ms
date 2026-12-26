@@ -16,7 +16,7 @@ HyperWorth MeasureHyperWorth(GameState& state, StatPreset preset,
   HyperWorth worth = MeasureHyperWorth(
       state.character, preset,
       [&state, &rate](CharacterInstance&) { return rate(state); });
-  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   return worth;
 }
 

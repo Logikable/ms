@@ -199,7 +199,7 @@ std::unique_ptr<GameState> HeroWith(
   Character hero;
   hero.set_level(200);
   hero.set_job(JOB_HERO);
-  state->character.RestoreFromIndexed(hero, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(hero, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   return state;
 }
 

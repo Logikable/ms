@@ -23,7 +23,7 @@ double BossPower(GameState& state) {
 void Account(GameState& state, int heroes) {
   Character proto = state.character.ToProto();
   proto.set_level(200);
-  state.character.RestoreFromIndexed(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   state.character.set_autoswap_presets(true);
   state.character.set_legion_roster(
       std::vector<LegionMember>(heroes, LegionMember{JOB_HERO, 250}));

@@ -3194,7 +3194,8 @@ class SaveRoundTripTest : public CharacterTest {
   // A character rebuilt from `saved`, as a fresh launch would do it.
   CharacterInstance Reload(const Character& saved) {
     CharacterInstance loaded(rng_, Character{});
-    loaded.RestoreFrom(saved, equips_, items_);
+    loaded.RestoreFrom(saved, IndexByDisplayName(equips_),
+                       IndexByDisplayName(items_));
     return loaded;
   }
 
@@ -3425,7 +3426,8 @@ TEST_F(SaveRoundTripTest, ReplacesWhateverWasThereBefore) {
   c.PickUp(std::make_unique<EquipInstance>(sword_));
   c.AddItem(items_["red_potion"], 9);
 
-  c.RestoreFrom(Character{}, equips_, items_);
+  c.RestoreFrom(Character{}, IndexByDisplayName(equips_),
+                IndexByDisplayName(items_));
   EXPECT_TRUE(c.inventory().empty());
   EXPECT_TRUE(c.stackables().empty());
 }

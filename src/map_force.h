@@ -7,14 +7,12 @@
 #ifndef MS_SRC_MAP_FORCE_H_
 #define MS_SRC_MAP_FORCE_H_
 
-#include <map>
 #include <string>
 
 #include "src/character/character.h"
 #include "src/character/force/arcane_force.h"
 #include "src/protos/boss.pb.h"
 #include "src/protos/map.pb.h"
-#include "src/protos/skill.pb.h"
 #include "src/skill_catalog.h"
 
 namespace ms {
@@ -33,8 +31,6 @@ struct MapForce {
 // requiring neither force, required is 0 and the factors are 1.
 MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
                      const SkillCatalog& skills);
-MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills);
 
 // The Sacred Power one phase of a fight asks for: the phase's own if it sets
 // one, else the difficulty's.
@@ -45,9 +41,6 @@ int PhaseSacredPower(const BossDifficulty& difficulty, int phase);
 MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
                       const CharacterInstance& character,
                       const SkillCatalog& skills);
-MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
-                      const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills);
 
 // Whether `map` requires either force: Arcane River and Grandis, which are also
 // where V Points drop.

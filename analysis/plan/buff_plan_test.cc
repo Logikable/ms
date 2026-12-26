@@ -23,7 +23,7 @@ class BuffPlanTest : public ::testing::Test {
     Character grown = state_.character.ToProto();
     grown.set_level(240);
     grown.set_meso(1'000'000);
-    state_.character.RestoreFromIndexed(grown, state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
+    state_.character.RestoreFrom(grown, state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
     Mob mob;
     mob.set_level(264);
     yield_.crowd.mobs = {mob};

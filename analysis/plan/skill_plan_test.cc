@@ -41,7 +41,7 @@ std::unique_ptr<GameState> FifthJob(int64_t v_points) {
   proto.set_job(JOB_DARK_KNIGHT);
   proto.set_job_stage(5);
   proto.set_v_points(v_points);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   return state;
 }
 
@@ -102,7 +102,7 @@ TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   SpendHexaMatrix(*state, [](GameState& inner) {
     return 1.0 + inner.character.skill_level(inner.catalogs.skills().at("good"));
   });
@@ -133,7 +133,7 @@ TEST(SpendHexaMatrixTest, ANodeThatMeasuredNothingIsPricedAgain) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   MatrixMemo memo;
   SpendHexaMatrix(
       *state,
@@ -169,7 +169,7 @@ TEST(SpendHexaMatrixTest, ANodeThatPaysOnlyWholeIsBoughtTowardIt) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(1000);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   // Each level short of the top costs a little; the top pays for them all.
   const SkillRate rate = [](GameState& inner) {
     const int level =
@@ -199,7 +199,7 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   const SkillRate boss = [](GameState& inner) {
     return 1.0 + HexaStatTotalsFor(inner.character.hexa_stats(),
                                    inner.character.proto().level())
@@ -245,7 +245,7 @@ TEST(SpendHexaMatrixTest, SavesForHigherRoiSkillOverJunk) {
   proto.set_sol_erda_energy(50 * kEnergyPerSolErda);
   // Enough for cheap Mastery Lv1 (50 frags), short of big Enhancement Lv1 (75).
   proto.set_sol_erda_fragments(55);
-  state->character.RestoreFromIndexed(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
   const SkillRate rate = [](GameState& inner) {
     return 1.0 +
            0.001 *

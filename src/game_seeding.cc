@@ -1454,7 +1454,7 @@ Character MakeBaseBeginnerProto() {
 // holds a reference to the state's RNG, so it can't be replaced outright; kMax
 // builds a whole account through this function.
 void ResetToBeginner(GameState& state) {
-  state.character.RestoreFromIndexed(MakeBaseBeginnerProto(),
+  state.character.RestoreFrom(MakeBaseBeginnerProto(),
                                      state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
 }

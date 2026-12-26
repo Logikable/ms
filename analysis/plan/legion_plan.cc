@@ -50,9 +50,9 @@ LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
     }
     character.set_legion(trial);
     worth.per_point[i] = (rate(state) - base) / points;
-    character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
-  character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   character.set_legion(kept);
   return worth;
 }

@@ -185,7 +185,7 @@ void PrintHyperRow(const char* label, const HyperStatPreset& preset) {
 void PrintCharacterSheet(const Catalogs& catalogs, Job branch,
                          const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.character.RestoreFromIndexed(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   const Character& proto = state.character.proto();
   DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
 

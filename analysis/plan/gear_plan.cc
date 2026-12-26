@@ -767,8 +767,8 @@ std::optional<GearShopper::Candidate> GearShopper::ForceRunOffer(
       hardest = i;
     }
   }
-  const MapForce force =
-      BossForceFor(difficulty, hardest, state.character, state.catalogs.skills());
+  const MapForce force = BossForceFor(difficulty, hardest, state.character,
+                                      state.catalogs.skill_catalog());
   if (force.required <= 0) {
     return std::nullopt;
   }
@@ -1043,7 +1043,7 @@ std::vector<GearShopper::Candidate> GearShopper::SplitOffers(
         offers.push_back(offer);
       }
     }
-    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   return offers;
 }

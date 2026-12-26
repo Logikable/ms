@@ -104,7 +104,7 @@ void PutIntoPlay(GameState& state, const std::vector<CharacterSave>& all,
   state.account.RecordProgress(state.character.proto().level(),
                                state.character.proto().job_stage());
   const CharacterSave& arriving = all[slot];
-  state.character.RestoreFromIndexed(arriving.character(),
+  state.character.RestoreFrom(arriving.character(),
                                      state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   // A save written under older rules is the only thing that can arrive with

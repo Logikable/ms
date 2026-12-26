@@ -276,7 +276,7 @@ constexpr double kDpmSeconds = 30.0 * 60.0;
 double FinalDpm(const Catalogs& catalogs, const FightRow& fight,
                 const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.character.RestoreFromIndexed(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   int phase = BossObjectivePhase(state.catalogs.mobs(), *fight.difficulty);
   CombatParams params =
       ComputeBossParams(state, fight.boss, *fight.difficulty, phase);

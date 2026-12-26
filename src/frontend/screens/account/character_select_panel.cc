@@ -243,7 +243,7 @@ void CharacterSelectPanel::PreviewSelected() const {
   if (slot >= static_cast<int>(all.size())) {
     return;
   }
-  preview_.RestoreFromIndexed(all[slot].character(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
+  preview_.RestoreFrom(all[slot].character(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
   preview_.UseEquipSets(state_.catalogs.equip_sets_ptr());
   // RestoreFrom loads the character sheet but none of the account behind it.
   // Without this the card would show a character with no Link Skills, no

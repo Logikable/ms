@@ -308,7 +308,7 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   state_->MutateScrolls([&](auto& scrolls) { scrolls["slate"] = slate; });
   const Character before = state_->character.ToProto();
   auto scrolled_attack = [this, &before]() {
-    state_->character.RestoreFromIndexed(before, state_->catalogs.equips_by_name(), state_->catalogs.items_by_name());
+    state_->character.RestoreFrom(before, state_->catalogs.equips_by_name(), state_->catalogs.items_by_name());
     GearShopper shopper{GearPlan()};
     shopper.Spend(*state_);
     const Equip& sword =

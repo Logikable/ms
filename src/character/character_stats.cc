@@ -1508,12 +1508,6 @@ int BonusSkillLevels(const CharacterInstance& character,
   return static_cast<int>(std::floor(bonus + kPercentEpsilon));
 }
 
-int BonusSkillLevels(const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills,
-                     absl::Span<const CharacterInstance> allies) {
-  return BonusSkillLevels(character, SkillCatalog::Build(skills), allies);
-}
-
 int LevelWithBonus(const Skill& skill, int learned, int bonus) {
   if (learned <= 0 || GrantsSkillLevels(skill) || !TakesGrantedLevels(skill)) {
     return learned;
@@ -1557,13 +1551,6 @@ std::set<std::string> DormantSkillNames(const CharacterInstance& character,
   return names;
 }
 
-std::set<std::string> DormantSkillNames(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, int bonus, Activity activity) {
-  return DormantSkillNames(character, SkillCatalog::Build(skills), bonus,
-                           activity);
-}
-
 bool BarredFrom(const Skill& skill, Activity activity) {
   if (activity == Activity::kBossing) {
     return skill.farming_only();
@@ -1603,37 +1590,10 @@ std::vector<const Skill*> BuffSkillsFor(const CharacterInstance& character,
   return buffs;
 }
 
-std::vector<const Skill*> BuffSkillsFor(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, Activity activity) {
-  // Temporary bridge until callers pass SkillCatalog; scans `skills` directly
-  // so returned pointers point into the caller's map.
-  const SkillCatalog catalog = SkillCatalog::Build(skills);
-  std::vector<const Skill*> buffs;
-  std::set<std::string> dormant = DormantSkillNames(
-      character, catalog, BonusSkillLevels(character, catalog), activity);
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
-    if (!GrantsBuff(skill) || !character.HoldsSkillFrom(skill, activity) ||
-        !SkillGearMet(character, skill, activity) ||
-        character.skill_level(skill, activity) <= 0 ||
-        dormant.count(skill.name()) > 0 || BarredFrom(skill, activity)) {
-      continue;
-    }
-    buffs.push_back(&skill);
-  }
-  return buffs;
-}
-
 double BuffDurationPctFor(const CharacterInstance& character,
                           const SkillCatalog& skills) {
   return LearnedPassives(character, skills, {}, {}, Activity::kFarming)
       .buff_duration_pct;
-}
-
-double BuffDurationPctFor(const CharacterInstance& character,
-                          const std::map<std::string, Skill>& skills) {
-  return BuffDurationPctFor(character, SkillCatalog::Build(skills));
 }
 
 std::vector<AllyGrant> AllyBuffsFor(
@@ -1644,27 +1604,6 @@ std::vector<AllyGrant> AllyBuffsFor(
        PartyGrants(character, skills, allies, Activity::kFarming)) {
     if (GrantsBuffToAllies(*grant.skill)) {
       buffs.push_back(grant);
-    }
-  }
-  return buffs;
-}
-
-std::vector<AllyGrant> AllyBuffsFor(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills,
-    absl::Span<const CharacterInstance> allies) {
-  // Temporary bridge until callers pass SkillCatalog; resolves returned
-  // pointers back into `skills`.
-  const SkillCatalog catalog = SkillCatalog::Build(skills);
-  std::vector<AllyGrant> buffs = AllyBuffsFor(character, catalog, allies);
-  for (AllyGrant& grant : buffs) {
-    for (const std::pair<const std::string, Skill>& entry : skills) {
-      if (entry.second.name() == grant.skill->name() &&
-          entry.second.SerializeAsString() ==
-              grant.skill->SerializeAsString()) {
-        grant.skill = &entry.second;
-        break;
-      }
     }
   }
   return buffs;
@@ -1820,34 +1759,34 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   passives.crit_dmg +=
       passives.crit_dmg_per_crit_rate * (passives.crit_rate + kBaseCritRate);
 
-  // Moved out of the base subobject so skill_bonus/final_attacks/dots/procs
-  // aren't deep-copied; PassiveTotals' own fields remain intact below.
-  DerivedStats stats = std::move(static_cast<DerivedStats&>(passives));
-  stats.activity = preset;
-  stats.gear = worn;
-  AddPools(proto.level(), allocated, equipped, passives, stats);
-  stats.skill_stats.set_def(passives.def_grant);
-  stats.skill_stats.set_str(passives.str);
-  stats.skill_stats.set_dex(passives.dex);
-  stats.skill_stats.set_int_(passives.int_);
-  stats.skill_stats.set_luk(passives.luk);
-  stats.skill_stats.set_attack(passives.attack);
-  stats.skill_stats.set_magic_attack(passives.magic_attack);
-  AddDefense(allocated, equipped, passives, stats);
+  // Populate DerivedStats fields in place on `passives` before moving out the
+  // base subobject at the end, avoiding any deep copy or post-move read.
+  passives.activity = preset;
+  passives.gear = worn;
+  AddPools(proto.level(), allocated, equipped, passives, passives);
+  passives.skill_stats.set_def(passives.def_grant);
+  passives.skill_stats.set_str(passives.str);
+  passives.skill_stats.set_dex(passives.dex);
+  passives.skill_stats.set_int_(passives.int_);
+  passives.skill_stats.set_luk(passives.luk);
+  passives.skill_stats.set_attack(passives.attack);
+  passives.skill_stats.set_magic_attack(passives.magic_attack);
+  AddDefense(allocated, equipped, passives, passives);
   // Capped at 1. A monster whose attack is fully removed still deals the 1
   // damage GMS always allows.
-  stats.enemy_attack_pct = std::min(1.0, stats.enemy_attack_pct);
+  passives.enemy_attack_pct = std::min(1.0, passives.enemy_attack_pct);
   // A revival cooldown of 0 means the character never revives, so the reduction
   // stops one second short of 0.
-  if (stats.revive_cooldown_seconds > 0.0) {
-    stats.revive_cooldown_seconds = std::max(
-        1.0, stats.revive_cooldown_seconds - passives.revive_cooldown_cut);
+  if (passives.revive_cooldown_seconds > 0.0) {
+    passives.revive_cooldown_seconds = std::max(
+        1.0, passives.revive_cooldown_seconds - passives.revive_cooldown_cut);
   }
-  AddRegenPulses(allocated, equipped, passives, stats);
+  AddRegenPulses(allocated, equipped, passives, passives);
   // First, so the drop cap AddDropAndMesoRates applies covers the symbols.
-  AddSymbolRates(character, worn, stats);
-  AddDropAndMesoRates(character, equipped, preset, stats);
-  AddMesoStrike(passives, stats);
+  AddSymbolRates(character, worn, passives);
+  AddDropAndMesoRates(character, equipped, preset, passives);
+  AddMesoStrike(passives, passives);
+  DerivedStats stats = std::move(static_cast<DerivedStats&>(passives));
   return stats;
 }
 
@@ -1873,15 +1812,6 @@ DerivedStats DerivedStatsFor(const CharacterInstance& character,
                                       buffs_up));
 }
 
-DerivedStats DerivedStatsFor(const CharacterInstance& character,
-                             const std::map<std::string, Skill>& skills,
-                             absl::Span<const BuffUp> buffs_up,
-                             absl::Span<const CharacterInstance> allies,
-                             Activity preset, std::optional<StatPreset> gear) {
-  return DerivedStatsFor(character, SkillCatalog::Build(skills), buffs_up,
-                         allies, preset, gear);
-}
-
 struct DerivedBasis::Held {
   const CharacterInstance* character = nullptr;
   // Keeps boost_heirs backing data alive even if caller passed a temporary.
@@ -1903,13 +1833,6 @@ DerivedBasis::DerivedBasis(const CharacterInstance& character,
   held_->before = LearnedBeforeBuffs(character, held_->skills, allies, preset,
                                      held_->worn);
 }
-
-DerivedBasis::DerivedBasis(const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
-                           absl::Span<const CharacterInstance> allies,
-                           Activity preset, std::optional<StatPreset> gear)
-    : DerivedBasis(character, SkillCatalog::Build(skills), allies, preset,
-                   gear) {}
 
 DerivedBasis::~DerivedBasis() = default;
 
@@ -2020,11 +1943,6 @@ OffenseBasis::OffenseBasis(const CharacterInstance& character,
     : held_(std::make_unique<Held>(
           Held{BuildOffenseHeld(character, skills, preset, gear)})) {}
 
-OffenseBasis::OffenseBasis(const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
-                           Activity preset, std::optional<StatPreset> gear)
-    : OffenseBasis(character, SkillCatalog::Build(skills), preset, gear) {}
-
 OffenseBasis::~OffenseBasis() = default;
 
 OffenseStats OffenseBasis::Offense() const {
@@ -2119,22 +2037,11 @@ int OwnedArcaneForce(const CharacterInstance& character,
   return force;
 }
 
-int OwnedArcaneForce(const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills,
-                     Activity activity) {
-  return OwnedArcaneForce(character, SkillCatalog::Build(skills), activity);
-}
-
 int TotalIntFor(const CharacterInstance& character,
                 const SkillCatalog& skills) {
   DerivedStats derived = DerivedStatsFor(character, skills);
   return character.proto().allocated_stats().int_() +
          TotalEquipStats(character, derived).int_();
-}
-
-int TotalIntFor(const CharacterInstance& character,
-                const std::map<std::string, Skill>& skills) {
-  return TotalIntFor(character, SkillCatalog::Build(skills));
 }
 
 EquipStats TotalEquipStats(const CharacterInstance& character,
@@ -2156,24 +2063,11 @@ OffenseStats CharacterOffense(const CharacterInstance& character,
   return EvalOffense(BuildOffenseHeld(character, skills, preset, gear));
 }
 
-OffenseStats CharacterOffense(const CharacterInstance& character,
-                              const std::map<std::string, Skill>& skills,
-                              Activity preset, std::optional<StatPreset> gear) {
-  return CharacterOffense(character, SkillCatalog::Build(skills), preset, gear);
-}
-
 int64_t CharacterCombatPower(const CharacterInstance& character,
                              const SkillCatalog& skills, Activity preset,
                              std::optional<StatPreset> gear) {
   return CombatPower(CharacterOffense(character, skills, preset, gear),
                      preset == Activity::kBossing);
-}
-
-int64_t CharacterCombatPower(const CharacterInstance& character,
-                             const std::map<std::string, Skill>& skills,
-                             Activity preset, std::optional<StatPreset> gear) {
-  return CharacterCombatPower(character, SkillCatalog::Build(skills), preset,
-                              gear);
 }
 
 namespace {
@@ -2259,26 +2153,10 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
   return offense;
 }
 
-OffenseStats GmsCharacterOffense(const CharacterInstance& character,
-                                 const std::map<std::string, Skill>& skills,
-                                 Activity preset,
-                                 std::optional<StatPreset> gear) {
-  return GmsCharacterOffense(character, SkillCatalog::Build(skills), preset,
-                             gear);
-}
-
 int64_t GmsCharacterCombatPower(const CharacterInstance& character,
                                 const SkillCatalog& skills, Activity preset,
                                 std::optional<StatPreset> gear) {
   return GmsCombatPower(GmsCharacterOffense(character, skills, preset, gear));
-}
-
-int64_t GmsCharacterCombatPower(const CharacterInstance& character,
-                                const std::map<std::string, Skill>& skills,
-                                Activity preset,
-                                std::optional<StatPreset> gear) {
-  return GmsCharacterCombatPower(character, SkillCatalog::Build(skills), preset,
-                                 gear);
 }
 
 }  // namespace ms

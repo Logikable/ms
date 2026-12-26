@@ -46,11 +46,6 @@ MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
   return force;
 }
 
-MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills) {
-  return MapForceFor(map, character, SkillCatalog::Build(skills));
-}
-
 int PhaseSacredPower(const BossDifficulty& difficulty, int phase) {
   if (phase >= 0 && phase < difficulty.phases_size() &&
       difficulty.phases(phase).sacred_power() > 0) {
@@ -71,12 +66,6 @@ MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
     return SacredPowerFor(sacred, character);
   }
   return {};
-}
-
-MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
-                      const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills) {
-  return BossForceFor(difficulty, phase, character, SkillCatalog::Build(skills));
 }
 
 bool AsksForForce(const MapData& map) {

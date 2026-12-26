@@ -53,8 +53,6 @@ double HexaDamageShare(Job job, double damage,
 // cooldown reduction and buff duration aren't counted.
 int64_t HexaConverted(const CharacterInstance& character,
                       const SkillCatalog& skills);
-int64_t HexaConverted(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills);
 
 }  // namespace ms
 

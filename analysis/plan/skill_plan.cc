@@ -159,7 +159,7 @@ void PriceNode(GameState& state, double held, const SkillRate& rate,
       offer->rate = measured;
       offer->levels = levels;
     }
-    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
 }
 
@@ -195,7 +195,7 @@ void PriceSkill(GameState& state,
       // Only a successful purchase needs undoing. A skill the book couldn't
       // sell (maxed, unaffordable, or with an unreachable requirement) left the
       // character unchanged.
-      state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+      state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
     }
     if (offer->skill->max_level() <= 1) {
       break;  // both tries would be the same
@@ -311,7 +311,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->levels = levels;
       offer->save_for = false;
     }
-    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   // Check whether saving <=600 fragments for the next single level of this node
   // beats every affordable node.
@@ -337,7 +337,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
           offer->save_for = true;
         }
       }
-      state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+      state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
     }
   }
   // The whole node too, paid for or not: an Ascent loses its cast's swings
@@ -360,7 +360,7 @@ void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
       offer->save_for = false;
     }
   }
-  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 constexpr HexaStat kHexaStatChoices[] = {
@@ -604,7 +604,7 @@ void RefundMatrix(GameState& state) {
     return;
   }
   proto.set_v_points(proto.v_points() + refund);
-  state.character.RestoreFromIndexed(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 }  // namespace
@@ -647,7 +647,7 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
   double off_rate = rate(state);
   Character off_book = state.character.ToProto();
 
-  state.character.RestoreFromIndexed(start, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(start, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   std::map<std::string, const Skill*> named = SkillsByName(state);
   bool thrown = false;
   for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
@@ -663,7 +663,7 @@ void SpendBookWithToggles(GameState& state, const SkillRate& rate,
       return;
     }
   }
-  state.character.RestoreFromIndexed(off_book, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(off_book, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
 }
 
 void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,

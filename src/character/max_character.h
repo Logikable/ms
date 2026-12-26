@@ -62,16 +62,8 @@ FlameLines MaxFlameFor(const EquipPrototype& proto, int level,
 void SpendMaxNoblesse(CharacterInstance& character, const SkillCatalog& skills,
                       const std::map<std::string, Boss>& bosses,
                       const std::map<std::string, Mob>& mobs);
-void SpendMaxNoblesse(CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills,
-                      const std::map<std::string, Boss>& bosses,
-                      const std::map<std::string, Mob>& mobs);
 
 void SpendMaxLegion(CharacterInstance& character, const SkillCatalog& skills,
-                    const std::map<std::string, Boss>& bosses,
-                    const std::map<std::string, Mob>& mobs);
-void SpendMaxLegion(CharacterInstance& character,
-                    const std::map<std::string, Skill>& skills,
                     const std::map<std::string, Boss>& bosses,
                     const std::map<std::string, Mob>& mobs);
 
@@ -79,17 +71,8 @@ void SpendMaxHyperStats(CharacterInstance& character,
                         const SkillCatalog& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs);
-void SpendMaxHyperStats(CharacterInstance& character,
-                        const std::map<std::string, Skill>& skills,
-                        const std::map<std::string, Boss>& bosses,
-                        const std::map<std::string, Mob>& mobs);
 
 void WearMaxSoul(CharacterInstance& character, const SkillCatalog& skills,
-                 const std::map<std::string, Boss>& bosses,
-                 const std::map<std::string, Mob>& mobs,
-                 const std::map<std::string, ItemPrototype>& items);
-void WearMaxSoul(CharacterInstance& character,
-                 const std::map<std::string, Skill>& skills,
                  const std::map<std::string, Boss>& bosses,
                  const std::map<std::string, Mob>& mobs,
                  const std::map<std::string, ItemPrototype>& items);
@@ -116,10 +99,6 @@ void SpendMaxBossAbility(CharacterInstance& character,
                          const SkillCatalog& skills,
                          const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs);
-void SpendMaxBossAbility(CharacterInstance& character,
-                         const std::map<std::string, Skill>& skills,
-                         const std::map<std::string, Boss>& bosses,
-                         const std::map<std::string, Mob>& mobs);
 
 // Highest-PDR boss mob unlocked at `level`, or nullptr if none.
 const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
@@ -128,10 +107,6 @@ const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
 // Single plain swing at MaxBossTarget (blind to cooldowns and buffs).
 double MaxBossSwingRate(CharacterInstance& character,
                         const SkillCatalog& skills,
-                        const std::map<std::string, Boss>& bosses,
-                        const std::map<std::string, Mob>& mobs);
-double MaxBossSwingRate(CharacterInstance& character,
-                        const std::map<std::string, Skill>& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs);
 

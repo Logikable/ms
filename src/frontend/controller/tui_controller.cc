@@ -2559,7 +2559,7 @@ void TuiController::SeatParty(const MultiplayerSnapshot& lobby) {
     // against this build's catalogs, the same way the inspect screen reads one
     // and a save is loaded.
     CharacterInstance ally(state_.rng, Character());
-    ally.RestoreFromIndexed(member.player().sheet(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
+    ally.RestoreFrom(member.player().sheet(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
     ally.set_autoswap_presets(member.player().autoswap_presets());
     ally.UseEquipSets(state_.catalogs.equip_sets_ptr());
     state_.party.push_back(std::move(ally));

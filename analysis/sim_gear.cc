@@ -279,7 +279,7 @@ EquipType MeasureBestType(GameState& state, bool budget) {
 
   // Undo every try-on. What the character wears is what they paid for, which
   // the buying code below handles.
-  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
   return winner;
 }
@@ -613,7 +613,7 @@ void FullyUpgrade(GameState& state, int star_cap) {
           ->mutable_equipped())[entry.first] =
         AtCeiling(entry.second, scroll, star_cap);
   }
-  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+  state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
                                      state.catalogs.items_by_name());
 }
 
@@ -630,7 +630,7 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
     const Scroll* scroll = BestScrollForSlot(state, slot, success_rate);
     // Each try-on left the previous item in the bag; restoring from the proto
     // undoes that (see FullyUpgrade).
-    state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(),
+    state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
                                        state.catalogs.items_by_name());
     if (scroll != nullptr) {
       chosen[slot] = scroll;
@@ -869,7 +869,7 @@ EquipType SettledWeaponType(GameState& state, bool budget) {
     }
   }
   EquipType type = MeasureBestType(state, budget);
-  state.character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   return type;
 }
 
@@ -1262,7 +1262,7 @@ void WearSkillRings(GameState& state,
       best = tried;
       best_slot = slot;
     }
-    character.RestoreFromIndexed(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
   }
   if (best_slot != EQUIP_SLOT_UNSPECIFIED) {
     character.Equip(BestRingInBag(character, kRestraint), gear, best_slot);

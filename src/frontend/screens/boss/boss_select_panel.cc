@@ -448,8 +448,8 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildDetail(
   std::vector<PhaseValue> forces;
   std::string force_name;
   for (int i = 0; i < std::max(1, difficulty.phases_size()); ++i) {
-    MapForce force =
-        BossForceFor(difficulty, i, state_.character, state_.catalogs.skills());
+    MapForce force = BossForceFor(difficulty, i, state_.character,
+                                  state_.catalogs.skill_catalog());
     if (force.required > 0) {
       force_name = force.name;
       forces.push_back(

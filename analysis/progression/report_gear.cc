@@ -47,7 +47,7 @@ void PrintDefence(const Catalogs& catalogs, const std::vector<Job>& branches,
   std::printf("  %s\n", std::string(74, '-').c_str());
   for (int i = 0; i < static_cast<int>(branches.size()); ++i) {
     GameState state = NewState(catalogs, 1);
-    state.character.RestoreFromIndexed(climbs[i].final_character,
+    state.character.RestoreFrom(climbs[i].final_character,
                                        state.catalogs.equips_by_name(),
                                        state.catalogs.items_by_name());
     DerivedStats derived = DerivedStatsFor(

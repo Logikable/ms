@@ -1600,13 +1600,6 @@ void CharacterInstance::SetUsername(const std::string& name) {
 }
 
 void CharacterInstance::RestoreFrom(
-    const Character& saved, const std::map<std::string, EquipPrototype>& equips,
-    const std::map<std::string, ItemPrototype>& items) {
-  RestoreFromIndexed(saved, IndexByDisplayName(equips),
-                     IndexByDisplayName(items));
-}
-
-void CharacterInstance::RestoreFromIndexed(
     const Character& saved,
     const std::map<std::string, const EquipPrototype*>& equips_by_name,
     const std::map<std::string, const ItemPrototype*>& items_by_name) {

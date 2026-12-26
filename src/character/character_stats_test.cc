@@ -698,8 +698,7 @@ TEST_F(DerivedStatsTest, AWornPercentageLiftsBothPools) {
   c.PickUp(std::make_unique<EquipInstance>(pendant));
   c.Equip(0);
 
-  std::map<std::string, Skill> skills;
-  DerivedStats stats = DerivedStatsFor(c, skills);
+  DerivedStats stats = DerivedStatsFor(c, {});
   // The percentage also applies to the pendant's flat HP, not just the base
   // pool.
   EXPECT_EQ(stats.max_hp, 330);
@@ -2046,7 +2045,7 @@ TEST_F(DerivedStatsTest, DamagePercentSumsAndFinalDamageMultiplies) {
     skills[name] = skill;
   }
 
-  DerivedStats stats = DerivedStatsFor(c, skills);
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_DOUBLE_EQ(stats.damage_pct, 0.20);
   // Not DOUBLE_EQ: 1.1 * 1.1 - 1 lands a few ulps off 0.21.
   EXPECT_NEAR(stats.final_dmg_pct, 0.21, 1e-9);
