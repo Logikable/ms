@@ -41,7 +41,6 @@ cc_library(
         "//src/character:character_stats",
         "//src/character:stat_preset",
         "//src/character/account:legion",
-        "//src/protos:character_proto_cc",
         "//src/protos:legion_proto_cc",
     ],
 )
