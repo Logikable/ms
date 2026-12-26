@@ -15,11 +15,9 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "src/combat/boss/arena_spots.h"
@@ -37,98 +35,7 @@
 
 namespace ms {
 
-// How long a dead monster's bar stays on screen. Its slot is never refilled,
-// since the player saw it die there.
-inline constexpr double kBossDeathHoldSeconds = 1.0;
-
-// How long a stack of damage numbers stays on screen.
-inline constexpr double kDamageStackSeconds = 0.9;
-// How long each hit in a stack shows before the next replaces it. One frame of
-// a boss fight, so a twelve-slash attack flashes through all twelve.
-inline constexpr double kDamageStrikeSeconds = 0.03;
-// Maximum stacks kept at once, so the list can't grow forever if drawing falls
-// behind. The oldest are dropped first.
-inline constexpr int kMaxDamageStacks = 64;
-// Same limit for the local player's own damage writes, which are one per hit:
-// one attack across ten bars makes a write per slash per bar.
-inline constexpr int kMaxDamageWrites = 512;
-
-// One damage number.
-struct DamageNumber {
-  int64_t damage = 0;
-  bool crit = false;
-};
-
-// What one attack from one party member dealt to one monster, in order. Drawn
-// bottom-up, so a cramped corner cuts off the top rather than the whole stack.
-// Not used for the local player, whose numbers go into rows above the monster
-// (see DamageWrite).
-struct DamageStack {
-  // The monster hit, by its slot's permanent ID.
-  int mob_id = 0;
-  // Who dealt it, as an index into the run's members. Never 0 (the local
-  // player); other players' numbers are drawn dim.
-  int owner = 0;
-  // What dealt it. A monster holds at most one stack per player per source; a
-  // new landing replaces that source's old stack.
-  DamageSource source;
-  std::vector<DamageNumber> lines;
-  // Where each hit begins in `lines`: one entry for a single hit, twelve for
-  // twelve slashes. Never empty while `lines` isn't. Drawers use StrikeAt.
-  std::vector<int> strike_starts;
-  // Seconds on screen, in real time: it is an animation, so game speed doesn't
-  // apply.
-  double age = 0.0;
-  // The half-open range of `lines` showing at `age`. Each hit replaces the last
-  // every kDamageStrikeSeconds, and the last one stays until the end.
-  std::pair<int, int> StrikeAt(double age) const;
-  // The most lines in any one hit. The drawer reserves this much space, so a
-  // flashing stack doesn't change shape.
-  int TallestStrike() const;
-
-  // Which side of the bar to try first. Picked once when the stack is made;
-  // picking per frame would make it jump around.
-  int preference = 0;
-};
-
-// One hit of the local player's damage, written into the rows above the
-// monster: line i goes to row i, counting up from the bar. A write owns rows,
-// not a block, so a one-line attack after a fifteen-line one replaces only the
-// bottom row and leaves the other fourteen.
-struct DamageWrite {
-  // The monster hit, by its slot's permanent ID.
-  int mob_id = 0;
-  std::vector<DamageNumber> lines;
-  // Delay after the attack before this hit shows. Twelve slashes make twelve
-  // writes at once, each kDamageStrikeSeconds after the last.
-  double delay = 0.0;
-  // Seconds since the attack landed, in real time: it is an animation, so game
-  // speed doesn't apply.
-  double age = 0.0;
-
-  // Seconds this write has been showing; negative until its delay passes.
-  double showing() const {
-    return age - delay;
-  }
-  // Whether it's on screen: its delay has passed and it hasn't faded.
-  bool live() const {
-    return showing() >= 0.0 && showing() < kDamageStackSeconds;
-  }
-};
-
-// One row of the numbers above a monster. Empty if nothing was written there or
-// its number faded.
-struct DamageRow {
-  bool filled = false;
-  DamageNumber number;
-};
-
-// The numbers above `mob_id`, row 0 nearest the bar. Each row shows the newest
-// live write that reaches it, so a tall attack keeps its upper rows while
-// shorter ones change below. As tall as the tallest live write; callers with
-// less room draw what fits.
-std::vector<DamageRow> DamageColumn(const std::vector<DamageWrite>& writes,
-                                    int mob_id);
+class BossArena;
 
 // One line of a clear's reward: an item's display name and how many reached the
 // bag.
@@ -161,79 +68,6 @@ struct BossReward {
   int noblesse_sp = 0;
   // The item drop rate the drops were rolled at, 2.5 for +250%.
   double item_drop_pct = 0.0;
-};
-
-// One monster's bar. Created when the phase starts and never reused: a dead
-// monster's slot fades and then empties, so the bars beside it never shift.
-struct BossSlot {
-  int id = 0;
-  std::string name;
-  // Its position. It starts where the phase spawned it and stays there, unless
-  // it has a walk.
-  int x = 0;
-  int y = 0;
-  // How it wanders. An unset walk means it stands still.
-  ArenaWalk walk;
-  // Drawn at twice the height and half again the width of a usual bar.
-  bool giant = false;
-  // The cells it covers, (x, y) being the bottom of its middle column.
-  int width = 1;
-  int height = 1;
-  // Its spawn's mob, by data file stem, for a teleport landing beside it.
-  std::string mob;
-  // The cell it spawned on, which a home return takes it back to, and when the
-  // next return is due.
-  int home_x = 0;
-  int home_y = 0;
-  double next_home_at = 0.0;
-  // The bars its HP is drawn as, the first emptied first; empty for one.
-  std::vector<HpBarColor> hp_bars;
-  // The phase zone it stands in (Spawn.zone); 0 for none.
-  int zone = 0;
-  // How many moves of its walk it has made; each new move follows from these.
-  // Stored so each move costs one move's work instead of replaying thousands.
-  int steps_taken = 0;
-  // When the next move and the next dash or special are due, in run seconds.
-  // Set from the walk when the slot is created, so a monster arriving in a
-  // later phase follows the time already spent.
-  double next_move_at = 0.0;
-  double next_special_at = 0.0;
-  // Cells left in the current dash, and its direction.
-  int dash_left = 0;
-  int dash_dx = 0;
-  // Mid-fall: it drops a row per step until it is back on `ground_y`.
-  bool falling = false;
-  // Specials made so far, which the next wait and choice are drawn from.
-  int specials_done = 0;
-  // A jump: the row it left, and when it lands. Walking pauses until it lands,
-  // so it always lands where it jumped from. A fall lands on `ground_y` too.
-  bool airborne = false;
-  int ground_y = 0;
-  double next_jump_at = 0.0;
-  double land_at = 0.0;
-  double next_teleport_at = 0.0;
-  // A bounce (ArenaWalk.bounce): the spawn's invulnerable window it flies in,
-  // when the next starts, and while one runs, its heading, its next cell and
-  // its end. It returns to `ground_y`.
-  SpawnWindow bounce_window;
-  double next_bounce_at = 0.0;
-  bool bouncing = false;
-  int bounce_dx = 0;
-  int bounce_dy = 0;
-  double bounce_step_at = 0.0;
-  double bounce_end_at = 0.0;
-  double hp_fraction = 0.0;
-  // Its shield, as a fraction of its max HP, drawn past its HP.
-  double shield_fraction = 0.0;
-  // It can't be hit at all just now (Spawn.invulnerable or its entry), which
-  // its frame shows in gold. A guard only cuts hits, so it doesn't count.
-  bool invulnerable = false;
-  bool alive = true;
-  // False once a dead bar's display time runs out. The slot stays in the list
-  // as an empty gap.
-  bool visible = true;
-  // Seconds since this monster died, for how long its empty bar stays up.
-  double dead_for = 0.0;
 };
 
 // One player in a fight as the arena draws them: where they stand and what they
@@ -274,6 +108,7 @@ class BossRun {
           FightAuthority* authority = nullptr,
           const BossOptions& options = BossOptions(),
           BossRunMode mode = BossRunMode::kVisual);
+  ~BossRun();
 
   // Makes this run mission `index` of the `count` the Liberation fights: under
   // `rules`, titled with its place in the run, and paying nothing, since the
@@ -395,19 +230,10 @@ class BossRun {
   const PhaseForm* current_form() const;
   // Whether the current phase is drawn black on white (BossPhase.white_arena).
   bool white_arena() const;
-  // Every bar in the current phase, in spawn order.
-  const std::vector<BossSlot>& slots() const {
-    return slots_;
-  }
-  // Other players' damage numbers still on screen, oldest first. Never the
-  // local player's, which are drawn as rows instead.
-  const std::vector<DamageStack>& damage_stacks() const {
-    return damage_stacks_;
-  }
-  // The local player's damage numbers still on screen, oldest first. Use
-  // DamageColumn to get a monster's rows.
-  const std::vector<DamageWrite>& damage_writes() const {
-    return damage_writes_;
+  // Visual arena state (slots, wandering animation, floating damage numbers),
+  // or null when running in a headless mode.
+  const BossArena* arena() const {
+    return arena_.get();
   }
   // Everyone in the fight, local player first. Just one for a solo fight.
   const std::vector<FightMember>& members() const {
@@ -459,82 +285,16 @@ class BossRun {
   void MoveSelf(int spot);
   // Counts down a walk between rooms, arriving when it ends.
   void WalkBetweenRooms(double dt);
-  // Ages every damage number on screen by `dt` and removes expired ones.
-  void AgeDamageNumbers(double dt);
   // Records the local player's latest damage into the breakdown and, in a party
-  // fight, the outgoing damage list, then hands the lines to RecordDamageWrites.
+  // fight, the outgoing damage list, then forwards the lines to `arena_`.
   void CollectDamageLines();
-  // Turns damage lines into writes, one per hit per monster.
-  void RecordDamageWrites(const std::vector<DamageLine>& lines);
-  // Shows `stack`, replacing whatever that member's same source last left on
-  // the same monster.
-  void Replace(DamageStack stack);
   // Builds the slot-index maps, guard state, and shield clocks for a new phase.
   void InitPhaseSlots(const CombatParams& params);
-  // Creates a bar for each monster in a new phase, at its spawn position.
-  void FillSlots(const CombatParams& params);
   // Brings in a new phase's monsters and their bars before its first step, so
   // that step's choices see the phase's rules. Does nothing mid-phase.
   void FillBeforeTheStep(const CombatParams& params);
-  // Updates the bars from the fight's mob list: living monsters keep their bar,
-  // and dead ones start fading in place.
-  void SyncSlots(double dt);
-  // Moves walking monsters to where they should be at the current run time.
-  // Called after the slots are synced, in both solo and shared fights.
-  void DriftSlots();
-  // Walks, dashes and jumps `slot` up to `elapsed` seconds into the run, one
-  // move at a time.
-  void DriftSlot(const BossPhase& phase, BossSlot& slot, double elapsed);
-  // When `slot`'s next move is due: the next cell of its current dash, or else
-  // the sooner of its next step and next dash.
-  static double NextMoveAt(const BossSlot& slot);
-  // Makes whichever move `slot` has due, and schedules the next one.
-  void MoveSlot(const BossPhase& phase, BossSlot& slot);
-  // Moves `slot` one step along its walk. Leaves it in place if the walk has
-  // nowhere to go.
-  void StepSlot(const BossPhase& phase, BossSlot& slot);
-  // The player spot `slot` goes after on this move, the same one on every
-  // client, or none if there is no one to hunt.
-  std::optional<ArenaSpot> HuntedSpot(const BossPhase& phase,
-                                      const BossSlot& slot) const;
-  // Moves `slot` one cell along its dash. Returns false if it can't enter that
-  // cell, which ends the dash.
-  bool DashSlot(const BossPhase& phase, BossSlot& slot);
-  // Starts whichever dash or fall is due, and schedules the next one. Returns
-  // true if the start was itself this move: a fall's appearance on the top
-  // row.
-  bool StartSpecial(const BossPhase& phase, BossSlot& slot);
-  // Puts `slot` on the top row over a player, or returns false if there is no
-  // one to fall on or the cell is taken.
-  bool StartFall(const BossPhase& phase, BossSlot& slot);
-  // Drops a falling `slot` one row, ending the fall on its walking row or
-  // against anything it can't enter.
-  void FallSlot(const BossPhase& phase, BossSlot& slot);
-  // Seconds from one special to the next: the `done`th draw between the
-  // walk's bounds.
-  static double SpecialWait(const BossSlot& slot, int done);
-  // When `slot`'s next jump event is due: landing if it's in the air, the next
-  // jump if it's on the ground. kNeverMoves if it never jumps.
-  static double NextJumpAt(const BossSlot& slot);
-  // Starts or ends `slot`'s jump, and schedules the other half.
-  static void JumpSlot(BossSlot& slot);
-  // When `slot`'s next teleport is due; kNeverMoves if it never teleports.
-  static double NextTeleportAt(const BossSlot& slot);
-  // When `slot`'s bounce next starts, moves or ends; kNeverMoves if it never
-  // bounces.
-  static double NextBounceAt(const BossSlot& slot);
-  // Starts, moves or ends `slot`'s bounce, whichever is due.
-  void BounceSlot(const BossPhase& phase, BossSlot& slot);
-  // When `slot` next goes home; kNeverMoves if it never does.
-  static double NextHomeAt(const BossSlot& slot);
-  // Whether `slot` may stand with its bottom middle cell on (x, y): every cell
-  // it would cover inside its bounds, off the player's spots and, where either
-  // is sized, a column clear of every other living monster.
-  bool Free(const BossPhase& phase, const BossSlot& slot, int x, int y) const;
-  // Moves `slot` over a hunted player's column in its own row, or beside the
-  // monster its teleport names, if it may stand there, and schedules the next
-  // teleport.
-  void TeleportSlot(const BossPhase& phase, BossSlot& slot);
+  // Syncs visual monster bars with the sim roster when `arena_` is active.
+  void SyncArena(double dt);
   // Hands the sim this step's phase rules: who this player reaches, what each
   // monster takes and holds at, and in a solo run the shields due since the
   // last step. Does nothing for a phase without rules.
@@ -547,8 +307,6 @@ class BossRun {
   void TakeShields(const CombatParams& params, const SharedFight& shared);
   // Whether each slot's monster still stands, by the sim's roster.
   std::vector<bool> SlotsAlive() const;
-  // Whether the monster `mob_id` can't be hit at this moment of the fight.
-  bool MobInvulnerable(int mob_id) const;
   // Each slot's HP and shield, as fractions of max HP, by the sim's roster; 0
   // for a dead one.
   std::vector<double> SlotHpFractions() const;
@@ -591,9 +349,6 @@ class BossRun {
   // Sends this run's damage to the party. Uses the network interval rather than
   // the faster screen refresh.
   void ReportToParty(double dt);
-  // Draws other players' damage. Lines on a monster this client has already
-  // removed are dropped, since there's nowhere to draw them.
-  void AddSharedStacks(const std::vector<SharedLine>& lines);
   // Advances a solo fight, with its own countdown, phases and timer.
   void RunAlone(GameState& state, double dt);
   // Puts the local player first in the members, so their stacks have owner 0.
@@ -665,12 +420,7 @@ class BossRun {
   // press with two spots equally near. Left and down until they move.
   int lean_x_ = -1;
   int lean_y_ = 1;
-  // The spots a fall or a teleport can aim at: every present player's, as the
-  // server last reported them in a party, so each client aims at the same one.
-  std::vector<int> hunt_targets_;
-  std::vector<BossSlot> slots_;
-  std::vector<DamageStack> damage_stacks_;
-  std::vector<DamageWrite> damage_writes_;
+  std::unique_ptr<BossArena> arena_;
   // The server for a party fight, or null for a solo fight.
   FightAuthority* authority_ = nullptr;
   std::vector<FightMember> members_;
@@ -710,8 +460,9 @@ class BossRun {
   double item_drop_pct_ = 0.0;
   // What this player's pity makes certain on the clear, for the party's server.
   std::vector<std::string> pity_due_;
-  // Chooses which side of a bar each stack prefers. Uses the default seed, so a
-  // run plays out the same way every time and tests can predict placement.
+  // Used by PlaceSelf() (solo zone placement). Uses the default seed so a run
+  // plays out the same way every time; visual stack placement uses BossArena's
+  // own isolated RNG.
   std::mt19937 rng_;
   BossReward reward_;
   CombatSim sim_;

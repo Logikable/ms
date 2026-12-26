@@ -18,6 +18,7 @@
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/progression.h"
 #include "src/character/skill_placement.h"
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/boss_timing.h"
 #include "src/frontend/controller/tui_controller.h"
@@ -1342,7 +1343,7 @@ TEST_F(PartyControllerTest, TheLeaderTakesThePartyIntoAFight) {
       {leader.get(), guest.get()},
       [&]() {
         for (const DamageStack& stack :
-             guest->controller->boss_run()->damage_stacks()) {
+             guest->controller->boss_run()->arena()->damage_stacks()) {
           if (stack.owner != 0) {
             return true;
           }

@@ -134,6 +134,7 @@ cc_test(
         "//src/character:progression",
         "//src/character:skill_placement",
         "//src/character/matrix:hyper_stats",
+        "//src/combat/boss:boss_arena",
         "//src/combat/boss:boss_run",
         "//src/combat/boss:boss_timing",
         "//src/frontend:keybinds",
