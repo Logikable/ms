@@ -123,9 +123,12 @@ void AdvanceIfReady(GameState& state, const std::vector<Job>& path, int* taken,
 void ReplanBook(Session& run) {
   DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                  run.shopper.yardstick());
-  SpendBookWithToggles(
-      run.state, [&basis](GameState& inner) { return BookRate(inner, basis); },
-      &run.toggles);
+  const GameState& world = run.state;
+  const CharacterSkillRate book_rate = [&world,
+                                        &basis](const CharacterInstance& c) {
+    return BookRate(world, c, basis);
+  };
+  SpendBookWithToggles(run.state, book_rate, &run.toggles);
   // Plan the matrix after the book, on the same rate. See MatrixChoice.
   double defence = AimedDefence(run.state);
   int64_t power = PowerNow(run.state);
@@ -134,9 +137,7 @@ void ReplanBook(Session& run) {
   if (replan && run.state.character.v_matrix_unlocked()) {
     run.matrix = {true, defence, power};
   }
-  SpendVMatrix(
-      run.state, [&basis](GameState& inner) { return BookRate(inner, basis); },
-      replan, &run.matrix.memo);
+  SpendVMatrix(run.state, book_rate, replan, &run.matrix.memo);
 }
 
 void SpendSolErda(Session& run) {
@@ -151,9 +152,11 @@ void SpendSolErda(Session& run) {
   const int64_t energy = state.character.sol_erda_energy();
   // HEXA Stats score off bossing alone (the user's call): a stat is chosen
   // once and kept, and bossing is what it's chosen for.
-  const SkillRate bossing = [&basis](GameState& inner) {
-    const double boss = BossRate(inner, basis);
-    return boss > 0.0 ? boss : BookRate(inner, basis);
+  const GameState& world = state;
+  const CharacterSkillRate bossing = [&world,
+                                      &basis](const CharacterInstance& c) {
+    const double boss = BossRate(world, c, basis);
+    return boss > 0.0 ? boss : BookRate(world, c, basis);
   };
   // Unlock Sol Janus: Dawn Lv1 first when affordable for fast mobbing.
   for (const std::pair<const std::string, Skill>& entry : state.skills) {

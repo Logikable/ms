@@ -1,6 +1,7 @@
 #include "analysis/plan/skill_plan.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <limits>
 #include <map>
@@ -9,6 +10,8 @@
 #include <vector>
 
 #include "analysis/exact.h"
+#include "analysis/parallel.h"
+#include "src/character/character.h"
 #include "src/character/matrix/hexa_matrix.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/sol_erda.h"
@@ -67,31 +70,165 @@ struct Offer {
   bool save_for = false;  // best score came from an unaffordable near rung
 };
 
-// Prices every purchase `offer` could make and keeps the best per point.
-// Pricing is where all the cost of an allocation goes: each call plays a fight.
-using PriceOffer = std::function<void(GameState&, double held, Offer*)>;
+// Unified evaluator bridging serial GameState callbacks and parallel
+// snapshot-based callbacks with identical reduction order.
+struct RateEval {
+  GameState* state = nullptr;
+  const SkillRate* serial = nullptr;
+  const CharacterSkillRate* parallel = nullptr;
+
+  double Eval(const CharacterInstance& trial) const {
+    if (parallel != nullptr) {
+      return (*parallel)(trial);
+    }
+    const CharacterInstance before = state->character.Snapshot();
+    state->character.Restore(trial);
+    const double result = (*serial)(*state);
+    state->character.Restore(before);
+    return result;
+  }
+
+  void EvalBatch(const std::vector<CharacterInstance>& trials,
+                 std::vector<double>* out) const {
+    out->assign(trials.size(), 0.0);
+    if (trials.empty()) {
+      return;
+    }
+    if (parallel != nullptr) {
+      if (trials.size() == 1) {
+        (*out)[0] = (*parallel)(trials[0]);
+        return;
+      }
+      ParallelFor(static_cast<int>(trials.size()),
+                  [&](int k) { (*out)[k] = (*parallel)(trials[k]); });
+      return;
+    }
+    const CharacterInstance before = state->character.Snapshot();
+    for (std::size_t k = 0; k < trials.size(); ++k) {
+      state->character.Restore(trials[k]);
+      (*out)[k] = (*serial)(*state);
+    }
+    state->character.Restore(before);
+  }
+};
+
+// One candidate purchase rung ready to evaluate on an isolated snapshot.
+struct Candidate {
+  int offer_idx = 0;
+  double cost = 1.0;
+  int levels = 0;
+  bool marks_afforded = false;
+  bool save_for = false;
+  bool is_whole = false;
+  int whole_part_idx = -1;
+};
+
+// Appends every candidate purchase `offer` could make against `base`.
+using CollectOffer = std::function<void(
+    const CharacterInstance& base, int offer_idx, const Offer& offer,
+    std::vector<CharacterInstance>* trials, std::vector<Candidate>* cands)>;
 
 // Makes the purchase an offer describes, once the search has chosen it.
-using TakeOffer = std::function<void(GameState&, const Offer&)>;
+using TakeOffer = std::function<void(CharacterInstance&, const Offer&)>;
+
+void ApplyBatch(const std::vector<int>& offer_indices,
+                const std::vector<Candidate>& cands,
+                const std::vector<double>& rates, int rate_offset, double held,
+                std::vector<Offer>& offers) {
+  for (int idx : offer_indices) {
+    Offer& offer = offers[idx];
+    offer.measured = true;
+    offer.score = 0.0;
+    offer.levels = 0;
+    offer.afforded = false;
+    offer.save_for = false;
+  }
+  for (std::size_t k = 0; k < cands.size(); ++k) {
+    const Candidate& c = cands[k];
+    Offer& offer = offers[c.offer_idx];
+    if (c.marks_afforded) {
+      offer.afforded = true;
+    }
+    const double measured = rates[rate_offset + k];
+    const double score = (measured - held) / c.cost;
+    if (c.save_for) {
+      if (score > offer.score) {
+        offer.score = score;
+        offer.levels = 0;
+        offer.afforded = true;
+        offer.save_for = true;
+      }
+    } else if (c.is_whole) {
+      if (score > offer.score) {
+        offer.score = score;
+        offer.rate = rates[rate_offset + c.whole_part_idx];
+        offer.levels = c.levels;
+        offer.save_for = false;
+      }
+    } else if (score > offer.score) {
+      offer.score = score;
+      offer.rate = measured;
+      offer.levels = c.levels;
+      offer.save_for = false;
+    }
+  }
+  for (int idx : offer_indices) {
+    Offer& offer = offers[idx];
+    offer.held = offer.afforded ? held : 0.0;
+  }
+}
 
 // The greedy loop both pools share: buy the best value per point until nothing
 // left pays.
 //
 // It's lazy, which is the only reason either allocation is affordable: pricing
 // an offer plays a fight. A stale score is kept as an upper bound and only the
-// leader is re-priced. When one purchase makes another worth more, the order
-// can come out wrong; an exact sweep would cost ten times as much.
-bool SpendGreedily(GameState& state, const SkillRate& rate,
-                   std::vector<Offer>& offers, const PriceOffer& price,
+// leader is re-priced. Unmeasured offers at DBL_MAX are all guaranteed to be
+// priced before any purchase, so they are evaluated together in one batch.
+bool SpendGreedily(CharacterInstance& character, const RateEval& eval,
+                   std::vector<Offer>& offers, const CollectOffer& collect,
                    const TakeOffer& take, MatrixMemo* memo = nullptr,
                    bool reprice_zeros = true, double score_floor = 0.0) {
-  double held = rate(state);
-  if (memo != nullptr) {
-    for (Offer& offer : offers) {
-      std::map<std::string, double>::const_iterator last =
-          memo->relative.find(offer.skill->name());
-      if (last != memo->relative.end()) {
-        offer.score = last->second * held;
+  std::vector<int> cold;
+  if (eval.parallel != nullptr) {
+    for (int i = 0; i < static_cast<int>(offers.size()); ++i) {
+      if (offers[i].score == std::numeric_limits<double>::max() &&
+          (memo == nullptr || memo->relative.find(offers[i].skill->name()) ==
+                                  memo->relative.end())) {
+        cold.push_back(i);
+      }
+    }
+  }
+  double held = 0.0;
+  if (!cold.empty()) {
+    std::vector<CharacterInstance> trials;
+    trials.push_back(character.Snapshot());
+    std::vector<Candidate> cands;
+    for (int idx : cold) {
+      collect(character, idx, offers[idx], &trials, &cands);
+    }
+    std::vector<double> rates;
+    eval.EvalBatch(trials, &rates);
+    held = rates[0];
+    if (memo != nullptr) {
+      for (Offer& offer : offers) {
+        std::map<std::string, double>::const_iterator last =
+            memo->relative.find(offer.skill->name());
+        if (last != memo->relative.end()) {
+          offer.score = last->second * held;
+        }
+      }
+    }
+    ApplyBatch(cold, cands, rates, /*rate_offset=*/1, held, offers);
+  } else {
+    held = eval.Eval(character);
+    if (memo != nullptr) {
+      for (Offer& offer : offers) {
+        std::map<std::string, double>::const_iterator last =
+            memo->relative.find(offer.skill->name());
+        if (last != memo->relative.end()) {
+          offer.score = last->second * held;
+        }
       }
     }
   }
@@ -105,17 +242,35 @@ bool SpendGreedily(GameState& state, const SkillRate& rate,
       break;
     }
     // The leader hasn't been priced since the last purchase, so its score is
-    // only the bound. Price it and look again.
+    // only the bound. Price it (or the whole unmeasured DBL_MAX batch) now.
     if (!best->measured) {
-      price(state, held, &*best);
-      best->held = best->afforded ? held : 0.0;
+      std::vector<int> batch;
+      if (eval.parallel != nullptr &&
+          best->score == std::numeric_limits<double>::max()) {
+        for (int i = 0; i < static_cast<int>(offers.size()); ++i) {
+          if (!offers[i].measured &&
+              offers[i].score == std::numeric_limits<double>::max()) {
+            batch.push_back(i);
+          }
+        }
+      } else {
+        batch.push_back(static_cast<int>(best - offers.begin()));
+      }
+      std::vector<CharacterInstance> trials;
+      std::vector<Candidate> cands;
+      for (int idx : batch) {
+        collect(character, idx, offers[idx], &trials, &cands);
+      }
+      std::vector<double> rates;
+      eval.EvalBatch(trials, &rates);
+      ApplyBatch(batch, cands, rates, /*rate_offset=*/0, held, offers);
       continue;
     }
     if (best->save_for) {
       stopped_to_save = true;
       break;
     }
-    take(state, *best);
+    take(character, *best);
     held = best->rate;
     for (Offer& offer : offers) {
       offer.measured = false;
@@ -138,77 +293,61 @@ bool SpendGreedily(GameState& state, const SkillRate& rate,
   return stopped_to_save;
 }
 
-// Prices every level increase a node could make, per V Point.
-void PriceNode(GameState& state, double held, const SkillRate& rate,
-               Offer* offer) {
-  const CharacterInstance before = state.character.Snapshot();
-  offer->measured = true;
-  offer->score = 0.0;
-  offer->levels = 0;
-  offer->afforded = false;
-  for (int levels : NodeRungs(state.character, *offer->skill)) {
-    int cost = state.character.VNodeCostFor(*offer->skill, levels);
-    if (cost <= 0 || !state.character.LearnSkill(*offer->skill, levels)) {
+// Collects every level increase a node could make, per V Point.
+void CollectNode(const CharacterInstance& base, int offer_idx,
+                 const Offer& offer, std::vector<CharacterInstance>* trials,
+                 std::vector<Candidate>* cands) {
+  for (int levels : NodeRungs(base, *offer.skill)) {
+    int cost = base.VNodeCostFor(*offer.skill, levels);
+    if (cost <= 0) {
       continue;
     }
-    offer->afforded = true;
-    double measured = rate(state);
-    double score = (measured - held) / cost;
-    if (score > offer->score) {
-      offer->score = score;
-      offer->rate = measured;
-      offer->levels = levels;
+    CharacterInstance trial = base.Snapshot();
+    if (!trial.LearnSkill(*offer.skill, levels)) {
+      continue;
     }
-    state.character.Restore(before);
+    trials->push_back(std::move(trial));
+    cands->push_back({offer_idx, static_cast<double>(cost), levels,
+                      /*marks_afforded=*/true});
   }
 }
 
-int BuyDeep(GameState& state, const Skill& skill,
+int BuyDeep(CharacterInstance& character, const Skill& skill,
             const std::map<std::string, const Skill*>& named, int levels,
             int depth);
 
-int BuySkill(GameState& state, const Skill& skill,
+int BuySkill(CharacterInstance& character, const Skill& skill,
              const std::map<std::string, const Skill*>& named, int levels) {
-  return BuyDeep(state, skill, named, levels, 0);
+  return BuyDeep(character, skill, named, levels, 0);
 }
 
-// Prices a book skill per SP, at one level and at max level. A skill meant to
+// Collects a book skill's two tries: one level and max level. A skill meant to
 // replace the current attack is worth nothing at level 1 and everything at max,
 // so a chooser only offered level 1 would never buy it.
-void PriceSkill(GameState& state,
-                const std::map<std::string, const Skill*>& named, double held,
-                const SkillRate& rate, Offer* offer) {
-  const CharacterInstance before = state.character.Snapshot();
-  offer->measured = true;
-  offer->score = 0.0;
-  offer->levels = 0;
-  for (int levels : {1, offer->skill->max_level()}) {
-    int points = BuySkill(state, *offer->skill, named, levels);
+void CollectSkill(const CharacterInstance& base,
+                  const std::map<std::string, const Skill*>& named,
+                  int offer_idx, const Offer& offer,
+                  std::vector<CharacterInstance>* trials,
+                  std::vector<Candidate>* cands) {
+  for (int levels : {1, offer.skill->max_level()}) {
+    CharacterInstance trial = base.Snapshot();
+    int points = BuySkill(trial, *offer.skill, named, levels);
     if (points > 0) {
-      double measured = rate(state);
-      double score = (measured - held) / points;
-      if (score > offer->score) {
-        offer->score = score;
-        offer->rate = measured;
-        offer->levels = levels;
-      }
-      // Only a successful purchase needs undoing. A skill the book couldn't
-      // sell (maxed, unaffordable, or with an unreachable requirement) left the
-      // character unchanged.
-      state.character.Restore(before);
+      trials->push_back(std::move(trial));
+      cands->push_back({offer_idx, static_cast<double>(points), levels});
     }
-    if (offer->skill->max_level() <= 1) {
+    if (offer.skill->max_level() <= 1) {
       break;  // both tries would be the same
     }
   }
 }
 
-int BuyDeep(GameState& state, const Skill& skill,
+int BuyDeep(CharacterInstance& character, const Skill& skill,
             const std::map<std::string, const Skill*>& named, int levels,
             int depth) {
   int spent = 0;
   if (depth < kMaxRequirementDepth && skill.has_required_skill() &&
-      !state.character.MeetsSkillRequirement(skill)) {
+      !character.MeetsSkillRequirement(skill)) {
     std::map<std::string, const Skill*>::const_iterator req =
         named.find(skill.required_skill().skill_name());
     // A HEXA node is SpendHexaMatrix's to buy, with Sol Erda, never as a
@@ -217,15 +356,15 @@ int BuyDeep(GameState& state, const Skill& skill,
         req->second->hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
       return 0;
     }
-    while (!state.character.MeetsSkillRequirement(skill)) {
-      int step = BuyDeep(state, *req->second, named, 1, depth + 1);
+    while (!character.MeetsSkillRequirement(skill)) {
+      int step = BuyDeep(character, *req->second, named, 1, depth + 1);
       if (step == 0) {
         return spent;
       }
       spent += step;
     }
   }
-  for (int i = 0; i < levels && state.character.LearnSkill(skill); ++i) {
+  for (int i = 0; i < levels && character.LearnSkill(skill); ++i) {
     ++spent;
   }
   return spent;
@@ -284,83 +423,60 @@ std::vector<int> HexaRungs(const CharacterInstance& character,
   return rungs;
 }
 
-void PriceHexaNode(GameState& state, double held, const SkillRate& rate,
-                   Offer* offer) {
-  const CharacterInstance before = state.character.Snapshot();
-  offer->measured = true;
-  offer->score = 0.0;
-  offer->levels = 0;
-  offer->afforded = false;
-  offer->save_for = false;
-  std::map<int, double> rate_at;
-  for (int levels : HexaRungs(state.character, *offer->skill)) {
+void CollectHexaNode(const CharacterInstance& base, int offer_idx,
+                     const Offer& offer, std::vector<CharacterInstance>* trials,
+                     std::vector<Candidate>* cands) {
+  const int affordable = base.LevelsAffordable(*offer.skill);
+  int part_idx = -1;
+  for (int levels : HexaRungs(base, *offer.skill)) {
     // An Origin's first level is free; a free level still has to pay.
-    const HexaPrice price =
-        state.character.HexaNodePriceFor(*offer->skill, levels);
-    const double cost = std::max(1.0, HexaCost(price, &state.character));
-    if (!state.character.LearnSkill(*offer->skill, levels)) {
+    const HexaPrice price = base.HexaNodePriceFor(*offer.skill, levels);
+    const double cost = std::max(1.0, HexaCost(price, &base));
+    CharacterInstance trial = base.Snapshot();
+    if (!trial.LearnSkill(*offer.skill, levels)) {
       continue;
     }
-    offer->afforded = true;
-    const double measured = rate(state);
-    rate_at[levels] = measured;
-    const double score = (measured - held) / cost;
-    if (score > offer->score) {
-      offer->score = score;
-      offer->rate = measured;
-      offer->levels = levels;
-      offer->save_for = false;
+    if (levels == affordable) {
+      part_idx = static_cast<int>(cands->size());
     }
-    state.character.Restore(before);
+    trials->push_back(std::move(trial));
+    cands->push_back({offer_idx, cost, levels, /*marks_afforded=*/true});
   }
   // Check whether saving <=600 fragments for the next single level of this node
   // beats every affordable node.
-  const CharacterInstance& character = state.character;
-  const int room = MaxHexaNodeLevel(offer->skill->hexa_node()) -
-                   character.skill_level(*offer->skill);
-  const int affordable = character.LevelsAffordable(*offer->skill);
-  if (room > 0 && affordable == 0 &&
-      character.MeetsSkillRequirement(*offer->skill)) {
-    const HexaPrice next_price = character.HexaNodePriceFor(*offer->skill, 1);
-    if (next_price.fragments <= character.sol_erda_fragments() + 600 &&
-        next_price.energy <=
-            character.sol_erda_energy() + 10 * kEnergyPerSolErda) {
-      const double cost = std::max(1.0, HexaCost(next_price, &character));
-      state.character.AddSolErdaEnergy(next_price.energy);
-      state.character.AddSolErdaFragments(next_price.fragments);
-      if (state.character.LearnSkill(*offer->skill, 1)) {
-        const double score = (rate(state) - held) / cost;
-        if (score > offer->score) {
-          offer->score = score;
-          offer->levels = 0;
-          offer->afforded = true;
-          offer->save_for = true;
-        }
+  const int room = MaxHexaNodeLevel(offer.skill->hexa_node()) -
+                   base.skill_level(*offer.skill);
+  if (room > 0 && affordable == 0 && base.MeetsSkillRequirement(*offer.skill)) {
+    const HexaPrice next_price = base.HexaNodePriceFor(*offer.skill, 1);
+    if (next_price.fragments <= base.sol_erda_fragments() + 600 &&
+        next_price.energy <= base.sol_erda_energy() + 10 * kEnergyPerSolErda) {
+      const double cost = std::max(1.0, HexaCost(next_price, &base));
+      CharacterInstance trial = base.Snapshot();
+      trial.AddSolErdaEnergy(next_price.energy);
+      trial.AddSolErdaFragments(next_price.fragments);
+      if (trial.LearnSkill(*offer.skill, 1)) {
+        trials->push_back(std::move(trial));
+        cands->push_back({offer_idx, cost, /*levels=*/0,
+                          /*marks_afforded=*/false, /*save_for=*/true});
       }
-      state.character.Restore(before);
     }
   }
   // The whole node too, paid for or not: an Ascent loses its cast's swings
   // until its upper levels, so no near rung ever starts it. If the whole node
   // pays best, the purse buys what it can toward it.
-  std::map<int, double>::const_iterator part = rate_at.find(affordable);
-  if (room <= affordable || part == rate_at.end()) {
+  if (room <= affordable || part_idx < 0) {
     return;
   }
-  const HexaPrice whole = character.HexaNodePriceFor(*offer->skill, room);
-  state.character.AddSolErdaEnergy(whole.energy);
-  state.character.AddSolErdaFragments(whole.fragments);
-  if (state.character.LearnSkill(*offer->skill, room)) {
-    const double score =
-        (rate(state) - held) / std::max(1.0, HexaCost(whole, &character));
-    if (score > offer->score) {
-      offer->score = score;
-      offer->rate = part->second;
-      offer->levels = affordable;
-      offer->save_for = false;
-    }
+  const HexaPrice whole = base.HexaNodePriceFor(*offer.skill, room);
+  CharacterInstance trial = base.Snapshot();
+  trial.AddSolErdaEnergy(whole.energy);
+  trial.AddSolErdaFragments(whole.fragments);
+  if (trial.LearnSkill(*offer.skill, room)) {
+    trials->push_back(std::move(trial));
+    cands->push_back({offer_idx, std::max(1.0, HexaCost(whole, &base)),
+                      affordable, /*marks_afforded=*/false, /*save_for=*/false,
+                      /*is_whole=*/true, part_idx});
   }
-  state.character.Restore(before);
 }
 
 constexpr HexaStat kHexaStatChoices[] = {
@@ -383,27 +499,37 @@ bool WithHexaStatNode(const HexaStats& held, HexaStat primary, HexaStat first,
 // Opens the next HEXA Stat node: the primary that measures best at level 10
 // among those still allowed, then the two best additional stats the rules
 // allow, in that order.
-bool OpenBestHexaStatNode(GameState& state, const SkillRate& rate) {
-  CharacterInstance& character = state.character;
+bool OpenBestHexaStatNode(CharacterInstance& character, const RateEval& eval) {
   const HexaStats held = character.hexa_stats();
-  std::vector<std::pair<double, HexaStat>> ranked;
+  std::vector<CharacterInstance> trials;
+  std::vector<HexaStat> stats;
   for (HexaStat stat : kHexaStatChoices) {
     // Any two others that make the node whole; at no level they add nothing.
     bool measured = false;
     for (HexaStat first : kHexaStatChoices) {
       for (HexaStat second : kHexaStatChoices) {
-        HexaStats trial;
+        HexaStats trial_stats;
         if (measured || first >= second ||
             !WithHexaStatNode(held, stat, first, second, kHexaStatMaxLevel,
-                              &trial) ||
-            !character.SetHexaStats(trial)) {
+                              &trial_stats)) {
           continue;
         }
-        ranked.push_back({rate(state), stat});
-        character.SetHexaStats(held);
+        CharacterInstance trial = character.Snapshot();
+        if (!trial.SetHexaStats(trial_stats)) {
+          continue;
+        }
+        trials.push_back(std::move(trial));
+        stats.push_back(stat);
         measured = true;
       }
     }
+  }
+  std::vector<double> rates;
+  eval.EvalBatch(trials, &rates);
+  std::vector<std::pair<double, HexaStat>> ranked;
+  ranked.reserve(stats.size());
+  for (std::size_t i = 0; i < stats.size(); ++i) {
+    ranked.push_back({rates[i], stats[i]});
   }
   std::sort(ranked.rbegin(), ranked.rend());
   // The primary is the best measured; the additional stats the best of the
@@ -443,65 +569,71 @@ bool WithHexaStatArrangement(const HexaStats& held, int node, HexaStat primary,
   return HexaStatsAllowed(*out);
 }
 
-// What `stat` alone adds in `slot` of `node` at that slot's level, over the
-// node at no levels; the other two places are any stats the rules allow. -1
-// when the rules keep `stat` out of that slot.
-double HexaStatSlotGain(GameState& state, const SkillRate& rate,
-                        const HexaStats& held, int node, HexaStatSlot slot,
-                        HexaStat stat, double bare) {
+bool MakeHexaStatSlotTrial(const HexaStats& held, int node, HexaStatSlot slot,
+                           HexaStat stat, HexaStats* out) {
   const HexaStatNode& levels = held.nodes(node);
   for (HexaStat a : kHexaStatChoices) {
     for (HexaStat b : kHexaStatChoices) {
-      // `a` and `b` fill the two places `stat` leaves, in order.
       HexaStat primary = slot == HexaStatSlot::kPrimary ? stat : a;
       HexaStat first = slot == HexaStatSlot::kFirst
                            ? stat
                            : (slot == HexaStatSlot::kPrimary ? a : b);
       HexaStat second = slot == HexaStatSlot::kSecond ? stat : b;
-      HexaStats trial;
-      if (!WithHexaStatArrangement(held, node, primary, first, second,
-                                   &trial)) {
+      if (!WithHexaStatArrangement(held, node, primary, first, second, out)) {
         continue;
       }
-      HexaStatNode& bared = *trial.mutable_nodes(node);
+      HexaStatNode& bared = *out->mutable_nodes(node);
       bared.set_primary_level(
           slot == HexaStatSlot::kPrimary ? levels.primary_level() : 0);
       bared.set_first_level(slot == HexaStatSlot::kFirst ? levels.first_level()
                                                          : 0);
       bared.set_second_level(
           slot == HexaStatSlot::kSecond ? levels.second_level() : 0);
-      state.character.SetHexaStats(trial);
-      const double measured = rate(state);
-      state.character.SetHexaStats(held);
-      return measured - bare;
+      return true;
     }
   }
-  return -1.0;
+  return false;
 }
 
 // Reselects `node` onto the arrangement that measures best, its slot levels
 // kept: each stat priced alone in each slot, the best sum the rules allow
 // measured whole, and taken only if it beats what the node holds. Free here,
 // so worth it whenever the rolls landed levels on a weak stat.
-void ReselectBestHexaStatNode(GameState& state, const SkillRate& rate,
-                              int node) {
-  CharacterInstance& character = state.character;
+void ReselectBestHexaStatNode(CharacterInstance& character,
+                              const RateEval& eval, int node) {
   const HexaStats held = character.hexa_stats();
   const HexaStatNode& current = held.nodes(node);
   HexaStats bare = held;
   bare.mutable_nodes(node)->set_primary_level(0);
   bare.mutable_nodes(node)->set_first_level(0);
   bare.mutable_nodes(node)->set_second_level(0);
-  character.SetHexaStats(bare);
-  const double bare_rate = rate(state);
-  character.SetHexaStats(held);
+  std::vector<CharacterInstance> trials;
+  {
+    CharacterInstance bare_char = character.Snapshot();
+    bare_char.SetHexaStats(bare);
+    trials.push_back(std::move(bare_char));
+  }
+  std::vector<std::pair<HexaStatSlot, HexaStat>> keys;
   std::map<std::pair<HexaStatSlot, HexaStat>, double> gain;
   for (HexaStatSlot slot :
        {HexaStatSlot::kPrimary, HexaStatSlot::kFirst, HexaStatSlot::kSecond}) {
     for (HexaStat stat : kHexaStatChoices) {
-      gain[{slot, stat}] =
-          HexaStatSlotGain(state, rate, held, node, slot, stat, bare_rate);
+      HexaStats trial_stats;
+      if (!MakeHexaStatSlotTrial(held, node, slot, stat, &trial_stats)) {
+        gain[{slot, stat}] = -1.0;
+        continue;
+      }
+      CharacterInstance trial = character.Snapshot();
+      trial.SetHexaStats(trial_stats);
+      trials.push_back(std::move(trial));
+      keys.push_back({slot, stat});
     }
+  }
+  std::vector<double> rates;
+  eval.EvalBatch(trials, &rates);
+  const double bare_rate = rates[0];
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    gain[keys[i]] = rates[i + 1] - bare_rate;
   }
   double best = -1.0;
   HexaStat pick[3] = {current.primary(), current.first(), current.second()};
@@ -529,15 +661,19 @@ void ReselectBestHexaStatNode(GameState& state, const SkillRate& rate,
       pick[2] == current.second()) {
     return;
   }
-  const double held_rate = rate(state);
-  character.ReselectHexaStatNode(node, pick[0], pick[1], pick[2]);
-  if (rate(state) <= held_rate) {
-    character.SetHexaStats(held);
+  CharacterInstance chosen = character.Snapshot();
+  chosen.ReselectHexaStatNode(node, pick[0], pick[1], pick[2]);
+  std::vector<CharacterInstance> check;
+  check.push_back(character.Snapshot());
+  check.push_back(std::move(chosen));
+  std::vector<double> check_rates;
+  eval.EvalBatch(check, &check_rates);
+  if (check_rates[1] > check_rates[0]) {
+    character.ReselectHexaStatNode(node, pick[0], pick[1], pick[2]);
   }
 }
 
-void SpendHexaStats(GameState& state, const SkillRate& rate) {
-  CharacterInstance& character = state.character;
+void SpendHexaStats(CharacterInstance& character, const RateEval& eval) {
   bool rolled = false;
   while (true) {
     const HexaStats& stats = character.hexa_stats();
@@ -554,7 +690,7 @@ void SpendHexaStats(GameState& state, const SkillRate& rate) {
     // Only the node being rolled is rearranged: a full one was rearranged
     // when its last level landed.
     if (rolled) {
-      ReselectBestHexaStatNode(state, rate, last);
+      ReselectBestHexaStatNode(character, eval, last);
       rolled = false;
     }
     if (last >= 0 &&
@@ -568,7 +704,7 @@ void SpendHexaStats(GameState& state, const SkillRate& rate) {
     const HexaStatPrice open = HexaStatOpenPrice(stats.nodes_size());
     if (open.energy > character.sol_erda_energy() ||
         open.fragments > character.sol_erda_fragments() ||
-        !OpenBestHexaStatNode(state, rate)) {
+        !OpenBestHexaStatNode(character, eval)) {
       return;
     }
   }
@@ -593,12 +729,14 @@ bool HasSpentVPoints(const GameState& state) {
   return false;
 }
 
-}  // namespace
-
-void SpendBook(GameState& state, const SkillRate& rate) {
-  std::map<std::string, const Skill*> named = SkillsByName(state);
+void SpendBookImpl(const std::map<std::string, Skill>& skills,
+                   CharacterInstance& character, const RateEval& eval) {
+  std::map<std::string, const Skill*> named;
+  for (const std::pair<const std::string, Skill>& entry : skills) {
+    named[entry.second.name()] = &entry.second;
+  }
   std::vector<Offer> offers;
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
+  for (const std::pair<const std::string, Skill>& entry : skills) {
     // The V and HEXA Matrices and Noblesse have their own pools and their
     // own allocators.
     if (!IsNode(entry.second) && entry.second.guild() != GUILD_SKILL_NOBLESSE &&
@@ -607,53 +745,66 @@ void SpendBook(GameState& state, const SkillRate& rate) {
     }
   }
   SpendGreedily(
-      state, rate, offers,
-      [&named, &rate](GameState& inner, double held, Offer* offer) {
-        PriceSkill(inner, named, held, rate, offer);
+      character, eval, offers,
+      [&named](const CharacterInstance& base, int idx, const Offer& offer,
+               std::vector<CharacterInstance>* trials,
+               std::vector<Candidate>* cands) {
+        CollectSkill(base, named, idx, offer, trials, cands);
       },
-      [&named](GameState& inner, const Offer& offer) {
+      [&named](CharacterInstance& inner, const Offer& offer) {
         BuySkill(inner, *offer.skill, named, offer.levels);
       });
 }
 
-void SpendBookWithToggles(GameState& state, const SkillRate& rate,
-                          ToggleChoice* choice) {
+void SpendBookWithTogglesImpl(GameState& state, const RateEval& eval,
+                              ToggleChoice* choice) {
   std::string roster = ToggleRoster(state);
   if (choice != nullptr && choice->roster == roster) {
     // The toggles settled on last time are still on, so this is the same
     // allocation, run once instead of twice.
-    SpendBook(state, rate);
+    SpendBookImpl(state.skills, state.character, eval);
     return;
   }
   if (choice != nullptr) {
     choice->roster = roster;
   }
-  const CharacterInstance start = state.character.Snapshot();
-  SpendBook(state, rate);
-  double off_rate = rate(state);
-  const CharacterInstance off_book = state.character.Snapshot();
-
-  state.character.Restore(start);
   std::map<std::string, const Skill*> named = SkillsByName(state);
+  CharacterInstance on_char = state.character.Snapshot();
   bool thrown = false;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
     if (!entry.second.toggle() ||
-        BuySkill(state, entry.second, named, 1) <= 0) {
+        BuySkill(on_char, entry.second, named, 1) <= 0) {
       continue;
     }
-    thrown = state.character.ToggleSkill(entry.second) || thrown;
+    thrown = on_char.ToggleSkill(entry.second) || thrown;
   }
-  if (thrown) {
-    SpendBook(state, rate);
-    if (rate(state) > off_rate) {
-      return;
-    }
+  if (!thrown) {
+    SpendBookImpl(state.skills, state.character, eval);
+    return;
   }
-  state.character.Restore(off_book);
+  if (eval.parallel != nullptr) {
+    CharacterInstance off_char = state.character.Snapshot();
+    double rates[2] = {0.0, 0.0};
+    ParallelFor(2, [&](int side) {
+      CharacterInstance& target = side == 0 ? off_char : on_char;
+      SpendBookImpl(state.skills, target, eval);
+      rates[side] = eval.Eval(target);
+    });
+    state.character.Restore(rates[1] > rates[0] ? on_char : off_char);
+    return;
+  }
+  SpendBookImpl(state.skills, state.character, eval);
+  const double off_rate = eval.Eval(state.character);
+  const CharacterInstance off_book = state.character.Snapshot();
+  state.character.Restore(on_char);
+  SpendBookImpl(state.skills, state.character, eval);
+  if (eval.Eval(state.character) <= off_rate) {
+    state.character.Restore(off_book);
+  }
 }
 
-void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
-                  MatrixMemo* memo) {
+void SpendVMatrixImpl(GameState& state, const RateEval& eval, bool replan,
+                      MatrixMemo* memo) {
   if (!state.character.v_matrix_unlocked()) {
     return;
   }
@@ -676,12 +827,9 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
     }
   }
   SpendGreedily(
-      state, rate, offers,
-      [&rate](GameState& inner, double held, Offer* offer) {
-        PriceNode(inner, held, rate, offer);
-      },
-      [](GameState& inner, const Offer& offer) {
-        inner.character.LearnSkill(*offer.skill, offer.levels);
+      state.character, eval, offers, CollectNode,
+      [](CharacterInstance& inner, const Offer& offer) {
+        inner.LearnSkill(*offer.skill, offer.levels);
       },
       // A V node that measures nothing (movement, utility) stays at nothing:
       // re-pricing them all at every spend costs a fight each.
@@ -691,16 +839,16 @@ void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
 // Expected gain per fragment of finishing the current open HEXA Stat node or
 // opening and finishing the next allowed one, so HEXA Stats compete on ROI
 // against HEXA Skill upgrades instead of draining early fragments blindly.
-double EstimateHexaStatRoi(GameState& state, const SkillRate& rate) {
-  CharacterInstance& character = state.character;
+double EstimateHexaStatRoi(const CharacterInstance& character,
+                           const RateEval& eval) {
   const HexaStats held = character.hexa_stats();
   const int last = held.nodes_size() - 1;
-  const double base = rate(state);
+  const double base = eval.Eval(character);
   if (last >= 0 && HexaStatNodeLevels(held.nodes(last)) < kHexaStatNodeLevels) {
     const int cur = HexaStatNodeLevels(held.nodes(last));
     const int remaining = kHexaStatNodeLevels - cur;
-    HexaStats trial = held;
-    HexaStatNode& node = *trial.mutable_nodes(last);
+    HexaStats trial_stats = held;
+    HexaStatNode& node = *trial_stats.mutable_nodes(last);
     int p = node.primary_level();
     int f = node.first_level();
     int s = node.second_level();
@@ -722,11 +870,11 @@ double EstimateHexaStatRoi(GameState& state, const SkillRate& rate) {
     node.set_primary_level(p);
     node.set_first_level(f);
     node.set_second_level(s);
-    if (!character.SetHexaStats(trial)) {
+    CharacterInstance trial = character.Snapshot();
+    if (!trial.SetHexaStats(trial_stats)) {
       return 0.0;
     }
-    const double gain = std::max(0.0, rate(state) - base);
-    character.SetHexaStats(held);
+    const double gain = std::max(0.0, eval.Eval(trial) - base);
     const double est_frags = std::max(10.0, remaining * 14.0);
     return gain / est_frags;
   }
@@ -742,17 +890,17 @@ double EstimateHexaStatRoi(GameState& state, const SkillRate& rate) {
         if (first >= second) {
           continue;
         }
-        HexaStats trial;
-        if (!WithHexaStatNode(held, primary, first, second, 6, &trial)) {
+        HexaStats trial_stats;
+        if (!WithHexaStatNode(held, primary, first, second, 6, &trial_stats)) {
           continue;
         }
-        trial.mutable_nodes(held.nodes_size())->set_first_level(7);
-        trial.mutable_nodes(held.nodes_size())->set_second_level(7);
-        if (!character.SetHexaStats(trial)) {
+        trial_stats.mutable_nodes(held.nodes_size())->set_first_level(7);
+        trial_stats.mutable_nodes(held.nodes_size())->set_second_level(7);
+        CharacterInstance trial = character.Snapshot();
+        if (!trial.SetHexaStats(trial_stats)) {
           continue;
         }
-        best_gain = std::max(best_gain, rate(state) - base);
-        character.SetHexaStats(held);
+        best_gain = std::max(best_gain, eval.Eval(trial) - base);
         break;  // one pair per primary suffices to bound ROI
       }
       if (best_gain > 0.0) {
@@ -765,13 +913,12 @@ double EstimateHexaStatRoi(GameState& state, const SkillRate& rate) {
   return best_gain / cost;
 }
 
-void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
-                     const SkillRate* stat_rate,
-                     std::vector<HexaPurchase>* bought) {
+void SpendHexaMatrixImpl(GameState& state, const RateEval& eval,
+                         const RateEval& stat_eval, MatrixMemo* memo,
+                         std::vector<HexaPurchase>* bought) {
   if (state.character.sol_erda_fragments() <= 0) {
     return;
   }
-  const SkillRate& srate = stat_rate != nullptr ? *stat_rate : rate;
   std::vector<Offer> offers;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
     // Unreachable nodes too: a purchase can meet another's requirement. One
@@ -780,21 +927,20 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
       offers.push_back({&entry.second});
     }
   }
-  const auto price = [&rate](GameState& inner, double held, Offer* offer) {
-    PriceHexaNode(inner, held, rate, offer);
-  };
-  const auto take = [bought](GameState& inner, const Offer& offer) {
-    inner.character.LearnSkill(*offer.skill, offer.levels);
+  const TakeOffer take = [bought](CharacterInstance& inner,
+                                  const Offer& offer) {
+    inner.LearnSkill(*offer.skill, offer.levels);
     if (bought != nullptr) {
       bought->push_back({offer.skill, offer.levels, offer.rate});
     }
   };
-  const double stat_roi = EstimateHexaStatRoi(state, srate);
-  const bool saving_skill = SpendGreedily(state, rate, offers, price, take,
-                                          memo, /*reprice_zeros=*/true,
-                                          /*score_floor=*/stat_roi);
+  const double stat_roi = EstimateHexaStatRoi(state.character, stat_eval);
+  const bool saving_skill =
+      SpendGreedily(state.character, eval, offers, CollectHexaNode, take, memo,
+                    /*reprice_zeros=*/true,
+                    /*score_floor=*/stat_roi);
   if (!saving_skill) {
-    SpendHexaStats(state, srate);
+    SpendHexaStats(state.character, stat_eval);
     // Spend any leftover fragments on skills if HEXA Stats maxed or couldn't
     // open yet.
     if (stat_roi > 0.0 && state.character.sol_erda_fragments() > 0) {
@@ -802,10 +948,60 @@ void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
         offer.measured = false;
         offer.save_for = false;
       }
-      SpendGreedily(state, rate, offers, price, take, memo,
+      SpendGreedily(state.character, eval, offers, CollectHexaNode, take, memo,
                     /*reprice_zeros=*/true, /*score_floor=*/0.0);
     }
   }
+}
+
+}  // namespace
+
+void SpendBook(GameState& state, const SkillRate& rate) {
+  SpendBookImpl(state.skills, state.character,
+                RateEval{&state, &rate, nullptr});
+}
+
+void SpendBook(GameState& state, const CharacterSkillRate& rate) {
+  SpendBookImpl(state.skills, state.character,
+                RateEval{&state, nullptr, &rate});
+}
+
+void SpendBookWithToggles(GameState& state, const SkillRate& rate,
+                          ToggleChoice* choice) {
+  SpendBookWithTogglesImpl(state, RateEval{&state, &rate, nullptr}, choice);
+}
+
+void SpendBookWithToggles(GameState& state, const CharacterSkillRate& rate,
+                          ToggleChoice* choice) {
+  SpendBookWithTogglesImpl(state, RateEval{&state, nullptr, &rate}, choice);
+}
+
+void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan,
+                  MatrixMemo* memo) {
+  SpendVMatrixImpl(state, RateEval{&state, &rate, nullptr}, replan, memo);
+}
+
+void SpendVMatrix(GameState& state, const CharacterSkillRate& rate, bool replan,
+                  MatrixMemo* memo) {
+  SpendVMatrixImpl(state, RateEval{&state, nullptr, &rate}, replan, memo);
+}
+
+void SpendHexaMatrix(GameState& state, const SkillRate& rate, MatrixMemo* memo,
+                     const SkillRate* stat_rate,
+                     std::vector<HexaPurchase>* bought) {
+  const RateEval eval{&state, &rate, nullptr};
+  const RateEval stat_eval{&state, stat_rate != nullptr ? stat_rate : &rate,
+                           nullptr};
+  SpendHexaMatrixImpl(state, eval, stat_eval, memo, bought);
+}
+
+void SpendHexaMatrix(GameState& state, const CharacterSkillRate& rate,
+                     MatrixMemo* memo, const CharacterSkillRate* stat_rate,
+                     std::vector<HexaPurchase>* bought) {
+  const RateEval eval{&state, nullptr, &rate};
+  const RateEval stat_eval{&state, nullptr,
+                           stat_rate != nullptr ? stat_rate : &rate};
+  SpendHexaMatrixImpl(state, eval, stat_eval, memo, bought);
 }
 
 }  // namespace ms

@@ -246,5 +246,46 @@ TEST(SpendHexaMatrixTest, SavesForHigherRoiSkillOverJunk) {
   EXPECT_EQ(state->character.sol_erda_fragments(), 55);
 }
 
+// Parallel SpendHexaMatrix must match the serial overload identically,
+// including when offers are reused across SpendHexaStats with a live memo.
+TEST(SpendHexaMatrixTest, ParallelMatchesSerialAcrossHexaStatsAndSecondPass) {
+  Skill good = MasteryNode("good");
+  Skill inert = MasteryNode("inert");
+  Skill late = MasteryNode("late");
+  std::map<std::string, Skill> skills = {
+      {"good", good}, {"inert", inert}, {"late", late}};
+  auto make_state = [&]() {
+    auto state = std::make_unique<GameState>(
+        std::map<std::string, EquipPrototype>{},
+        std::map<std::string, Scroll>{}, std::map<std::string, ItemPrototype>{},
+        std::map<std::string, Mob>{}, std::map<std::string, MapData>{}, skills);
+    Character proto;
+    proto.set_level(270);
+    proto.set_job(JOB_DARK_KNIGHT);
+    proto.set_job_stage(6);
+    proto.set_sol_erda_energy(50 * kEnergyPerSolErda);
+    proto.set_sol_erda_fragments(800);
+    state->character.RestoreFrom(proto, state->equips, state->items);
+    return state;
+  };
+  auto score = [&](const CharacterInstance& c) {
+    const double stat_bonus =
+        HexaStatTotalsFor(c.hexa_stats(), c.proto().level()).boss_pct;
+    return 1.0 + stat_bonus + 0.08 * c.skill_level(skills.at("good")) +
+           (c.skill_level(skills.at("late")) >= 15 ? 2.0 : 0.0);
+  };
+  std::unique_ptr<GameState> serial = make_state();
+  std::unique_ptr<GameState> parallel = make_state();
+  MatrixMemo serial_memo;
+  MatrixMemo parallel_memo;
+  SpendHexaMatrix(
+      *serial, [&score](GameState& s) { return score(s.character); },
+      &serial_memo);
+  SpendHexaMatrix(*parallel, score, &parallel_memo);
+  EXPECT_EQ(parallel->character.ToProto().SerializeAsString(),
+            serial->character.ToProto().SerializeAsString());
+  EXPECT_EQ(parallel_memo.relative, serial_memo.relative);
+}
+
 }  // namespace
 }  // namespace ms

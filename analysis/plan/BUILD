@@ -214,7 +214,9 @@ cc_library(
     hdrs = ["skill_plan.h"],
     deps = [
         "//analysis:exact",
+        "//analysis:parallel",
         "//src:game_state",
+        "//src/character",
         "//src/character/matrix:hexa_matrix",
         "//src/character/matrix:hexa_stat",
         "//src/character/matrix:sol_erda",
