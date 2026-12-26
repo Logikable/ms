@@ -706,69 +706,80 @@ void AddStatsByBranch(Job job, const AllocatedStats& allocated,
 // attack's own values the usual way; skill damage adds to the multiplier, so it
 // applies once per line, as GMS states it.
 void AddNamedBoost(const Skill& attack_skill, const PassiveOffense& passives,
+                   const SkillBonus* named_bonus, bool skip_swing_fd,
                    OffenseStats& offense) {
-  std::map<std::string, SkillBonus>::const_iterator boost =
-      passives.skill_bonus.find(attack_skill.name());
-  if (boost == passives.skill_bonus.end()) {
+  const SkillBonus* bonus = named_bonus;
+  if (bonus == nullptr && !passives.skill_bonus.empty()) {
+    std::map<std::string, SkillBonus>::const_iterator boost =
+        passives.skill_bonus.find(attack_skill.name());
+    if (boost != passives.skill_bonus.end()) {
+      bonus = &boost->second;
+    }
+  }
+  if (bonus == nullptr) {
     return;
   }
-  const SkillBonus& bonus = boost->second;
-  offense.skill_pct += bonus.skill_pct;
-  offense.damage_pct += bonus.damage_pct;
-  offense.boss_pct += bonus.boss_pct;
-  offense.normal_pct += bonus.normal_pct;
-  offense.ied = CombineIgnoredDefense(offense.ied, bonus.ied);
-  offense.crit_rate += bonus.crit_rate;
+  offense.skill_pct += bonus->skill_pct;
+  offense.damage_pct += bonus->damage_pct;
+  offense.boss_pct += bonus->boss_pct;
+  offense.normal_pct += bonus->normal_pct;
+  offense.ied = CombineIgnoredDefense(offense.ied, bonus->ied);
+  offense.crit_rate += bonus->crit_rate;
+  const double swing_fd = skip_swing_fd ? 0.0 : bonus->swing_final_dmg_pct;
   offense.final_dmg_pct = (1.0 + offense.final_dmg_pct) *
-                              (1.0 + bonus.final_dmg_pct) *
-                              (1.0 + bonus.swing_final_dmg_pct) -
+                              (1.0 + bonus->final_dmg_pct) * (1.0 + swing_fd) -
                           1.0;
 }
 
 // Ignore defense, boss damage, damage, crit chance and final damage listed on
 // an attack skill apply to that attack only. GMS lists them on the skill (e.g.
 // Gungnir's Descent ignores 30%, Snipe always crits). Passives that grant them
-// apply to the character instead.
-void AddSwingLevers(const SkillEffect& at, OffenseStats& offense) {
-  offense.ied = CombineIgnoredDefense(offense.ied, at.ied_pct());
-  offense.ier += at.ier_pct();
-  offense.boss_pct += at.boss_pct();
-  offense.damage_pct += at.damage_pct();
-  offense.normal_pct += at.normal_pct();
+// apply to the character instead. Evaluated directly without constructing a
+// full SkillEffect message.
+void AddSwingLevers(const Skill& skill, int level, OffenseStats& offense) {
+  const SkillEffect& base = skill.base();
+  double ied_pct = base.ied_pct();
+  double ier_pct = base.ier_pct();
+  double boss_pct = base.boss_pct();
+  double damage_pct = base.damage_pct();
+  double normal_pct = base.normal_pct();
+  double crit_rate = base.crit_rate();
+  double final_dmg_pct = base.final_dmg_pct();
+  if (level > 1) {
+    const double steps = level - 1;
+    const SkillEffect& per = skill.per_level();
+    ied_pct += per.ied_pct() * steps;
+    ier_pct += per.ier_pct() * steps;
+    boss_pct += per.boss_pct() * steps;
+    damage_pct += per.damage_pct() * steps;
+    normal_pct += per.normal_pct() * steps;
+    crit_rate += per.crit_rate() * steps;
+    final_dmg_pct += per.final_dmg_pct() * steps;
+  }
+  for (const SkillStep& step : skill.step()) {
+    if (level >= step.from_level()) {
+      const SkillEffect& added = step.base();
+      ied_pct += added.ied_pct();
+      ier_pct += added.ier_pct();
+      boss_pct += added.boss_pct();
+      damage_pct += added.damage_pct();
+      normal_pct += added.normal_pct();
+      crit_rate += added.crit_rate();
+      final_dmg_pct += added.final_dmg_pct();
+    }
+  }
+  offense.ied = CombineIgnoredDefense(offense.ied, ied_pct);
+  offense.ier += ier_pct;
+  offense.boss_pct += boss_pct;
+  offense.damage_pct += damage_pct;
+  offense.normal_pct += normal_pct;
   // Added to the character's crit chance, so 1.00 guarantees a crit no matter
   // what else they have.
-  offense.crit_rate += at.crit_rate();
+  offense.crit_rate += crit_rate;
   // Multiplied with the character's final damage, like all final damage
   // sources. See SkillEffect::final_dmg_pct.
   offense.final_dmg_pct =
-      (1.0 + offense.final_dmg_pct) * (1.0 + at.final_dmg_pct()) - 1.0;
-}
-
-// The part of SkillEffectAt that AddSwingLevers reads, summed the same way
-// but field by field: building the whole effect by reflection was a tenth of
-// a sweep, since every gear valuation lands here.
-SkillEffect SwingLeversAt(const Skill& skill, int level) {
-  const auto at = [&](double (SkillEffect::*field)() const) {
-    double value = (skill.base().*field)();
-    if (level > 1) {
-      value += (skill.per_level().*field)() * (level - 1);
-    }
-    for (const SkillStep& step : skill.step()) {
-      if (level >= step.from_level()) {
-        value += (step.base().*field)();
-      }
-    }
-    return value;
-  };
-  SkillEffect levers;
-  levers.set_ied_pct(at(&SkillEffect::ied_pct));
-  levers.set_ier_pct(at(&SkillEffect::ier_pct));
-  levers.set_boss_pct(at(&SkillEffect::boss_pct));
-  levers.set_damage_pct(at(&SkillEffect::damage_pct));
-  levers.set_normal_pct(at(&SkillEffect::normal_pct));
-  levers.set_crit_rate(at(&SkillEffect::crit_rate));
-  levers.set_final_dmg_pct(at(&SkillEffect::final_dmg_pct));
-  return levers;
+      (1.0 + offense.final_dmg_pct) * (1.0 + final_dmg_pct) - 1.0;
 }
 
 // The attack skill's multiplier, replacing the basic attack's 100%. At level L
@@ -776,16 +787,18 @@ SkillEffect SwingLeversAt(const Skill& skill, int level) {
 // their own timer compute damage the same way; the fight decides when they
 // fire.
 void AddAttackSkill(const Skill& attack_skill, int attack_level,
-                    const PassiveOffense& passives, OffenseStats& offense) {
+                    const PassiveOffense& passives,
+                    const SkillBonus* named_bonus, bool skip_swing_fd,
+                    OffenseStats& offense) {
   offense.skill_pct = attack_skill.base().skill_pct() +
                       attack_skill.per_level().skill_pct() * (attack_level - 1);
   offense.normal_skill_pct =
       attack_skill.base().normal_skill_pct() +
       attack_skill.per_level().normal_skill_pct() * (attack_level - 1);
-  AddNamedBoost(attack_skill, passives, offense);
+  AddNamedBoost(attack_skill, passives, named_bonus, skip_swing_fd, offense);
   // A summon's levers are its hits' too: AddPassive keeps them off the
   // character for every skill that deals damage.
-  AddSwingLevers(SwingLeversAt(attack_skill, attack_level), offense);
+  AddSwingLevers(attack_skill, attack_level, offense);
   // A multi-hit skill hits each target this many times per attack, so
   // per-target damage is skill_pct once per line.
   offense.lines = SkillLinesAt(attack_skill, attack_level);
@@ -803,7 +816,9 @@ OffenseStats OffenseStatsFor(Job job, int level,
                              const AllocatedStats& allocated,
                              const EquipStats& equipped, EquipType weapon,
                              const Skill* attack_skill, int attack_level,
-                             const PassiveOffense& passives) {
+                             const PassiveOffense& passives,
+                             const SkillBonus* named_bonus,
+                             bool skip_swing_fd) {
   OffenseStats offense;
   offense.level = level;
   offense.weapon_constant = WeaponConstant(job, weapon);
@@ -831,7 +846,8 @@ OffenseStats OffenseStatsFor(Job job, int level,
       CombineIgnoredDefense(
           equipped.ignore_enemy_defense() / kPercentToFraction, passives.ied));
   if (attack_skill != nullptr && DealsDamage(attack_skill->kind())) {
-    AddAttackSkill(*attack_skill, attack_level, passives, offense);
+    AddAttackSkill(*attack_skill, attack_level, passives, named_bonus,
+                   skip_swing_fd, offense);
   }
   // Shadow copies match the attack's final line count, unless the skill opts
   // out. Set last, after `lines` is final.
