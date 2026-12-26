@@ -16,6 +16,7 @@
 #include "ftxui/screen/box.hpp"
 #include "ftxui/screen/screen.hpp"
 #include "src/character/skill_placement.h"
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/test_authority.h"
 #include "src/frontend/testing/screen_text.h"
@@ -338,7 +339,7 @@ int PanelTop(const std::vector<std::string>& rows, const std::string& title) {
 bool RunUntilLine(BossRun& run, GameState& state, bool crit) {
   for (int step = 0; step < 2000; ++step) {
     run.Advance(state, 0.05);
-    for (const DamageWrite& write : run.damage_writes()) {
+    for (const DamageWrite& write : run.arena()->damage_writes()) {
       for (const DamageNumber& line : write.lines) {
         if (line.crit == crit) {
           return true;
@@ -351,7 +352,7 @@ bool RunUntilLine(BossRun& run, GameState& state, bool crit) {
 
 // The rows over the only monster in a one-bar fight.
 std::vector<DamageRow> OnlyColumn(const BossRun& run) {
-  return DamageColumn(run.damage_writes(), run.slots().front().id);
+  return DamageColumn(run.arena()->damage_writes(), run.arena()->slots().front().id);
 }
 
 // The numbers of `column` read down the screen, top row first. That is the
@@ -704,11 +705,11 @@ TEST(BossFightPanelTest, ADeadArmLeavesItsSlotEmpty) {
     ftxui::Render(screen, BossFightPanel(run, true));
     before = screen.dimy();
   }
-  for (int i = 0; i < 200 && run.slots()[0].alive; ++i) {
+  for (int i = 0; i < 200 && run.arena()->slots()[0].alive; ++i) {
     run.Advance(*state, 0.05);
   }
   run.Advance(*state, kBossDeathHoldSeconds);
-  ASSERT_FALSE(run.slots()[0].visible);
+  ASSERT_FALSE(run.arena()->slots()[0].visible);
 
   ftxui::Screen after = ftxui::Screen::Create(ftxui::Dimension::Fixed(90),
                                               ftxui::Dimension::Fixed(30));
@@ -1093,8 +1094,8 @@ TEST(BossFightPanelTest, ASwingOfSeveralStrikesFlashesThroughThem) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   ASSERT_TRUE(RunUntilLine(run, *state, false));
-  ASSERT_EQ(run.damage_writes().size(), 4u) << "four slashes, a write each";
-  for (const DamageWrite& write : run.damage_writes()) {
+  ASSERT_EQ(run.arena()->damage_writes().size(), 4u) << "four slashes, a write each";
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
     EXPECT_EQ(write.lines.size(), 2u);
   }
 
@@ -1247,7 +1248,7 @@ TEST(BossFightPanelTest, ASummonWritesIntoTheSameColumnAsTheSwing) {
   std::set<std::string> summoned;
   for (int step = 0; step < 400 && summoned.empty(); ++step) {
     run.Advance(*state, 0.05);
-    for (const DamageWrite& write : run.damage_writes()) {
+    for (const DamageWrite& write : run.arena()->damage_writes()) {
       if (!write.live()) {
         continue;
       }

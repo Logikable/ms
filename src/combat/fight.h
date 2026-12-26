@@ -8,6 +8,9 @@
 #ifndef MS_SRC_COMBAT_FIGHT_H_
 #define MS_SRC_COMBAT_FIGHT_H_
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <random>
 #include <string>
@@ -287,7 +290,15 @@ class CombatSim {
   double BurnStateCredit(const CombatParams& params,
                          const AttackOption& attack) const;
   // Both status bonuses in one factor, since every caller wants both.
-  double StateBoost(const AttackOption& attack, const QueuedMob& mob) const;
+  double StateBoost(const AttackOption& attack, const QueuedMob& mob) const {
+    if (freeze_stacks_ <= 0 && attack.scar_fd <= 0.0 &&
+        (!attack.collects_stun_lift || mob.stunned_left_seconds <= 0.0) &&
+        attack.fd_when_afflicted == 0.0 && attack.fd_per_dot <= 0.0) {
+      return 1.0;
+    }
+    return StateBoostSlow(attack, mob);
+  }
+  double StateBoostSlow(const AttackOption& attack, const QueuedMob& mob) const;
   // Applies this attack's scar to the front `hit` mobs, after the strike, like
   // burns. Stored as a probability: n lines scar with probability 1 - (1 -
   // chance)^n.
@@ -382,7 +393,10 @@ class CombatSim {
   void RunWound(double dt);
   // Whether a living monster's wound has enough stacks for `attack`'s heavier
   // form. False for every attack except Trickblade's form.
-  bool WoundFull(const AttackOption& attack) const;
+  bool WoundFull(const AttackOption& attack) const {
+    return attack.wound_form != nullptr &&
+           wound_.stacks >= attack.wound_max_stacks;
+  }
 
   int Reached(const AttackOption& attack) const;
   void RunBarrage(const CombatParams& params, double dt);
@@ -395,7 +409,9 @@ class CombatSim {
                       const std::vector<double>& expected, int type,
                       const Landing& landing);
   // Enemies `reach` covers among the mobs present.
-  int ReachTargets(int reach) const;
+  int ReachTargets(int reach) const {
+    return std::min(std::max(1, reach), static_cast<int>(queue_.size()));
+  }
   // Expected value of the Final Attacks that roll once per attack, each over
   // its own reach (Split Shot's ten after a Snipe that hit one).
   double PerSwingFinalAttackValue(const AttackOption& attack) const;
@@ -530,10 +546,42 @@ class CombatSim {
   // which makes this a real comparison.
   bool HoldPays(const CombatParams& params, int index, int filler,
                 const ComingWindow& window) const;
+  // Stack-allocated attack index mask (inline for <= 64 attacks, overflow for
+  // larger synthetic lists) used by BestAttack and GuardHolds.
+  struct HeldSet {
+    uint64_t bits = 0;
+    std::vector<bool> overflow;
+
+    bool Has(int i) const {
+      if (i < 64) {
+        return (bits & (uint64_t{1} << i)) != 0;
+      }
+      const std::size_t idx = static_cast<std::size_t>(i - 64);
+      return idx < overflow.size() && overflow[idx];
+    }
+
+    void Set(int i, bool value) {
+      if (i < 64) {
+        if (value) {
+          bits |= uint64_t{1} << i;
+        } else {
+          bits &= ~(uint64_t{1} << i);
+        }
+        return;
+      }
+      const std::size_t idx = static_cast<std::size_t>(i - 64);
+      if (idx >= overflow.size()) {
+        if (!value) {
+          return;
+        }
+        overflow.resize(idx + 1, false);
+      }
+      overflow[idx] = value;
+    }
+  };
   // The best available attack, skipping indices marked in `held`. -1 when none
   // is available.
-  int TopAttack(const CombatParams& params,
-                const std::vector<bool>& held) const;
+  int TopAttack(const CombatParams& params, const HeldSet& held) const;
   // Seconds to the front monster's next guard opening worth saving a cooldown
   // for: 0 with no guard, while it's open, or when the fight ends first.
   double GuardWait(const CombatParams& params) const;
@@ -706,6 +754,13 @@ class CombatSim {
   std::vector<QueuedMob> parked_;
   // Whether any rule was set this encounter, so farming skips the reordering.
   bool ruled_ = false;
+  // Fast-path flags for per-step mob sweeps; cleared when a sweep sees none.
+  bool needs_reap_ = false;
+  bool has_dots_ = false;
+  bool has_freeze_ = false;
+  bool has_stun_ = false;
+  bool has_mark_ = false;
+  bool has_scar_ = false;
   int next_mob_id_ = 0;        // assigned to each new mob; see MobStatus
   double attack_phase_ = 0.0;  // seconds into the current attack
   // A buff animation the character still has to play. Raising a buff takes its

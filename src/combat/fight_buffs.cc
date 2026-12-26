@@ -88,7 +88,7 @@ void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   // Raising it costs its cast time, taken from the attack being charged: a
   // buff is cast instead of attacking, not alongside it. The charge bar
   // draws the cast over the resulting debt.
-  if (buff.cast_seconds > 0.0) {
+  if (!measuring_ && buff.cast_seconds > 0.0) {
     owed_casts_.push_back({buff.name, buff.cast_seconds, buff.cast_seconds});
   }
   attack_phase_ -= buff.cast_seconds;
@@ -218,6 +218,10 @@ void CombatSim::RaiseRolledBuffs(const CombatParams& params, bool afflicted) {
   int count = static_cast<int>(params.buffs.size());
   for (int first = 0; first < count;) {
     const BuffOption& buff = params.buffs[first];
+    if (buff.raise_chance <= 0.0) {
+      ++first;
+      continue;
+    }
     // A buff's windows are adjacent, and a stacking buff's are identical. One
     // attack raises at most one of them, so iterate over groups rather than
     // windows.
@@ -225,8 +229,7 @@ void CombatSim::RaiseRolledBuffs(const CombatParams& params, bool afflicted) {
     while (end < count && params.buffs[end].name == buff.name) {
       ++end;
     }
-    if (buff.raise_chance > 0.0 &&
-        (!buff.needs_afflicted_target || afflicted)) {
+    if (!buff.needs_afflicted_target || afflicted) {
       RaiseOneWindow(params, first, end);
     }
     first = end;
@@ -263,13 +266,17 @@ void CombatSim::RaiseOneWindow(const CombatParams& params, int first, int end) {
 void CombatSim::CompactRolledWindows(const CombatParams& params) {
   int count = static_cast<int>(params.buffs.size());
   for (int first = 0; first < count;) {
+    // Only for buffs gained by chance in stacks: a staged buff's windows are
+    // deliberately staggered, and sorting would lose that.
+    if (params.buffs[first].raise_chance <= 0.0) {
+      ++first;
+      continue;
+    }
     int end = first + 1;
     while (end < count && params.buffs[end].name == params.buffs[first].name) {
       ++end;
     }
-    // Only for buffs gained by chance in stacks: a staged buff's windows are
-    // deliberately staggered, and sorting would lose that.
-    if (params.buffs[first].raise_chance > 0.0) {
+    if (end - first > 1) {
       std::sort(buffs_.begin() + first, buffs_.begin() + end,
                 [](const BuffClock& a, const BuffClock& b) {
                   return a.left > b.left;

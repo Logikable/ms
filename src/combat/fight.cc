@@ -30,6 +30,9 @@ CombatSim::QueuedMob CombatSim::Arrival(const CombatParams& params, int type) {
   arrival.boss = params.types[type].mob->boss();
   arrival.pool = params.types[type].hp_pool;
   arrival.id = next_mob_id_++;
+  if (arrival.hp <= 0.0) {
+    needs_reap_ = true;
+  }
   return arrival;
 }
 
@@ -61,10 +64,6 @@ void CombatSim::AimAtHealthiest(const CombatParams& params) {
   std::stable_sort(
       queue_.begin(), queue_.end(),
       [](const QueuedMob& a, const QueuedMob& b) { return a.hp > b.hp; });
-}
-
-int CombatSim::ReachTargets(int reach) const {
-  return std::min(std::max(1, reach), static_cast<int>(queue_.size()));
 }
 
 void CombatSim::LandPerSwingFinalAttacks(const AttackOption& attack, int hit) {
@@ -101,7 +100,8 @@ void CombatSim::LandFinalAttackHits(const AttackOption& attack,
                                     const SwingRolls& rolls,
                                     const std::string& credit, int reach,
                                     double hits) {
-  for (int j = 0; j < ReachTargets(reach); ++j) {
+  const int targets = ReachTargets(reach);
+  for (int j = 0; j < targets; ++j) {
     int type = queue_[j].type;
     double freeze = StateBoost(attack, queue_[j]);
     Landing filed = LandingAt(j, freeze);
@@ -255,13 +255,22 @@ double CombatSim::Strike(const AttackOption& attack, DamageSource source,
   int hit = Reached(attack);
   // Picked before anything lands, so the opening hit targets by HP before this
   // attack rather than after the spread.
-  std::vector<int> lead = LeadTargets(attack, hit);
+  std::vector<int> lead;
+  if (!attack.lead_damage.empty()) {
+    lead = LeadTargets(attack, hit);
+  }
   // A piercing attack needs an order, and nothing here has a position, so each
   // attack picks one at random.
-  std::vector<int> order = PierceOrder(attack, hit);
+  std::vector<int> order;
+  if (attack.pierce_gain_pct > 0.0 && hit > 1) {
+    order = PierceOrder(attack, hit);
+  }
   // Also picked up front: which monsters get the extra flames depends on their
   // HP before the attack.
-  std::vector<double> shares = ScatterShares(attack, hit);
+  std::vector<double> shares;
+  if (attack.scatter_hits > 0 && hit > 0) {
+    shares = ScatterShares(attack, hit);
+  }
   int held = attack.channel.pulses > 0 ? pulses : 0;
   // Before anything lands, so every part of this attack that hits one monster
   // shares one event, which the player sees as one landing.
@@ -329,11 +338,15 @@ void CombatSim::StrikeRiders(const AttackOption& attack, int hit,
   riding_ = Rider::kItself;
   // Jupiter Thunder's current arcs to two enemies while the orb hits one. Only
   // if the attack landed: the current arcs off a shock.
-  for (int j = 0; j < WideHitTargets(attack, hit); ++j) {
-    double freeze = StateBoost(attack, queue_[j]);
-    Hurt(queue_[j], RolledGroups(attack.wide_hit_groups, attack.wide_hit_damage,
-                                 queue_[j].type, LandingAt(j, freeze)) *
-                        freeze);
+  if (!attack.wide_hit_damage.empty()) {
+    const int wide = WideHitTargets(attack, hit);
+    for (int j = 0; j < wide; ++j) {
+      double freeze = StateBoost(attack, queue_[j]);
+      Hurt(queue_[j],
+           RolledGroups(attack.wide_hit_groups, attack.wide_hit_damage,
+                        queue_[j].type, LandingAt(j, freeze)) *
+               freeze);
+    }
   }
 }
 
@@ -406,6 +419,9 @@ void CombatSim::Hurt(QueuedMob& mob, double damage) {
     if (mob.hp_floor > 0.0) {
       mob.hp = std::max(mob.hp, floor);
     }
+    if (mob.hp <= 0.0) {
+      needs_reap_ = true;
+    }
     ShareHp(mob);
   }
   view_.damage_this_step += damage;
@@ -458,6 +474,7 @@ void CombatSim::ClampRoster(const CombatParams& params,
       }
     }
   }
+  needs_reap_ = true;
   Reap();
   // Callers read a copy of the mob list made at the end of each step, and this
   // didn't go through a step.
@@ -465,6 +482,10 @@ void CombatSim::ClampRoster(const CombatParams& params,
 }
 
 void CombatSim::Reap() {
+  if (!needs_reap_) {
+    return;
+  }
+  needs_reap_ = false;
   auto reaped = [this](const QueuedMob& mob) {
     if (mob.hp > 0.0) {
       return false;
@@ -472,15 +493,24 @@ void CombatSim::Reap() {
     ++view_.kills_this_step[mob.type];
     return true;
   };
-  for (std::vector<QueuedMob>* mobs : {&queue_, &parked_}) {
-    mobs->erase(std::remove_if(mobs->begin(), mobs->end(), reaped),
-                mobs->end());
+  queue_.erase(std::remove_if(queue_.begin(), queue_.end(), reaped),
+               queue_.end());
+  if (!parked_.empty()) {
+    parked_.erase(std::remove_if(parked_.begin(), parked_.end(), reaped),
+                  parked_.end());
   }
 }
 
 void CombatSim::SetMobRules(const CombatParams& params,
                             const std::map<int, MobRule>& by_id) {
   ruled_ = ruled_ || !by_id.empty();
+  if (!parked_.empty()) {
+    has_dots_ = true;
+    has_freeze_ = true;
+    has_stun_ = true;
+    has_mark_ = true;
+    has_scar_ = true;
+  }
   std::vector<QueuedMob> reached;
   std::vector<QueuedMob> parked;
   // The queue first, so mobs already in reach keep their order and a mob
@@ -626,6 +656,16 @@ double CombatSim::RolledGroup(const HitGroup& group, int type,
 double CombatSim::RolledGroups(const std::vector<HitGroup>& groups,
                                const std::vector<double>& expected, int type,
                                const Landing& landing) {
+  if (measuring_ && !ledger_.recording()) {
+    if (groups.empty()) {
+      return expected[type];
+    }
+    double total = 0.0;
+    for (const HitGroup& group : groups) {
+      total += group.damage[type];
+    }
+    return total;
+  }
   if (groups.empty()) {
     ledger_.RecordLine(landing, expected[type] * landing.scale, false);
     return expected[type];
@@ -726,6 +766,12 @@ const AttackOption& CombatSim::SwungForm(AttackClock& clock,
 void CombatSim::GoIdle() {
   view_.ClearPicture();
   wound_ = WoundState{};
+  needs_reap_ = false;
+  has_dots_ = false;
+  has_freeze_ = false;
+  has_stun_ = false;
+  has_mark_ = false;
+  has_scar_ = false;
   initialized_ = false;
   respawning_ = false;
   reach_ = 1;
@@ -769,6 +815,12 @@ void CombatSim::BeginMapIfChanged(const CombatParams& params) {
   next_mob_id_ = 0;
   parked_.clear();
   ruled_ = false;
+  needs_reap_ = false;
+  has_dots_ = false;
+  has_freeze_ = false;
+  has_stun_ = false;
+  has_mark_ = false;
+  has_scar_ = false;
   // The damage rate belongs to the encounter: the last map's damage says
   // nothing about how long this fight will take.
   damage_dealt_ = 0.0;
@@ -1085,11 +1137,13 @@ const AttackOption* CombatSim::AimSwing(const CombatParams& params) {
   aimed_ = ChooseAttack(params);
   const AttackOption* attack = aimed_ >= 0 ? &Attacks(params)[aimed_] : nullptr;
   // The charge bar names the form actually being charged, or it would count
-  // down the wrong timer.
-  view_.attack_name =
-      attack != nullptr
-          ? (WoundFull(*attack) ? attack->wound_form->name : attack->name)
-          : "";
+  // down the wrong timer. Measurement never reads view_.attack_name.
+  if (!measuring_) {
+    view_.attack_name =
+        attack != nullptr
+            ? (WoundFull(*attack) ? attack->wound_form->name : attack->name)
+            : "";
+  }
   if (attack != nullptr) {
     // Decided once, when the attack is first aimed: a hold in progress is the
     // player's key held down, and re-deciding it every step would flicker.
@@ -1258,7 +1312,15 @@ void CombatSim::LandSwing(const CombatParams& params,
     //
     // `afflicted` is read before the strike, since the mob it checks may die.
     // See Buff::needs_afflicted_target.
-    bool afflicted = !queue_.empty() && Afflicted(queue_.front());
+    bool afflicted = false;
+    if (!queue_.empty()) {
+      for (const BuffOption& buff : params.buffs) {
+        if (buff.raise_chance > 0.0 && buff.needs_afflicted_target) {
+          afflicted = Afflicted(queue_.front());
+          break;
+        }
+      }
+    }
     // A cast whose strikes landed through it has dealt its damage and raised
     // its on-cast buffs already (LandCastStrikes).
     const bool struck = !attack.strike_seconds.empty();

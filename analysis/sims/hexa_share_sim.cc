@@ -62,7 +62,8 @@ double Fight(GameState& state, int64_t hp) {
   state.MutateMobs([&](auto& mobs) { mobs.at(lone.mob()).set_max_hp(hp); });
   BossOptions options;
   options.set_practice(true);
-  BossRun run(kFight, boss, kDifficulty, /*authority=*/nullptr, options);
+  BossRun run(kFight, boss, kDifficulty, /*authority=*/nullptr, options,
+              BossRunMode::kHeadlessWithBreakdown);
   while (!run.done() &&
          run.breakdown().seconds() < absl::GetFlag(FLAGS_seconds)) {
     run.Advance(state, kStepSeconds);

@@ -14,6 +14,7 @@
 #include "ftxui/dom/elements.hpp"
 #include "ftxui/dom/node.hpp"
 #include "ftxui/screen/box.hpp"
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/text/colors.h"
@@ -683,7 +684,10 @@ ftxui::Element ClockPanel(const BossRun& run) {
 // The arena: every bar of the phase in the cell the fight gave it, the player
 // among them, and the clock above, filling the screen below the heading.
 ftxui::Element Arena(const BossRun& run, bool buff_dots) {
-  const std::vector<BossSlot>& slots = run.slots();
+  const BossArena* arena = run.arena();
+  const std::vector<BossSlot> empty_slots;
+  const std::vector<BossSlot>& slots =
+      arena != nullptr ? arena->slots() : empty_slots;
   // One height for every panel in the phase, monsters and player alike, so a
   // row of bars lines up however many rows their names took.
   int rows = kPanelBorder + std::max(MobBarRows(slots), kPlayerBarRows);
@@ -745,24 +749,26 @@ ftxui::Element Arena(const BossRun& run, bool buff_dots) {
   // After the panels, so the numbers are placed knowing where every bar is,
   // including the one their monster is on.
   std::vector<ArenaColumn> numbers;
-  for (const std::pair<const int, std::size_t>& slot : panel_of_slot) {
-    std::vector<DamageRow> column =
-        DamageColumn(run.damage_writes(), slot.first);
-    if (column.empty()) {
-      continue;
-    }
-    numbers.push_back(
-        {slot.second, std::make_shared<DamageNumbersNode>(column)});
-  }
   std::vector<ArenaStack> stacks;
-  for (const DamageStack& stack : run.damage_stacks()) {
-    std::map<int, std::size_t>::const_iterator it =
-        panel_of_slot.find(stack.mob_id);
-    if (it == panel_of_slot.end() || stack.lines.empty()) {
-      continue;
+  if (arena != nullptr) {
+    for (const std::pair<const int, std::size_t>& slot : panel_of_slot) {
+      std::vector<DamageRow> column =
+          DamageColumn(arena->damage_writes(), slot.first);
+      if (column.empty()) {
+        continue;
+      }
+      numbers.push_back(
+          {slot.second, std::make_shared<DamageNumbersNode>(column)});
     }
-    stacks.push_back({it->second, stack.preference,
-                      std::make_shared<DamageNumbersNode>(stack)});
+    for (const DamageStack& stack : arena->damage_stacks()) {
+      std::map<int, std::size_t>::const_iterator it =
+          panel_of_slot.find(stack.mob_id);
+      if (it == panel_of_slot.end() || stack.lines.empty()) {
+        continue;
+      }
+      stacks.push_back({it->second, stack.preference,
+                        std::make_shared<DamageNumbersNode>(stack)});
+    }
   }
   return std::make_shared<ArenaNode>(
       std::move(panels), std::move(cells), run.arena_width(), height, rows,
@@ -841,8 +847,8 @@ ftxui::Element BossFightPanel(const BossRun& run, bool buff_dots) {
   std::vector<HpBarColor> bars;
   if (run.current_form() != nullptr) {
     bars = {run.current_form()->hp_bar()};
-  } else if (run.slots().size() == 1) {
-    bars = run.slots()[0].hp_bars;
+  } else if (run.arena() != nullptr && run.arena()->slots().size() == 1) {
+    bars = run.arena()->slots()[0].hp_bars;
   }
   HpShade shade = ShadeHp(run.heading_hp_fraction(), bars);
   std::vector<double> dividers;

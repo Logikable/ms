@@ -91,8 +91,10 @@ BossOutcome FightBoss(GameState& state, const std::string& boss_key,
   double clock =
       found->second.difficulties(difficulty_index).time_limit_seconds();
   const std::vector<int64_t> phase_hp =
-      PhaseHps(state.catalogs.mobs(), found->second.difficulties(difficulty_index));
-  BossRun run(boss_key, found->second, difficulty_index);
+      PhaseHps(state.catalogs.mobs(),
+               found->second.difficulties(difficulty_index));
+  BossRun run(boss_key, found->second, difficulty_index, /*authority=*/nullptr,
+              BossOptions(), BossRunMode::kHeadless);
   bool walked_out = false;
   while (!run.done()) {
     run.Advance(state, kStepSeconds);
@@ -126,8 +128,8 @@ BossOutcome FightLiberation(GameState& state) {
     return outcome;
   }
   for (int i = 0; i < kLiberationMissionCount; ++i) {
-    std::unique_ptr<BossRun> run =
-        LiberationMissionRun(state, i, BossOptions());
+    std::unique_ptr<BossRun> run = LiberationMissionRun(
+        state, i, BossOptions(), BossRunMode::kHeadless);
     if (run == nullptr) {
       outcome.left = outcome.left_at_clock = 1.0;
       return outcome;
@@ -166,7 +168,8 @@ BossOutcome ClaimBoss(GameState& state, const std::string& boss_key,
       difficulty_index >= found->second.difficulties_size()) {
     return BossOutcome();
   }
-  BossRun run(boss_key, found->second, difficulty_index);
+  BossRun run(boss_key, found->second, difficulty_index, /*authority=*/nullptr,
+              BossOptions(), BossRunMode::kHeadless);
   run.ClaimClear(state, seconds);
   BossOutcome outcome;
   outcome.won = run.won();

@@ -9,15 +9,20 @@
 
 namespace ms {
 
+// Sets the ParallelFor worker pool size (0 = CPUs allowed to this process).
+// Must be called before the first ParallelFor call in the process.
+void SetParallelThreads(int threads);
+
+// Returns the pool size used when SetParallelThreads is not given a positive
+// value: the calling thread's CPU affinity count on Linux, else
+// hardware_concurrency (at least 1).
+int DefaultParallelThreads();
+
 // Runs body(i) for every i in [0, count) on the calling thread and any idle
 // worker of a pool of one per core, and returns once all have finished. A call
 // from inside a body is fine: it gets whatever cores the outer call leaves.
 // There is no lock, so each body must write only to its own slot of
 // caller-owned storage. Print after this returns: bodies finish out of order.
-// Caps the ParallelFor worker pool size (0 = hardware_concurrency). Must be
-// called before the first ParallelFor call in the process.
-void SetParallelThreads(int threads);
-
 void ParallelFor(int count, const std::function<void(int)>& body);
 
 }  // namespace ms

@@ -68,7 +68,7 @@ double CombatSim::ScarBoost(const AttackOption& attack,
   }
   double chance = attack.scar_chance;
   double share = mob.scar_odds;
-  if (chance > 0.0) {
+  if (chance > 0.0 && share < 1.0) {
     double unscarred =
         std::pow(1.0 - chance, static_cast<double>(attack.lines));
     share = 1.0 - (1.0 - share) * (1.0 - unscarred) / (chance * attack.lines);
@@ -121,7 +121,14 @@ double CombatSim::ConditionBoostFor(const AttackOption& attack, bool afflicted,
 
 double CombatSim::ConditionBoost(const AttackOption& attack,
                                  const QueuedMob& mob) const {
-  return ConditionBoostFor(attack, Afflicted(mob), BurnsAlight());
+  const double gate = attack.fd_when_afflicted != 0.0 && Afflicted(mob)
+                          ? 1.0 + attack.fd_when_afflicted
+                          : 1.0;
+  if (attack.fd_per_dot <= 0.0) {
+    return gate;
+  }
+  return gate * (1.0 + attack.fd_per_dot *
+                           std::min(BurnsAlight(), attack.dot_count_cap));
 }
 
 // Only attacks that benefit get the bonus, which never includes the skill that
@@ -134,10 +141,19 @@ double CombatSim::StunBoost(const AttackOption& attack,
   return 1.0 + mob.stun_lift_pct;
 }
 
-double CombatSim::StateBoost(const AttackOption& attack,
-                             const QueuedMob& mob) const {
-  return FreezeBoost(attack, mob) * ScarBoost(attack, mob) *
-         StunBoost(attack, mob) * ConditionBoost(attack, mob);
+double CombatSim::StateBoostSlow(const AttackOption& attack,
+                                 const QueuedMob& mob) const {
+  double boost = freeze_stacks_ > 0 ? FreezeBoost(attack, mob) : 1.0;
+  if (attack.scar_fd > 0.0) {
+    boost *= ScarBoost(attack, mob);
+  }
+  if (attack.collects_stun_lift && mob.stunned_left_seconds > 0.0) {
+    boost *= 1.0 + mob.stun_lift_pct;
+  }
+  if (attack.fd_when_afflicted != 0.0 || attack.fd_per_dot > 0.0) {
+    boost *= ConditionBoost(attack, mob);
+  }
+  return boost;
 }
 
 // Nothing has a position, so no monster is nearer than another.
@@ -148,6 +164,9 @@ const CombatSim::QueuedMob& CombatSim::FrontMob() const {
 
 double CombatSim::FreezeCredit(const CombatParams& params,
                                const AttackOption& attack) const {
+  if (attack.freeze_build <= 0 && attack.freeze_build_alone <= 0) {
+    return 0.0;
+  }
   int room = std::min(FreezeBuilt(attack), FreezeCap(params) - freeze_stacks_);
   if (room <= 0) {
     return 0.0;
@@ -204,6 +223,18 @@ double CombatSim::FrozenCredit(const CombatParams& params,
   if (attack.freeze_seconds <= 0.0) {
     return 0.0;
   }
+  if (freeze_stacks_ <= 0) {
+    bool any_afflicted_fd = false;
+    for (const AttackOption& other : Attacks(params)) {
+      if (other.fd_when_afflicted != 0.0) {
+        any_afflicted_fd = true;
+        break;
+      }
+    }
+    if (!any_afflicted_fd) {
+      return 0.0;
+    }
+  }
   // Only the seconds before this attack comes around again: freeze beyond that
   // would be reapplied anyway.
   double cadence = std::max(attack.swing_seconds, attack.cooldown_seconds);
@@ -234,6 +265,9 @@ double CombatSim::BurningRate(const CombatParams& params, const QueuedMob& mob,
   double best = 0.0;
   bool afflicted = Afflicted(mob);
   for (const AttackOption& other : Attacks(params)) {
+    if (other.fd_when_afflicted == 0.0 && other.fd_per_dot <= 0.0) {
+      continue;
+    }
     double gain = ConditionBoostFor(other, true, alight + 1) -
                   ConditionBoostFor(other, afflicted, alight);
     best = std::max(
@@ -249,6 +283,16 @@ double CombatSim::BurningRate(const CombatParams& params, const QueuedMob& mob,
 double CombatSim::BurnStateCredit(const CombatParams& params,
                                   const AttackOption& attack) const {
   if (attack.dots.empty()) {
+    return 0.0;
+  }
+  bool any_condition_fd = false;
+  for (const AttackOption& other : Attacks(params)) {
+    if (other.fd_when_afflicted != 0.0 || other.fd_per_dot > 0.0) {
+      any_condition_fd = true;
+      break;
+    }
+  }
+  if (!any_condition_fd) {
     return 0.0;
   }
   double cadence = std::max(attack.swing_seconds, attack.cooldown_seconds);
@@ -278,6 +322,9 @@ int CombatSim::FreezeBuilt(const AttackOption& attack) const {
 
 void CombatSim::CreditFreeze(const CombatParams& params,
                              const AttackOption& attack) {
+  if (attack.freeze_build <= 0 && !attack.freeze_spends) {
+    return;
+  }
   int cap = FreezeCap(params);
   if (cap <= 0) {
     return;
@@ -349,6 +396,9 @@ void CombatSim::ApplyDots(const AttackOption& attack, int hit) {
       dot.rolls = burn.rolls;
       dot.lit_by = attributing_;
       dot.credit = ledger_.Credit(burn.credit);
+      if (dot.left_seconds > 0.0) {
+        has_dots_ = true;
+      }
     }
   }
 }
@@ -362,6 +412,7 @@ void CombatSim::ApplyFreeze(const AttackOption& attack, int hit) {
     // time from now.
     queue_[j].frozen_left_seconds =
         std::max(queue_[j].frozen_left_seconds, attack.freeze_seconds);
+    has_freeze_ = true;
   }
 }
 
@@ -380,13 +431,24 @@ void CombatSim::ApplyStun(const AttackOption& attack, int hit) {
         took * std::max(mob.stunned_left_seconds, attack.stun_seconds) +
         (1.0 - took) * mob.stunned_left_seconds;
     mob.stun_lift_pct = attack.stun_lift_pct;
+    if (mob.stunned_left_seconds > 0.0) {
+      has_stun_ = true;
+    }
   }
 }
 
 void CombatSim::RunStun(double dt) {
+  if (!has_stun_) {
+    return;
+  }
+  bool any = false;
   for (QueuedMob& mob : queue_) {
     mob.stunned_left_seconds = std::max(0.0, mob.stunned_left_seconds - dt);
+    if (mob.stunned_left_seconds > 0.0) {
+      any = true;
+    }
   }
+  has_stun_ = any;
 }
 
 void CombatSim::ApplyMark(const AttackOption& attack, int hit) {
@@ -398,13 +460,22 @@ void CombatSim::ApplyMark(const AttackOption& attack, int hit) {
     queue_[j].marked_left_seconds =
         std::max(queue_[j].marked_left_seconds, attack.mark_seconds);
     queue_[j].mark_lift_pct = attack.mark_lift_pct;
+    has_mark_ = true;
   }
 }
 
 void CombatSim::RunMark(double dt) {
+  if (!has_mark_) {
+    return;
+  }
+  bool any = false;
   for (QueuedMob& mob : queue_) {
     mob.marked_left_seconds = std::max(0.0, mob.marked_left_seconds - dt);
+    if (mob.marked_left_seconds > 0.0) {
+      any = true;
+    }
   }
+  has_mark_ = any;
 }
 
 void CombatSim::ApplyWound(const AttackOption& attack, int hit) {
@@ -448,11 +519,6 @@ void CombatSim::RunWound(double dt) {
   }
 }
 
-bool CombatSim::WoundFull(const AttackOption& attack) const {
-  return attack.wound_form != nullptr &&
-         wound_.stacks >= attack.wound_max_stacks;
-}
-
 // One line consumes the mark and deals that much more, applied as a share of
 // the whole attack so the ledger and the monster agree. The share is one line,
 // since every line is worth the same on average.
@@ -465,9 +531,17 @@ double CombatSim::SpendMark(const AttackOption& attack, QueuedMob& mob) {
 }
 
 void CombatSim::RunFreeze(double dt) {
+  if (!has_freeze_) {
+    return;
+  }
+  bool any = false;
   for (QueuedMob& mob : queue_) {
     mob.frozen_left_seconds = std::max(0.0, mob.frozen_left_seconds - dt);
+    if (mob.frozen_left_seconds > 0.0) {
+      any = true;
+    }
   }
+  has_freeze_ = any;
 }
 
 void CombatSim::ApplyScar(const AttackOption& attack, int hit) {
@@ -481,20 +555,34 @@ void CombatSim::ApplyScar(const AttackOption& attack, int hit) {
     queue_[j].scar_odds = 1.0 - (1.0 - queue_[j].scar_odds) * unscarred;
     queue_[j].scarred_left_seconds =
         std::max(queue_[j].scarred_left_seconds, attack.scar_seconds);
-  }
-}
-
-void CombatSim::RunScar(double dt) {
-  for (QueuedMob& mob : queue_) {
-    mob.scarred_left_seconds = std::max(0.0, mob.scarred_left_seconds - dt);
-    if (mob.scarred_left_seconds <= 0.0) {
-      mob.scar_odds = 0.0;
+    if (queue_[j].scarred_left_seconds > 0.0) {
+      has_scar_ = true;
     }
   }
 }
 
+void CombatSim::RunScar(double dt) {
+  if (!has_scar_) {
+    return;
+  }
+  bool any = false;
+  for (QueuedMob& mob : queue_) {
+    mob.scarred_left_seconds = std::max(0.0, mob.scarred_left_seconds - dt);
+    if (mob.scarred_left_seconds <= 0.0) {
+      mob.scar_odds = 0.0;
+    } else {
+      any = true;
+    }
+  }
+  has_scar_ = any;
+}
+
 void CombatSim::RunDots(double dt) {
+  if (!has_dots_) {
+    return;
+  }
   bool burned = false;
+  bool any = false;
   for (QueuedMob& mob : queue_) {
     for (int slot = 0; slot < static_cast<int>(mob.dots.size()); ++slot) {
       MobDot& dot = mob.dots[slot];
@@ -505,6 +593,9 @@ void CombatSim::RunDots(double dt) {
       // ticks it was owed and no more.
       double spent = std::min(dt, dot.left_seconds);
       dot.left_seconds -= spent;
+      if (dot.left_seconds > 0.0) {
+        any = true;
+      }
       dot.phase += spent;
       attributing_ = dot.lit_by;
       striking_ = {DamageOrigin::kBurn, slot};
@@ -527,6 +618,7 @@ void CombatSim::RunDots(double dt) {
       }
     }
   }
+  has_dots_ = any;
   // Burns kill like attacks do. Skipped when nothing ticked, since scanning the
   // queue costs more than the burn did.
   if (burned) {

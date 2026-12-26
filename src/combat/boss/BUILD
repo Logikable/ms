@@ -49,11 +49,27 @@ cc_test(
 )
 
 cc_library(
+    name = "boss_arena",
+    srcs = ["boss_arena.cc"],
+    hdrs = ["boss_arena.h"],
+    deps = [
+        ":arena_spots",
+        ":phase_rules",
+        "//src/combat:damage_ledger",
+        "//src/combat:encounter",
+        "//src/combat:fight_authority",
+        "//src/combat:fight_view",
+        "//src/protos:boss_proto_cc",
+    ],
+)
+
+cc_library(
     name = "boss_run",
     srcs = ["boss_run.cc"],
     hdrs = ["boss_run.h"],
     deps = [
         ":arena_spots",
+        ":boss_arena",
         ":boss_timing",
         ":liberation",
         ":phase_rules",
@@ -84,6 +100,7 @@ cc_test(
     size = "small",
     srcs = ["boss_run_test.cc"],
     deps = [
+        ":boss_arena",
         ":boss_run",
         "//src:game_state",
         "//src/character:honor",

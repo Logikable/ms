@@ -3,10 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,6 +12,7 @@
 
 #include "src/character/account/guild.h"
 #include "src/character/honor.h"
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/liberation.h"
 #include "src/combat/combat.h"
 #include "src/combat/drop.h"
@@ -32,111 +31,19 @@ namespace {
 
 // Time between reports to the server, in run seconds.
 constexpr double kReportSeconds = kFightPublishInterval.count() / 1000.0;
-
-// A time later than any fight lasts, for events a slot never has.
-constexpr double kNeverMoves = std::numeric_limits<double>::infinity();
-
-// A pseudo-random number from a monster ID and a step count. The same inputs
-// give the same result on every client, so nothing needs to be sent.
-uint32_t Mixed(int id, int step) {
-  uint32_t h = static_cast<uint32_t>(id) * 2654435761u +
-               static_cast<uint32_t>(step) * 2246822519u;
-  h ^= h >> 15;
-  h *= 2654435761u;
-  h ^= h >> 13;
-  return h;
-}
-
-bool PlayerMayStand(const BossPhase& phase, int x, int y) {
-  for (const ArenaSpot& spot : AllPlayerSpots(phase)) {
-    if (spot.x() == x && spot.y() == y) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// The columns [left, right) and rows a monster may move in.
-struct Bounds {
-  int left = 0;
-  int right = 0;
-  int height = 0;
-};
-
-// Whether a monster may stand on (x, y): inside its bounds, and not on a
-// player spot.
-bool MayEnter(const BossPhase& phase, int x, int y, const Bounds& bounds) {
-  if (x < bounds.left || x >= bounds.right || y < 0 || y >= bounds.height) {
-    return false;
-  }
-  return !PlayerMayStand(phase, x, y);
-}
-
-// Every cell one step of `walk` could move a monster at (x, y) to. Never its
-// current cell, so a step always moves it, and never a player spot, since each
-// cell holds one bar.
-std::vector<ArenaSpot> WalkTargets(const BossPhase& phase,
-                                   const ArenaWalk& walk, int x, int y,
-                                   const Bounds& bounds) {
-  std::vector<ArenaSpot> targets;
-  std::vector<ArenaSpot> tried;
-  if (walk.range() == ArenaWalk::RANGE_STEP ||
-      walk.range() == ArenaWalk::RANGE_ROW_STEP) {
-    // Sideways directions first, so a row-only walk just takes the first two.
-    const int kSteps[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    int sides = walk.range() == ArenaWalk::RANGE_ROW_STEP ? 2 : 4;
-    for (int side = 0; side < sides; ++side) {
-      ArenaSpot to;
-      to.set_x(x + kSteps[side][0]);
-      to.set_y(y + kSteps[side][1]);
-      tried.push_back(to);
-    }
-  } else {
-    for (int cell = bounds.left; cell < bounds.right; ++cell) {
-      ArenaSpot to;
-      to.set_x(cell);
-      to.set_y(y);
-      tried.push_back(to);
-    }
-  }
-  for (const ArenaSpot& to : tried) {
-    if ((to.x() == x && to.y() == y) ||
-        !MayEnter(phase, to.x(), to.y(), bounds)) {
-      continue;
-    }
-    targets.push_back(to);
-  }
-  return targets;
-}
-
-// The room `zone` is, or null if it isn't one.
-const ArenaRoom* RoomOf(const BossPhase& phase, int zone) {
-  if (zone < 1 || zone > phase.zones_size() ||
-      phase.zones(zone - 1).room().width() <= 0) {
-    return nullptr;
-  }
-  return &phase.zones(zone - 1).room();
-}
-
-// Where a monster in `zone` may move: its room, or the whole arena.
-Bounds BoundsOf(const BossPhase& phase, int zone) {
-  ArenaSpot size = ArenaSize(phase);
-  const ArenaRoom* room = RoomOf(phase, zone);
-  if (room == nullptr) {
-    return {0, size.x(), size.y()};
-  }
-  return {room->x(), room->x() + room->width(), size.y()};
-}
-
 }  // namespace
 
 BossRun::BossRun(std::string boss_key, const Boss& boss, int difficulty_index,
-                 FightAuthority* authority, const BossOptions& options)
+                 FightAuthority* authority, const BossOptions& options,
+                 BossRunMode mode)
     : boss_key_(std::move(boss_key)),
       boss_(&boss),
       difficulty_index_(difficulty_index),
-      authority_(authority),
-      options_(options) {
+      options_(options),
+      mode_(mode),
+      arena_(mode == BossRunMode::kVisual ? std::make_unique<BossArena>()
+                                          : nullptr),
+      authority_(authority) {
   const BossDifficulty* chosen = difficulty();
   if (chosen == nullptr) {
     state_ = BossRunState::kAborted;
@@ -150,6 +57,15 @@ BossRun::BossRun(std::string boss_key, const Boss& boss, int difficulty_index,
     clock_cut_ = CutToPhaseClock(chosen->phases(0), seconds_left_);
   }
   StandPlayerAtStart();
+}
+
+BossRun::~BossRun() = default;
+
+void BossRun::SyncArena(double dt) {
+  if (arena_ != nullptr) {
+    arena_->SyncSlots(dt, current_phase(), sim_.view().roster, slot_of_mob_,
+                      slot_spawns_, FightSeconds(), phase_began_at_);
+  }
 }
 
 void BossRun::MakeMission(const MissionRules& rules, int index, int count) {
@@ -384,137 +300,36 @@ void BossRun::Finish(BossRunState outcome) {
   hold_left_ = outcome == BossRunState::kAborted ? 0.0 : kBossEndHoldSeconds;
 }
 
-void BossRun::AgeDamageNumbers(double dt) {
-  std::vector<DamageStack> stacks;
-  stacks.reserve(damage_stacks_.size());
-  for (DamageStack& stack : damage_stacks_) {
-    stack.age += dt;
-    if (stack.age < kDamageStackSeconds) {
-      stacks.push_back(std::move(stack));
-    }
-  }
-  damage_stacks_ = std::move(stacks);
-  std::vector<DamageWrite> writes;
-  writes.reserve(damage_writes_.size());
-  for (DamageWrite& write : damage_writes_) {
-    write.age += dt;
-    // A write whose delay hasn't passed yet still has its full life ahead.
-    if (write.showing() < kDamageStackSeconds) {
-      writes.push_back(std::move(write));
-    }
-  }
-  damage_writes_ = std::move(writes);
-}
-
-void BossRun::Replace(DamageStack stack) {
-  // Remove whatever this source last left here, however old: two stacks from
-  // one source would look like one stack flickering.
-  damage_stacks_.erase(
-      std::remove_if(damage_stacks_.begin(), damage_stacks_.end(),
-                     [&stack](const DamageStack& old) {
-                       return old.mob_id == stack.mob_id &&
-                              old.owner == stack.owner &&
-                              old.source == stack.source;
-                     }),
-      damage_stacks_.end());
-  damage_stacks_.push_back(std::move(stack));
-}
-
-// The hit showing now: each lasts kDamageStrikeSeconds, and the last one stays
-// for the rest of the stack's life.
-std::pair<int, int> DamageStack::StrikeAt(double age) const {
-  if (strike_starts.empty()) {
-    return {0, static_cast<int>(lines.size())};
-  }
-  int last = static_cast<int>(strike_starts.size()) - 1;
-  int at = std::clamp(static_cast<int>(age / kDamageStrikeSeconds), 0, last);
-  int end = at == last ? static_cast<int>(lines.size()) : strike_starts[at + 1];
-  return {strike_starts[at], end};
-}
-
-int DamageStack::TallestStrike() const {
-  int tallest = 0;
-  for (int i = 0; i < static_cast<int>(strike_starts.size()); ++i) {
-    int end = i + 1 < static_cast<int>(strike_starts.size())
-                  ? strike_starts[i + 1]
-                  : static_cast<int>(lines.size());
-    tallest = std::max(tallest, end - strike_starts[i]);
-  }
-  return strike_starts.empty() ? static_cast<int>(lines.size()) : tallest;
-}
-
-std::vector<DamageRow> DamageColumn(const std::vector<DamageWrite>& writes,
-                                    int mob_id) {
-  std::vector<DamageRow> rows;
-  // How long ago each row was written, so a row keeps the newest number that
-  // reached it rather than whichever came last in the list.
-  std::vector<double> since;
-  for (const DamageWrite& write : writes) {
-    if (write.mob_id != mob_id || !write.live()) {
-      continue;
-    }
-    if (write.lines.size() > rows.size()) {
-      rows.resize(write.lines.size());
-      since.resize(write.lines.size(), kDamageStackSeconds);
-    }
-    for (std::size_t row = 0; row < write.lines.size(); ++row) {
-      if (rows[row].filled && write.showing() > since[row]) {
-        continue;
-      }
-      rows[row] = {true, write.lines[row]};
-      since[row] = write.showing();
-    }
-  }
-  return rows;
-}
-
-void BossRun::CollectDamageWrites() {
+void BossRun::CollectDamageLines() {
   const std::vector<DamageLine>& lines = sim_.damage_lines_this_step();
-  // Lines from one landing arrive together, and consecutive lines with the same
-  // hit number make one write. No sorting needed; they stack up the screen in
-  // landing order.
+  if (lines.empty()) {
+    return;
+  }
   for (std::size_t i = 0; i < lines.size();) {
     int event = lines[i].event;
     std::map<int, int>::const_iterator slot =
         slot_of_mob_.find(lines[i].mob_id);
     DamageSource source = lines[i].source;
-    // Count hits here rather than reading them from the line: the delay depends
-    // on how many hits of this landing came before.
-    int strikes = 0;
-    for (int strike = -1; i < lines.size() && lines[i].event == event; ++i) {
-      if (lines[i].strike != strike) {
-        strike = lines[i].strike;
-        damage_writes_.push_back(
-            {lines[i].mob_id, {}, strikes * kDamageStrikeSeconds, 0.0});
-        ++strikes;
-      }
-      // Round up from zero: a line that landed shows at least 1.
+    for (; i < lines.size() && lines[i].event == event; ++i) {
       breakdown_.AddLine(sim_.damage_credit_name(lines[i].credit),
                          lines[i].damage, lines[i].cast);
-      int64_t damage = static_cast<int64_t>(std::llround(lines[i].damage));
-      damage = std::max<int64_t>(1, damage);
-      damage_writes_.back().lines.push_back({damage, lines[i].crit});
       if (authority_ == nullptr || slot == slot_of_mob_.end()) {
         continue;
       }
       // Report the same rounded number, so the shared HP drops by what players
       // saw.
+      int64_t damage = std::max<int64_t>(
+          1, static_cast<int64_t>(std::llround(lines[i].damage)));
       landed_.push_back({0, slot->second, event, lines[i].strike, source,
                          damage, lines[i].crit});
     }
   }
-  if (static_cast<int>(damage_writes_.size()) > kMaxDamageWrites) {
-    damage_writes_.erase(
-        damage_writes_.begin(),
-        damage_writes_.begin() +
-            (static_cast<int>(damage_writes_.size()) - kMaxDamageWrites));
+  if (arena_ != nullptr) {
+    arena_->RecordDamageWrites(lines);
   }
 }
 
-void BossRun::FillSlots(const CombatParams& params) {
-  // A type's spots are handed out in mob-list order. Mobs of one type are
-  // identical, so the order doesn't matter. A type with no spots stands at the
-  // origin.
+void BossRun::InitPhaseSlots(const CombatParams& params) {
   std::vector<int> placed(params.types.size(), 0);
   // Where each type's slots begin in the phase. Slot numbers are the same on
   // every client, even though each client's mob queue is shuffled.
@@ -533,12 +348,7 @@ void BossRun::FillSlots(const CombatParams& params) {
   phase_began_at_ = shields_until_;
   guards_.assign(counted, GuardState());
   for (const MobStatus& mob : sim_.view().roster) {
-    const std::vector<ArenaSpot>& spots = params.types[mob.type].spots;
     int taken = placed[mob.type]++;
-    ArenaSpot spot;
-    if (taken < static_cast<int>(spots.size())) {
-      spot = spots[taken];
-    }
     int slot = first[mob.type] + taken;
     if (slot < counted) {
       slot_of_mob_[mob.id] = slot;
@@ -546,466 +356,7 @@ void BossRun::FillSlots(const CombatParams& params) {
       slot_spawns_[slot] = params.types[mob.type].spawn;
       slot_types_[slot] = mob.type;
     }
-    BossSlot bar;
-    bar.id = mob.id;
-    bar.name = mob.name;
-    bar.x = spot.x();
-    bar.y = spot.y();
-    bar.walk = params.types[mob.type].walk;
-    bar.giant = params.types[mob.type].giant;
-    bar.width = params.types[mob.type].width;
-    bar.height = params.types[mob.type].height;
-    bar.home_x = bar.x;
-    bar.home_y = bar.y;
-    bar.hp_bars = params.types[mob.type].hp_bars;
-    const BossPhase* phase = current_phase();
-    int spawn = params.types[mob.type].spawn;
-    if (phase != nullptr && spawn >= 0 && spawn < phase->spawns_size()) {
-      bar.zone = phase->spawns(spawn).zone();
-      bar.mob = phase->spawns(spawn).mob();
-      if (bar.walk.has_bounce()) {
-        bar.bounce_window = phase->spawns(spawn).invulnerable();
-      }
-    }
-    // All timers count from the start of the fight, not the phase, so a monster
-    // that appears later picks up its walk where the fight's time already is.
-    bar.next_move_at = bar.walk.interval_ms() / 1000.0;
-    bar.next_special_at = bar.walk.specials().max_interval_ms() > 0
-                              ? SpecialWait(bar, 0)
-                              : bar.walk.dash().interval_ms() / 1000.0;
-    bar.next_jump_at = bar.walk.jump().interval_ms() / 1000.0;
-    bar.next_teleport_at = bar.walk.teleport().interval_ms() / 1000.0;
-    // From the phase, as GMS's walls rise from the start of theirs.
-    bar.next_home_at = phase_began_at_ + bar.walk.home_interval_ms() / 1000.0;
-    // As Invulnerable counts the window it flies in: one interval in.
-    bar.next_bounce_at =
-        phase_began_at_ + bar.bounce_window.interval_ms() / 1000.0;
-    bar.ground_y = bar.y;
-    bar.hp_fraction = mob.hp_fraction;
-    slots_.push_back(std::move(bar));
   }
-}
-
-void BossRun::StepSlot(const BossPhase& phase, BossSlot& slot) {
-  if (slot.walk.range() == ArenaWalk::RANGE_ABOVE_PLAYER ||
-      slot.walk.range() == ArenaWalk::RANGE_OVER_PLAYER) {
-    std::optional<ArenaSpot> hunted = HuntedSpot(phase, slot);
-    if (!hunted) {
-      return;
-    }
-    const int y = slot.walk.range() == ArenaWalk::RANGE_ABOVE_PLAYER
-                      ? hunted->y() - 1
-                      : slot.y;
-    if (Free(phase, slot, hunted->x(), y)) {
-      slot.x = hunted->x();
-      slot.y = y;
-    }
-    return;
-  }
-  std::vector<ArenaSpot> targets;
-  for (const ArenaSpot& to : WalkTargets(phase, slot.walk, slot.x, slot.y,
-                                         BoundsOf(phase, slot.zone))) {
-    if (Free(phase, slot, to.x(), to.y())) {
-      targets.push_back(to);
-    }
-  }
-  if (targets.empty()) {
-    return;
-  }
-  // Pick the target from the step count instead of rolling, so every client
-  // moves it the same way.
-  const ArenaSpot& to =
-      targets[Mixed(slot.id, slot.steps_taken) % targets.size()];
-  slot.x = to.x();
-  slot.y = to.y();
-}
-
-bool BossRun::DashSlot(const BossPhase& phase, BossSlot& slot) {
-  int to = slot.x + slot.dash_dx;
-  if (!Free(phase, slot, to, slot.y)) {
-    return false;
-  }
-  slot.x = to;
-  return true;
-}
-
-double BossRun::NextJumpAt(const BossSlot& slot) {
-  if (slot.walk.jump().interval_ms() <= 0) {
-    return kNeverMoves;
-  }
-  return slot.airborne ? slot.land_at : slot.next_jump_at;
-}
-
-void BossRun::JumpSlot(BossSlot& slot) {
-  const ArenaJump& jump = slot.walk.jump();
-  if (slot.airborne) {
-    slot.y = slot.ground_y;
-    slot.airborne = false;
-    // Start a fresh interval from the landing: the step it missed while in the
-    // air is skipped.
-    slot.next_move_at = slot.land_at + slot.walk.interval_ms() / 1000.0;
-    return;
-  }
-  slot.ground_y = slot.y;
-  slot.y = jump.y();
-  slot.airborne = true;
-  slot.land_at = slot.next_jump_at + jump.hang_ms() / 1000.0;
-  slot.next_jump_at += jump.interval_ms() / 1000.0;
-}
-
-double BossRun::NextTeleportAt(const BossSlot& slot) {
-  if (slot.walk.teleport().interval_ms() <= 0) {
-    return kNeverMoves;
-  }
-  return slot.next_teleport_at;
-}
-
-void BossRun::TeleportSlot(const BossPhase& phase, BossSlot& slot) {
-  slot.next_teleport_at += slot.walk.teleport().interval_ms() / 1000.0;
-  // Mid-dash, mid-fall, in the air or bouncing, it skips this one.
-  if (slot.dash_left > 0 || slot.falling || slot.airborne || slot.bouncing) {
-    return;
-  }
-  ++slot.steps_taken;
-  const std::string& beside = slot.walk.teleport().beside();
-  if (!beside.empty()) {
-    for (const BossSlot& other : slots_) {
-      if (other.id == slot.id || other.mob != beside || !other.alive) {
-        continue;
-      }
-      // The free column nearest it, either side first by the step count.
-      int side = Mixed(slot.id, slot.steps_taken) % 2 == 0 ? 1 : -1;
-      for (int d = 1; d < ArenaSize(phase).x(); ++d) {
-        for (int x : {other.x + side * d, other.x - side * d}) {
-          if (Free(phase, slot, x, slot.y)) {
-            slot.x = x;
-            return;
-          }
-        }
-      }
-      return;
-    }
-    return;
-  }
-  std::optional<ArenaSpot> hunted = HuntedSpot(phase, slot);
-  if (hunted && Free(phase, slot, hunted->x(), slot.y)) {
-    slot.x = hunted->x();
-  }
-}
-
-double BossRun::NextBounceAt(const BossSlot& slot) {
-  if (slot.bouncing) {
-    return std::min(slot.bounce_step_at, slot.bounce_end_at);
-  }
-  const SpawnWindow& window = slot.bounce_window;
-  if (window.interval_ms() <= 0 || window.open_ms() <= 0 ||
-      slot.walk.bounce().step_ms() <= 0) {
-    return kNeverMoves;
-  }
-  return slot.next_bounce_at;
-}
-
-void BossRun::BounceSlot(const BossPhase& phase, BossSlot& slot) {
-  const double step = slot.walk.bounce().step_ms() / 1000.0;
-  if (!slot.bouncing) {
-    const double start = slot.next_bounce_at;
-    slot.next_bounce_at += slot.bounce_window.interval_ms() / 1000.0;
-    // Whatever it was doing ends, on the row it walks.
-    if (slot.falling || slot.airborne) {
-      slot.y = slot.ground_y;
-    }
-    slot.falling = false;
-    slot.airborne = false;
-    slot.dash_left = 0;
-    slot.ground_y = slot.y;
-    slot.bouncing = true;
-    slot.bounce_end_at = start + slot.bounce_window.open_ms() / 1000.0;
-    slot.bounce_step_at = start + step;
-    slot.bounce_dx = Mixed(slot.id, ++slot.steps_taken) % 2 == 0 ? 1 : -1;
-    slot.bounce_dy = -1;
-    return;
-  }
-  if (slot.bounce_step_at >= slot.bounce_end_at) {
-    slot.bouncing = false;
-    slot.y = slot.ground_y;
-    if (!Free(phase, slot, slot.x, slot.y)) {
-      slot.x = slot.home_x;
-    }
-    // The beats it missed in the air are skipped, as after a jump.
-    slot.next_move_at = slot.bounce_end_at + slot.walk.interval_ms() / 1000.0;
-    slot.next_special_at = std::max(slot.next_special_at, slot.next_move_at);
-    return;
-  }
-  slot.bounce_step_at += step;
-  const Bounds bounds = BoundsOf(phase, slot.zone);
-  auto inside = [&](int x, int y) {
-    return y >= 0 && y <= slot.ground_y && Free(phase, slot, x, y);
-  };
-  if (!inside(slot.x + slot.bounce_dx, slot.y) ||
-      slot.x + slot.bounce_dx < bounds.left ||
-      slot.x + slot.bounce_dx >= bounds.right) {
-    slot.bounce_dx = -slot.bounce_dx;
-  }
-  if (!inside(slot.x, slot.y + slot.bounce_dy)) {
-    slot.bounce_dy = -slot.bounce_dy;
-  }
-  const int x = slot.x + slot.bounce_dx;
-  const int y = slot.y + slot.bounce_dy;
-  if (inside(x, y)) {
-    slot.x = x;
-    slot.y = y;
-  }
-}
-
-double BossRun::NextHomeAt(const BossSlot& slot) {
-  return slot.walk.home_interval_ms() > 0 ? slot.next_home_at : kNeverMoves;
-}
-
-bool BossRun::Free(const BossPhase& phase, const BossSlot& slot, int x,
-                   int y) const {
-  const Bounds bounds = BoundsOf(phase, slot.zone);
-  const int left = x - (slot.width - 1) / 2;
-  const int top = y - slot.height + 1;
-  for (int cx = left; cx < left + slot.width; ++cx) {
-    for (int cy = top; cy <= y; ++cy) {
-      if (!MayEnter(phase, cx, cy, bounds)) {
-        return false;
-      }
-    }
-  }
-  // Bars of one cell may cross, as they always have; a sized one blocks.
-  const bool sized = slot.width > 1 || slot.height > 1;
-  for (const BossSlot& other : slots_) {
-    if (other.id == slot.id || !other.alive ||
-        (!sized && other.width == 1 && other.height == 1)) {
-      continue;
-    }
-    // A column apart at least, since a bar is wider than its column and two
-    // side by side would be drawn over each other.
-    const int other_left = other.x - (other.width - 1) / 2 - 1;
-    const int other_top = other.y - other.height + 1;
-    if (left < other_left + other.width + 2 && other_left < left + slot.width &&
-        top <= other.y && other_top <= y) {
-      return false;
-    }
-  }
-  return true;
-}
-
-double BossRun::NextMoveAt(const BossSlot& slot) {
-  bool specials = slot.walk.specials().max_interval_ms() > 0 ||
-                  slot.walk.dash().interval_ms() > 0;
-  if (slot.dash_left > 0 || slot.falling) {
-    return slot.next_move_at;
-  }
-  // One that only dashes, as GMS's Black Mage knights do, moves on its dashes.
-  if (slot.walk.interval_ms() <= 0) {
-    return specials ? slot.next_special_at : kNeverMoves;
-  }
-  return specials ? std::min(slot.next_move_at, slot.next_special_at)
-                  : slot.next_move_at;
-}
-
-double BossRun::SpecialWait(const BossSlot& slot, int done) {
-  const ArenaSpecials& specials = slot.walk.specials();
-  int spread =
-      std::max(0, specials.max_interval_ms() - specials.min_interval_ms());
-  // Negative steps, so these draws never repeat one a step has used.
-  uint32_t drawn = Mixed(slot.id, -1 - 2 * done) % (spread + 1);
-  return (specials.min_interval_ms() + static_cast<int>(drawn)) / 1000.0;
-}
-
-bool BossRun::StartSpecial(const BossPhase& phase, BossSlot& slot) {
-  slot.next_move_at = slot.next_special_at;
-  bool fall = false;
-  if (slot.walk.specials().max_interval_ms() > 0) {
-    ++slot.specials_done;
-    slot.next_special_at += SpecialWait(slot, slot.specials_done);
-    bool can_dash = slot.walk.has_dash();
-    bool can_fall = slot.walk.specials().has_fall();
-    fall = can_fall &&
-           (!can_dash || Mixed(slot.id, -2 * slot.specials_done) % 2 == 0);
-  } else {
-    slot.next_special_at += slot.walk.dash().interval_ms() / 1000.0;
-  }
-  if (fall && StartFall(phase, slot)) {
-    return true;
-  }
-  if (!slot.walk.has_dash()) {
-    return false;
-  }
-  slot.dash_left = std::max(1, slot.walk.dash().cells());
-  slot.dash_dx = Mixed(slot.id, slot.steps_taken) % 2 == 0 ? 1 : -1;
-  // If already against that wall, turn around instead of standing still for
-  // the whole dash.
-  if (!Free(phase, slot, slot.x + slot.dash_dx, slot.y)) {
-    slot.dash_dx = -slot.dash_dx;
-  }
-  return false;
-}
-
-std::optional<ArenaSpot> BossRun::HuntedSpot(const BossPhase& phase,
-                                             const BossSlot& slot) const {
-  if (hunt_targets_.empty()) {
-    return std::nullopt;
-  }
-  std::vector<ArenaSpot> spots = AllPlayerSpots(phase);
-  // Only players it can see: in a room, those in the same room.
-  const Bounds bounds = BoundsOf(phase, slot.zone);
-  std::vector<int> seen;
-  for (int target : hunt_targets_) {
-    if (target >= 0 && target < static_cast<int>(spots.size()) &&
-        spots[target].x() >= bounds.left && spots[target].x() < bounds.right) {
-      seen.push_back(target);
-    }
-  }
-  if (seen.empty()) {
-    return std::nullopt;
-  }
-  return spots[seen[Mixed(slot.id, slot.steps_taken) % seen.size()]];
-}
-
-bool BossRun::StartFall(const BossPhase& phase, BossSlot& slot) {
-  std::optional<ArenaSpot> hunted = HuntedSpot(phase, slot);
-  if (!hunted || !MayEnter(phase, hunted->x(), 0, BoundsOf(phase, slot.zone))) {
-    return false;
-  }
-  slot.ground_y = slot.y;
-  slot.x = hunted->x();
-  slot.y = 0;
-  slot.falling = slot.y < slot.ground_y;
-  return true;
-}
-
-void BossRun::FallSlot(const BossPhase& phase, BossSlot& slot) {
-  if (MayEnter(phase, slot.x, slot.y + 1, BoundsOf(phase, slot.zone))) {
-    ++slot.y;
-  }
-  slot.falling = slot.y < slot.ground_y && MayEnter(phase, slot.x, slot.y + 1,
-                                                    BoundsOf(phase, slot.zone));
-}
-
-void BossRun::MoveSlot(const BossPhase& phase, BossSlot& slot) {
-  ++slot.steps_taken;
-  // With no ordinary step, the move due is the special.
-  if (slot.walk.interval_ms() <= 0 && slot.dash_left == 0 && !slot.falling) {
-    slot.next_move_at = std::max(slot.next_move_at, slot.next_special_at);
-  }
-  // A special that is due replaces the next step, and starts from when it was
-  // due rather than when the step was.
-  bool specials = slot.walk.specials().max_interval_ms() > 0 ||
-                  slot.walk.dash().interval_ms() > 0;
-  if (specials && slot.dash_left == 0 && !slot.falling &&
-      slot.next_special_at <= slot.next_move_at && StartSpecial(phase, slot)) {
-    // A fall's first move is its appearance on the top row.
-    slot.next_move_at += (slot.falling ? slot.walk.specials().fall().step_ms()
-                                       : slot.walk.interval_ms()) /
-                         1000.0;
-    return;
-  }
-  if (slot.falling) {
-    FallSlot(phase, slot);
-  } else if (slot.dash_left > 0) {
-    --slot.dash_left;
-    if (!DashSlot(phase, slot)) {
-      slot.dash_left = 0;  // stopped at the wall; the dash ends
-    }
-  } else {
-    StepSlot(phase, slot);
-  }
-  int wait = slot.falling         ? slot.walk.specials().fall().step_ms()
-             : slot.dash_left > 0 ? slot.walk.dash().step_ms()
-                                  : slot.walk.interval_ms();
-  slot.next_move_at += wait / 1000.0;
-}
-
-void BossRun::DriftSlot(const BossPhase& phase, BossSlot& slot,
-                        double elapsed) {
-  while (true) {
-    // Nothing walks while in the air or bouncing.
-    double move =
-        slot.airborne || slot.bouncing ? kNeverMoves : NextMoveAt(slot);
-    double jump = slot.bouncing ? kNeverMoves : NextJumpAt(slot);
-    double teleport = NextTeleportAt(slot);
-    double home = slot.bouncing ? kNeverMoves : NextHomeAt(slot);
-    double bounce = NextBounceAt(slot);
-    if (std::min({move, jump, teleport, home, bounce}) > elapsed) {
-      return;
-    }
-    if (bounce <= std::min({move, jump, teleport, home})) {
-      BounceSlot(phase, slot);
-    } else if (home <= std::min({move, jump, teleport})) {
-      // Whatever it was doing ends there.
-      slot.next_home_at += slot.walk.home_interval_ms() / 1000.0;
-      slot.x = slot.home_x;
-      slot.y = slot.home_y;
-      slot.dash_left = 0;
-    } else if (teleport < std::min(move, jump)) {
-      TeleportSlot(phase, slot);
-    } else if (jump <= move) {
-      JumpSlot(slot);
-    } else {
-      MoveSlot(phase, slot);
-    }
-  }
-}
-
-void BossRun::DriftSlots() {
-  const BossPhase* phase = current_phase();
-  if (phase == nullptr) {
-    return;
-  }
-  double elapsed = FightSeconds();
-  for (BossSlot& slot : slots_) {
-    if (slot.walk.interval_ms() <= 0 && slot.walk.jump().interval_ms() <= 0 &&
-        slot.walk.teleport().interval_ms() <= 0 &&
-        slot.walk.dash().interval_ms() <= 0 &&
-        slot.walk.home_interval_ms() <= 0 && !slot.walk.has_bounce()) {
-      continue;
-    }
-    DriftSlot(*phase, slot, elapsed);
-  }
-}
-
-void BossRun::SyncSlots(double dt) {
-  const std::vector<MobStatus>& roster = sim_.view().roster;
-  for (BossSlot& slot : slots_) {
-    std::vector<MobStatus>::const_iterator it =
-        std::find_if(roster.begin(), roster.end(),
-                     [&slot](const MobStatus& m) { return m.id == slot.id; });
-    if (it != roster.end()) {
-      slot.hp_fraction = it->hp_fraction;
-      slot.shield_fraction = it->shield_fraction;
-      slot.invulnerable = MobInvulnerable(slot.id);
-      // A monster can come back: see TakeShields.
-      slot.alive = true;
-      slot.visible = true;
-      slot.dead_for = 0.0;
-      continue;
-    }
-    if (slot.alive) {
-      // Just died: the empty bar stays up briefly before the slot goes dark.
-      slot.alive = false;
-      slot.hp_fraction = 0.0;
-      slot.shield_fraction = 0.0;
-      slot.invulnerable = false;
-      slot.dead_for = 0.0;
-    }
-    slot.dead_for += dt;
-    slot.visible = slot.dead_for < kBossDeathHoldSeconds;
-  }
-}
-
-bool BossRun::MobInvulnerable(int mob_id) const {
-  const BossPhase* phase = current_phase();
-  std::map<int, int>::const_iterator found = slot_of_mob_.find(mob_id);
-  if (phase == nullptr || found == slot_of_mob_.end() ||
-      found->second >= static_cast<int>(slot_spawns_.size())) {
-    return false;
-  }
-  int spawn = slot_spawns_[found->second];
-  return spawn >= 0 && spawn < phase->spawns_size() &&
-         Invulnerable(phase->spawns(spawn), FightSeconds(), phase_began_at_);
 }
 
 std::vector<bool> BossRun::SlotsAlive() const {
@@ -1057,7 +408,7 @@ std::vector<int> BossRun::PartySpots() const {
 
 void BossRun::PlaceSelf() {
   const BossPhase* phase = current_phase();
-  if (phase == nullptr || slots_.empty() ||
+  if (phase == nullptr || !phase_started_ ||
       phase->placement() == ZONE_PLACEMENT_UNSPECIFIED) {
     return;
   }
@@ -1131,7 +482,7 @@ void BossRun::TakeShields(const CombatParams& params,
 
 void BossRun::ApplyPhaseRules(const CombatParams& params) {
   const BossPhase* phase = current_phase();
-  if (phase == nullptr || slots_.empty() || !HasSlotRules(*phase)) {
+  if (phase == nullptr || !phase_started_ || !HasSlotRules(*phase)) {
     return;
   }
   const std::vector<bool> alive = SlotsAlive();
@@ -1177,7 +528,7 @@ void BossRun::ApplyPhaseRules(const CombatParams& params) {
 
 void BossRun::RemoveVanished(const CombatParams& params) {
   const BossPhase* phase = current_phase();
-  if (authority_ != nullptr || phase == nullptr || slots_.empty()) {
+  if (authority_ != nullptr || phase == nullptr || !phase_started_) {
     return;
   }
   std::vector<bool> leaving =
@@ -1246,6 +597,8 @@ const CombatParams& BossRun::PhaseParams(GameState& state) {
       params_ =
           ComputeBossParams(state, boss_key_, *difficulty(), phase_, rules_);
     }
+    params_.record_damage_lines =
+        authority_ != nullptr || mode_ != BossRunMode::kHeadless;
     params_phase_ = phase_;
     params_level_ = level;
   }
@@ -1316,11 +669,16 @@ void BossRun::ResetCooldownsIfDue(const CombatParams& params) {
 }
 
 void BossRun::FillBeforeTheStep(const CombatParams& params) {
-  if (!slots_.empty()) {
+  if (phase_started_) {
     return;
   }
+  phase_started_ = true;
   sim_.Begin(params);
-  FillSlots(params);
+  InitPhaseSlots(params);
+  if (arena_ != nullptr) {
+    arena_->FillSlots(current_phase(), params, sim_.view().roster,
+                      phase_began_at_);
+  }
 }
 
 void BossRun::RunPhase(GameState& state, double dt) {
@@ -1332,7 +690,7 @@ void BossRun::RunPhase(GameState& state, double dt) {
     return;
   }
   ResetCooldownsIfDue(params);
-  if (slots_.empty()) {
+  if (!phase_started_) {
     FillBeforeTheStep(params);
     PlaceSelf();
   }
@@ -1340,16 +698,20 @@ void BossRun::RunPhase(GameState& state, double dt) {
   AdvanceCombat(state, sim_, params, dt);
   RemoveVanished(params);
   breakdown_.AddSeconds(dt);
-  CollectDamageWrites();
-  SyncSlots(dt);
+  CollectDamageLines();
+  SyncArena(dt);
   WalkBetweenRooms(dt);
   PlaceSelf();
   ComputePhaseHp(params);
   ReleaseAscents(state);
   seconds_left_ = std::max(0.0, seconds_left_ - dt);
-  hunt_targets_.assign(1, player_at_);
-  // After the timer update, since walking positions follow the timer.
-  DriftSlots();
+  if (arena_ != nullptr) {
+    arena_->SetHuntTargets({player_at_});
+    // After the timer update, since walking positions follow the timer.
+    if (const BossPhase* phase = current_phase()) {
+      arena_->DriftSlots(*phase, FightSeconds());
+    }
+  }
   player_at_ = DropFromClosedSpots(*current_phase(), FightSeconds(),
                                    GuardOpenedAt(), {player_at_})[0];
   if (!sim_.view().roster.empty()) {
@@ -1463,7 +825,9 @@ void BossRun::PayReward(GameState& state,
 }
 
 void BossRun::AdvanceShared(GameState& state, double dt) {
-  AgeDamageNumbers(dt);
+  if (arena_ != nullptr) {
+    arena_->AgeDamageNumbers(dt);
+  }
   SharedFight shared;
   if (!authority_->Fetch(shared)) {
     // Nothing has arrived yet. A party run decides nothing itself, so it waits
@@ -1474,15 +838,17 @@ void BossRun::AdvanceShared(GameState& state, double dt) {
   TakeShared(shared);
   if (state_ == BossRunState::kFighting) {
     RunSharedPhase(state, dt, shared);
-  } else if (state_ == BossRunState::kCountdown && slots_.empty()) {
+  } else if (state_ == BossRunState::kCountdown && !phase_started_) {
     // Show the monsters during the countdown, as in a solo run: a zero-length
     // step places them and nobody attacks.
     RunSharedPhase(state, 0.0, shared);
   } else {
-    SyncSlots(dt);
+    SyncArena(dt);
   }
-  AddSharedStacks(shared.lines);
-  StandSelf();
+  if (arena_ != nullptr) {
+    arena_->AddSharedStacks(shared.lines, member_of_player_, mob_of_slot_);
+    StandSelf();
+  }
   if (state_ == BossRunState::kWon && !paid) {
     // The server rolled these and says which are this player's.
     PayReward(state, shared.awards);
@@ -1508,11 +874,12 @@ void BossRun::TakeShared(const SharedFight& shared) {
       clock_cut_ += CutToPhaseClock(*current_phase(), seconds_left_);
       cooldowns_due_ = current_phase()->reset_cooldowns();
     }
-    slots_.clear();
+    phase_started_ = false;
     zones_alive_.clear();
-    // Mob IDs are only valid within the encounter that assigned them, and
-    // damage waiting to be reported refers to slots of the finished phase.
-    damage_stacks_.clear();
+    if (arena_ != nullptr) {
+      arena_->ResetPhase();
+    }
+    // Damage waiting to be reported refers to slots of the finished phase.
     landed_.clear();
     report_due_ = 0.0;
     // The server decides where everyone starts in a new phase.
@@ -1545,11 +912,14 @@ void BossRun::TakeShared(const SharedFight& shared) {
   if (shared.share_count > 0) {
     share_count_ = shared.share_count;
   }
-  hunt_targets_.clear();
-  for (const SharedPlayer& player : shared.players) {
-    if (player.present && player.spot >= 0) {
-      hunt_targets_.push_back(player.spot);
+  if (arena_ != nullptr) {
+    std::vector<int> targets;
+    for (const SharedPlayer& player : shared.players) {
+      if (player.present && player.spot >= 0) {
+        targets.push_back(player.spot);
+      }
     }
+    arena_->SetHuntTargets(std::move(targets));
   }
   // This player first, so their stacks have owner 0.
   members_.assign(1, FightMember());
@@ -1616,7 +986,7 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   if (!params.active) {
     // No weapon, or a phase the catalogs don't have. The player can still watch
     // the party fight.
-    SyncSlots(dt);
+    SyncArena(dt);
     return;
   }
   item_drop_pct_ = params.drop_roll_item_drop_pct;
@@ -1632,7 +1002,7 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   AdvanceCombat(state, sim_, params, dt);
   breakdown_.AddSeconds(dt);
   WalkBetweenRooms(dt);
-  CollectDamageWrites();
+  CollectDamageLines();
   ReportToParty(dt);
   // The server's HP values are what everyone is hitting, so they win. This
   // local copy may be ahead of the server's, but never behind.
@@ -1650,8 +1020,12 @@ void BossRun::RunSharedPhase(GameState& state, double dt,
   }
   sim_.ClampRoster(params, said, shields);
   TakeShields(params, shared);
-  SyncSlots(dt);
-  DriftSlots();
+  SyncArena(dt);
+  if (arena_ != nullptr) {
+    if (const BossPhase* phase = current_phase()) {
+      arena_->DriftSlots(*phase, FightSeconds());
+    }
+  }
   ComputePhaseHp(params);
   ReleaseAscents(state);
 }
@@ -1672,44 +1046,6 @@ void BossRun::ReportToParty(double dt) {
                       sim_.view().buff_count, breakdown_.Rows(),
                       placements_seen_, pity_due_});
   landed_.clear();
-}
-
-void BossRun::AddSharedStacks(const std::vector<SharedLine>& lines) {
-  std::uniform_int_distribution<int> side(0, 3);
-  for (std::size_t i = 0; i < lines.size();) {
-    const SharedLine& first = lines[i];
-    DamageStack stack;
-    stack.owner =
-        first.owner >= 0 &&
-                first.owner < static_cast<int>(member_of_player_.size())
-            ? member_of_player_[first.owner]
-            : 0;
-    stack.source = first.source;
-    stack.preference = side(rng_);
-    bool placed =
-        first.slot >= 0 && first.slot < static_cast<int>(mob_of_slot_.size());
-    stack.mob_id = placed ? mob_of_slot_[first.slot] : 0;
-    int strike = -1;
-    for (; i < lines.size() && lines[i].event == first.event &&
-           lines[i].owner == first.owner && lines[i].slot == first.slot;
-         ++i) {
-      if (lines[i].strike != strike) {
-        strike = lines[i].strike;
-        stack.strike_starts.push_back(static_cast<int>(stack.lines.size()));
-      }
-      stack.lines.push_back({lines[i].damage, lines[i].crit});
-    }
-    // Drop stacks for a monster this client has already removed.
-    if (placed && stack.owner > 0) {
-      Replace(std::move(stack));
-    }
-  }
-  if (static_cast<int>(damage_stacks_.size()) > kMaxDamageStacks) {
-    damage_stacks_.erase(
-        damage_stacks_.begin(),
-        damage_stacks_.begin() +
-            (static_cast<int>(damage_stacks_.size()) - kMaxDamageStacks));
-  }
 }
 
 std::vector<PlayerBreakdown> BossRun::breakdowns() const {
@@ -1733,17 +1069,21 @@ void BossRun::Advance(GameState& state, double elapsed_seconds) {
     return;
   }
   RunAlone(state, dt);
-  StandSelf();
+  if (arena_ != nullptr) {
+    StandSelf();
+  }
 }
 
 void BossRun::RunAlone(GameState& state, double dt) {
   // Age numbers first, whatever state the run is in, so numbers from the attack
   // that ended a phase fade during the gap instead of freezing.
-  AgeDamageNumbers(dt);
+  if (arena_ != nullptr) {
+    arena_->AgeDamageNumbers(dt);
+  }
   if (state_ == BossRunState::kCountdown) {
     // Show the monsters before the countdown starts; seeing the boss is the
     // point of the countdown.
-    if (slots_.empty()) {
+    if (!phase_started_) {
       RunPhase(state, 0.0);
     }
     countdown_left_ -= dt;
@@ -1765,7 +1105,7 @@ void BossRun::RunAlone(GameState& state, double dt) {
       // The timer keeps running between phases, and bars of monsters that just
       // died keep fading.
       seconds_left_ = std::max(0.0, seconds_left_ - dt);
-      SyncSlots(dt);
+      SyncArena(dt);
       hold_left_ -= dt;
       if (hold_left_ > 0.0) {
         return;
@@ -1773,12 +1113,12 @@ void BossRun::RunAlone(GameState& state, double dt) {
       ++phase_;
       // Less what the step ran past the hold, which the phase has already had.
       phase_began_ = elapsed_seconds_ + hold_left_;
-      slots_.clear();
+      phase_started_ = false;
       zones_alive_.clear();
       walking_to_ = -1;
-      // Mob IDs are only valid within the encounter that assigned them, and the
-      // new phase is a different arena anyway.
-      damage_stacks_.clear();
+      if (arena_ != nullptr) {
+        arena_->ResetPhase();
+      }
       StandPlayerAtStart();
       clock_cut_ += CutToPhaseClock(*current_phase(), seconds_left_);
       cooldowns_due_ = current_phase()->reset_cooldowns();
@@ -1792,7 +1132,8 @@ void BossRun::RunAlone(GameState& state, double dt) {
 }
 
 std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
-                                              const BossOptions& options) {
+                                              const BossOptions& options,
+                                              BossRunMode mode) {
   if (index < 0 || index >= kLiberationMissionCount) {
     return nullptr;
   }
@@ -1805,7 +1146,7 @@ std::unique_ptr<BossRun> LiberationMissionRun(const GameState& state, int index,
   for (int at = 0; at < boss->second.difficulties_size(); ++at) {
     if (boss->second.difficulties(at).name() == mission.difficulty) {
       std::unique_ptr<BossRun> run = std::make_unique<BossRun>(
-          mission.boss, boss->second, at, /*authority=*/nullptr, options);
+          mission.boss, boss->second, at, /*authority=*/nullptr, options, mode);
       run->MakeMission(LiberationRules(index), index, kLiberationMissionCount);
       return run;
     }

@@ -7,6 +7,7 @@ cc_library(
     srcs = ["boss_fight_panel.cc"],
     hdrs = ["boss_fight_panel.h"],
     deps = [
+        "//src/combat/boss:boss_arena",
         "//src/combat/boss:boss_run",
         "//src/frontend:placement",
         "//src/frontend/widgets:chrome",
@@ -27,6 +28,7 @@ cc_test(
         ":boss_fight_panel",
         "//src:game_state",
         "//src/combat:test_authority",
+        "//src/combat/boss:boss_arena",
         "//src/combat/boss:boss_run",
         "//src/frontend/testing:screen_text",
         "//src/frontend/widgets/text:colors",

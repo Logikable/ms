@@ -112,7 +112,7 @@ ABSL_FLAG(std::string, branch, "",
           "sweep, which waits on the slowest of them however many cores are "
           "free -- so name one when one is the question.");
 ABSL_FLAG(int, threads, 0,
-          "Cap ParallelFor worker pool size (0 = hardware_concurrency).");
+          "ParallelFor worker pool size (0 = CPUs allowed to this process).");
 
 namespace ms {
 namespace {
