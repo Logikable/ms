@@ -254,11 +254,14 @@ cc_library(
     srcs = ["familiar_plan.cc"],
     hdrs = ["familiar_plan.h"],
     deps = [
+        "//analysis:yardstick",
         "//src:game_state",
+        "//src/character:character_stats",
         "//src/character:stat_preset",
         "//src/character/account:familiar",
         "//src/protos:equip_proto_cc",
         "//src/protos:familiar_proto_cc",
+        "@abseil-cpp//absl/types:span",
     ],
 )
 
@@ -268,13 +271,16 @@ cc_test(
     srcs = ["familiar_plan_test.cc"],
     deps = [
         ":familiar_plan",
+        "//analysis:yardstick",
         "//src:game_state",
         "//src/character:character_stats",
         "//src/character:skill_placement",
         "//src/character/account:familiar",
+        "//src/item:equip_instance",
         "//src/protos:character_proto_cc",
         "//src/protos:familiar_proto_cc",
         "//src/protos:skill_proto_cc",
+        "//src/testing:prototypes",
         "@googletest//:gtest_main",
     ],
 )

@@ -174,9 +174,8 @@ void SpendSolErda(Session& run) {
 }
 
 void SpendOnFamiliars(Session& run, const FamiliarPrices& prices) {
-  FamiliarSpend spend = SpendFamiliars(
-      run.state, [&run](GameState& inner) { return run.shopper.Power(inner); },
-      prices);
+  FamiliarSpend spend =
+      SpendFamiliars(run.state, run.shopper.yardstick(), prices);
   run.climb.ledger.familiars.levels += spend.levels;
   run.climb.ledger.familiars.cubes += spend.cubes;
   run.climb.ledger.familiars.meso += spend.meso;

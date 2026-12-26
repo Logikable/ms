@@ -6,10 +6,15 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "absl/types/span.h"
+#include "analysis/yardstick.h"
 #include "src/character/account/familiar.h"
+#include "src/character/character_stats.h"
 #include "src/character/stat_preset.h"
 #include "src/game_state.h"
 #include "src/protos/equip.pb.h"
@@ -587,6 +592,40 @@ FamiliarSpend SpendFamiliars(GameState& state,
   spend.cubes = SpendCubes(state, power, prices);
   spend.meso = before - state.character.meso();
   return spend;
+}
+
+FamiliarSpend SpendFamiliars(GameState& state, HeldYardstick& yard,
+                             const FamiliarPrices& prices) {
+  int cached_bond = -1;
+  std::optional<DerivedBasis> basis;
+  std::map<std::string, SkillBonus> skill_bonus;
+  const Yardstick* cached_yard = nullptr;
+  const auto power = [&](GameState& inner) {
+    const int bond =
+        FamiliarSkillLevel(TotalFamiliarLevels(inner.character.familiars()));
+    const bool fresh = bond != cached_bond;
+    if (fresh) {
+      cached_bond = bond;
+      basis.emplace(inner.character, inner.skills,
+                    absl::Span<const CharacterInstance>{}, Activity::kBossing);
+    }
+    DerivedStats derived = basis->With({});
+    if (fresh) {
+      skill_bonus = std::move(derived.skill_bonus);
+    }
+    // KitKey ignores familiars, so one lazy fetch preserves first-call priming.
+    if (cached_yard == nullptr) {
+      cached_yard = &yard.For(inner);
+    }
+    PassiveOffense passives = PassiveOffenseFor(derived, nullptr);
+    passives.skill_bonus = std::move(skill_bonus);
+    const double worth =
+        WorthOf(inner, *cached_yard, TotalEquipStats(inner.character, derived),
+                passives);
+    skill_bonus = std::move(passives.skill_bonus);
+    return worth;
+  };
+  return SpendFamiliars(state, power, prices);
 }
 
 }  // namespace ms

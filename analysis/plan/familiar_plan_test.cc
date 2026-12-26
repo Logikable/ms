@@ -1,18 +1,22 @@
 #include "analysis/plan/familiar_plan.h"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 
+#include "analysis/yardstick.h"
 #include "gtest/gtest.h"
 #include "src/character/account/familiar.h"
 #include "src/character/character_stats.h"
 #include "src/character/skill_placement.h"
 #include "src/character/stat_preset.h"
 #include "src/game_state.h"
+#include "src/item/equip_instance.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/familiar.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/testing/prototypes.h"
 
 namespace ms {
 namespace {
@@ -166,6 +170,44 @@ TEST(SpendFamiliarsTest,
   FamiliarPrices low_price;
   low_price.power_per_meso = 1e-12;
   EXPECT_EQ(SpendFamiliars(state, BossPower, low_price).cubes, 0);
+}
+
+TEST(SpendFamiliarsTest, YardstickOverloadMatchesFullDerivedStats) {
+  auto init = [](GameState& s) {
+    s.current_map = "field";
+    SetLevel(s, kFamiliarsLevel);
+    s.character.PickUp(std::make_unique<EquipInstance>(PlainSword()));
+    s.character.Equip(0);
+    s.character.AddFamiliarExp(20 * 260'000);
+    s.character.AddMeso(40 * kFamiliarCubeMeso);
+  };
+  GameState fast_state({}, {}, {}, {{"snail", SnailMob()}},
+                       {{"field", SnailMap()}}, {{"bond", LateBond()}},
+                       GameMode::kPlay, {}, /*seed=*/42);
+  GameState slow_state({}, {}, {}, {{"snail", SnailMob()}},
+                       {{"field", SnailMap()}}, {{"bond", LateBond()}},
+                       GameMode::kPlay, {}, /*seed=*/42);
+  init(fast_state);
+  init(slow_state);
+  HeldYardstick fast_yard, slow_yard;
+  FamiliarPrices prices{1e-4 / kFamiliarCubeMeso, 0.05, 0};
+  const FamiliarSpend fast = SpendFamiliars(fast_state, fast_yard, prices);
+  const FamiliarSpend slow = SpendFamiliars(
+      slow_state,
+      [&slow_yard](GameState& s) {
+        const DerivedStats d =
+            DerivedStatsFor(s.character, s.skills, {}, {}, Activity::kBossing);
+        return WorthOf(s, slow_yard.For(s), TotalEquipStats(s.character, d),
+                       PassiveOffenseFor(d));
+      },
+      prices);
+  EXPECT_GT(fast.levels, 0);
+  EXPECT_GT(fast.cubes, 0);
+  EXPECT_EQ(fast.levels, slow.levels);
+  EXPECT_EQ(fast.cubes, slow.cubes);
+  EXPECT_EQ(fast.meso, slow.meso);
+  EXPECT_EQ(fast_state.character.familiars().SerializeAsString(),
+            slow_state.character.familiars().SerializeAsString());
 }
 
 }  // namespace
