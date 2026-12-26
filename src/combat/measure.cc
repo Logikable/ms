@@ -62,9 +62,55 @@ std::string SourceName(const CombatParams& params, const DamageSource& source) {
   return "(unnamed)";
 }
 
-}  // namespace
+double DealtSoFar(const CombatSim& sim) {
+  double dealt = sim.own_clock_damage();
+  for (const AttackTally& tally : sim.by_attack()) {
+    dealt += tally.damage;
+  }
+  return dealt;
+}
 
-Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
+// Advances `sim` by `seconds`.
+void RunFor(CombatSim& sim, const CombatParams& params, double seconds) {
+  double elapsed = 0.0;
+  while (elapsed < seconds) {
+    const double step =
+        std::min(std::max(sim.SecondsToNextEvent(params), kLeastStep),
+                 seconds - elapsed);
+    sim.Advance(params, step);
+    elapsed += step;
+  }
+}
+
+// Plays the released-Ascent run from `snap_elapsed` (at or before the first
+// release) through `horizon`, returning the damage added over `held`.
+double RunAscents(CombatSim released, const CombatParams& measured,
+                  double snap_elapsed, double horizon, double held) {
+  const double first_release = horizon * 1 / (kAscentUsesPerBossFight + 1);
+  while (snap_elapsed < first_release) {
+    const double step =
+        std::min(std::max(released.SecondsToNextEvent(measured), kLeastStep),
+                 first_release - snap_elapsed);
+    released.Advance(measured, step);
+    snap_elapsed += step;
+  }
+  released.Release(1, /*at_once=*/1 == kAscentUsesPerBossFight);
+  double elapsed = first_release;
+  for (int use = 2; use <= kAscentUsesPerBossFight; ++use) {
+    const double at = horizon * use / (kAscentUsesPerBossFight + 1);
+    RunFor(released, measured, at - elapsed);
+    elapsed = at;
+    released.Release(1, /*at_once=*/use == kAscentUsesPerBossFight);
+  }
+  RunFor(released, measured, horizon - elapsed);
+  return DealtSoFar(released) - held;
+}
+
+Sequence RunMeasuredFight(const CombatParams& params, double horizon,
+                          int enemies, double* ascents) {
+  if (ascents != nullptr) {
+    *ascents = 0.0;
+  }
   Sequence played;
   played.by_attack.assign(params.attacks.size(), AttackTally{});
   played.buff_uptime.assign(params.buffs.size(), 0.0);
@@ -73,6 +119,14 @@ Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
     return played;
   }
   CombatParams measured = AsMeasurement(params, enemies);
+  const bool want_ascents =
+      ascents != nullptr &&
+      absl::c_any_of(params.attacks,
+                     [](const AttackOption& a) { return a.held; });
+  const double first_release = horizon * 1 / (kAscentUsesPerBossFight + 1);
+  CombatSim snap_sim;
+  double snap_elapsed = 0.0;
+  bool snapped = false;
 
   CombatSim sim;
   // Advance by zero first to fill the queue, pick the first target and apply
@@ -84,6 +138,12 @@ Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
     double step =
         std::min(std::max(sim.SecondsToNextEvent(measured), kLeastStep),
                  horizon - elapsed);
+    if (want_ascents && !snapped &&
+        (elapsed + step >= first_release || step >= first_release - elapsed)) {
+      snap_sim = sim;
+      snap_elapsed = elapsed;
+      snapped = true;
+    }
     sim.Advance(measured, step);
     elapsed += step;
     played.seconds = elapsed;
@@ -128,7 +188,22 @@ Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
   for (double& share : played.buff_uptime) {
     share /= horizon;
   }
+  if (want_ascents) {
+    *ascents = RunAscents(std::move(snap_sim), measured, snap_elapsed, horizon,
+                          played.damage);
+  }
   return played;
+}
+
+}  // namespace
+
+Sequence MeasureFight(const CombatParams& params, double horizon, int enemies) {
+  return RunMeasuredFight(params, horizon, enemies, /*ascents=*/nullptr);
+}
+
+Sequence MeasureFightWithAscents(const CombatParams& params, double horizon,
+                                 double* ascents) {
+  return RunMeasuredFight(params, horizon, /*enemies=*/1, ascents);
 }
 
 double MeasureClear(const CombatParams& params, int enemies, double limit) {
@@ -200,30 +275,6 @@ void ToCycleShare(const CombatParams& params, Sequence* played) {
   played->damage += back - removed;
 }
 
-namespace {
-
-double DealtSoFar(const CombatSim& sim) {
-  double dealt = sim.own_clock_damage();
-  for (const AttackTally& tally : sim.by_attack()) {
-    dealt += tally.damage;
-  }
-  return dealt;
-}
-
-// Advances `sim` by `seconds`.
-void RunFor(CombatSim& sim, const CombatParams& params, double seconds) {
-  double elapsed = 0.0;
-  while (elapsed < seconds) {
-    const double step =
-        std::min(std::max(sim.SecondsToNextEvent(params), kLeastStep),
-                 seconds - elapsed);
-    sim.Advance(params, step);
-    elapsed += step;
-  }
-}
-
-}  // namespace
-
 double MeasureAscents(const CombatParams& params, double horizon, double held) {
   if (!params.active || params.types.empty() || horizon <= 0.0 ||
       absl::c_none_of(params.attacks,
@@ -235,15 +286,8 @@ double MeasureAscents(const CombatParams& params, double horizon, double held) {
   // a burst, the last goes at once.
   CombatSim released;
   released.Advance(measured, 0.0);
-  double elapsed = 0.0;
-  for (int use = 1; use <= kAscentUsesPerBossFight; ++use) {
-    const double at = horizon * use / (kAscentUsesPerBossFight + 1);
-    RunFor(released, measured, at - elapsed);
-    elapsed = at;
-    released.Release(1, /*at_once=*/use == kAscentUsesPerBossFight);
-  }
-  RunFor(released, measured, horizon - elapsed);
-  return DealtSoFar(released) - held;
+  return RunAscents(std::move(released), measured, /*snap_elapsed=*/0.0,
+                    horizon, held);
 }
 
 double WithAscents(double dps, double body, double ascents, double time_limit) {

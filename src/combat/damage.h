@@ -115,9 +115,9 @@ double BaseMastery(Job job);
 bool DealsDamage(SkillKind kind);
 
 // Every field at `level`: base + per_level * (level - 1), over the whole
-// message. Use this rather than computing fields one by one; it covers every
-// field, so new ones need no changes here. Bools have no per-level value, so
-// one set on either side stays set.
+// message. Bools have no per-level value, so one set on either side stays set.
+// EffectAtTest.CoversEverySkillEffectField checks every field in SkillEffect's
+// descriptor so a new field cannot be missed silently.
 SkillEffect EffectAt(const SkillEffect& base, const SkillEffect& per_level,
                      int level);
 
@@ -321,12 +321,16 @@ struct PassiveOffense {
 // Builds OffenseStats from a character's job, level and stats. `attack_skill`
 // is the attack used, at `attack_level`, or null for a basic attack. The caller
 // picks which attack, since that depends on the crowd. `weapon` only sets the
-// weapon constant.
+// weapon constant. When `named_bonus` is given, it supplies the skill's own
+// SkillBonus directly without searching `passives.skill_bonus`; `skip_swing_fd`
+// omits `swing_final_dmg_pct` for off-clock buff pulses.
 OffenseStats OffenseStatsFor(Job job, int level,
                              const AllocatedStats& allocated,
                              const EquipStats& equipped, EquipType weapon,
                              const Skill* attack_skill, int attack_level,
-                             const PassiveOffense& passives = {});
+                             const PassiveOffense& passives = {},
+                             const SkillBonus* named_bonus = nullptr,
+                             bool skip_swing_fd = false);
 
 // Expected damage of one full attack against `mob`, with crit averaged over its
 // chance. The GMS damage formula; mob PDR and boss flag come from the Mob.
