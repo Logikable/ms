@@ -18,6 +18,7 @@
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/progression.h"
 #include "src/character/skill_placement.h"
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/boss_run.h"
 #include "src/combat/boss/boss_timing.h"
 #include "src/frontend/controller/tui_controller.h"
@@ -360,7 +361,8 @@ TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->view().party_prompt_question.find("Wand"),
+  ASSERT_EQ(leader->controller->view().confirm.lines.size(), 1u);
+  EXPECT_NE(leader->controller->view().confirm.lines[0].find("Wand"),
             std::string::npos);
 
   // The confirmation starts on Cancel, so reaching Confirm takes a step.
@@ -414,7 +416,8 @@ TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->view().party_prompt_question.find("leader"),
+  ASSERT_EQ(leader->controller->view().confirm.lines.size(), 1u);
+  EXPECT_NE(leader->controller->view().confirm.lines[0].find("leader"),
             std::string::npos);
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);
@@ -1340,7 +1343,7 @@ TEST_F(PartyControllerTest, TheLeaderTakesThePartyIntoAFight) {
       {leader.get(), guest.get()},
       [&]() {
         for (const DamageStack& stack :
-             guest->controller->boss_run()->damage_stacks()) {
+             guest->controller->boss_run()->arena()->damage_stacks()) {
           if (stack.owner != 0) {
             return true;
           }

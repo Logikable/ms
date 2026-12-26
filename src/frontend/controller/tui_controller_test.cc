@@ -1301,6 +1301,7 @@ TEST_F(TuiControllerTest, EnterAloneDoesNotAdvance) {
   controller_->OpenJobAdvance(JOB_ROGUE);
   ASSERT_EQ(controller_->screen(), kJobAdvance);
   EXPECT_EQ(controller_->view().job_advance, JOB_ROGUE);
+  EXPECT_EQ(controller_->view().confirm.title, " Job Advancement ");
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(state_->character.proto().job(), before);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -3523,7 +3524,8 @@ TEST_F(TuiControllerTest, LegionResetAsksFirst) {
   controller_->OnEvent(ftxui::Event::ArrowUp);  // wraps to [Reset]
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kLegionReset);
-  EXPECT_EQ(controller_->legion_reset_question(), "Reset Farm Legion?");
+  EXPECT_EQ(controller_->view().confirm.lines,
+            (std::vector<std::string>{"Reset Farm Legion?"}));
   controller_->OnEvent(ftxui::Event::Return);  // Cancel
   EXPECT_EQ(controller_->screen(), kLegion);
   EXPECT_EQ(
@@ -3626,7 +3628,7 @@ TEST_F(TuiControllerTest, SetOfflineAsksThenMovesTheCheck) {
   controller_->OnEvent(ftxui::Event::ArrowDown);  // Play -> Set Offline
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kCharacterOffline);
-  EXPECT_EQ(controller_->view().character_offline_question,
+  EXPECT_EQ(controller_->view().confirm.lines,
             (std::vector<std::string>{"Earn offline progress on Second?",
                                       "First will stop earning it."}));
 
@@ -4206,7 +4208,8 @@ TEST_F(TuiControllerTest, EnterOnAFightAsksBeforeTakingIt) {
   controller_->OpenDailiesEntry(DailiesEntry::kBoss);
   controller_->OnEvent(ftxui::Event::Return);
   EXPECT_EQ(controller_->screen(), kBossConfirm);
-  EXPECT_EQ(controller_->view().boss_prompt_title, "Normal Zakum");
+  EXPECT_EQ(controller_->view().confirm.lines,
+            (std::vector<std::string>{"Fight Normal Zakum?"}));
 
   // The prompt starts on Confirm, and Escape backs out to the list.
   controller_->OnEvent(ftxui::Event::Escape);
@@ -4334,7 +4337,8 @@ TEST_F(TuiControllerTest, PracticeBypassesTheResetAndSpendsNoClear) {
   ASSERT_EQ(panels_->boss_select.focus(), BossPanel::kList);
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossConfirm) << "the reset is walked past";
-  EXPECT_TRUE(controller_->view().boss_prompt_practice);
+  EXPECT_EQ(controller_->view().confirm.lines,
+            (std::vector<std::string>{"Practice Normal Zakum?"}));
   controller_->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(controller_->screen(), kBossFight);
   ASSERT_NE(controller_->boss_run(), nullptr);
@@ -4737,10 +4741,13 @@ TEST_F(TuiControllerTest, TheResetEmptiesTheAllocationItNamed) {
 
   controller_->OpenHyperReset(StatPreset::kSecond);
   // The question uses the tab's label, which is a number while autoswap is off.
-  EXPECT_EQ(controller_->hyper_reset_question(), "Reset 2 Hyper Stats?");
+  EXPECT_EQ(controller_->view().confirm.lines,
+            (std::vector<std::string>{"Reset 2 Hyper Stats?"}));
   state_->account.SetAutoswapPresets(true);
   state_->MirrorAccount();
-  EXPECT_EQ(controller_->hyper_reset_question(), "Reset Boss Hyper Stats?");
+  controller_->OpenHyperReset(StatPreset::kSecond);
+  EXPECT_EQ(controller_->view().confirm.lines,
+            (std::vector<std::string>{"Reset Boss Hyper Stats?"}));
   // It starts on Cancel, so reaching Confirm takes a step.
   controller_->OnEvent(ftxui::Event::ArrowLeft);
   controller_->OnEvent(ftxui::Event::Return);

@@ -37,6 +37,14 @@ ArenaSpot ArenaSize(const BossPhase& phase) {
   return extent;
 }
 
+const ArenaRoom* RoomOf(const BossPhase& phase, int zone) {
+  if (zone < 1 || zone > phase.zones_size() ||
+      phase.zones(zone - 1).room().width() <= 0) {
+    return nullptr;
+  }
+  return &phase.zones(zone - 1).room();
+}
+
 bool TimedSpotsOpen(const BossPhase& phase, double fight_seconds,
                     double guard_opened_at) {
   const TimedSpots& timed = phase.timed_spots();

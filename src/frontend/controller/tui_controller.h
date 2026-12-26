@@ -45,9 +45,6 @@
 
 namespace ms {
 
-// What a party confirmation is about, so answering Yes knows what to do.
-enum class PartyAsk { kNone, kKick, kPromote, kLeave };
-
 // An absence shorter than this shows no card. A player who restarts a minute
 // after closing the game doesn't need to hear what that minute paid.
 inline constexpr double kOfflineNoticeSeconds = 60.0;
@@ -157,8 +154,6 @@ class TuiController {
                        std::optional<StatPreset> gear, Screen back);
   // Read live rather than stored when opened.
   StatBreakdown stat_inspect_breakdown() const;
-  // The reset dialog's question, which names the allocation being reset.
-  std::string hyper_reset_question() const;
 
   // The lines the open confirmation would replace: every line that isn't
   // locked, which is all the dialog lists.
@@ -231,7 +226,6 @@ class TuiController {
     return state_.character.proto().job_stage() + 1;
   }
 
-  std::string legion_reset_question() const;
   // Whether the character select is open, which is the other time farming
   // stops: the player is choosing a character, and a map can't be fought by a
   // character who may be about to be swapped out.
@@ -377,6 +371,14 @@ class TuiController {
   // Leaves `screen_` unchanged while pending; otherwise moves to `back` and
   // returns true only on confirm.
   bool OnConfirm(ConfirmChoice choice, Screen back);
+  // Opens the shared plain-text confirmation overlay. `on_confirm` must
+  // capture only `this` and values (never pointers/references to locals or
+  // bag/worn items).
+  void OpenConfirm(Screen screen, std::vector<std::string> lines,
+                   Screen return_to, std::function<void()> on_confirm,
+                   bool cancel_selected = false, std::string title = "");
+  void CloseConfirm();
+  void OnConfirmDialogEvent(const ftxui::Event& event);
 
   // Where the item under the focused panel's cursor is. The only place that
   // reads panel_focus_ to answer that.
@@ -409,7 +411,6 @@ class TuiController {
   void OnBuffMenuEvent(ftxui::Event event);
   void OnHexaStatMenuEvent(ftxui::Event event);
   void OnHexaStatActivateEvent(ftxui::Event event);
-  void OnHexaStatConfirmEvent(ftxui::Event event);
   void OnHexaStatEnhanceEvent(ftxui::Event event);
   // Whether the player's own node `view_.hexa_node` has room for a level and
   // the Fragments to pay for it.
@@ -418,13 +419,10 @@ class TuiController {
   // screen it was opened from.
   Screen HexaStatReturn() const;
   void OnJobInspectEvent(ftxui::Event event);
-  void OnQuitEvent(ftxui::Event event);
   void OnCharacterSelectEvent(ftxui::Event event);
   void OnLegionEvent(ftxui::Event event);
   void OnLegionMenuEvent(ftxui::Event event);
   void OnCharacterMenuEvent(ftxui::Event event);
-  void OnCharacterDeleteEvent(ftxui::Event event);
-  void OnCharacterOfflineEvent(ftxui::Event event);
   // Returns to the game with whoever is now in play. The game saves either way.
   // If `switched`, it also resets the panels as at session start and has Tui
   // rebuild the fight, which resuming must not do.
@@ -479,7 +477,6 @@ class TuiController {
   // card_from_inspect_.
   const CharacterInstance& card_character() const;
   void OnPlayerItemInspectEvent(ftxui::Event event);
-  void OnPartyConfirmEvent(ftxui::Event event);
   // Closes whichever of the two the player is on, returning to the box that
   // opened it.
   void LeaveMultiplayerScreen();
@@ -546,9 +543,6 @@ class TuiController {
   // Does the selected action, either sending it straight to the server or
   // asking for confirmation first.
   void TakePartyAction(PartyAction action);
-  // Shows `question` over the party screen; PartyConfirmed() runs on Yes.
-  void AskAboutParty(PartyAsk ask, const std::string& question);
-  void PartyConfirmed();
   // Shows `message` over the current screen. A refusal is drawn in red.
   void RaisePartyNotice(const std::string& message, bool refusal);
   // Reads what the server says about the party's fight, and puts the player in
@@ -567,7 +561,7 @@ class TuiController {
   // The current lobby, or an empty one for single-player.
   MultiplayerSnapshot Lobby() const;
   void OnBossSelectEvent(ftxui::Event event);
-  void OnBossConfirmEvent(ftxui::Event event);
+  void StartConfirmedBossFight();
   // Shows a one-button screen with its prompt ready, so every screen dismissed
   // by [Continue] is opened the same way.
   void OpenNotice(Screen screen);
@@ -584,7 +578,6 @@ class TuiController {
   void OpenSymbolClaim();
   void OnDailiesEvent(ftxui::Event event);
   void OnBossFightEvent(ftxui::Event event);
-  void OnBossAbortEvent(ftxui::Event event);
   void OnBossResultEvent(ftxui::Event event);
   // Releases the finished run and returns to the fight list. Every panel a
   // fight ends on is dismissed with this.
@@ -685,6 +678,7 @@ class TuiController {
   int buy_back_row_ = 0;
   int& panel_focus_;
   Screen screen_ = kMain;
+  std::function<void()> on_confirm_;
   // The item the open modal is about, set once when the player picks it. One
   // ref serves every modal since only one is open at a time; each accessor
   // below checks screen_ to see whose it is.
@@ -701,11 +695,6 @@ class TuiController {
   SacredDailiesWorker sacred_worker_;
   // The shares the open claim offered, so the claim pays what it showed.
   std::map<std::string, double> sacred_shares_;
-  // The slot the open Delete confirmation is about, stored when it opens, since
-  // the cursor may have moved by the time it is answered.
-  int character_delete_slot_ = -1;
-  // The same for Set Offline, with the question naming both characters.
-  int character_offline_slot_ = -1;
   // True from a switch until Tui reads it.
   bool character_switched_ = false;
   StatPreset hyper_preset_ = StatPreset::kFirst;
@@ -722,10 +711,6 @@ class TuiController {
   int familiar_row_ = 0;
   // The connection, or null for single-player.
   MultiplayerSession* multiplayer_ = nullptr;
-  // The pending party action and who it is about, stored so a cursor that moved
-  // can't answer a different question.
-  PartyAsk party_ask_ = PartyAsk::kNone;
-  std::string party_target_;
   // The last notification shown, so a new one is shown once rather than every
   // frame.
   int64_t notification_seen_ = 0;

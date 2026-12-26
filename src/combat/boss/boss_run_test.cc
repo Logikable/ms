@@ -1,3 +1,4 @@
+#include "src/combat/boss/boss_arena.h"
 #include "src/combat/boss/boss_run.h"
 
 #include <gtest/gtest.h>
@@ -323,7 +324,7 @@ TEST(BossRunTest, TimedSpotsDropThePlayer) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   ASSERT_EQ(run.player_spots().size(), 3u);
-  EXPECT_TRUE(run.slots()[0].giant);
+  EXPECT_TRUE(run.arena()->slots()[0].giant);
   EXPECT_FALSE(run.spot_open(2));
   run.MovePlayer(0, -1);
   EXPECT_EQ(run.player_spot().y(), 1) << "climbed onto a closed spot";
@@ -388,15 +389,15 @@ TEST(BossRunTest, AFallDropsOntoThePlayerARowAtATime) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   run.Advance(*state, 1.03);
-  ASSERT_EQ(run.slots().size(), 1u);
-  EXPECT_EQ(run.slots()[0].x, 6);
-  EXPECT_EQ(run.slots()[0].y, 0);
+  ASSERT_EQ(run.arena()->slots().size(), 1u);
+  EXPECT_EQ(run.arena()->slots()[0].x, 6);
+  EXPECT_EQ(run.arena()->slots()[0].y, 0);
   run.Advance(*state, 0.06);
-  EXPECT_EQ(run.slots()[0].y, 1);
+  EXPECT_EQ(run.arena()->slots()[0].y, 1);
   run.Advance(*state, 0.5);
-  EXPECT_EQ(run.slots()[0].x, 6);
-  EXPECT_EQ(run.slots()[0].y, 4);
-  EXPECT_FALSE(run.slots()[0].falling);
+  EXPECT_EQ(run.arena()->slots()[0].x, 6);
+  EXPECT_EQ(run.arena()->slots()[0].y, 4);
+  EXPECT_FALSE(run.arena()->slots()[0].falling);
 }
 
 // Verus Hilla's teleport: on each beat she appears on the cell over the
@@ -414,19 +415,19 @@ TEST(BossRunTest, ATeleportLandsOverThePlayerOnEachBeat) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   run.Advance(*state, 4.9);
-  ASSERT_EQ(run.slots().size(), 1u);
-  EXPECT_EQ(run.slots()[0].x, 4) << "she moved before the beat";
+  ASSERT_EQ(run.arena()->slots().size(), 1u);
+  EXPECT_EQ(run.arena()->slots()[0].x, 4) << "she moved before the beat";
   run.Advance(*state, 0.2);
-  EXPECT_EQ(run.slots()[0].x, 6);
-  EXPECT_EQ(run.slots()[0].y, 4);
+  EXPECT_EQ(run.arena()->slots()[0].x, 6);
+  EXPECT_EQ(run.arena()->slots()[0].y, 4);
 
   run.MovePlayer(-1, 0);
   ASSERT_EQ(run.player_spot().x(), 4);
   run.Advance(*state, 4.0);
-  EXPECT_EQ(run.slots()[0].x, 6) << "she followed between beats";
+  EXPECT_EQ(run.arena()->slots()[0].x, 6) << "she followed between beats";
   run.Advance(*state, 1.0);
-  EXPECT_EQ(run.slots()[0].x, 4);
-  EXPECT_EQ(run.slots()[0].y, 4);
+  EXPECT_EQ(run.arena()->slots()[0].x, 4);
+  EXPECT_EQ(run.arena()->slots()[0].y, 4);
 }
 
 // Kaling's last phase: she keeps her row and takes the hunted player's column.
@@ -443,9 +444,9 @@ TEST(BossRunTest, AnOverPlayerWalkKeepsItsRow) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   run.Advance(*state, 5.1);
-  ASSERT_EQ(run.slots().size(), 1u);
-  EXPECT_EQ(run.slots()[0].x, 6);
-  EXPECT_EQ(run.slots()[0].y, 0);
+  ASSERT_EQ(run.arena()->slots().size(), 1u);
+  EXPECT_EQ(run.arena()->slots()[0].x, 6);
+  EXPECT_EQ(run.arena()->slots()[0].y, 0);
 }
 
 // A lone boss that can't be hit holds its HP and its phase until the window
@@ -466,19 +467,19 @@ TEST(BossRunTest, ALoneBossOutOfReachWaitsOutItsWindow) {
     run.Advance(*state, 0.3);
   }
   ASSERT_EQ(run.phase(), 1);
-  const double before = run.slots()[0].hp_fraction;
+  const double before = run.arena()->slots()[0].hp_fraction;
   EXPECT_LT(before, 1.0);
   for (int i = 0; i < 15; ++i) {
     run.Advance(*state, 0.3);
   }
   EXPECT_EQ(run.phase(), 1);
-  EXPECT_DOUBLE_EQ(run.slots()[0].hp_fraction, before);
-  EXPECT_TRUE(run.slots()[0].invulnerable);
+  EXPECT_DOUBLE_EQ(run.arena()->slots()[0].hp_fraction, before);
+  EXPECT_TRUE(run.arena()->slots()[0].invulnerable);
   for (int i = 0; i < 10; ++i) {
     run.Advance(*state, 0.3);
   }
-  EXPECT_LT(run.slots()[0].hp_fraction, before) << "hits resume once it's back";
-  EXPECT_FALSE(run.slots()[0].invulnerable);
+  EXPECT_LT(run.arena()->slots()[0].hp_fraction, before) << "hits resume once it's back";
+  EXPECT_FALSE(run.arena()->slots()[0].invulnerable);
 }
 
 // Seren's Dawn shield rises as the heading turns to Dawn, in the phase after
@@ -502,12 +503,12 @@ TEST(BossRunTest, AFormsShieldRisesWithItsForm) {
   bool shielded_in_dawn = false;
   for (int i = 0; i < 400 && !run.done(); ++i) {
     run.Advance(*state, 0.03);
-    if (run.phase() != 2 || run.slots().empty()) {
+    if (run.phase() != 2 || run.arena()->slots().empty()) {
       continue;
     }
     const PhaseForm* form = run.current_form();
     const bool dawn = form != nullptr && form->name() == "Dawn";
-    const bool shielded = run.slots()[0].shield_fraction > 0.0;
+    const bool shielded = run.arena()->slots()[0].shield_fraction > 0.0;
     shielded_before_dawn = shielded_before_dawn || (shielded && !dawn);
     shielded_in_dawn = shielded_in_dawn || (shielded && dawn);
   }
@@ -530,17 +531,17 @@ TEST(BossRunTest, ATeleportBlinksOverThePlayerBetweenSteps) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   run.Advance(*state, 7.9);
-  ASSERT_EQ(run.slots().size(), 1u);
-  EXPECT_EQ(run.slots()[0].x, 4) << "it blinked before the beat";
+  ASSERT_EQ(run.arena()->slots().size(), 1u);
+  EXPECT_EQ(run.arena()->slots()[0].x, 4) << "it blinked before the beat";
   run.Advance(*state, 0.2);
-  EXPECT_EQ(run.slots()[0].x, 6);
-  EXPECT_EQ(run.slots()[0].y, 4) << "a teleport keeps its row";
+  EXPECT_EQ(run.arena()->slots()[0].x, 6);
+  EXPECT_EQ(run.arena()->slots()[0].y, 4) << "a teleport keeps its row";
 
   run.MovePlayer(-1, 0);
   run.Advance(*state, 7.9);
-  EXPECT_EQ(run.slots()[0].x, 6) << "it followed between beats";
+  EXPECT_EQ(run.arena()->slots()[0].x, 6) << "it followed between beats";
   run.Advance(*state, 0.2);
-  EXPECT_EQ(run.slots()[0].x, 4);
+  EXPECT_EQ(run.arena()->slots()[0].x, 4);
 }
 
 // Given both, the specials take turns at random and the waits vary.
@@ -553,7 +554,7 @@ TEST(BossRunTest, SpecialsPickBetweenTheDashAndTheFall) {
   bool dashed = false;
   for (int i = 0; i < 2000; ++i) {
     run.Advance(*state, 0.03);
-    const BossSlot& slot = run.slots()[0];
+    const BossSlot& slot = run.arena()->slots()[0];
     fell = fell || slot.y == 0;
     dashed = dashed || (slot.y == 4 && slot.x != 4 && slot.x != 6);
   }
@@ -575,8 +576,8 @@ TEST(BossRunTest, NothingHappensUntilTheCountdownIsUp) {
   EXPECT_EQ(run.state(), BossRunState::kCountdown);
   // The monsters are already on screen at full HP, and the clock hasn't
   // started. The three seconds are for looking at what's about to be fought.
-  ASSERT_EQ(run.slots().size(), 2u);
-  EXPECT_DOUBLE_EQ(run.slots()[0].hp_fraction, 1.0);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  EXPECT_DOUBLE_EQ(run.arena()->slots()[0].hp_fraction, 1.0);
   EXPECT_DOUBLE_EQ(run.phase_hp_fraction(), 1.0);
   EXPECT_DOUBLE_EQ(run.seconds_left(), 300.0);
 
@@ -593,13 +594,13 @@ TEST(BossRunTest, EveryArmGetsItsOwnBarWhereItsPhasePutsIt) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
 
-  ASSERT_EQ(run.slots().size(), 2u);
-  EXPECT_EQ(run.slots()[0].name, "Zakum's Arm");
-  EXPECT_TRUE(run.slots()[0].alive);
-  EXPECT_NE(run.slots()[0].id, run.slots()[1].id);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  EXPECT_EQ(run.arena()->slots()[0].name, "Zakum's Arm");
+  EXPECT_TRUE(run.arena()->slots()[0].alive);
+  EXPECT_NE(run.arena()->slots()[0].id, run.arena()->slots()[1].id);
   EXPECT_NEAR(run.phase_hp_fraction(), 1.0, 0.001);
-  EXPECT_EQ(run.slots()[0].x, 0);
-  EXPECT_EQ(run.slots()[1].x, 4);
+  EXPECT_EQ(run.arena()->slots()[0].x, 0);
+  EXPECT_EQ(run.arena()->slots()[1].x, 4);
   EXPECT_EQ(run.player_spot().x(), 2);
   EXPECT_EQ(run.player_spot().y(), 1);
   // No margin: the arena ends at the rightmost cell, with the player's row
@@ -624,20 +625,20 @@ TEST(BossRunTest, AMonsterWithAnIntervalWalksItsRowAndTheRestStandStill) {
   still->add_spots()->set_x(3);
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
-  ASSERT_EQ(run.slots().size(), 3u);
-  int home = run.slots()[0].x;
+  ASSERT_EQ(run.arena()->slots().size(), 3u);
+  int home = run.arena()->slots()[0].x;
   int width = run.arena_width();
 
   std::vector<int> seen;
   int last = home;
   for (int step = 0; step < 8; ++step) {
     run.Advance(*state, 30.0);
-    int now = run.slots()[0].x;
+    int now = run.arena()->slots()[0].x;
     EXPECT_NE(now, last) << "step " << step << " left it where it was";
     EXPECT_GE(now, 0);
     EXPECT_LT(now, width);
-    EXPECT_EQ(run.slots()[0].y, 0) << "it left its row";
-    EXPECT_EQ(run.slots()[2].x, 3) << "the bar with no interval moved";
+    EXPECT_EQ(run.arena()->slots()[0].y, 0) << "it left its row";
+    EXPECT_EQ(run.arena()->slots()[2].x, 3) << "the bar with no interval moved";
     seen.push_back(now);
     last = now;
   }
@@ -680,10 +681,10 @@ TEST(BossRunTest, MonstersSharingHpFallTogether) {
   Boss boss = KnightsBoss();
   BossRun run("black_mage", boss, 0);
   run.Advance(*state, kBossCountdownSeconds + 5.0);
-  ASSERT_EQ(run.slots().size(), 2u);
-  EXPECT_LT(run.slots()[0].hp_fraction, 1.0);
-  EXPECT_DOUBLE_EQ(run.slots()[0].hp_fraction, run.slots()[1].hp_fraction);
-  EXPECT_EQ(run.slots()[0].height, 4);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  EXPECT_LT(run.arena()->slots()[0].hp_fraction, 1.0);
+  EXPECT_DOUBLE_EQ(run.arena()->slots()[0].hp_fraction, run.arena()->slots()[1].hp_fraction);
+  EXPECT_EQ(run.arena()->slots()[0].height, 4);
 }
 
 // The dive lands in the free column nearest the other knight, one clear of
@@ -703,16 +704,16 @@ TEST(BossRunTest, AKnightDivesBesideTheOtherAndGoesHomeAtTheWall) {
   rush->mutable_dash()->set_step_ms(100);
   BossRun run("black_mage", boss, 0);
   run.Advance(*state, kBossCountdownSeconds + 29.0);
-  EXPECT_EQ(run.slots()[0].x, 2);
+  EXPECT_EQ(run.arena()->slots()[0].x, 2);
   run.Advance(*state, 2.0);
-  EXPECT_EQ(std::abs(run.slots()[0].x - run.slots()[1].x), 2)
+  EXPECT_EQ(std::abs(run.arena()->slots()[0].x - run.arena()->slots()[1].x), 2)
       << "beside the other knight, a column between them";
   run.Advance(*state, 4.5);
-  EXPECT_NE(run.slots()[1].x, 6) << "the rush moved it";
-  EXPECT_GE(std::abs(run.slots()[1].x - run.slots()[0].x), 2)
+  EXPECT_NE(run.arena()->slots()[1].x, 6) << "the rush moved it";
+  EXPECT_GE(std::abs(run.arena()->slots()[1].x - run.arena()->slots()[0].x), 2)
       << "up against the other";
   run.Advance(*state, 5.0);
-  EXPECT_EQ(run.slots()[0].x, 2) << "home at the wall";
+  EXPECT_EQ(run.arena()->slots()[0].x, 2) << "home at the wall";
 }
 
 // Steps are derived from the clock, not rolled. Two runs of the same fight put
@@ -731,18 +732,18 @@ TEST(BossRunTest, TheWalkIsTheSameOnEveryClientAndOnlyMovesOnTheBeat) {
   BossRun second("zakum", boss, 0);
   first.Advance(*first_state, kBossCountdownSeconds);
   second.Advance(*second_state, kBossCountdownSeconds);
-  int home = first.slots()[0].x;
+  int home = first.arena()->slots()[0].x;
 
   // Just short of a whole interval: still where it started.
   first.Advance(*first_state, 29.0);
-  EXPECT_EQ(first.slots()[0].x, home);
+  EXPECT_EQ(first.arena()->slots()[0].x, home);
   first.Advance(*first_state, 1.5);
-  EXPECT_NE(first.slots()[0].x, home);
+  EXPECT_NE(first.arena()->slots()[0].x, home);
 
   // The other run gets there in one step and lands on the same cell.
   second.Advance(*second_state, 30.5);
-  EXPECT_EQ(second.slots()[0].x, first.slots()[0].x);
-  EXPECT_EQ(second.slots()[1].x, first.slots()[1].x);
+  EXPECT_EQ(second.arena()->slots()[0].x, first.arena()->slots()[0].x);
+  EXPECT_EQ(second.arena()->slots()[1].x, first.arena()->slots()[1].x);
 }
 
 // Papulatus's roam: a monster whose walk steps instead of pacing moves one cell
@@ -767,11 +768,11 @@ TEST(BossRunTest, ASteppingMonsterRoamsTheRoomAndKeepsOffThePlayersCells) {
   run.Advance(*state, kBossCountdownSeconds);
 
   std::set<std::pair<int, int>> seen;
-  int last_x = run.slots()[0].x;
-  int last_y = run.slots()[0].y;
+  int last_x = run.arena()->slots()[0].x;
+  int last_y = run.arena()->slots()[0].y;
   for (int step = 0; step < 200; ++step) {
     run.Advance(*state, 0.5);
-    const BossSlot& slot = run.slots()[0];
+    const BossSlot& slot = run.arena()->slots()[0];
     EXPECT_EQ(std::abs(slot.x - last_x) + std::abs(slot.y - last_y), 1)
         << "step " << step << " was not one cell";
     EXPECT_GE(slot.x, 0);
@@ -803,12 +804,12 @@ TEST(BossRunTest, ARowStepMonsterKeepsToItsOwnRow) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
 
-  int row = run.slots()[0].y;
-  int last_x = run.slots()[0].x;
+  int row = run.arena()->slots()[0].y;
+  int last_x = run.arena()->slots()[0].x;
   std::set<int> seen;
   for (int step = 0; step < 100; ++step) {
     run.Advance(*state, 0.5);
-    const BossSlot& slot = run.slots()[0];
+    const BossSlot& slot = run.arena()->slots()[0];
     EXPECT_EQ(slot.y, row) << "step " << step << " left the row";
     EXPECT_EQ(std::abs(slot.x - last_x), 1) << "step " << step;
     seen.insert(slot.x);
@@ -838,8 +839,8 @@ TEST(BossRunTest, TheRoamIsTheSameOnEveryClientHoweverItIsStepped) {
     beat.Advance(*beat_state, 0.5);
   }
   leap.Advance(*leap_state, 20.0);
-  EXPECT_EQ(leap.slots()[0].x, beat.slots()[0].x);
-  EXPECT_EQ(leap.slots()[0].y, beat.slots()[0].y);
+  EXPECT_EQ(leap.arena()->slots()[0].x, beat.arena()->slots()[0].x);
+  EXPECT_EQ(leap.arena()->slots()[0].y, beat.arena()->slots()[0].y);
 }
 
 // Damien's dash: every dash interval, the monster skips its walk step and runs
@@ -865,19 +866,19 @@ TEST(BossRunTest, ADashRunsItsCellsOneWayOnItsOwnClock) {
 
   // The next walk step is a long way off, so only the dash moves him.
   run.Advance(*state, 9.9);
-  ASSERT_EQ(run.slots()[0].x, 0) << "he moved before his dash was due";
+  ASSERT_EQ(run.arena()->slots()[0].x, 0) << "he moved before his dash was due";
   // He's against the left wall, so the dash turns around instead of standing
   // still, and moves him a cell every 120ms.
   for (int cell = 1; cell <= 4; ++cell) {
     run.Advance(*state, 0.12);
-    EXPECT_EQ(run.slots()[0].x, cell) << "cell " << cell;
+    EXPECT_EQ(run.arena()->slots()[0].x, cell) << "cell " << cell;
   }
   run.Advance(*state, 5.0);
-  EXPECT_EQ(run.slots()[0].x, 4) << "the dash ran past its length";
+  EXPECT_EQ(run.arena()->slots()[0].x, 4) << "the dash ran past its length";
 
   leap.Advance(*leap_state, 15.38);
-  EXPECT_EQ(leap.slots()[0].x, run.slots()[0].x);
-  EXPECT_EQ(leap.slots()[1].x, run.slots()[1].x);
+  EXPECT_EQ(leap.arena()->slots()[0].x, run.arena()->slots()[0].x);
+  EXPECT_EQ(leap.arena()->slots()[1].x, run.arena()->slots()[1].x);
 }
 
 // A dash into a wall stops there. The remaining cells are lost, not spent
@@ -903,9 +904,9 @@ TEST(BossRunTest, ADashStopsAtTheWallAndStaysThere) {
   // Two cells of room and four cells of dash: at the fight's tenth second he's
   // against the far wall.
   run.Advance(*state, 11.0);
-  EXPECT_EQ(run.slots()[0].x, 2);
+  EXPECT_EQ(run.arena()->slots()[0].x, 2);
   run.Advance(*state, 5.0);
-  EXPECT_EQ(run.slots()[0].x, 2) << "the wall did not stop the dash";
+  EXPECT_EQ(run.arena()->slots()[0].x, 2) << "the wall did not stop the dash";
 }
 
 // The Guardian Angel Slime's jump: she leaves her row, stays up for the whole
@@ -930,24 +931,24 @@ TEST(BossRunTest, AJumpLeavesTheRowAndLandsOnTheCellItLeft) {
   leap.Advance(*leap_state, kBossCountdownSeconds);
 
   run.Advance(*state, 29.9);
-  ASSERT_EQ(run.slots()[0].y, 0) << "she left the row before the jump was due";
-  int column = run.slots()[0].x;
+  ASSERT_EQ(run.arena()->slots()[0].y, 0) << "she left the row before the jump was due";
+  int column = run.arena()->slots()[0].x;
   run.Advance(*state, 0.2);
-  EXPECT_EQ(run.slots()[0].y, 3) << "the jump did not reach its row";
-  EXPECT_EQ(run.slots()[0].x, column) << "she walked while in the air";
+  EXPECT_EQ(run.arena()->slots()[0].y, 3) << "the jump did not reach its row";
+  EXPECT_EQ(run.arena()->slots()[0].x, column) << "she walked while in the air";
   run.Advance(*state, 0.5);
-  EXPECT_EQ(run.slots()[0].y, 3) << "she came down inside the hang";
+  EXPECT_EQ(run.arena()->slots()[0].y, 3) << "she came down inside the hang";
   run.Advance(*state, 0.2);
-  EXPECT_EQ(run.slots()[0].y, 0) << "she stayed up past the hang";
-  EXPECT_EQ(run.slots()[0].x, column) << "she landed off the cell she left";
+  EXPECT_EQ(run.arena()->slots()[0].y, 0) << "she stayed up past the hang";
+  EXPECT_EQ(run.arena()->slots()[0].x, column) << "she landed off the cell she left";
   // The step due at 30s was used up by the jump, instead of firing the moment
   // she landed.
   run.Advance(*state, 5.0);
-  EXPECT_EQ(run.slots()[0].x, column) << "the walk did not give up its beat";
+  EXPECT_EQ(run.arena()->slots()[0].x, column) << "the walk did not give up its beat";
 
   leap.Advance(*leap_state, 35.8);
-  EXPECT_EQ(leap.slots()[0].y, run.slots()[0].y);
-  EXPECT_EQ(leap.slots()[0].x, run.slots()[0].x);
+  EXPECT_EQ(leap.arena()->slots()[0].y, run.arena()->slots()[0].y);
+  EXPECT_EQ(leap.arena()->slots()[0].x, run.arena()->slots()[0].x);
 }
 
 // Bellona's Rampage Pendulum: while her invulnerable window is open she flies
@@ -977,30 +978,30 @@ TEST(BossRunTest, ABounceFliesTheWindowAndLandsOnItsRow) {
   leap.Advance(*leap_state, kBossCountdownSeconds);
 
   run.Advance(*state, 59.9);
-  ASSERT_EQ(run.slots()[0].y, 4) << "she left her row before the window";
+  ASSERT_EQ(run.arena()->slots()[0].y, 4) << "she left her row before the window";
   std::set<int> rows;
   std::set<int> columns;
   for (int beat = 0; beat < 26; ++beat) {
     run.Advance(*state, 0.15);
-    rows.insert(run.slots()[0].y);
-    columns.insert(run.slots()[0].x);
-    EXPECT_LE(run.slots()[0].y, 4) << "she flew below her row";
+    rows.insert(run.arena()->slots()[0].y);
+    columns.insert(run.arena()->slots()[0].x);
+    EXPECT_LE(run.arena()->slots()[0].y, 4) << "she flew below her row";
     // The frame reads the rules a step behind.
     if (beat > 0) {
-      EXPECT_TRUE(run.slots()[0].invulnerable) << "beat " << beat;
+      EXPECT_TRUE(run.arena()->slots()[0].invulnerable) << "beat " << beat;
     }
   }
   EXPECT_GT(rows.count(0), 0u) << "she never reached the top";
   EXPECT_TRUE(columns.count(0) > 0 || columns.count(8) > 0)
       << "she never reached a wall";
   run.Advance(*state, 0.3);
-  EXPECT_EQ(run.slots()[0].y, 4) << "she stayed up past the window";
+  EXPECT_EQ(run.arena()->slots()[0].y, 4) << "she stayed up past the window";
   run.Advance(*state, 0.1);
-  EXPECT_FALSE(run.slots()[0].invulnerable);
+  EXPECT_FALSE(run.arena()->slots()[0].invulnerable);
 
   leap.Advance(*leap_state, 64.2);
-  EXPECT_EQ(leap.slots()[0].y, run.slots()[0].y);
-  EXPECT_EQ(leap.slots()[0].x, run.slots()[0].x);
+  EXPECT_EQ(leap.arena()->slots()[0].y, run.arena()->slots()[0].y);
+  EXPECT_EQ(leap.arena()->slots()[0].x, run.arena()->slots()[0].x);
 }
 
 // A jump runs on its own clock, so a monster that only jumps (with no walk
@@ -1017,16 +1018,16 @@ TEST(BossRunTest, AMonsterThatOnlyJumpsStillJumps) {
   jump->set_hang_ms(660);
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
-  int column = run.slots()[0].x;
+  int column = run.arena()->slots()[0].x;
 
   run.Advance(*state, 5.1);
-  EXPECT_EQ(run.slots()[0].y, 3);
+  EXPECT_EQ(run.arena()->slots()[0].y, 3);
   run.Advance(*state, 0.6);
-  EXPECT_EQ(run.slots()[0].y, 0);
-  EXPECT_EQ(run.slots()[0].x, column) << "a monster with no walk moved";
+  EXPECT_EQ(run.arena()->slots()[0].y, 0);
+  EXPECT_EQ(run.arena()->slots()[0].x, column) << "a monster with no walk moved";
   // The next jump comes on its own interval, not timed from the landing.
   run.Advance(*state, 4.5);
-  EXPECT_EQ(run.slots()[0].y, 3);
+  EXPECT_EQ(run.arena()->slots()[0].y, 3);
 }
 
 // A dead bar keeps its slot for a moment, then leaves it empty. The arms beside
@@ -1036,21 +1037,21 @@ TEST(BossRunTest, ADeadBarFadesAndItsSlotStaysEmpty) {
   Boss boss = TwoPhaseBoss();
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
-  ASSERT_EQ(run.slots().size(), 2u);
-  int first_id = run.slots()[0].id;
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  int first_id = run.arena()->slots()[0].id;
 
-  for (int i = 0; i < 200 && run.slots()[0].alive; ++i) {
+  for (int i = 0; i < 200 && run.arena()->slots()[0].alive; ++i) {
     run.Advance(*state, 0.05);
   }
-  ASSERT_EQ(run.slots().size(), 2u);
-  EXPECT_EQ(run.slots()[0].id, first_id);
-  EXPECT_FALSE(run.slots()[0].alive);
-  EXPECT_TRUE(run.slots()[0].visible);
-  EXPECT_DOUBLE_EQ(run.slots()[0].hp_fraction, 0.0);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  EXPECT_EQ(run.arena()->slots()[0].id, first_id);
+  EXPECT_FALSE(run.arena()->slots()[0].alive);
+  EXPECT_TRUE(run.arena()->slots()[0].visible);
+  EXPECT_DOUBLE_EQ(run.arena()->slots()[0].hp_fraction, 0.0);
 
   run.Advance(*state, kBossDeathHoldSeconds);
-  EXPECT_FALSE(run.slots()[0].visible);
-  EXPECT_EQ(run.slots().size(), 2u);
+  EXPECT_FALSE(run.arena()->slots()[0].visible);
+  EXPECT_EQ(run.arena()->slots().size(), 2u);
 }
 
 TEST(BossRunTest, TheBodyArrivesAfterTheArmsAndTheClearPaysItsExp) {
@@ -1154,7 +1155,7 @@ Boss ZonedBoss() {
 }
 
 double HpOf(const BossRun& run, const std::string& name) {
-  for (const BossSlot& slot : run.slots()) {
+  for (const BossSlot& slot : run.arena()->slots()) {
     if (slot.name == name) {
       return slot.hp_fraction;
     }
@@ -1306,7 +1307,7 @@ TEST(BossRunTest, ARoomsWallsHoldThePlayerAndItsMonster) {
   std::set<int> walked;
   for (int i = 0; i < 50; ++i) {
     run.Advance(*state, 0.1);
-    for (const BossSlot& slot : run.slots()) {
+    for (const BossSlot& slot : run.arena()->slots()) {
       if (slot.name == "Zakum's Arm") {
         walked.insert(slot.x);
       }
@@ -1778,20 +1779,20 @@ TEST(BossRunTest, ASwingWritesNumbersOverWhatItHit) {
   std::unique_ptr<GameState> state = MakeState(1000000, 1);
   Boss boss = TwoPhaseBoss();
   BossRun run("zakum", boss, 0);
-  EXPECT_TRUE(run.damage_writes().empty()) << "nothing has swung yet";
+  EXPECT_TRUE(run.arena()->damage_writes().empty()) << "nothing has swung yet";
 
   run.Advance(*state, kBossCountdownSeconds + 1.0);
-  ASSERT_FALSE(run.damage_writes().empty());
-  ASSERT_FALSE(run.slots().empty());
-  for (const DamageWrite& write : run.damage_writes()) {
-    EXPECT_EQ(write.mob_id, run.slots()[0].id) << "one arm was in reach";
+  ASSERT_FALSE(run.arena()->damage_writes().empty());
+  ASSERT_FALSE(run.arena()->slots().empty());
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
+    EXPECT_EQ(write.mob_id, run.arena()->slots()[0].id) << "one arm was in reach";
     EXPECT_FALSE(write.lines.empty());
     for (const DamageNumber& line : write.lines) {
       EXPECT_GE(line.damage, 1);
     }
   }
-  EXPECT_FALSE(DamageColumn(run.damage_writes(), run.slots()[0].id).empty());
-  EXPECT_TRUE(DamageColumn(run.damage_writes(), run.slots()[1].id).empty())
+  EXPECT_FALSE(DamageColumn(run.arena()->damage_writes(), run.arena()->slots()[0].id).empty());
+  EXPECT_TRUE(DamageColumn(run.arena()->damage_writes(), run.arena()->slots()[1].id).empty())
       << "the other arm was never hit";
 }
 
@@ -1846,10 +1847,10 @@ TEST(BossRunTest, AWriteFadesAfterItsTime) {
   Boss boss = TwoPhaseBoss();
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds + 1.0);
-  ASSERT_FALSE(run.damage_writes().empty());
+  ASSERT_FALSE(run.arena()->damage_writes().empty());
 
   run.Advance(*state, kDamageStackSeconds);
-  for (const DamageWrite& write : run.damage_writes()) {
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
     EXPECT_LT(write.showing(), kDamageStackSeconds);
   }
 }
@@ -1868,9 +1869,9 @@ TEST(BossRunTest, APhaseChangeClearsTheNumbers) {
 
   // Everything on screen belongs to the current phase. The arms left numbers,
   // and none survived the change.
-  ASSERT_FALSE(run.slots().empty());
-  for (const DamageWrite& write : run.damage_writes()) {
-    EXPECT_EQ(write.mob_id, run.slots()[0].id);
+  ASSERT_FALSE(run.arena()->slots().empty());
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
+    EXPECT_EQ(write.mob_id, run.arena()->slots()[0].id);
   }
 }
 
@@ -1888,9 +1889,9 @@ TEST(BossRunTest, FollowedFallAimsAtServerSpots) {
   ASSERT_EQ(run.player_spot().x(), 6) << "this client's own position";
   authority.fight_.seconds_left = 300.0 - 1.03;
   run.Advance(*state, 0.03);
-  ASSERT_EQ(run.slots().size(), 1u);
-  EXPECT_EQ(run.slots()[0].x, 0);
-  EXPECT_EQ(run.slots()[0].y, 0);
+  ASSERT_EQ(run.arena()->slots().size(), 1u);
+  EXPECT_EQ(run.arena()->slots()[0].x, 0);
+  EXPECT_EQ(run.arena()->slots()[0].y, 0);
 }
 
 // The server's shield saved an arm this client had already reaped: it comes
@@ -1903,16 +1904,16 @@ TEST(BossRunTest, AFollowedRunBringsBackAMonsterAShieldSaved) {
   run.Advance(*state, 0.1);
   authority.fight_.hp_fractions[0] = 0.0;
   run.Advance(*state, 0.1);
-  ASSERT_FALSE(run.slots()[0].alive);
+  ASSERT_FALSE(run.arena()->slots()[0].alive);
 
   authority.fight_.hp_fractions[0] = 0.3;
   authority.fight_.shields = {0.05, 0.0};
   authority.fight_.shields_left = {0.05, 0.0};
   run.Advance(*state, 0.1);
-  EXPECT_TRUE(run.slots()[0].alive);
-  EXPECT_TRUE(run.slots()[0].visible);
-  EXPECT_NEAR(run.slots()[0].hp_fraction, 0.3, 0.01);
-  EXPECT_GT(run.slots()[0].shield_fraction, 0.0);
+  EXPECT_TRUE(run.arena()->slots()[0].alive);
+  EXPECT_TRUE(run.arena()->slots()[0].visible);
+  EXPECT_NEAR(run.arena()->slots()[0].hp_fraction, 0.3, 0.01);
+  EXPECT_GT(run.arena()->slots()[0].shield_fraction, 0.0);
   EXPECT_GT(run.phase_shield_fraction(), 0.0);
 }
 
@@ -1986,8 +1987,8 @@ TEST(BossRunTest, AFollowedRunShowsTheMonstersThroughTheCountIn) {
   run.Advance(*state, 0.1);
   run.Advance(*state, 0.1);
   EXPECT_EQ(run.state(), BossRunState::kCountdown);
-  ASSERT_EQ(run.slots().size(), 2u);
-  EXPECT_DOUBLE_EQ(run.slots()[0].hp_fraction, 1.0);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
+  EXPECT_DOUBLE_EQ(run.arena()->slots()[0].hp_fraction, 1.0);
   EXPECT_TRUE(authority.reported_.empty());
 }
 
@@ -2044,7 +2045,7 @@ TEST(BossRunTest, AFollowedRunReportsWhatItLanded) {
   }
   // The same numbers the player saw, so the two can't drift apart.
   int64_t drawn = 0;
-  for (const DamageWrite& write : run.damage_writes()) {
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
     for (const DamageNumber& number : write.lines) {
       drawn += number.damage;
     }
@@ -2089,16 +2090,16 @@ TEST(BossRunTest, TheSharedRosterSaysWhatIsLeft) {
   TestAuthority authority(2);
   BossRun run("zakum", boss, 0, &authority);
   run.Advance(*state, 0.1);
-  ASSERT_EQ(run.slots().size(), 2u);
+  ASSERT_EQ(run.arena()->slots().size(), 2u);
 
   // The party's damage to the first monster, which this client never attacked.
   authority.fight_.hp_fractions[0] = 0.25;
   run.Advance(*state, 0.1);
-  EXPECT_NEAR(run.slots()[0].hp_fraction, 0.25, 0.001);
+  EXPECT_NEAR(run.arena()->slots()[0].hp_fraction, 0.25, 0.001);
 
   authority.fight_.hp_fractions[0] = 0.0;
   run.Advance(*state, 0.1);
-  EXPECT_FALSE(run.slots()[0].alive);
+  EXPECT_FALSE(run.arena()->slots()[0].alive);
 }
 
 TEST(BossRunTest, EverybodysNumbersAreDrawnAndHeldApart) {
@@ -2107,25 +2108,25 @@ TEST(BossRunTest, EverybodysNumbersAreDrawnAndHeldApart) {
   TestAuthority authority(2);
   BossRun run("zakum", boss, 0, &authority);
   // Far enough in that this player has landed an attack of their own.
-  for (int i = 0; i < 40 && run.damage_writes().empty(); ++i) {
+  for (int i = 0; i < 40 && run.arena()->damage_writes().empty(); ++i) {
     run.Advance(*state, 0.1);
   }
   authority.OtherLanded(0, 1234);
   run.Advance(*state, 0.1);
 
-  EXPECT_FALSE(run.damage_writes().empty()) << "mine are written rows";
-  ASSERT_EQ(run.damage_stacks().size(), 1u) << "and theirs a stack beside";
-  EXPECT_EQ(run.damage_stacks()[0].owner, 1);
-  ASSERT_EQ(run.damage_stacks()[0].lines.size(), 1u);
-  EXPECT_EQ(run.damage_stacks()[0].lines[0].damage, 1234);
+  EXPECT_FALSE(run.arena()->damage_writes().empty()) << "mine are written rows";
+  ASSERT_EQ(run.arena()->damage_stacks().size(), 1u) << "and theirs a stack beside";
+  EXPECT_EQ(run.arena()->damage_stacks()[0].owner, 1);
+  ASSERT_EQ(run.arena()->damage_stacks()[0].lines.size(), 1u);
+  EXPECT_EQ(run.arena()->damage_stacks()[0].lines[0].damage, 1234);
 
   // One stack per player per source: a player's new numbers replace their own
   // old ones, and never touch this player's.
   authority.OtherLanded(0, 4321);
   run.Advance(*state, 0.1);
-  ASSERT_EQ(run.damage_stacks().size(), 1u);
-  EXPECT_EQ(run.damage_stacks()[0].lines[0].damage, 4321);
-  for (const DamageWrite& write : run.damage_writes()) {
+  ASSERT_EQ(run.arena()->damage_stacks().size(), 1u);
+  EXPECT_EQ(run.arena()->damage_stacks()[0].lines[0].damage, 4321);
+  for (const DamageWrite& write : run.arena()->damage_writes()) {
     for (const DamageNumber& number : write.lines) {
       EXPECT_NE(number.damage, 4321);
     }
@@ -2166,7 +2167,7 @@ TEST(BossRunTest, APlayerWhoLeavesGoesFromTheArena) {
   // Their panel is removed, nothing more of theirs is drawn, and the spot they
   // stood on is free to walk to again.
   ASSERT_EQ(run.members().size(), 1u);
-  for (const DamageStack& stack : run.damage_stacks()) {
+  for (const DamageStack& stack : run.arena()->damage_stacks()) {
     EXPECT_EQ(stack.owner, 0);
   }
   run.MovePlayer(1, 0);
@@ -2445,6 +2446,76 @@ TEST(BossRunTest, ACastCutByAPhaseEndCarriesOn) {
     }
   }
   EXPECT_EQ(strikes, 4);
+}
+
+TEST(BossRunTest, HeadlessModesMatchVisualOutcomeAndGateArenaAndBreakdown) {
+  Boss boss = RewardingBoss(/*mark_chance=*/0.0);
+  auto visual_state = MakeState(/*arm_hp=*/10, /*body_hp=*/10);
+  auto breakdown_state = MakeState(/*arm_hp=*/10, /*body_hp=*/10);
+  auto headless_state = MakeState(/*arm_hp=*/10, /*body_hp=*/10);
+
+  BossRun visual("zakum", boss, 0, nullptr, BossOptions(),
+                 BossRunMode::kVisual);
+  BossRun with_bd("zakum", boss, 0, nullptr, BossOptions(),
+                  BossRunMode::kHeadlessWithBreakdown);
+  BossRun headless("zakum", boss, 0, nullptr, BossOptions(),
+                   BossRunMode::kHeadless);
+
+  ASSERT_NE(visual.arena(), nullptr);
+  EXPECT_EQ(with_bd.arena(), nullptr);
+  EXPECT_EQ(headless.arena(), nullptr);
+
+  // Mid-fight phase HP updates identically without an arena.
+  for (int i = 0; i < 60 && visual.phase_hp_fraction() == 1.0; ++i) {
+    visual.Advance(*visual_state, 0.1);
+    with_bd.Advance(*breakdown_state, 0.1);
+    headless.Advance(*headless_state, 0.1);
+  }
+  EXPECT_LT(headless.phase_hp_fraction(), 1.0);
+  EXPECT_DOUBLE_EQ(headless.phase_hp_fraction(), visual.phase_hp_fraction());
+
+  RunToEnd(visual, *visual_state, 0.05);
+  RunToEnd(with_bd, *breakdown_state, 0.05);
+  RunToEnd(headless, *headless_state, 0.05);
+
+  ASSERT_TRUE(visual.won());
+  ASSERT_TRUE(with_bd.won());
+  ASSERT_TRUE(headless.won());
+  EXPECT_EQ(headless.phase(), 2);
+  EXPECT_DOUBLE_EQ(with_bd.clear_seconds(), visual.clear_seconds());
+  EXPECT_DOUBLE_EQ(headless.clear_seconds(), visual.clear_seconds());
+  EXPECT_EQ(headless.reward().meso, visual.reward().meso);
+  EXPECT_EQ(headless.reward().exp, visual.reward().exp);
+  EXPECT_EQ(with_bd.breakdown().total(), visual.breakdown().total());
+  EXPECT_GT(with_bd.breakdown().total(), 0.0);
+  EXPECT_TRUE(headless.breakdown().Rows().empty());
+}
+
+TEST(BossRunTest, SharedHeadlessRunStillReportsDamageAndTransitionsPhase) {
+  auto state = MakeState(/*arm_hp=*/100000, /*body_hp=*/100000);
+  Boss boss = TwoPhaseBoss();
+  TestAuthority authority(2);
+  authority.fight_.state = BossRunState::kFighting;
+  BossRun run("zakum", boss, 0, &authority, BossOptions(),
+              BossRunMode::kHeadless);
+  EXPECT_EQ(run.arena(), nullptr);
+
+  for (int i = 0; i < 40; ++i) {
+    run.Advance(*state, 0.1);
+  }
+  int64_t reported = 0;
+  for (const SharedLine& line : authority.reported_) {
+    reported += line.damage;
+  }
+  EXPECT_GT(reported, 0);
+  EXPECT_FALSE(authority.reported_breakdown_.empty());
+
+  // Transition to phase 2 resets phase_started_ and clears stale landed lines.
+  authority.fight_.phase = 1;
+  authority.fight_.hp_fractions = {1.0};
+  run.Advance(*state, 0.1);
+  EXPECT_EQ(run.phase(), 2);
+  EXPECT_DOUBLE_EQ(run.phase_hp_fraction(), 1.0);
 }
 
 }  // namespace
