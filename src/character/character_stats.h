@@ -290,27 +290,6 @@ class DerivedBasis {
   std::unique_ptr<Held> held_;
 };
 
-// Precomputes the unbuffed skill-book, set-bonus, familiar, and Legion-roster
-// portions of CharacterOffense. `character` and `skills` must outlive it with
-// those inputs unchanged; live worn gear totals, Legion points, Hyper Stats,
-// HEXA Stats, Inner Ability, and consumables are re-read on each Offense()
-// call.
-class OffenseBasis {
- public:
-  OffenseBasis(const CharacterInstance& character, const SkillCatalog& skills,
-               Activity preset = Activity::kFarming,
-               std::optional<StatPreset> gear = std::nullopt);
-  ~OffenseBasis();
-  OffenseBasis(const OffenseBasis&) = delete;
-  OffenseBasis& operator=(const OffenseBasis&) = delete;
-
-  OffenseStats Offense() const;
-
- private:
-  struct Held;
-  std::unique_ptr<Held> held_;
-};
-
 // Boss damage from maxed Sacred Symbols naming `boss` (data file stem).
 double SymbolBossDamagePct(const CharacterInstance& character,
                            const std::string& boss, StatPreset gear);
