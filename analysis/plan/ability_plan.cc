@@ -1,10 +1,12 @@
 #include "analysis/plan/ability_plan.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
 
+#include "analysis/parallel.h"
 #include "src/character/character.h"
 #include "src/character/inner_ability.h"
 #include "src/character/stat_preset.h"
@@ -161,6 +163,54 @@ AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
   }
   state.character.Restore(before);
   return worth;
+}
+
+void MeasureAbilityWorthPair(const CharacterInstance& base,
+                             const CharacterAbilityRate& farming_rate,
+                             const CharacterAbilityRate& bossing_rate,
+                             AbilityWorth* farming, AbilityWorth* bossing) {
+  *farming = AbilityWorth();
+  *bossing = AbilityWorth();
+  const StatPreset presets[2] = {StatPreset::kFirst, StatPreset::kSecond};
+  const CharacterAbilityRate* rates[2] = {&farming_rate, &bossing_rate};
+  AbilityWorth* out[2] = {farming, bossing};
+
+  std::vector<std::pair<AbilityLineType, AbilityRank>> combos;
+  for (int t = ABILITY_LINE_TYPE_STR; t < AbilityLineType_ARRAYSIZE; ++t) {
+    for (int r = ABILITY_RANK_RARE; r <= ABILITY_RANK_LEGENDARY; ++r) {
+      const AbilityLineType type = static_cast<AbilityLineType>(t);
+      const AbilityRank rank = static_cast<AbilityRank>(r);
+      if (AbilityTypeWeight(type, rank) > 0) {
+        combos.push_back({type, rank});
+      }
+    }
+  }
+  const int stride = 1 + static_cast<int>(combos.size());
+  std::vector<double> measured(2 * stride, 0.0);
+  ParallelFor(2 * stride, [&](int task) {
+    const int p = task / stride;
+    const int slot = task % stride;
+    CharacterInstance trial = base.Snapshot();
+    if (slot == 0) {
+      trial.SetAbility(DefaultAbilityPreset(), presets[p]);
+    } else {
+      const std::pair<AbilityLineType, AbilityRank>& combo = combos[slot - 1];
+      AbilityPreset setup;
+      setup.set_rank(combo.second);
+      AbilityLine& line = *setup.add_lines();
+      line.set_type(combo.first);
+      line.set_rank(combo.second);
+      trial.SetAbility(setup, presets[p]);
+    }
+    measured[task] = (*rates[p])(trial);
+  });
+  for (int p = 0; p < 2; ++p) {
+    const double bare = measured[p * stride];
+    for (std::size_t k = 0; k < combos.size(); ++k) {
+      out[p]->rate[combos[k].first][combos[k].second] =
+          measured[p * stride + 1 + k] - bare;
+    }
+  }
 }
 
 int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,

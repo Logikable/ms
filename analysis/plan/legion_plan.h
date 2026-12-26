@@ -26,11 +26,22 @@ struct LegionWorth {
   int crit_cap = 40;
 };
 
+// Thread-safe rate reading an isolated CharacterInstance snapshot.
+using CharacterLegionRate = std::function<double(const CharacterInstance&)>;
+
 // Measures every stat in `preset`, each filled alone to its cap or the points
 // the Legion has. `rate` must read that preset. The character and its Legion
 // are restored before returning.
 LegionWorth MeasureLegionWorth(GameState& state, StatPreset preset,
                                const std::function<double(GameState&)>& rate);
+
+// Measures farming (kFirst) and bossing (kSecond) Legion worths together in
+// parallel using isolated snapshots of `world.character`. Output is
+// bit-identical to calling MeasureLegionWorth serially on each preset.
+void MeasureLegionWorthPair(const GameState& world,
+                            const CharacterLegionRate& farming_rate,
+                            const CharacterLegionRate& bossing_rate,
+                            LegionWorth* farming, LegionWorth* bossing);
 
 // Spends every point on `preset` of the character's Legion copy, best worth per
 // point first, each stat to its cap, discarding what was there. A stat worth

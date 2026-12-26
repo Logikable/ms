@@ -7,6 +7,7 @@ cc_library(
     srcs = ["ability_plan.cc"],
     hdrs = ["ability_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:inner_ability",
@@ -34,6 +35,7 @@ cc_library(
     srcs = ["legion_plan.cc"],
     hdrs = ["legion_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:character_stats",

@@ -25,6 +25,9 @@ namespace ms {
 // not any state it captured.
 using AbilityRate = std::function<double(GameState&)>;
 
+// Thread-safe rate reading an isolated CharacterInstance snapshot.
+using CharacterAbilityRate = std::function<double(const CharacterInstance&)>;
+
 // Value of one line of each type and rank, in the rate's units. Zero for a
 // combination the roll never produces.
 struct AbilityWorth {
@@ -41,6 +44,14 @@ struct AbilityWorth {
 // read that preset (the crowd for farming, the fight for bossing).
 AbilityWorth MeasureAbilityWorth(GameState& state, StatPreset preset,
                                  const AbilityRate& rate);
+
+// Measures farming (kFirst) and bossing (kSecond) Inner Ability worths together
+// in parallel using isolated snapshots of `base`. Output is bit-identical to
+// calling MeasureAbilityWorth serially on each preset.
+void MeasureAbilityWorthPair(const CharacterInstance& base,
+                             const CharacterAbilityRate& farming_rate,
+                             const CharacterAbilityRate& bossing_rate,
+                             AbilityWorth* farming, AbilityWorth* bossing);
 
 // Rerolls `preset` until it settles or the honor runs out, chasing the best
 // line `climb_to` can produce. Returns the honor spent. Works on one preset,
