@@ -360,7 +360,8 @@ TEST_F(PartyControllerTest, TheLeaderKicksAMember) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->view().party_prompt_question.find("Wand"),
+  ASSERT_EQ(leader->controller->view().confirm.lines.size(), 1u);
+  EXPECT_NE(leader->controller->view().confirm.lines[0].find("Wand"),
             std::string::npos);
 
   // The confirmation starts on Cancel, so reaching Confirm takes a step.
@@ -414,7 +415,8 @@ TEST_F(PartyControllerTest, TheLeaderHandsThePartyOn) {
   leader->controller->OnEvent(ftxui::Event::ArrowDown);
   leader->controller->OnEvent(ftxui::Event::Return);
   ASSERT_EQ(leader->controller->screen(), kPartyConfirm);
-  EXPECT_NE(leader->controller->view().party_prompt_question.find("leader"),
+  ASSERT_EQ(leader->controller->view().confirm.lines.size(), 1u);
+  EXPECT_NE(leader->controller->view().confirm.lines[0].find("leader"),
             std::string::npos);
   leader->controller->OnEvent(ftxui::Event::ArrowLeft);
   leader->controller->OnEvent(ftxui::Event::Return);

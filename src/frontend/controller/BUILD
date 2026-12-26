@@ -83,6 +83,7 @@ cc_library(
         "//src/character:consumables",
         "//src/character:dailies",
         "//src/character:job_advancement",
+        "//src/character:job_name",
         "//src/character/account:familiar",
         "//src/character/force:symbol",
         "//src/character/matrix:hexa_stat",

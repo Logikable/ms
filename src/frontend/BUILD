@@ -208,7 +208,6 @@ cc_library(
         "//src/character",
         "//src/character:consumables",
         "//src/character:exp_table",
-        "//src/character:job_name",
         "//src/character:progression",
         "//src/character/account:familiar",
         "//src/combat",

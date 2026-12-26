@@ -71,7 +71,6 @@ class Tui {
   ftxui::Element OverMain(ftxui::Element dialog);
   ftxui::Element ApAllocDialog();
   ftxui::Element SkillLearnDialog();
-  ftxui::Element JobAdvanceDialog();
   ftxui::Element TradeAmountDialog();
   ftxui::Element BankAmountDialog();
   ftxui::Element RenderBankInspect();
@@ -79,16 +78,13 @@ class Tui {
   ftxui::Element TradeConfirmDialog();
   ftxui::Element RenderTradeInspect();
   ftxui::Element ConfirmDialogBox();
-  ftxui::Element HyperResetDialog();
   ftxui::Element PresetMoveDialog();
   ftxui::Element AbilityRerollDialog();
   ftxui::Element BuffBuyDialog();
   ftxui::Element RenderMenuBox();
   ftxui::Element RenderParty();
   ftxui::Element RenderPlayerInspect();
-  ftxui::Element PartyConfirmDialog();
   ftxui::Element PartyNoticeDialog();
-  ftxui::Element BossConfirmDialog();
   ftxui::Element NoticeDialog();
   ftxui::Element RenderBossFight();
   ftxui::Element BossFightOverlay();

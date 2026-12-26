@@ -53,10 +53,8 @@ struct ControllerView {
   ItemMenu skill_menu{{"Inspect", "Activate", "Close"}};
   Skill skill_inspect;
   Job job_advance = JOB_UNSPECIFIED;
-  ConfirmPrompt job_advance_prompt;
   ItemMenu job_menu{{"Inspect", "Advance", "Close"}};
   HyperStatField hyper_field = HYPER_STAT_FIELD_UNSPECIFIED;
-  ConfirmPrompt hyper_reset_prompt;
   InspectStat stat_inspect = InspectStat::kStr;
   ConfirmPrompt ability_reroll_prompt;
   // Whether the last reroll raised the ability's rank, which lights the panel
@@ -90,12 +88,8 @@ struct ControllerView {
   BankCurrency bank_currency = BankCurrency::kMeso;
 
   // --- the account ---
-  ConfirmPrompt legion_reset_prompt;
   // Whose achievements kPlayerAchievements shows.
   PlayerInfo achievements_player;
-  ConfirmPrompt character_delete_prompt;
-  ConfirmPrompt character_offline_prompt;
-  std::vector<std::string> character_offline_question;
   OfflineReport offline_report;
   ContinuePrompt offline_prompt;
 
@@ -114,8 +108,6 @@ struct ControllerView {
   NotificationBox notification;
 
   // --- other players ---
-  ConfirmPrompt party_prompt;
-  std::string party_prompt_question;
   // The trade's amount overlay: a currency, or a stack by its bag index, -1
   // while it isn't open on one.
   AmountSelector trade_selector;
@@ -129,9 +121,6 @@ struct ControllerView {
   const ItemPrototype* trade_inspect_stack = nullptr;
 
   // --- the boss fight ---
-  ConfirmPrompt boss_prompt;
-  std::string boss_prompt_title;
-  bool boss_prompt_practice = false;
   // The clear card, stored because the run is gone by the time it is shown.
   std::string boss_clear_title;
   BossReward boss_clear_reward;

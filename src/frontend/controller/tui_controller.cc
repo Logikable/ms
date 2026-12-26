@@ -21,6 +21,7 @@
 #include "src/character/dailies.h"
 #include "src/character/force/symbol.h"
 #include "src/character/job_advancement.h"
+#include "src/character/job_name.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/progression.h"
 #include "src/combat/damage.h"
@@ -285,10 +286,16 @@ int TuiController::hyper_inspect_max_level() const {
 
 void TuiController::OpenHyperReset(StatPreset preset) {
   hyper_preset_ = preset;
-  // Starts on Cancel: the points are refunded, but the allocation isn't
-  // restored, and it is fourteen rows of work.
-  view_.hyper_reset_prompt.Open(/*cancel_selected=*/true);
-  screen_ = kHyperReset;
+  // Uses the tab's own name, so the question says what the row does. No in-use
+  // mark, since which preset is in use isn't what is being reset. Starts on
+  // Cancel: the points are refunded, but the allocation isn't restored, and it
+  // is fourteen rows of work.
+  OpenConfirm(
+      kHyperReset,
+      {"Reset " + PresetSlotName(preset, state_.character.autoswap_presets()) +
+       " Hyper Stats?"},
+      kMain, [this, preset]() { state_.character.ResetHyperStats(preset); },
+      /*cancel_selected=*/true);
 }
 
 void TuiController::OpenVMatrixReset() {
@@ -296,14 +303,6 @@ void TuiController::OpenVMatrixReset() {
       kVMatrixReset, {"Reset V Matrix?"}, kMain,
       [this]() { state_.character.ResetVMatrix(state_.skills); },
       /*cancel_selected=*/true);
-}
-
-std::string TuiController::hyper_reset_question() const {
-  // Uses the tab's own name, so the question says what the row does. No in-use
-  // mark, since which preset is in use isn't what is being reset.
-  return "Reset " +
-         PresetSlotName(hyper_preset_, state_.character.autoswap_presets()) +
-         " Hyper Stats?";
 }
 
 void TuiController::ToggleAbilityLock(int index, StatPreset preset) {
@@ -607,8 +606,12 @@ void TuiController::OpenJobAdvance(Job job) {
   view_.job_advance = job;
   // Starts on Cancel: an advancement can't be undone, so Enter alone must not
   // pick a job the player was only reading about.
-  view_.job_advance_prompt.Open(/*cancel_selected=*/true);
-  screen_ = kJobAdvance;
+  OpenConfirm(
+      kJobAdvance,
+      {"Advance to " + AdvancementName(job, job_advance_stage()) + "?",
+       "This action is irreversible."},
+      kMain, [this, job]() { PerformJobAdvancement(state_, job); },
+      /*cancel_selected=*/true, " Job Advancement ");
 }
 
 void TuiController::OpenMapSelect() {
@@ -1228,6 +1231,13 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kHexaStatConfirm:
     case kHexaStatResetConfirm:
     case kVMatrixReset:
+    case kJobAdvance:
+    case kHyperReset:
+    case kPartyConfirm:
+    case kBossConfirm:
+    case kLegionReset:
+    case kCharacterDelete:
+    case kCharacterOffline:
     case kTradeLeave:
     case kBossAbort:
     case kQuit:
@@ -1241,11 +1251,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return OnHexaStatEnhanceEvent(event);
     case kJobInspect:
       return OnJobInspectEvent(event);
-    case kJobAdvance:
-      if (OnConfirm(view_.job_advance_prompt.OnEvent(event), kMain)) {
-        PerformJobAdvancement(state_, view_.job_advance);
-      }
-      return;
     case kStarForce:
       return OnStarForceEvent(event);
     case kCubing:
@@ -1312,11 +1317,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
         state_.character.LevelUpSymbol(symbol_slot_);
       }
       return;
-    case kHyperReset:
-      if (OnConfirm(view_.hyper_reset_prompt.OnEvent(event), kMain)) {
-        state_.character.ResetHyperStats(hyper_preset_);
-      }
-      return;
     case kAbilityReroll:
       return OnAbilityRerollEvent(event);
     case kSymbolCombine:
@@ -1381,12 +1381,8 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return OnAllStatsEvent(event, panels_.player_inspect.OnAllStatsEvent(event),
                              panels_.player_inspect.all_stats(), kPlayerInspect,
                              /*from_inspect=*/true);
-    case kPartyConfirm:
-      return OnPartyConfirmEvent(event);
     case kBossSelect:
       return OnBossSelectEvent(event);
-    case kBossConfirm:
-      return OnBossConfirmEvent(event);
     case kBossNotice:
       if (view_.notice_prompt.OnEvent(event)) {
         LeaveBossRun();
@@ -1443,11 +1439,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kLegion:
       return panels_.legion.preset_menu_open() ? OnLegionMenuEvent(event)
                                                : OnLegionEvent(event);
-    case kLegionReset:
-      if (OnConfirm(view_.legion_reset_prompt.OnEvent(event), kLegion)) {
-        panels_.legion.ResetPreset();
-      }
-      return;
     case kAchievements:
       if (panels_.achievements.OnEvent(event) ==
           AchievementsPanel::Action::kClose) {
@@ -1465,10 +1456,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return OnCharacterSelectEvent(event);
     case kCharacterMenu:
       return OnCharacterMenuEvent(event);
-    case kCharacterDelete:
-      return OnCharacterDeleteEvent(event);
-    case kCharacterOffline:
-      return OnCharacterOfflineEvent(event);
     case kKeybinds:
       return OnKeybindsEvent(event);
     case kOptions:
@@ -1846,8 +1833,15 @@ void TuiController::OnLegionEvent(ftxui::Event event) {
   if (IsForward(event)) {
     if (panels_.legion.Activate()) {
       // Starts on Cancel, like the Hyper question.
-      view_.legion_reset_prompt.Open(/*cancel_selected=*/true);
-      screen_ = kLegionReset;
+      OpenConfirm(
+          kLegionReset,
+          {"Reset " +
+           PresetSlotName(panels_.legion.preset(),
+                          state_.character.autoswap_presets(),
+                          PresetKind::kLegion) +
+           " Legion?"},
+          kLegion, [this]() { panels_.legion.ResetPreset(); },
+          /*cancel_selected=*/true);
     }
     return;
   }
@@ -1870,14 +1864,6 @@ void TuiController::OnLegionMenuEvent(ftxui::Event event) {
   } else if (chosen == kPresetMenuMove) {
     OpenPresetMove(PresetKind::kLegion, slot, kLegion);
   }
-}
-
-std::string TuiController::legion_reset_question() const {
-  return "Reset " +
-         PresetSlotName(panels_.legion.preset(),
-                        state_.character.autoswap_presets(),
-                        PresetKind::kLegion) +
-         " Legion?";
 }
 
 void TuiController::OnCharacterSelectEvent(ftxui::Event event) {
@@ -1933,63 +1919,47 @@ void TuiController::OnCharacterMenuEvent(ftxui::Event event) {
       LeaveCharacterSelect(PlayCharacter(state_, slot));
       break;
     case kCharacterMenuSetOffline: {
-      character_offline_slot_ = slot;
       std::string leaving;
       for (const RosterEntry& entry : Roster(state_)) {
         if (entry.offline) {
           leaving = entry.name;
         }
       }
-      view_.character_offline_question = {
-          "Earn offline progress on " +
-              panels_.character_select.selected_name() + "?",
-          leaving + " will stop earning it."};
       // Opens on Confirm: another press undoes it, so the prompt is there to be
       // read rather than to stop a slip.
-      view_.character_offline_prompt.Open(/*cancel_selected=*/false);
-      screen_ = kCharacterOffline;
+      OpenConfirm(
+          kCharacterOffline,
+          {"Earn offline progress on " +
+               panels_.character_select.selected_name() + "?",
+           leaving + " will stop earning it."},
+          kCharacterSelect,
+          [this, slot]() {
+            SetOfflineCharacter(state_, slot);
+            save_wanted_ = true;
+            panels_.character_select.Refresh();
+          },
+          /*cancel_selected=*/false);
       break;
     }
     case kCharacterMenuDelete:
-      character_delete_slot_ = slot;
-      view_.character_delete_prompt.Open(/*cancel_selected=*/true);
-      screen_ = kCharacterDelete;
+      OpenConfirm(
+          kCharacterDelete,
+          {"Delete this character?", "This is irreversible."}, kCharacterSelect,
+          [this, slot]() {
+            if (DeleteCharacter(state_, slot)) {
+              // Deleting the current character put someone else in play, so the
+              // fight and watcher are told either way. The save happens now, so
+              // an autosave can't bring the row back.
+              SwitchedCharacter();
+            }
+            panels_.character_select.Refresh();
+            save_wanted_ = true;
+          },
+          /*cancel_selected=*/true);
       break;
     default:
       break;
   }
-}
-
-void TuiController::OnCharacterDeleteEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.character_delete_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed &&
-      DeleteCharacter(state_, character_delete_slot_)) {
-    // Deleting the current character put someone else in play, so the fight and
-    // watcher are told either way. The save happens now, so an autosave can't
-    // bring the row back.
-    SwitchedCharacter();
-  }
-  character_delete_slot_ = -1;
-  panels_.character_select.Refresh();
-  screen_ = kCharacterSelect;
-  save_wanted_ = true;
-}
-
-void TuiController::OnCharacterOfflineEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.character_offline_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    SetOfflineCharacter(state_, character_offline_slot_);
-    save_wanted_ = true;
-  }
-  character_offline_slot_ = -1;
-  panels_.character_select.Refresh();
-  screen_ = kCharacterSelect;
 }
 
 void TuiController::LeaveCharacterSelect(bool switched) {
@@ -2509,7 +2479,6 @@ void TuiController::AdvanceParty() {
     panels_.menu.CloseBox();
     panels_.party_select.CloseMenu();
     panels_.player_list.CloseMenu();
-    view_.party_prompt.Close();
     CloseConfirm();
     inspect_pending_.clear();
     RaisePartyNotice(
@@ -2604,7 +2573,6 @@ void TuiController::OpenPartyFight(const MultiplayerSnapshot& lobby) {
   // while a box is open.
   panels_.menu.CloseBox();
   panels_.party_select.CloseMenu();
-  view_.party_prompt.Close();
   CloseConfirm();
   screen_ = kBossFight;
 }
@@ -2662,14 +2630,6 @@ void TuiController::RefreshPlayerInspect(const MultiplayerSnapshot& lobby) {
   screen_ = kPartySelect;
 }
 
-void TuiController::AskAboutParty(PartyAsk ask, const std::string& question) {
-  party_ask_ = ask;
-  party_target_ = panels_.party_select.selected_member();
-  view_.party_prompt_question = question;
-  view_.party_prompt.Open(/*cancel_selected=*/true);
-  screen_ = kPartyConfirm;
-}
-
 void TuiController::TakePartyAction(PartyAction action) {
   switch (action) {
     case PartyAction::kClose:
@@ -2680,7 +2640,10 @@ void TuiController::TakePartyAction(PartyAction action) {
       screen_ = kPartyMenu;
       return;
     case PartyAction::kLeave:
-      AskAboutParty(PartyAsk::kLeave, "Leave the party?");
+      OpenConfirm(
+          kPartyConfirm, {"Leave the party?"}, kPartySelect,
+          [this]() { multiplayer_->client().LeaveParty(); },
+          /*cancel_selected=*/true);
       return;
     case PartyAction::kCreate:
       multiplayer_->client().CreateParty();
@@ -2696,23 +2659,6 @@ void TuiController::TakePartyAction(PartyAction action) {
       multiplayer_->client().SetReady(false);
       return;
   }
-}
-
-void TuiController::PartyConfirmed() {
-  switch (party_ask_) {
-    case PartyAsk::kNone:
-      break;
-    case PartyAsk::kKick:
-      multiplayer_->client().Kick(party_target_);
-      break;
-    case PartyAsk::kPromote:
-      multiplayer_->client().Promote(party_target_);
-      break;
-    case PartyAsk::kLeave:
-      multiplayer_->client().LeaveParty();
-      break;
-  }
-  party_ask_ = PartyAsk::kNone;
 }
 
 void TuiController::OnPlayerListEvent(ftxui::Event event) {
@@ -2787,9 +2733,15 @@ void TuiController::OnPartyMenuEvent(ftxui::Event event) {
   } else if (chosen == kPartyMenuTrade) {
     AskToTrade(account);
   } else if (chosen == kPartyMenuKick) {
-    AskAboutParty(PartyAsk::kKick, "Kick " + name + " from the party?");
+    OpenConfirm(
+        kPartyConfirm, {"Kick " + name + " from the party?"}, kPartySelect,
+        [this, account]() { multiplayer_->client().Kick(account); },
+        /*cancel_selected=*/true);
   } else if (chosen == kPartyMenuPromote) {
-    AskAboutParty(PartyAsk::kPromote, "Promote " + name + " to party leader?");
+    OpenConfirm(
+        kPartyConfirm, {"Promote " + name + " to party leader?"}, kPartySelect,
+        [this, account]() { multiplayer_->client().Promote(account); },
+        /*cancel_selected=*/true);
   }
 }
 
@@ -3430,18 +3382,6 @@ void TuiController::OnPlayerItemInspectEvent(ftxui::Event event) {
   return OnCardEvent(event, panels_.player_item, kPlayerInspect);
 }
 
-void TuiController::OnPartyConfirmEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.party_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kPending) {
-    return;
-  }
-  if (choice == ConfirmChoice::kConfirmed) {
-    PartyConfirmed();
-  }
-  party_ask_ = PartyAsk::kNone;
-  screen_ = kPartySelect;
-}
-
 void TuiController::OnBossSelectEvent(ftxui::Event event) {
   if (IsSwitchPanel(event)) {
     panels_.boss_select.SwitchPanel(event == ftxui::Event::TabReverse ? -1 : 1);
@@ -3465,8 +3405,16 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
          panels_.boss_select.on_tabs())) {
       return;
     }
-    view_.boss_prompt_title = panels_.boss_select.selected_title();
-    view_.boss_prompt_practice = panels_.boss_select.practice();
+    const std::string title = panels_.boss_select.selected_title();
+    const bool practice = panels_.boss_select.practice();
+    // "Practice" instead of "Fight" warns that the run pays nothing.
+    auto ask_boss = [&]() {
+      OpenConfirm(
+          kBossConfirm,
+          {std::string(practice ? "Practice " : "Fight ") + title + "?"},
+          kBossSelect, [this]() { StartConfirmedBossFight(); },
+          /*cancel_selected=*/false);
+    };
     MultiplayerSnapshot lobby = Lobby();
     bool led_by_somebody_else =
         !lobby.party.id().empty() &&
@@ -3478,8 +3426,7 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
       OpenNotice(kBossNotice, {"You are not the leader."}, /*refusal=*/true,
                  "Close");
     } else if (panels_.boss_select.selected_coming_soon()) {
-      OpenSentenceNotice(kBossNotice,
-                         view_.boss_prompt_title + " is coming soon!",
+      OpenSentenceNotice(kBossNotice, title + " is coming soon!",
                          /*refusal=*/true, "Close");
     } else if (EquippedWeapon(state_) == nullptr) {
       OpenNotice(kBossNotice, {"You have no weapon equipped!"},
@@ -3487,16 +3434,14 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
     } else if (!panels_.boss_select.selected_unlocked()) {
       OpenSentenceNotice(
           kBossNotice,
-          view_.boss_prompt_title + " unlocks at level " +
+          title + " unlocks at level " +
               std::to_string(panels_.boss_select.selected_unlock_level()) + ".",
           /*refusal=*/true, "Close");
     } else if (panels_.boss_select.selected_liberation()) {
       if (!RefuseLiberation()) {
-        view_.boss_prompt.Open();
-        screen_ = kBossConfirm;
+        ask_boss();
       }
-    } else if (!panels_.boss_select.selected_available() &&
-               !panels_.boss_select.practice()) {
+    } else if (!panels_.boss_select.selected_available() && !practice) {
       // Named without the difficulty: clearing any difficulty locks them all,
       // so the one under the cursor may not be the one cleared.
       OpenSentenceNotice(
@@ -3505,8 +3450,7 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
               " has already been killed today.",
           /*refusal=*/false, "Close");
     } else {
-      view_.boss_prompt.Open();
-      screen_ = kBossConfirm;
+      ask_boss();
     }
     return;
   }
@@ -3516,15 +3460,7 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
   }
 }
 
-void TuiController::OnBossConfirmEvent(ftxui::Event event) {
-  ConfirmChoice choice = view_.boss_prompt.OnEvent(event);
-  if (choice == ConfirmChoice::kCancelled) {
-    screen_ = kBossSelect;
-    return;
-  }
-  if (choice != ConfirmChoice::kConfirmed) {
-    return;
-  }
+void TuiController::StartConfirmedBossFight() {
   if (panels_.boss_select.selected_liberation()) {
     ChargeBossEntry();
     liberation_weapon_ = GenesisWeaponFor(state_);
