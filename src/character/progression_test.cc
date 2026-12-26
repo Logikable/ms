@@ -78,9 +78,9 @@ TEST_F(ProgressionTest, TheStatBlockReportsTheAdvancementLevel) {
 // moving a gate doesn't require changing this test.
 TEST_F(ProgressionTest, AFeatureOpensOnTheLevelItNames) {
   const Feature kLevelGated[] = {
-      Feature::kEquipped,   Feature::kBag,       Feature::kUnequip,
-      Feature::kShop,       Feature::kScrolling, Feature::kStarForce,
-      Feature::kPotential,  Feature::kConsumables, Feature::kFamiliars,
+      Feature::kEquipped,  Feature::kBag,         Feature::kUnequip,
+      Feature::kShop,      Feature::kScrolling,   Feature::kStarForce,
+      Feature::kPotential, Feature::kConsumables, Feature::kFamiliars,
   };
   for (Feature feature : kLevelGated) {
     int level = UnlockLevel(feature);
@@ -117,10 +117,10 @@ TEST_F(ProgressionTest, ASecondCharacterStartsWithTheAccountsUnlocks) {
   CharacterInstance fresh = MakeCharacter(1);
 
   const Feature kAll[] = {
-      Feature::kEquipped,    Feature::kBag,         Feature::kUnequip,
-      Feature::kMenu,        Feature::kSkills,      Feature::kShop,
-      Feature::kScrolling,   Feature::kStarForce,   Feature::kBoss,
-      Feature::kMultiplayer, Feature::kCombatStats, Feature::kDamageStats,
+      Feature::kEquipped,      Feature::kBag,         Feature::kUnequip,
+      Feature::kMenu,          Feature::kSkills,      Feature::kShop,
+      Feature::kScrolling,     Feature::kStarForce,   Feature::kBoss,
+      Feature::kMultiplayer,   Feature::kCombatStats, Feature::kDamageStats,
       Feature::kAdvancedStats,
   };
   for (Feature feature : kAll) {
@@ -240,7 +240,8 @@ TEST_F(ProgressionTest, TheFlameEntryLeadsFrom180UntilPressed) {
 
 // Link skills open once the account reaches the first rung, and its three
 // markers clear one step at a time.
-TEST_F(ProgressionTest, TheLinkTrailWaitsForTheFirstRungAndWalksOneStepAtATime) {
+TEST_F(ProgressionTest,
+       TheLinkTrailWaitsForTheFirstRungAndWalksOneStepAtATime) {
   EXPECT_EQ(UnlockLevel(Feature::kLinkSkills), kLinkSkillsLevel);
   EXPECT_FALSE(Unlocked(Feature::kLinkSkills,
                         MakeAdvanced(kLinkSkillsLevel - 1, JOB_CRUSADER, 3),
@@ -274,7 +275,8 @@ TEST_F(ProgressionTest, TheLinkTrailWaitsForTheFirstRungAndWalksOneStepAtATime) 
 // Each upgrade lights when it opens, clears step by step per account, and
 // star force only lights the menu entry without re-lighting the weapon.
 TEST_F(ProgressionTest, UpgradeTrailsOpenClearAndStayWalkedForAlts) {
-  CharacterInstance before = MakeCharacter(UnlockLevel(Feature::kScrolling) - 1);
+  CharacterInstance before =
+      MakeCharacter(UnlockLevel(Feature::kScrolling) - 1);
   EXPECT_FALSE(LeadToWeapon(before, account_));
   EXPECT_FALSE(LeadToAction(Feature::kScrolling, before, account_));
 

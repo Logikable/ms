@@ -2,11 +2,11 @@
  * equipment), Token (a read-only sheet of currencies), Etc (a list of stacks),
  * and the Shop and Bank doors once they unlock.
  *
- * Focus moves top to bottom through two zones. The top zone is the tab bar, where Left and Right switch tabs and the active tab
- * is drawn white to show the row is selected. Down moves into the tab's list
- * when it has rows. There, Up from the top row returns to the tab bar, and
- * Enter opens the item's context menu through the on_enter callback passed to
- * MakeComponent().
+ * Focus moves top to bottom through two zones. The top zone is the tab bar,
+ * where Left and Right switch tabs and the active tab is drawn white to show
+ * the row is selected. Down moves into the tab's list when it has rows. There,
+ * Up from the top row returns to the tab bar, and Enter opens the item's
+ * context menu through the on_enter callback passed to MakeComponent().
  *
  * The Expand tab sits at the far right of the bar, past the meso counter. It is
  * a door rather than a page: selecting it shows one line saying so, and Enter

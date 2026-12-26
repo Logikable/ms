@@ -506,11 +506,11 @@ TEST_F(StatRowsTest, AttacksBreakdownHasNoFinalPart) {
   const StatBreakdown attack =
       StatBreakdownFor(c, no_skills_, InspectStat::kAttack);
   EXPECT_EQ(attack.final_stat, 0);
-  EXPECT_EQ(std::to_string(attack.total),
-            ValueOf(ExtraStatLines(c, no_skills_), "Attack")
-                .substr(ValueOf(ExtraStatLines(c, no_skills_), "Attack")
-                            .rfind(' ') +
-                        1));
+  EXPECT_EQ(
+      std::to_string(attack.total),
+      ValueOf(ExtraStatLines(c, no_skills_), "Attack")
+          .substr(ValueOf(ExtraStatLines(c, no_skills_), "Attack").rfind(' ') +
+                  1));
 }
 
 // The Boss tab's drop rate is the boss drop roll's, which wears the Drop

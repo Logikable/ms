@@ -101,7 +101,8 @@ void MobInspectPanel::SetMap(const std::string& map) {
   map_ = map;
   mobs_.clear();
   selected_ = 0;
-  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map);
+  std::map<std::string, MapData>::const_iterator it =
+      state_.catalogs.maps().find(map);
   if (it == state_.catalogs.maps().end()) {
     return;
   }
@@ -128,11 +129,13 @@ std::string MobInspectPanel::selected_mob() const {
 // multipliers that result. Two rows, or none on a map that requires neither
 // force.
 void MobInspectPanel::RenderForce(std::vector<ftxui::Element>& rows) const {
-  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
+  std::map<std::string, MapData>::const_iterator it =
+      state_.catalogs.maps().find(map_);
   if (it == state_.catalogs.maps().end() || !AsksForForce(it->second)) {
     return;
   }
-  MapForce force = MapForceFor(it->second, state_.character, state_.catalogs.skill_catalog());
+  MapForce force = MapForceFor(it->second, state_.character,
+                               state_.catalogs.skill_catalog());
   rows.push_back(ftxui::text("  " + PadRight(force.name, kTollLabelWidth) +
                              std::to_string(force.owned) + " / " +
                              std::to_string(force.required)));
@@ -162,8 +165,10 @@ ftxui::Element MobInspectPanel::RenderMobList() const {
     row += PadRight(std::to_string(mobs_[i].second), kCountWidth);
     rows.push_back(HighlightRow(ftxui::text(row), i == selected_));
   }
-  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
-  std::string title = it == state_.catalogs.maps().end() ? "Mobs" : it->second.name();
+  std::map<std::string, MapData>::const_iterator it =
+      state_.catalogs.maps().find(map_);
+  std::string title =
+      it == state_.catalogs.maps().end() ? "Mobs" : it->second.name();
   return ThemedWindow(" " + title + " ", ftxui::vbox(std::move(rows)));
 }
 
@@ -212,7 +217,8 @@ ftxui::Element MobInspectPanel::RenderDrops(const Mob& mob) const {
   // V Points drop only in Arcane River and Grandis. They are listed here
   // because the drop table is where a player looks to find out where the
   // currency comes from.
-  std::map<std::string, MapData>::const_iterator it = state_.catalogs.maps().find(map_);
+  std::map<std::string, MapData>::const_iterator it =
+      state_.catalogs.maps().find(map_);
   if (it != state_.catalogs.maps().end() && AsksForForce(it->second)) {
     rows.push_back(DropRow("V Point", DropChance(kVPointDropChance)));
   }

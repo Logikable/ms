@@ -1453,14 +1453,16 @@ FamiliarBook MaxFamiliars(StatField primary, int level) {
   }
   // The rest, distributed evenly cheapest step first; unlevelled entries are
   // omitted, as in a played book.
-  const std::size_t rest_count = FamiliarRoster().size() - kMaxSummonedFamiliars;
-  const int left = band->total_levels - kMaxSummonedFamiliars * band->main_level;
+  const std::size_t rest_count =
+      FamiliarRoster().size() - kMaxSummonedFamiliars;
+  const int left =
+      band->total_levels - kMaxSummonedFamiliars * band->main_level;
   if (left > 0 && rest_count > 0) {
     const int base = left / static_cast<int>(rest_count);
     const int extra = left % static_cast<int>(rest_count);
     for (std::size_t i = 0; i < rest_count; ++i) {
-      const int gained =
-          std::min(kFamiliarMaxLevel, base + (static_cast<int>(i) < extra ? 1 : 0));
+      const int gained = std::min(kFamiliarMaxLevel,
+                                  base + (static_cast<int>(i) < extra ? 1 : 0));
       if (gained > 0) {
         Familiar& other = *book.add_familiars();
         other.set_name(FamiliarRoster()[kMaxSummonedFamiliars + i].name);

@@ -142,10 +142,12 @@ void AddIncomeLines(const CharacterInstance& character,
 // The combat stats, in two tiers the panel can hide. Both tiers sit in the
 // middle of the list rather than at the end, so leaving one out closes a gap
 // instead of cutting off the tail.
-std::vector<StatLine> CombatStatLines(
-    const CharacterInstance& character, const SkillCatalog& skills,
-    const DerivedStats& derived, bool with_percents, bool with_advanced,
-    Activity preset, std::optional<StatPreset> gear) {
+std::vector<StatLine> CombatStatLines(const CharacterInstance& character,
+                                      const SkillCatalog& skills,
+                                      const DerivedStats& derived,
+                                      bool with_percents, bool with_advanced,
+                                      Activity preset,
+                                      std::optional<StatPreset> gear) {
   const EquipStats e = TotalEquipStats(character, derived);
   // The gear the row shows: the preset for the activity, unless overridden.
   const StatPreset slot =

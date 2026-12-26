@@ -245,8 +245,8 @@ LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
 std::unique_ptr<GameState> RestoreCopy(const Catalogs& catalogs,
                                        int played_slot,
                                        const std::string& bytes) {
-  auto copy = std::make_unique<GameState>(
-      catalogs, GameMode::kPlay, TestOptions(), /*seed=*/1u);
+  auto copy = std::make_unique<GameState>(catalogs, GameMode::kPlay,
+                                          TestOptions(), /*seed=*/1u);
   if (LoadGameFromBytes(*copy, bytes).status != LoadStatus::kLoaded) {
     return nullptr;
   }

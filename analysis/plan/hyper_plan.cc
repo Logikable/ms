@@ -62,7 +62,8 @@ struct HyperPairMeasurer {
   double EvalLevel(int preset_idx, HyperStatField field, int level) const {
     CharacterInstance trial = base.Snapshot();
     trial.ResetHyperStats(presets[preset_idx]);
-    if (level > 0 && !trial.AllocateHyperStat(field, presets[preset_idx], level)) {
+    if (level > 0 &&
+        !trial.AllocateHyperStat(field, presets[preset_idx], level)) {
       return 0.0;
     }
     return (*rates[preset_idx])(trial);

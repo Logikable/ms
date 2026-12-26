@@ -137,8 +137,9 @@ void Run() {
     const double seconds = absl::GetFlag(FLAGS_seconds);
     double hp = played.total() * 1.01;
     for (int tries = 0; !dummy.empty() && tries < 4; ++tries) {
-      state.MutateMobs(
-          [&](auto& mobs) { mobs.at(dummy).set_max_hp(static_cast<int64_t>(hp)); });
+      state.MutateMobs([&](auto& mobs) {
+        mobs.at(dummy).set_max_hp(static_cast<int64_t>(hp));
+      });
       played = Play(state, boss->first, difficulty);
       if (played.seconds() >= seconds - 1.0) {
         break;

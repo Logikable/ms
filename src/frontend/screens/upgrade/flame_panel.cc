@@ -174,8 +174,8 @@ ftxui::Element FlamePanel::Render(bool focused) const {
       ThemedSeparator(),
   };
   for (int i = 0; i < static_cast<int>(std::size(kFlames)); ++i) {
-    rows.push_back(
-        ShelfRow(kFlames[i], kWidths, i == selected_, meso_ >= kFlames[i].cost));
+    rows.push_back(ShelfRow(kFlames[i], kWidths, i == selected_,
+                            meso_ >= kFlames[i].cost));
   }
   return ThemedWindow(" Flame Selection ", ftxui::vbox(std::move(rows)),
                       focused);

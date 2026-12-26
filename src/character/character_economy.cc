@@ -1,5 +1,3 @@
-#include "src/character/character.h"
-
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -11,6 +9,7 @@
 #include <vector>
 
 #include "absl/algorithm/container.h"
+#include "src/character/character.h"
 #include "src/character/consumables.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/item/currency.h"

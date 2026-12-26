@@ -160,14 +160,13 @@ void SacredDailiesWorker::Start(const GameState& state,
   Catalogs catalogs = state.catalogs;
   int played_slot = state.played_slot;
   std::string bytes = SaveGameToBytes(state);
-  pending_ = std::async(
-      std::launch::async,
-      [catalogs = std::move(catalogs), played_slot, bytes = std::move(bytes)]() {
-        std::unique_ptr<GameState> copy =
-            RestoreCopy(catalogs, played_slot, bytes);
-        return copy == nullptr ? std::map<std::string, double>()
-                               : SacredShares(MeasureSacredAreas(*copy));
-      });
+  pending_ = std::async(std::launch::async, [catalogs = std::move(catalogs),
+                                             played_slot,
+                                             bytes = std::move(bytes)]() {
+    std::unique_ptr<GameState> copy = RestoreCopy(catalogs, played_slot, bytes);
+    return copy == nullptr ? std::map<std::string, double>()
+                           : SacredShares(MeasureSacredAreas(*copy));
+  });
 }
 
 std::map<std::string, double> SacredDailiesWorker::Shares(

@@ -223,13 +223,13 @@ SkillEffect SwingLeversOf(const SkillEffect& effect);
 
 // Skills inactivated by superseding skills or an off toggle form.
 // Exclusive groups are handled per-lever in DerivedStatsFor, not here.
-std::set<std::string> DormantSkillNames(
-    const CharacterInstance& character, const SkillCatalog& skills, int bonus,
-    Activity activity = Activity::kFarming);
+std::set<std::string> DormantSkillNames(const CharacterInstance& character,
+                                        const SkillCatalog& skills, int bonus,
+                                        Activity activity = Activity::kFarming);
 
-std::vector<const Skill*> BuffSkillsFor(
-    const CharacterInstance& character, const SkillCatalog& skills,
-    Activity activity = Activity::kFarming);
+std::vector<const Skill*> BuffSkillsFor(const CharacterInstance& character,
+                                        const SkillCatalog& skills,
+                                        Activity activity = Activity::kFarming);
 
 struct AllyGrant {
   const Skill* skill = nullptr;

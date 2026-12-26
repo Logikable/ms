@@ -103,11 +103,10 @@ constexpr const char* kAbsoLabParts[7] = {nullptr,  "armor", "pants",   "shoes",
                                           "gloves", "cape",  "shoulder"};
 constexpr const char* kArcaneParts[7] = {"hat",    "suit", "pants",   "shoes",
                                          "gloves", "cape", "shoulder"};
-constexpr EquipSlot kEternalCoreSlots[4] = {EQUIP_SLOT_HAT, EQUIP_SLOT_TOP,
-                                            EQUIP_SLOT_BOTTOM,
-                                            EQUIP_SLOT_SHOULDER};
-constexpr EquipSlot kEternalLimbSlots[3] = {
-    EQUIP_SLOT_SHOES, EQUIP_SLOT_GLOVES, EQUIP_SLOT_CAPE};
+constexpr EquipSlot kEternalCoreSlots[4] = {
+    EQUIP_SLOT_HAT, EQUIP_SLOT_TOP, EQUIP_SLOT_BOTTOM, EQUIP_SLOT_SHOULDER};
+constexpr EquipSlot kEternalLimbSlots[3] = {EQUIP_SLOT_SHOES, EQUIP_SLOT_GLOVES,
+                                            EQUIP_SLOT_CAPE};
 constexpr const char* kEternalLimbParts[3] = {"shoes", "gloves", "cape"};
 
 const JobSetItems* JobItemsFor(Job job) {

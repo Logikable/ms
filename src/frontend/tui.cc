@@ -1589,7 +1589,8 @@ std::string Tui::NormalTrack() const {
     return std::string(run->bgm());
   }
   auto map = state_.catalogs.maps().find(state_.current_map);
-  return map == state_.catalogs.maps().end() ? "" : std::string(map->second.bgm());
+  return map == state_.catalogs.maps().end() ? ""
+                                             : std::string(map->second.bgm());
 }
 
 void Tui::UpdateMusic() {

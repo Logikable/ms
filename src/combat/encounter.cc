@@ -1120,9 +1120,9 @@ void AddAutoModes(const AttackBuildContext& ctx, const Skill& skill, int level,
   double opened = 0.0;
   if (Pulses(opening) && opening.max_pulses() > 0) {
     AddBuffPulse(ctx, skill, opening, -1, level, 0.0, set);
-    opened = opening.max_pulses() *
-             PulseIntervalSeconds(opening, ctx.skills, ctx.attack_speed,
-                                  ctx.speed_factor);
+    opened = opening.max_pulses() * PulseIntervalSeconds(opening, ctx.skills,
+                                                         ctx.attack_speed,
+                                                         ctx.speed_factor);
   }
   AddBuffPulse(ctx, skill, skill.buff().pulse(), -1, level, opened, set);
   // A buff with forms has one pulse per form. All are listed, and only the form
@@ -1444,10 +1444,10 @@ void AttachEmpoweredForm(const AttackBuildContext& ctx, const Skill& skill,
     // Apply the book's bonuses filed under the form's own name.
     Skill boosted;
     const Skill& swung = Boosted(form, learned, boosts, boosted);
-    std::shared_ptr<AttackOption> swing = std::make_shared<AttackOption>(
-        AttackFor(ctx, &swung, learned,
-                  AttackBuildMode{/*off_clock=*/kind ==
-                                  SKILL_KIND_AUTO_ATTACK}));
+    std::shared_ptr<AttackOption> swing =
+        std::make_shared<AttackOption>(AttackFor(
+            ctx, &swung, learned,
+            AttackBuildMode{/*off_clock=*/kind == SKILL_KIND_AUTO_ATTACK}));
     if (!own_delay) {
       swing->swing_seconds = attack.swing_seconds;
     }
@@ -1715,14 +1715,10 @@ AttackSet BuildAttackSet(const CharacterInstance& wearer,
                          const std::vector<CombatType>& types) {
   const EquipStats total_stats = TotalEquipStats(wearer, derived);
   const AttackBuildContext ctx{
-      wearer.proto(),
-      total_stats,
-      derived,
-      book.skills,
-      weapon_type,
-      AttackSpeedStageFor(wearer, weapon_attack_speed, derived),
-      speed_factor,
-      types,
+      wearer.proto(), total_stats,
+      derived,        book.skills,
+      weapon_type,    AttackSpeedStageFor(wearer, weapon_attack_speed, derived),
+      speed_factor,   types,
   };
   AttackSet set;
   AddAttacks(ctx, book, set);
@@ -1976,9 +1972,8 @@ std::vector<BuffUp> AddAllyBuffs(const GameState& state,
     // Use the caster's book, not the reader's: one cast lasts the same for
     // everyone.
     double buff_duration_pct = BuffDurationPctFor(*grant.caster, skills);
-    std::map<std::string, SkillBoosts> boosts =
-        BoostsByTarget(*grant.caster, skills,
-                       BonusSkillLevels(*grant.caster, skills));
+    std::map<std::string, SkillBoosts> boosts = BoostsByTarget(
+        *grant.caster, skills, BonusSkillLevels(*grant.caster, skills));
     BuffOption option = BuffClockFor(
         buff, grant.level, boosts[grant.skill->name()],
         BuffDurationFor(*grant.skill, buff_duration_pct), speed_factor, 0);
@@ -2551,15 +2546,13 @@ CombatParams ComputeBossParamsFor(const GameState& state,
   const SkillCatalog& skills = state.catalogs.skill_catalog();
   // Boss fights use the bossing stat allocation.
   std::shared_ptr<const DerivedBasis> basis =
-      std::make_shared<const DerivedBasis>(wearer, skills,
-                                           absl::MakeConstSpan(state.party),
-                                           Activity::kBossing);
+      std::make_shared<const DerivedBasis>(
+          wearer, skills, absl::MakeConstSpan(state.party), Activity::kBossing);
   DerivedStats derived = basis->With({});
   const double symbol_boss_pct =
       SymbolBossDamagePct(wearer, boss_key, derived.gear);
   derived.damage_pct += symbol_boss_pct;
-  ForceFactors force =
-      BossForceFor(difficulty, phase, wearer, skills).factors;
+  ForceFactors force = BossForceFor(difficulty, phase, wearer, skills).factors;
   derived.force_damage_factor = force.damage_dealt * rules.damage_factor;
   derived.force_taken_factor = force.damage_taken;
   // Boss fights run in real time at every level. Game speed stretches idle maps

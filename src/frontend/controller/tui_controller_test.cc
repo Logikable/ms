@@ -1827,7 +1827,8 @@ TEST_F(TuiControllerTest, ScrollingAPetSpendsOneOfItsScrolls) {
   premium.mutable_stats()->set_attack(5);
   premium.mutable_stats()->set_magic_attack(5);
   premium.set_paid_with("Pet Scroll");
-  state_->MutateScrolls([&](auto& scrolls) { scrolls["Pet Scroll"] = premium; });
+  state_->MutateScrolls(
+      [&](auto& scrolls) { scrolls["Pet Scroll"] = premium; });
   MakePanels();
   WearASwordAndDraw();
   GiveTraces(100);
@@ -2466,12 +2467,11 @@ TEST_F(TuiControllerTest, RedCubeDeltaIsEverythingRolledSinceOpening) {
   const int64_t now = ShownCombatPower(state_->account, state_->character,
                                        state_->catalogs.skill_catalog(),
                                        Activity::kFarming, StatPreset::kFirst);
-  const int64_t then =
-      ShownCombatPower(state_->account,
-                       state_->character.Wearing(before, StatPreset::kFirst,
-                                                 EQUIP_SLOT_PRIMARY_WEAPON),
-                       state_->catalogs.skill_catalog(), Activity::kFarming,
-                       StatPreset::kFirst);
+  const int64_t then = ShownCombatPower(
+      state_->account,
+      state_->character.Wearing(before, StatPreset::kFirst,
+                                EQUIP_SLOT_PRIMARY_WEAPON),
+      state_->catalogs.skill_catalog(), Activity::kFarming, StatPreset::kFirst);
   ASSERT_GT(now, then);
   EXPECT_EQ(start, then);
   EXPECT_EQ(controller_->cube_running().delta, now - then);
@@ -2493,9 +2493,9 @@ TEST_F(TuiControllerTest, GearDeltasReadGmsCpUnderHexa) {
   WalkGearMenuTo(kGearMenuCube);
   controller_->OnEvent(ftxui::Event::Return);  // the screen
   controller_->OnEvent(ftxui::Event::Return);  // the question
-  const int64_t gms = CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
-                                         state_->catalogs.skill_catalog(),
-                                         StatPreset::kFirst);
+  const int64_t gms =
+      CombatPowerWearing(POWER_DISPLAY_GMS_CP, state_->character,
+                         state_->catalogs.skill_catalog(), StatPreset::kFirst);
   ASSERT_NE(gms, ShownCombatPower(state_->account, state_->character,
                                   state_->catalogs.skill_catalog()));
   EXPECT_EQ(controller_->cube_running().start, gms);
@@ -4141,9 +4141,8 @@ TEST_F(TuiControllerTest, TheDailiesClaimPaysEverySymbolListed) {
 
 TEST_F(TuiControllerTest, CancellingTheClaimTakesNothing) {
   ReachSymbols(*state_);
-  state_->character.PickUp(
-      std::make_unique<EquipInstance>(
-          state_->catalogs.equips().at(symbol_.name())));
+  state_->character.PickUp(std::make_unique<EquipInstance>(
+      state_->catalogs.equips().at(symbol_.name())));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
   controller_->OnEvent(ftxui::Event::Escape);
   EXPECT_EQ(controller_->screen(), kMain);
@@ -4156,9 +4155,8 @@ TEST_F(TuiControllerTest, CancellingTheClaimTakesNothing) {
 // answer would be no.
 TEST_F(TuiControllerTest, AClaimedDaySaysSo) {
   ReachSymbols(*state_);
-  state_->character.PickUp(
-      std::make_unique<EquipInstance>(
-          state_->catalogs.equips().at(symbol_.name())));
+  state_->character.PickUp(std::make_unique<EquipInstance>(
+      state_->catalogs.equips().at(symbol_.name())));
   state_->character.RecordDailiesClaim(
       static_cast<int64_t>(std::time(nullptr)));
   controller_->OpenDailiesEntry(DailiesEntry::kSymbols);
@@ -4480,8 +4478,9 @@ TEST_F(TuiControllerTest, TheLiberationRunsEveryMissionAndPaysTheWeapon) {
 // Losing any mission ends the run there, and pays nothing.
 TEST_F(TuiControllerTest, LosingAMissionEndsTheLiberation) {
   HoldASword();
-  SetUpLiberation(*state_, state_->character, controller_,
-                  [this] { MakePanels(); }, "will");
+  SetUpLiberation(
+      *state_, state_->character, controller_, [this] { MakePanels(); },
+      "will");
   controller_->OnEvent(ftxui::Event::Return);
   controller_->OnEvent(ftxui::Event::Return);
   RunFightToEnd();
@@ -5118,9 +5117,8 @@ TEST_F(TuiControllerTest, TheBankMovesAnEquipAcrossAndBack) {
 // that half: the staff a Swordman can't wear goes after the others.
 TEST_F(TuiControllerTest, TheBankMenusCloseAndSort) {
   LevelTo(UnlockLevel(Feature::kBank));
-  state_->character.PickUp(
-      std::make_unique<EquipInstance>(
-          state_->catalogs.equips().at("wooden_staff")));
+  state_->character.PickUp(std::make_unique<EquipInstance>(
+      state_->catalogs.equips().at("wooden_staff")));
   state_->character.PickUp(std::make_unique<EquipInstance>(sword_));
   OpenBankScreen();
 

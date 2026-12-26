@@ -38,7 +38,8 @@ class ConvertedStatBooksTest : public ::testing::Test {
       MaxSnapshot snap;
       snap.job = state.character.proto().job();
       snap.final_dmg_pct =
-          CharacterOffense(state.character, state.catalogs.skill_catalog(), Activity::kBossing)
+          CharacterOffense(state.character, state.catalogs.skill_catalog(),
+                           Activity::kBossing)
               .final_dmg_pct;
       if (SixthJobWritten(branch)) {
         LearnHexaTo(state, 30);

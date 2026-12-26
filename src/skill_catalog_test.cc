@@ -31,7 +31,8 @@ TEST(SkillCatalogTest, EmptyCatalogIsSafe) {
 TEST(SkillCatalogTest, BucketsPreserveKeyOrderAndCoverSpecialSkills) {
   std::map<std::string, Skill> skills;
 
-  // Key order deliberately interleaves global/common/job/link/equip/line skills.
+  // Key order deliberately interleaves global/common/job/link/equip/line
+  // skills.
   {
     Skill& s = skills["01_beginner_account"];
     s.set_name("Blessing of the Fairy");
@@ -146,11 +147,10 @@ TEST(SkillCatalogTest, BucketsPreserveKeyOrderAndCoverSpecialSkills) {
   for (const SkillCatalog::JobSkill& entry : catalog.for_job(JOB_BEGINNER)) {
     beginner_names.push_back(entry.raw->name());
   }
-  EXPECT_EQ(beginner_names,
-            std::vector<std::string>({"Blessing of the Fairy",
-                                      "Decent Combat Orders",
-                                      "Invincible Belief",
-                                      "Ring of Restraint"}));
+  EXPECT_EQ(
+      beginner_names,
+      std::vector<std::string>({"Blessing of the Fairy", "Decent Combat Orders",
+                                "Invincible Belief", "Ring of Restraint"}));
   EXPECT_EQ(catalog.for_job(JOB_UNSPECIFIED).size(), beginner_names.size());
 
   // Specialized buckets.

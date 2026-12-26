@@ -167,7 +167,8 @@ BossSelectPanel::BossSelectPanel(const GameState& state)
   // since one boss has in one body what another spreads over six parts. A fight
   // with no unlock level isn't built yet and sorts last, by its stated HP.
   std::vector<std::tuple<int, int64_t, std::string, std::string>> sorted;
-  for (const std::pair<const std::string, Boss>& entry : state_.catalogs.bosses()) {
+  for (const std::pair<const std::string, Boss>& entry :
+       state_.catalogs.bosses()) {
     int64_t hp = 0;
     int unlock = std::numeric_limits<int>::max();
     if (entry.second.difficulties_size() > 0) {
@@ -520,7 +521,8 @@ BossSelectPanel::DetailRows BossSelectPanel::BuildLiberationDetail(
         state_.catalogs.bosses().find(mission.boss);
     const std::string name =
         std::string(mission.difficulty) + " " +
-        (boss == state_.catalogs.bosses().end() ? mission.boss : boss->second.name());
+        (boss == state_.catalogs.bosses().end() ? mission.boss
+                                                : boss->second.name());
     const MissionRules rules = LiberationRules(i);
     std::string handicap;
     auto add = [&](const std::string& part) {

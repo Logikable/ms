@@ -94,7 +94,8 @@ FamiliarBook MaxFamiliars(StatField primary, int level);
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level);
 
 // Picks the top three bossing Inner Ability lines from Legendary rank on
-// (excludes lines invisible to a single hit, like Buff Duration / Attack Speed).
+// (excludes lines invisible to a single hit, like Buff Duration / Attack
+// Speed).
 void SpendMaxBossAbility(CharacterInstance& character,
                          const SkillCatalog& skills,
                          const std::map<std::string, Boss>& bosses,

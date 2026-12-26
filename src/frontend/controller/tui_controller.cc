@@ -272,8 +272,9 @@ void TuiController::OpenStatInspect(InspectStat stat, Activity activity,
 }
 
 StatBreakdown TuiController::stat_inspect_breakdown() const {
-  return StatBreakdownFor(card_character(), state_.catalogs.skill_catalog(), view_.stat_inspect,
-                          stat_inspect_activity_, stat_inspect_gear_);
+  return StatBreakdownFor(card_character(), state_.catalogs.skill_catalog(),
+                          view_.stat_inspect, stat_inspect_activity_,
+                          stat_inspect_gear_);
 }
 
 int TuiController::hyper_inspect_level() const {
@@ -462,14 +463,13 @@ void TuiController::OnHexaStatActivateEvent(ftxui::Event event) {
   switch (panels_.hexa_activate.OnEvent(event)) {
     case HexaStatActivatePanel::Result::kAccept:
       if (!panels_.hexa_activate.changing()) {
-        OpenConfirm(
-            kHexaStatConfirm, {"Activate with these stats?"},
-            kHexaStatActivate, [this]() {
-              const HexaStatNode& draft = panels_.hexa_activate.draft();
-              state_.character.OpenHexaStatNode(draft.primary(), draft.first(),
-                                                draft.second());
-              screen_ = kMain;
-            });
+        OpenConfirm(kHexaStatConfirm, {"Activate with these stats?"},
+                    kHexaStatActivate, [this]() {
+                      const HexaStatNode& draft = panels_.hexa_activate.draft();
+                      state_.character.OpenHexaStatNode(
+                          draft.primary(), draft.first(), draft.second());
+                      screen_ = kMain;
+                    });
         break;
       }
       {
@@ -776,7 +776,8 @@ TuiController::ComparisonSubject TuiController::InspectSubject() const {
   const EquipTabItem* item = nullptr;
   const EquipPrototype* proto = nullptr;
   switch (screen_) {
-    // An already-worn item is itself the comparison, so show no comparison card.
+    // An already-worn item is itself the comparison, so show no comparison
+    // card.
     case kInspect:
       item = subject_.equipped() ? nullptr : inspect_item();
       break;
@@ -935,13 +936,14 @@ RunningCombatPower TuiController::familiar_cube_running() const {
   // Our own CP whatever the option says: GMS CP counts no familiars, so it
   // would price every roll at 0.
   const PowerDisplay display = POWER_DISPLAY_CUSTOM_CP;
-  const int64_t start = CombatPowerWearing(
-      display, state_.character.WithFamiliars(book), state_.catalogs.skill_catalog(), gear);
+  const int64_t start =
+      CombatPowerWearing(display, state_.character.WithFamiliars(book),
+                         state_.catalogs.skill_catalog(), gear);
   if (!panels_.familiar_cube.rolled()) {
     return {start, std::nullopt};
   }
-  const int64_t now =
-      CombatPowerWearing(display, state_.character, state_.catalogs.skill_catalog(), gear);
+  const int64_t now = CombatPowerWearing(display, state_.character,
+                                         state_.catalogs.skill_catalog(), gear);
   return {start, now - start};
 }
 
@@ -1378,7 +1380,8 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kPlayerItemInspect:
       return OnPlayerItemInspectEvent(event);
     case kPlayerAllStats:
-      return OnAllStatsEvent(event, panels_.player_inspect.OnAllStatsEvent(event),
+      return OnAllStatsEvent(event,
+                             panels_.player_inspect.OnAllStatsEvent(event),
                              panels_.player_inspect.all_stats(), kPlayerInspect,
                              /*from_inspect=*/true);
     case kBossSelect:
@@ -1943,8 +1946,8 @@ void TuiController::OnCharacterMenuEvent(ftxui::Event event) {
     }
     case kCharacterMenuDelete:
       OpenConfirm(
-          kCharacterDelete,
-          {"Delete this character?", "This is irreversible."}, kCharacterSelect,
+          kCharacterDelete, {"Delete this character?", "This is irreversible."},
+          kCharacterSelect,
           [this, slot]() {
             if (DeleteCharacter(state_, slot)) {
               // Deleting the current character put someone else in play, so the
@@ -2303,8 +2306,9 @@ void TuiController::OnHammerEvent(ftxui::Event event) {
 
 const ItemPrototype* TuiController::polish_stone() const {
   const EquipInstance* ring = upgrade_item();
-  return ring == nullptr ? nullptr
-                         : GrindstoneFor(ring->prototype(), state_.catalogs.items());
+  return ring == nullptr
+             ? nullptr
+             : GrindstoneFor(ring->prototype(), state_.catalogs.items());
 }
 
 const Skill* TuiController::polish_skill() const {
@@ -2336,9 +2340,9 @@ void TuiController::OnPolishEvent(ftxui::Event event) {
   if (OnConfirm(panels_.polish.OnEvent(event), kMain) && stone != nullptr) {
     const std::string name = ring->prototype().name();
     const int level = ring->prototype().equipment_skill().level();
-    view_.polish_result = {
-        PolishItem(state_.character, subject_, *stone, state_.catalogs.equips()), name,
-        level};
+    view_.polish_result = {PolishItem(state_.character, subject_, *stone,
+                                      state_.catalogs.equips()),
+                           name, level};
     OpenNotice(kPolishResult);
   }
 }
@@ -2542,7 +2546,8 @@ void TuiController::SeatParty(const MultiplayerSnapshot& lobby) {
     // against this build's catalogs, the same way the inspect screen reads one
     // and a save is loaded.
     CharacterInstance ally(state_.rng, Character());
-    ally.RestoreFrom(member.player().sheet(), state_.catalogs.equips_by_name(), state_.catalogs.items_by_name());
+    ally.RestoreFrom(member.player().sheet(), state_.catalogs.equips_by_name(),
+                     state_.catalogs.items_by_name());
     ally.set_autoswap_presets(member.player().autoswap_presets());
     ally.UseEquipSets(state_.catalogs.equip_sets_ptr());
     state_.party.push_back(std::move(ally));
@@ -2854,7 +2859,8 @@ void TuiController::ApplyCompletedTrade(const TradeOffer& received) {
   // Recorded before anything moves: offered items are identified by their bag
   // position, which the first removal changes.
   const OwnTradeOffer& mine = panels_.trade.own();
-  ApplyTrade(state_.character, state_.catalogs.equips(), state_.catalogs.items(), mine.equips,
+  ApplyTrade(state_.character, state_.catalogs.equips(),
+             state_.catalogs.items(), mine.equips,
              mine.ToWire(state_.character), received);
   panels_.trade.Reset();
   view_.trade_prompt.Close();
@@ -3084,7 +3090,8 @@ void TuiController::OpenTradeInspect() {
     }
     view_.trade_inspect_equip = EquipItemFromState(*proto, equip);
   } else {
-    view_.trade_inspect_stack = FindItemByName(state_.catalogs.items(), stack_name);
+    view_.trade_inspect_stack =
+        FindItemByName(state_.catalogs.items(), stack_name);
     if (view_.trade_inspect_stack == nullptr) {
       return;
     }
@@ -3444,11 +3451,12 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
     } else if (!panels_.boss_select.selected_available() && !practice) {
       // Named without the difficulty: clearing any difficulty locks them all,
       // so the one under the cursor may not be the one cleared.
-      OpenSentenceNotice(
-          kBossNotice,
-          state_.catalogs.bosses().at(panels_.boss_select.selected_boss()).name() +
-              " has already been killed today.",
-          /*refusal=*/false, "Close");
+      OpenSentenceNotice(kBossNotice,
+                         state_.catalogs.bosses()
+                                 .at(panels_.boss_select.selected_boss())
+                                 .name() +
+                             " has already been killed today.",
+                         /*refusal=*/false, "Close");
     } else {
       ask_boss();
     }
@@ -3599,8 +3607,8 @@ void TuiController::OpenSymbolClaim() {
   }
   sacred_shares_ =
       sacred_worker_.Shares(state_, std::chrono::steady_clock::now());
-  std::vector<DailyReward> claimable =
-      ClaimableSymbols(state_.character, state_.catalogs.equips(), sacred_shares_);
+  std::vector<DailyReward> claimable = ClaimableSymbols(
+      state_.character, state_.catalogs.equips(), sacred_shares_);
   if (claimable.empty()) {
     // Nothing to claim: the character has no symbol of a kind their
     // advancement opens, or holds enough of every one to max it. It is reported
@@ -4048,7 +4056,8 @@ void TuiController::OpenBuyBackDialog(const BuyBackEntry& entry) {
     return;
   }
   buy_item_ = entry.stack().name();
-  const ItemPrototype* proto = FindItemByName(state_.catalogs.items(), buy_item_);
+  const ItemPrototype* proto =
+      FindItemByName(state_.catalogs.items(), buy_item_);
   panels_.buy.Reset(
       buy_item_, static_cast<int>(entry.unit_price()), state_.character.meso(),
       std::min(entry.stack().count(),
@@ -4066,7 +4075,8 @@ void TuiController::BuyWhatTheDialogAgreedTo() {
                                           : entry->stack().name();
     if (panels_.shop.selected_row() == buy_back_row_ && name == buy_item_) {
       state_.character.BuyBack(buy_back_row_, panels_.buy.quantity(),
-                               state_.catalogs.equips(), state_.catalogs.items());
+                               state_.catalogs.equips(),
+                               state_.catalogs.items());
     }
     return;
   }

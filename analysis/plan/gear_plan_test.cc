@@ -308,7 +308,8 @@ TEST_F(GearPlanTest, CleanSlatesGrindEverySlotAtFifteen) {
   state_->MutateScrolls([&](auto& scrolls) { scrolls["slate"] = slate; });
   const Character before = state_->character.ToProto();
   auto scrolled_attack = [this, &before]() {
-    state_->character.RestoreFrom(before, state_->catalogs.equips_by_name(), state_->catalogs.items_by_name());
+    state_->character.RestoreFrom(before, state_->catalogs.equips_by_name(),
+                                  state_->catalogs.items_by_name());
     GearShopper shopper{GearPlan()};
     shopper.Spend(*state_);
     const Equip& sword =
@@ -715,7 +716,8 @@ TEST_F(GearPlanTest, RecoverWaitingBuysTheCopyBeforeOutfitBuysAFreshPiece) {
 
   Grow(260);
   CharacterInstance& character = state_->character;
-  state_->MutateEquips([&](auto& equips) { equips["eternal_hat"] = eternal_hat; });
+  state_->MutateEquips(
+      [&](auto& equips) { equips["eternal_hat"] = eternal_hat; });
 
   // Boom a 20* Legendary hat with too little meso for a copy, so the trace
   // waits in the bag and shopper.waiting() tracks it.

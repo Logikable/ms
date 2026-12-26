@@ -352,7 +352,8 @@ bool RunUntilLine(BossRun& run, GameState& state, bool crit) {
 
 // The rows over the only monster in a one-bar fight.
 std::vector<DamageRow> OnlyColumn(const BossRun& run) {
-  return DamageColumn(run.arena()->damage_writes(), run.arena()->slots().front().id);
+  return DamageColumn(run.arena()->damage_writes(),
+                      run.arena()->slots().front().id);
 }
 
 // The numbers of `column` read down the screen, top row first. That is the
@@ -1094,7 +1095,8 @@ TEST(BossFightPanelTest, ASwingOfSeveralStrikesFlashesThroughThem) {
   BossRun run("zakum", boss, 0);
   run.Advance(*state, kBossCountdownSeconds);
   ASSERT_TRUE(RunUntilLine(run, *state, false));
-  ASSERT_EQ(run.arena()->damage_writes().size(), 4u) << "four slashes, a write each";
+  ASSERT_EQ(run.arena()->damage_writes().size(), 4u)
+      << "four slashes, a write each";
   for (const DamageWrite& write : run.arena()->damage_writes()) {
     EXPECT_EQ(write.lines.size(), 2u);
   }

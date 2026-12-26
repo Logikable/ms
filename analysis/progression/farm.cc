@@ -107,8 +107,7 @@ double CrowdRate(const GameState& state, const CharacterInstance& character,
     enemies += type.simultaneous;
   }
   enemies = std::max(1, enemies);
-  Sequence played =
-      MeasureFight(params, WindowFor(state, character), enemies);
+  Sequence played = MeasureFight(params, WindowFor(state, character), enemies);
   if (!Exact()) {
     ToCycleShare(params, &played);
   }
@@ -164,10 +163,9 @@ double BossRate(const GameState& state, const CharacterInstance& character,
   double dps =
       WithAscents(played.damage / played.seconds, static_cast<double>(body),
                   ascents, difficulty.time_limit_seconds());
-  double drop_pct =
-      DerivedStatsFor(character, state.catalogs.skill_catalog(), {},
-                      state.party, Activity::kBossing)
-          .item_drop_pct;
+  double drop_pct = DerivedStatsFor(character, state.catalogs.skill_catalog(),
+                                    {}, state.party, Activity::kBossing)
+                        .item_drop_pct;
   return BossPayout(state, basis, difficulty, drop_pct) * dps / body;
 }
 
@@ -326,7 +324,8 @@ std::vector<const std::string*> CollectMapsToProbe(
   const int level = state.character.proto().level();
   std::vector<const std::string*> probed;
   for (const std::string& map : candidates) {
-    std::map<std::string, MapData>::const_iterator data = state.catalogs.maps().find(map);
+    std::map<std::string, MapData>::const_iterator data =
+        state.catalogs.maps().find(map);
     const bool drops_missing =
         !missing_symbols.empty() && data != state.catalogs.maps().end() &&
         MapDropsAnySymbolSlot(state, data->second, missing_symbols);
@@ -392,11 +391,11 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   // ClaimableSymbols only grants Arcane dailies up to HighestSymbolOwned. Fast
   // leveling can jump straight from Arcana to Tenebris/Grandis and miss Esfera
   // for the entire run (-440 AF, -30% FD on Extreme Black Mage). Main climbs
-  // (state.catalogs.bosses() non-empty) detour briefly to farm the highest missing Arcane
-  // Symbol whenever a map drops it within ~1 day; alts never do.
+  // (state.catalogs.bosses() non-empty) detour briefly to farm the highest
+  // missing Arcane Symbol whenever a map drops it within ~1 day; alts never do.
   const std::vector<EquipSlot> missing_symbols =
       state.catalogs.bosses().empty() ? std::vector<EquipSlot>{}
-                           : MissingArcaneSymbolSlots(state);
+                                      : MissingArcaneSymbolSlots(state);
   std::vector<std::string> near;
   const bool partial = !full && !Exact() && missing_symbols.empty() &&
                        ranked != nullptr && !ranked->empty();
@@ -413,7 +412,8 @@ void PickMapFor(GameState& state, const std::vector<std::string>& all,
   const double drop_pct =
       missing_symbols.empty()
           ? 0.0
-          : DerivedStatsFor(state.character, state.catalogs.skill_catalog()).item_drop_pct;
+          : DerivedStatsFor(state.character, state.catalogs.skill_catalog())
+                .item_drop_pct;
   const std::vector<const std::string*> probed =
       CollectMapsToProbe(state, candidates, missing_symbols);
   // Each probe only reads the character, so they're played side by side.

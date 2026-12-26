@@ -1,6 +1,6 @@
-/* CharacterInstance wraps a Character proto and live item containers (inventory,
- * worn presets, Etc stacks, currencies). The proto's item fields are blank
- * while live and filled only in ToProto().
+/* CharacterInstance wraps a Character proto and live item containers
+ * (inventory, worn presets, Etc stacks, currencies). The proto's item fields
+ * are blank while live and filled only in ToProto().
  */
 #ifndef MS_CHARACTER_H_
 #define MS_CHARACTER_H_

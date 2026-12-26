@@ -105,12 +105,17 @@ GameState::GameState(std::map<std::string, EquipPrototype> equips_arg,
                      TestOptions test, std::optional<unsigned int> seed,
                      std::map<std::string, EquipSet> sets,
                      std::map<std::string, Boss> bosses_arg)
-    : GameState(Catalogs::Finalize(RawCatalogs{
-                    std::move(equips_arg), std::move(scrolls_arg),
-                    std::move(items_arg), std::move(mobs_arg),
-                    std::move(maps_arg), std::move(skills_arg), std::move(sets),
-                    std::move(bosses_arg), {}}),
-                mode, std::move(test), seed) {}
+    : GameState(Catalogs::Finalize(RawCatalogs{std::move(equips_arg),
+                                               std::move(scrolls_arg),
+                                               std::move(items_arg),
+                                               std::move(mobs_arg),
+                                               std::move(maps_arg),
+                                               std::move(skills_arg),
+                                               std::move(sets),
+                                               std::move(bosses_arg),
+                                               {}}),
+                mode, std::move(test), seed) {
+}
 
 void GameState::UpdateEquips(std::map<std::string, EquipPrototype> equips) {
   catalogs = catalogs.WithEquips(std::move(equips));

@@ -4084,7 +4084,8 @@ TEST(ComputeCombatParamsTest, APulseRidesTheSwingItNames) {
 
   // And following an attack nobody in the book has does nothing.
   tear->set_paced_by_skill_name("Nothing At All");
-  state.MutateSkills([&](auto& skills) { skills["instinctual_combo"] = instinct; });
+  state.MutateSkills(
+      [&](auto& skills) { skills["instinctual_combo"] = instinct; });
   EXPECT_TRUE(ComputeCombatParams(state).auto_attacks.empty());
 }
 
@@ -6217,18 +6218,17 @@ TEST(ComputeCombatParamsTest, SolHecatesDefenseAndBossDamageStayOnItsSkills) {
     if (level == 30) {
       EXPECT_NEAR(gained[2], gained[0], 1e-9);
     }
-    EXPECT_NEAR(DerivedStatsFor(shipped->character,
-                                shipped->catalogs.skill_catalog())
-                    .ied,
-                DerivedStatsFor(bare->character, bare->catalogs.skill_catalog())
-                    .ied,
-                1e-12);
-    EXPECT_NEAR(DerivedStatsFor(shipped->character,
-                                shipped->catalogs.skill_catalog())
-                    .boss_pct,
-                DerivedStatsFor(bare->character, bare->catalogs.skill_catalog())
-                    .boss_pct,
-                1e-12);
+    EXPECT_NEAR(
+        DerivedStatsFor(shipped->character, shipped->catalogs.skill_catalog())
+            .ied,
+        DerivedStatsFor(bare->character, bare->catalogs.skill_catalog()).ied,
+        1e-12);
+    EXPECT_NEAR(
+        DerivedStatsFor(shipped->character, shipped->catalogs.skill_catalog())
+            .boss_pct,
+        DerivedStatsFor(bare->character, bare->catalogs.skill_catalog())
+            .boss_pct,
+        1e-12);
   }
   // The second step is worth more than the first.
   std::unique_ptr<GameState> ten = HecateHero(HecateBook(), 10);
@@ -6649,9 +6649,9 @@ TEST(ComputeCombatParamsTest, ReportsThePlayersPoolAndHowOftenItIsHit) {
 
   CombatParams params = ComputeCombatParams(state);
   ASSERT_TRUE(params.active);
-  EXPECT_EQ(params.max_player_hp,
-            DerivedStatsFor(state.character, state.catalogs.skill_catalog())
-                .max_hp);
+  EXPECT_EQ(
+      params.max_player_hp,
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog()).max_hp);
   EXPECT_GT(params.hit_seconds, 0.0);
   // This is the only healing, so a real encounter must include it, or a map
   // could only be survived by clearing it.
@@ -6975,7 +6975,7 @@ TEST(ComputeBossParamsTest, TheFightPicksTheAllocationForTheActivity) {
   Character grown = state.character.ToProto();
   grown.set_level(200);
   state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
   EquipSword(state);
   ASSERT_TRUE(state.character.AllocateHyperStat(HYPER_STAT_FIELD_ATTACK,
                                                 StatPreset::kSecond, 10));
@@ -7051,7 +7051,7 @@ TEST(ComputeBossParamsTest, TheGreenPotionPassesTheSpeedCapInAFightAlone) {
   Character grown = state.character.ToProto();
   grown.set_level(200);
   state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
   // Already at the cap, the only place the potion helps.
   EquipSwordAt(state, ATTACK_SPEED_FASTEST_3);
 
@@ -7085,7 +7085,7 @@ TEST(ComputeBossParamsTest, TheWildTotemHalvesTheBeatOnAMapAlone) {
   Character grown = state.character.ToProto();
   grown.set_level(220);
   state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
   EquipSword(state);
   double speed = GameSpeedFactor(220);
 
@@ -7112,7 +7112,7 @@ TEST(ComputeBossParamsTest, TheFrenzyTotemSetsTheBeatOnAMapAlone) {
   Character grown = state.character.ToProto();
   grown.set_level(240);
   state.character.RestoreFrom(grown, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
   EquipSword(state);
 
   ASSERT_TRUE(state.character.ToggleConsumable(CONSUMABLE_TYPE_FRENZY_TOTEM));

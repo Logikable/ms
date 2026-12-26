@@ -122,7 +122,8 @@ DropBasis DropBasisFor(const GameState& state, double power_per_meso,
                        HeldYardstick& held, bool by_tier) {
   DropBasis basis;
   basis.by_tier = by_tier;
-  basis.derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog());
+  basis.derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog());
   basis.worn = TotalEquipStats(state.character, basis.derived);
   basis.yard = held.For(state);
   basis.power = PowerWith(state, basis, basis.worn);
@@ -146,11 +147,13 @@ DropBasis DropBasisFor(const GameState& state, double power_per_meso,
     }
   }
   // Only boss loot holds boxes, and each one's stock sorts the whole catalog.
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
+  for (const std::pair<const std::string, ItemPrototype>& entry :
+       state.catalogs.items()) {
     if (!by_tier || !(entry.second.has_box() || entry.second.has_pick_box())) {
       continue;
     }
-    for (const std::string& key : BoxStock(entry.second, state.catalogs.equips())) {
+    for (const std::string& key :
+         BoxStock(entry.second, state.catalogs.equips())) {
       const EquipPrototype& piece = state.catalogs.equips().at(key);
       if (state.character.MeetsJob(piece)) {
         double& best = basis.boxes[entry.first];
@@ -261,8 +264,9 @@ double DropUnitValue(const GameState& state, const DropBasis& basis,
   if (drop.has_equip()) {
     std::map<std::string, EquipPrototype>::const_iterator it =
         state.catalogs.equips().find(drop.equip());
-    return it == state.catalogs.equips().end() ? 0.0
-                                    : EquipDropValue(state, basis, it->second);
+    return it == state.catalogs.equips().end()
+               ? 0.0
+               : EquipDropValue(state, basis, it->second);
   }
   return 0.0;
 }

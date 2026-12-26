@@ -75,7 +75,8 @@ TEST_F(JobAdvancementTest, StarterEquipsMatchTheCatalogAndAdvancementTiers) {
           << Job_Name(entry.job) << " advances with the wrong number of items";
       EXPECT_EQ(state_.catalogs.equips().at(names[0]).equip_slot(),
                 EQUIP_SLOT_SECONDARY)
-          << Job_Name(entry.job) << " is handed something it should have bought";
+          << Job_Name(entry.job)
+          << " is handed something it should have bought";
     }
   }
 }

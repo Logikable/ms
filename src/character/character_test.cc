@@ -1109,8 +1109,8 @@ TEST_F(LearnSkillTest, HyperSkillUsesOwnPoolAndBook) {
   no_hyper_sp.set_job(JOB_DARK_KNIGHT);
   no_hyper_sp.set_job_stage(4);
   (*no_hyper_sp.mutable_sp_by_stage())[4] = 200;
-  EXPECT_FALSE(
-      CharacterInstance(rng_, std::move(no_hyper_sp)).LearnSkill(MakeHyperSkill()));
+  EXPECT_FALSE(CharacterInstance(rng_, std::move(no_hyper_sp))
+                   .LearnSkill(MakeHyperSkill()));
 
   // Another job cannot learn Dark Knight's hyper skill.
   Character paladin;
@@ -2429,7 +2429,7 @@ TEST_F(EquipTest, EquipDisplacesToVacatedSlot) {
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
   c_.PickUp(std::make_unique<EquipInstance>(axe));
   c_.PickUp(std::make_unique<EquipInstance>(bow));
-  c_.Equip(0);  // sword worn; bag = [axe(0), bow(1)]
+  c_.Equip(0);               // sword worn; bag = [axe(0), bow(1)]
   EXPECT_TRUE(c_.Equip(0));  // axe worn; sword displaced to index 0
   EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
             "Axe");
@@ -4050,7 +4050,8 @@ int TotalLearned(const CharacterInstance& c,
 
 class ReconcileSkillsTest : public CharacterTest {};
 
-// Over-cap levels redistribute within the same book; a fitting book is untouched.
+// Over-cap levels redistribute within the same book; a fitting book is
+// untouched.
 TEST_F(ReconcileSkillsTest, PointsPastTheMaxAreSpentAgainInTheSameBook) {
   std::map<std::string, Skill> skills;
   AddBook(skills, JOB_ADVANCEMENT_SWORDMAN,
@@ -4398,16 +4399,15 @@ TEST_F(CharacterTest, SnapshotAndRestoreRebindResolvedAndPreserveRng) {
             snap.WornAt(StatPreset::kSecond, EQUIP_SLOT_RING));
   ASSERT_TRUE(other.ResetAbility(StatPreset::kFirst));
   EXPECT_EQ(rng_a, a_state) << "destination must keep its own RNG";
-  AbilityPreset ref_preset = PresetOf(snap.proto().inner_ability(),
-                                      StatPreset::kFirst);
+  AbilityPreset ref_preset =
+      PresetOf(snap.proto().inner_ability(), StatPreset::kFirst);
   RerollAbility(ref_preset, ref_b);
   EXPECT_EQ(rng_b, ref_b);
 
   // Without() strips both own and inherited slots in one pass, moving both to
   // the bag and updating stats.
-  CharacterInstance stripped =
-      c.Without({EQUIP_SLOT_PRIMARY_WEAPON, EQUIP_SLOT_RING},
-                StatPreset::kSecond);
+  CharacterInstance stripped = c.Without(
+      {EQUIP_SLOT_PRIMARY_WEAPON, EQUIP_SLOT_RING}, StatPreset::kSecond);
   EXPECT_EQ(stripped.WornAt(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON),
             nullptr);
   EXPECT_EQ(stripped.WornAt(StatPreset::kSecond, EQUIP_SLOT_RING), nullptr);

@@ -253,7 +253,7 @@ TEST(AwardCombatRewardsTest, KillsFillTheFamiliarPool) {
   Character proto = state.character.ToProto();
   proto.set_level(1);
   state.character.RestoreFrom(proto, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
   EquipSword(state);
   RewardTally tally =
       AwardCombatRewards(state, ComputeCombatParams(state), {500});

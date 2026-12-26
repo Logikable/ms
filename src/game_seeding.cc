@@ -1,7 +1,5 @@
 #include "src/game_seeding.h"
 
-#include "src/game_state.h"
-
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -32,6 +30,7 @@
 #include "src/character/max_character.h"
 #include "src/character/set_pieces.h"
 #include "src/character/stat_preset.h"
+#include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/item/equip_stats.h"
 #include "src/item/inventory.h"
@@ -51,7 +50,6 @@
 namespace ms {
 
 namespace {
-
 
 // The gear the workbench gives each job: the best of each item it offers that
 // the job's starting level can wear. The workbench starts at the top of an
@@ -167,7 +165,8 @@ bool AnythingDrops(const GameState& state, const std::string& item) {
       }
     }
   }
-  for (const std::pair<const std::string, Boss>& entry : state.catalogs.bosses()) {
+  for (const std::pair<const std::string, Boss>& entry :
+       state.catalogs.bosses()) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
       for (const MobDrop& drop : difficulty.drops()) {
         if (!difficulty.coming_soon() && drop.item() == item) {
@@ -181,7 +180,8 @@ bool AnythingDrops(const GameState& state, const std::string& item) {
 
 // The key of the item named `name`, or "" if the catalog has none.
 std::string ItemKeyNamed(const GameState& state, const std::string& name) {
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
+  for (const std::pair<const std::string, ItemPrototype>& entry :
+       state.catalogs.items()) {
     if (entry.second.name() == name) {
       return entry.first;
     }
@@ -208,7 +208,8 @@ const Scroll* DroppedScrollFor(const GameState& state,
                                ScrollType attack) {
   const Scroll* best = nullptr;
   int best_raise = 0;
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     const Scroll& scroll = entry.second;
     const int raise = attack == SCROLL_TYPE_MATT ? scroll.stats().magic_attack()
                                                  : scroll.stats().attack();
@@ -232,7 +233,8 @@ const Scroll* BestScrollOfType(const GameState& state,
                                const EquipPrototype& proto, ScrollTarget target,
                                ScrollType type) {
   const Scroll* best = nullptr;
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     const Scroll& scroll = entry.second;
     if (scroll.scroll_type() != type || scroll.target() != target ||
         scroll.tier() != TierForLevel(proto.required_level())) {
@@ -280,7 +282,8 @@ const Scroll* BestScrollFor(const GameState& state, const EquipPrototype& proto,
     if (equips.dropped_scrolls_from == std::numeric_limits<int>::max()) {
       return nullptr;
     }
-    for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+    for (const std::pair<const std::string, Scroll>& entry :
+         state.catalogs.scrolls()) {
       if (entry.second.target() == SCROLL_TARGET_PET) {
         return &entry.second;
       }
@@ -500,10 +503,14 @@ std::vector<std::string> BossAccessories() {
 // Shop accessories given to the workbench; the four Cygnus shoulders come last
 // to replace the boss-dropped shoulder.
 std::vector<std::string> ShopAccessories() {
-  return {"lightning_god_ring",          "meister_ring",
-          "gold_maple_leaf_emblem",      "master_adventurer",
-          "lionheart_battle_shoulder",   "dragon_tail_mage_shoulder",
-          "falcon_wing_sentinel_shoulder", "raven_horn_chaser_shoulder"};
+  return {"lightning_god_ring",
+          "meister_ring",
+          "gold_maple_leaf_emblem",
+          "master_adventurer",
+          "lionheart_battle_shoulder",
+          "dragon_tail_mage_shoulder",
+          "falcon_wing_sentinel_shoulder",
+          "raven_horn_chaser_shoulder"};
 }
 
 std::vector<std::string> AntiqueTotems() {
@@ -575,7 +582,8 @@ std::vector<const Skill*> BuyableSkills(const CharacterInstance& character,
                                         const GameState& state,
                                         int unspent_stage) {
   std::vector<const Skill*> buyable;
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     const Skill& skill = entry.second;
     // The two kinds LearnSkill rejects without checking the books: a form
     // bought by buying the skill it replaces, and a node bought from the
@@ -700,7 +708,8 @@ void WearIfPresent(GameState& state, const std::string& key,
 void WearIfOwned(GameState& state, const std::string& key, int level,
                  const GearSetup& equips) {
   auto it = state.catalogs.equips().find(key);
-  if (it != state.catalogs.equips().end() && level >= OwnedFromLevel(it->second)) {
+  if (it != state.catalogs.equips().end() &&
+      level >= OwnedFromLevel(it->second)) {
     MakeRoomFor(state, it->second);
     WearAll(state, {key}, equips);
   }
@@ -763,7 +772,8 @@ void WearWorkbenchTiers(GameState& state, const GearSetup& equips) {
 void RecordClears(GameState& state,
                   const std::function<bool(const std::string&,
                                            const BossDifficulty&)>& cleared) {
-  for (const std::pair<const std::string, Boss>& entry : state.catalogs.bosses()) {
+  for (const std::pair<const std::string, Boss>& entry :
+       state.catalogs.bosses()) {
     for (const BossDifficulty& difficulty : entry.second.difficulties()) {
       if (!difficulty.coming_soon() && cleared(entry.first, difficulty)) {
         state.character.RecordDefeat(entry.first);
@@ -891,12 +901,14 @@ void FillPurse(GameState& state) {
     state.character.AddItem(trace->second, kTestSpellTraces);
   }
   std::set<std::string> held_scrolls;
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     if (!entry.second.paid_with().empty()) {
       held_scrolls.insert(entry.second.paid_with());
     }
   }
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
+  for (const std::pair<const std::string, ItemPrototype>& entry :
+       state.catalogs.items()) {
     if (held_scrolls.count(entry.second.name()) > 0) {
       state.character.AddItem(entry.second, kTestHeldScrolls);
     }
@@ -906,7 +918,8 @@ void FillPurse(GameState& state) {
   state.character.AddSolErdaFragments(kTestSolErdaFragments);
   state.character.AddFamiliarExp(kTestFamiliarExp);
 
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
+  for (const std::pair<const std::string, ItemPrototype>& entry :
+       state.catalogs.items()) {
     if (entry.second.kind() == ITEM_KIND_TOKEN) {
       state.character.AddItem(entry.second, kTestTokens);
     }
@@ -1046,7 +1059,8 @@ void WearMaxFarmPieces(GameState& state, int level, const GearSetup& equips) {
   CharacterInstance& character = state.character;
   const StatPreset boss = AutoswapSlotFor(Activity::kBossing);
   for (const MaxFarmPiece& piece : MaxFarmOutfit(level)) {
-    if (state.catalogs.equips().find(piece.key) == state.catalogs.equips().end()) {
+    if (state.catalogs.equips().find(piece.key) ==
+        state.catalogs.equips().end()) {
       continue;
     }
     if (character.WornAt(StatPreset::kFirst, piece.slot) != nullptr &&
@@ -1070,7 +1084,8 @@ void MaxVMatrix(GameState& state, bool full) {
     return;
   }
   const int level = character.proto().level();
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     const Skill& skill = entry.second;
     if (skill.v_node() == V_NODE_KIND_UNSPECIFIED ||
         !character.ReachesVNode(skill)) {
@@ -1210,7 +1225,8 @@ void WearMaxFamiliars(GameState& state, int level) {
 // Bishop's healing for Vengeance, and healing is worth far less than damage
 // here (the user's call).
 void ThrowMaxToggles(GameState& state) {
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     if (entry.second.toggle() &&
         !state.character.SkillToggledOn(entry.second.name())) {
       state.character.ToggleSkill(entry.second);
@@ -1405,7 +1421,6 @@ void FinishMaxAccount(GameState& state) {
   state.current_map = kHomeMap;
 }
 
-
 // The Legion's members past the link alts, up to a full Legion: whichever
 // job's effect raises the swing most, one at a time, read on the main
 // `state.character` holds. Job effects are flat stats and crit rate, which a
@@ -1431,7 +1446,6 @@ void AddBisLegionMembers(GameState& state, std::vector<MaxMember>& account) {
   }
 }
 
-
 }  // namespace
 
 // The level-1 Beginner every character starts as.
@@ -1455,8 +1469,8 @@ Character MakeBaseBeginnerProto() {
 // builds a whole account through this function.
 void ResetToBeginner(GameState& state) {
   state.character.RestoreFrom(MakeBaseBeginnerProto(),
-                                     state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
 }
 
 // A new player starts with a weapon and nothing else: the Sword is worn, so the

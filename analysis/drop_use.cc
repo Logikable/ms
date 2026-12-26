@@ -88,8 +88,9 @@ DropUse::DropUse(const GameState& state) {
             for (const std::string& piece : item->second.pick_box().equips()) {
               std::map<std::string, EquipPrototype>::const_iterator equip =
                   state.catalogs.equips().find(piece);
-              row.pieces.insert(
-                  equip == state.catalogs.equips().end() ? piece : equip->second.name());
+              row.pieces.insert(equip == state.catalogs.equips().end()
+                                    ? piece
+                                    : equip->second.name());
             }
           } else if (item->second.has_ring_box()) {
             row.kind = Kind::kRingBox;
@@ -255,8 +256,8 @@ void DropUse::Look(const GameState& state,
     if (wait.piece.empty()) {
       std::map<std::string, ItemPrototype>::const_iterator item =
           state.catalogs.items().find(best->paid_with());
-      wait.scroll =
-          item == state.catalogs.items().end() ? best->paid_with() : item->second.name();
+      wait.scroll = item == state.catalogs.items().end() ? best->paid_with()
+                                                         : item->second.name();
       wait.piece = piece->prototype().name();
       wait.start_day = day;
     }

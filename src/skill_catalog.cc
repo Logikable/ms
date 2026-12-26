@@ -161,10 +161,12 @@ SkillCatalog::SkillCatalog()
     : data_([]() {
         static const Data kEmpty;
         return std::shared_ptr<const Data>(&kEmpty, [](const Data*) {});
-      }()) {}
+      }()) {
+}
 
 SkillCatalog::SkillCatalog(std::shared_ptr<const Data> data)
-    : data_(std::move(data)) {}
+    : data_(std::move(data)) {
+}
 
 SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
   auto data = std::make_shared<Data>();
@@ -184,8 +186,9 @@ SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
       data->bonus_level_skills.push_back(&skill);
     }
     const bool grants_to_allies = GrantsToAlliesLocal(skill);
-    if (grants_to_allies && (skill.ally_base().skill_level_bonus() > 0.0 ||
-                             skill.ally_per_level().skill_level_bonus() > 0.0)) {
+    if (grants_to_allies &&
+        (skill.ally_base().skill_level_bonus() > 0.0 ||
+         skill.ally_per_level().skill_level_bonus() > 0.0)) {
       data->ally_bonus_level_skills.push_back(&skill);
     }
     if (skill.base().arcane_force() != 0.0 ||
@@ -198,8 +201,10 @@ SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
     std::array<const Skill*, Job_ARRAYSIZE> override_by_line{};
     for (const LineOverride& ov : skill.line_overrides()) {
       const int line_idx = JobIndex(ov.line());
-      if (ov.line() != JOB_UNSPECIFIED && override_by_line[line_idx] == nullptr) {
-        data->resolved_overrides.push_back(MergeLineOverride(skill, ov.skill()));
+      if (ov.line() != JOB_UNSPECIFIED &&
+          override_by_line[line_idx] == nullptr) {
+        data->resolved_overrides.push_back(
+            MergeLineOverride(skill, ov.skill()));
         override_by_line[line_idx] = &data->resolved_overrides.back();
       }
     }
@@ -211,8 +216,8 @@ SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
     const bool is_mastery = skill.base().mastery() > 0.0;
     // LearnBook reads empowered_form and buff.magazine without HoldsSkillFrom,
     // so keep those rare skills visible to every job.
-    const bool always_in_learned =
-        skill.empowered_form_size() > 0 || skill.buff().magazine().charges() > 0;
+    const bool always_in_learned = skill.empowered_form_size() > 0 ||
+                                   skill.buff().magazine().charges() > 0;
 
     for (int j = 0; j < Job_ARRAYSIZE; ++j) {
       const Job job = static_cast<Job>(j);
@@ -224,10 +229,10 @@ SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
         continue;
       }
       const Job line = LineOf(job);
-      const Skill* resolved =
-          (line != JOB_UNSPECIFIED && override_by_line[JobIndex(line)] != nullptr)
-              ? override_by_line[JobIndex(line)]
-              : &skill;
+      const Skill* resolved = (line != JOB_UNSPECIFIED &&
+                               override_by_line[JobIndex(line)] != nullptr)
+                                  ? override_by_line[JobIndex(line)]
+                                  : &skill;
       data->for_job[j].push_back(JobSkill{&skill, resolved});
       if (is_account) {
         data->account_for_job[j].push_back(JobSkill{&skill, resolved});

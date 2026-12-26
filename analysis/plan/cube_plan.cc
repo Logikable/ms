@@ -150,10 +150,11 @@ CubeBasis CubeBasisFor(const GameState& state, const Yardstick& yard) {
   CubeBasis basis;
   // Use the bossing preset: DerivedStatsFor defaults to farming, whose Hyper
   // Stats and Inner Ability differ on ignored defence.
-  basis.derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                                  Activity::kBossing);
-  basis.farm = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                               Activity::kFarming);
+  basis.derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing);
+  basis.farm = DerivedStatsFor(state.character, state.catalogs.skill_catalog(),
+                               {}, {}, Activity::kFarming);
   const EquipStats sources[] = {state.character.equip_stats(basis.derived.gear),
                                 basis.derived.skill_stats};
   basis.raw = SumEquipStats(absl::MakeConstSpan(sources));

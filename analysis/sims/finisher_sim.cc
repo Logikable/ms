@@ -64,11 +64,13 @@ int Run() {
           fight.first != absl::GetFlag(FLAGS_fight)) {
         continue;
       }
-      rows.push_back(
-          {branch,
-           fight.first + " " +
-               state.catalogs.bosses().at(fight.first).difficulties(fight.second).name(),
-           {}});
+      rows.push_back({branch,
+                      fight.first + " " +
+                          state.catalogs.bosses()
+                              .at(fight.first)
+                              .difficulties(fight.second)
+                              .name(),
+                      {}});
     }
   }
   ParallelFor(static_cast<int>(rows.size()), [&](int i) {
@@ -79,7 +81,8 @@ int Run() {
     const std::string key = name.substr(0, name.find(' '));
     const std::string difficulty = name.substr(name.find(' ') + 1);
     rows[i].outcome = FightBoss(
-        state, key, BossDifficultyIndex(state.catalogs.bosses().at(key), difficulty));
+        state, key,
+        BossDifficultyIndex(state.catalogs.bosses().at(key), difficulty));
   });
 
   std::map<Job, std::pair<double, int>> totals;

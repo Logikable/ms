@@ -122,7 +122,8 @@ TEST(YardstickForTest, AFasterWeaponLandsTheSameSwingMoreOften) {
 TEST(WorthOfTest, RisesWithTheAttackItIsHanded) {
   std::unique_ptr<GameState> state = ArmedOnAField();
   Yardstick yard = YardstickFor(*state);
-  DerivedStats derived = DerivedStatsFor(state->character, state->catalogs.skill_catalog());
+  DerivedStats derived =
+      DerivedStatsFor(state->character, state->catalogs.skill_catalog());
   PassiveOffense passives = PassiveOffenseFor(derived);
 
   EquipStats worn = TotalEquipStats(state->character, derived);
@@ -138,7 +139,8 @@ TEST(WorthOfTest, RisesWithTheAttackItIsHanded) {
 // nothing they buy changes damage they can't deal.
 TEST(WorthOfTest, IsNothingWithoutAStrand) {
   std::unique_ptr<GameState> state = ArmedOnAField();
-  DerivedStats derived = DerivedStatsFor(state->character, state->catalogs.skill_catalog());
+  DerivedStats derived =
+      DerivedStatsFor(state->character, state->catalogs.skill_catalog());
 
   Yardstick bare;
   bare.target = YardstickFor(*state).target;

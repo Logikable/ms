@@ -61,9 +61,8 @@ void PlayerInspectPanel::SetPlayer(const PlayerInfo& player) {
   bool same_member = player.account_id() == shown_account_;
   shown_bytes_ = std::move(bytes);
   shown_account_ = player.account_id();
-  character_.RestoreFrom(player.sheet(),
-                                state_.catalogs.equips_by_name(),
-                                state_.catalogs.items_by_name());
+  character_.RestoreFrom(player.sheet(), state_.catalogs.equips_by_name(),
+                         state_.catalogs.items_by_name());
   character_.set_autoswap_presets(player.autoswap_presets());
   LinkTally tally;
   for (const std::pair<const int, int>& line : player.link_lines()) {

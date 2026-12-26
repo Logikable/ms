@@ -204,7 +204,9 @@ struct BranchTraits {
 };
 
 constexpr BranchTraits kBranchTraits[] = {
-    {JobBranch::kNone, STAT_FIELD_UNSPECIFIED, STAT_FIELD_UNSPECIFIED,
+    {JobBranch::kNone,
+     STAT_FIELD_UNSPECIFIED,
+     STAT_FIELD_UNSPECIFIED,
      {36, 24}},
     {JobBranch::kBeginner, STAT_FIELD_STR, STAT_FIELD_DEX, {36, 24}},
     {JobBranch::kWarrior, STAT_FIELD_STR, STAT_FIELD_DEX, {48, 12}},

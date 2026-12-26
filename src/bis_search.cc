@@ -467,7 +467,9 @@ class Search {
       }
       Pick(
           static_cast<int>(builds.size()),
-          [&](int k) { WearBuilt(c(), slot, proto, k >= 0 ? builds[k] : held); },
+          [&](int k) {
+            WearBuilt(c(), slot, proto, k >= 0 ? builds[k] : held);
+          },
           [](int) { return false; }, kLineShortlist);
     }
   }

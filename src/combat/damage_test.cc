@@ -1192,7 +1192,8 @@ TEST(EffectAtTest, CoversEverySkillEffectField) {
   SkillEffect per_level;
   for (int i = 0; i < desc->field_count(); ++i) {
     const google::protobuf::FieldDescriptor* field = desc->field(i);
-    if (field->cpp_type() == google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
+    if (field->cpp_type() ==
+        google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
       reflect->SetDouble(&base, field, 1.0 + i * 0.25);
       reflect->SetDouble(&per_level, field, 0.5 + i * 0.125);
     } else if (field->cpp_type() ==
@@ -1205,7 +1206,8 @@ TEST(EffectAtTest, CoversEverySkillEffectField) {
   const SkillEffect at = EffectAt(base, per_level, 4);
   for (int i = 0; i < desc->field_count(); ++i) {
     const google::protobuf::FieldDescriptor* field = desc->field(i);
-    if (field->cpp_type() == google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
+    if (field->cpp_type() ==
+        google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
       EXPECT_DOUBLE_EQ(reflect->GetDouble(at, field),
                        (1.0 + i * 0.25) + (0.5 + i * 0.125) * 3.0)
           << field->name();

@@ -48,8 +48,8 @@ void PrintReadinessRow(const Catalogs& catalogs, const BossLog& log) {
   }
   int clock = difficulty->time_limit_seconds();
   char rate[16];
-  FormatShort(BossTotalHp(catalogs.mobs(), *difficulty) / log.best_seconds, rate,
-              sizeof(rate));
+  FormatShort(BossTotalHp(catalogs.mobs(), *difficulty) / log.best_seconds,
+              rate, sizeof(rate));
   std::printf("  %-18s %8s %9s %7.0f%% %10s %9lld\n", log.label.c_str(),
               FightClock(log.best_seconds).c_str(), FightClock(clock).c_str(),
               100.0 * log.best_seconds / clock, rate,
@@ -276,7 +276,9 @@ constexpr double kDpmSeconds = 30.0 * 60.0;
 double FinalDpm(const Catalogs& catalogs, const FightRow& fight,
                 const Climb& climb) {
   GameState state = NewState(catalogs, 1);
-  state.character.RestoreFrom(climb.final_character, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(climb.final_character,
+                              state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
   int phase = BossObjectivePhase(state.catalogs.mobs(), *fight.difficulty);
   CombatParams params =
       ComputeBossParams(state, fight.boss, *fight.difficulty, phase);

@@ -118,9 +118,10 @@ double LootPerDrop(Session& run, double seconds) {
   const DropBasis basis =
       DropBasisFor(run.state, run.shopper.power_per_meso(),
                    run.shopper.yardstick(), /*by_tier=*/true);
-  const double drop_pct = DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog(),
-                                          {}, {}, Activity::kBossing, kDropGear)
-                              .item_drop_pct;
+  const double drop_pct =
+      DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog(),
+                      {}, {}, Activity::kBossing, kDropGear)
+          .item_drop_pct;
   std::map<std::string, double> best;
   for (const std::pair<const std::string, BossLog>& entry : run.climb.bosses) {
     const BossLog& log = entry.second;
@@ -132,11 +133,12 @@ double LootPerDrop(Session& run, double seconds) {
       continue;
     }
     double& slot = best[log.boss];
-    slot = std::max(
-        slot, ClearLootPerDropRate(
-                  run.state, basis,
-                  run.state.catalogs.bosses().at(log.boss).difficulties(log.difficulty),
-                  drop_pct, seconds / kDaySeconds));
+    slot = std::max(slot,
+                    ClearLootPerDropRate(
+                        run.state, basis,
+                        run.state.catalogs.bosses().at(log.boss).difficulties(
+                            log.difficulty),
+                        drop_pct, seconds / kDaySeconds));
   }
   double total = 0.0;
   for (const std::pair<const std::string, double>& entry : best) {
@@ -153,7 +155,8 @@ void SetShopperIncome(Session& run, const CombatParams& params,
                                        run.shopper.yardstick());
   Crowd crowd = CrowdFor(run.state, basis, params, yield.kills_per_second);
   double mult =
-      DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog()).meso_final_mult;
+      DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog())
+          .meso_final_mult;
   CubeIncome income;
   income.seconds_left = std::max(0.0, run.horizon - run.seconds);
   income.rate = [crowd, mult](double meso_bonus, double drop_pct) {

@@ -23,8 +23,9 @@ namespace {
 
 // Damage that only boss damage and ignored defence move, enough to rank lines.
 double BossPower(GameState& state) {
-  DerivedStats derived = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                                         Activity::kBossing);
+  DerivedStats derived =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing);
   return 1.0 + derived.boss_pct + derived.ied;
 }
 
@@ -32,7 +33,8 @@ double BossPower(GameState& state) {
 void SetLevel(GameState& state, int level) {
   Character proto = state.character.ToProto();
   proto.set_level(level);
-  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
 }
 
 // With two equal outcomes, r solves 0.5 * 3 + 0.5 * r - price = r.
@@ -115,8 +117,9 @@ TEST(SpendFamiliarsTest, CubesFollowTheStoppingRule) {
   EXPECT_GT(spend.cubes, 0);
   EXPECT_LT(spend.cubes, 100) << "the rule stopped before the meso ran out";
   EXPECT_EQ(spend.meso, spend.cubes * kFamiliarCubeMeso);
-  const DerivedStats boss = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {},
-                                            {}, Activity::kBossing);
+  const DerivedStats boss =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing);
   EXPECT_GT(boss.boss_pct + boss.ied, 1.0);
 }
 

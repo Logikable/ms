@@ -39,8 +39,10 @@ void Run() {
     LearnHexaTo(state, absl::GetFlag(FLAGS_hexa));
   }
   const CharacterInstance& c = state.character;
-  DerivedStats d = DerivedStatsFor(c, state.catalogs.skill_catalog(), {}, {}, Activity::kBossing);
-  OffenseStats o = CharacterOffense(c, state.catalogs.skill_catalog(), Activity::kBossing);
+  DerivedStats d = DerivedStatsFor(c, state.catalogs.skill_catalog(), {}, {},
+                                   Activity::kBossing);
+  OffenseStats o =
+      CharacterOffense(c, state.catalogs.skill_catalog(), Activity::kBossing);
   const EquipStats& worn = c.equip_stats(d.gear);
   std::printf("== %s %d\n", BranchName(branch).c_str(), level);
   std::printf("primary %d secondary %d\n", o.primary, o.secondary);
@@ -65,8 +67,8 @@ void Run() {
   std::printf("fd %.2f ier %.1f buffdur %.1f cdr %.1f mastery %.1f\n",
               100 * o.final_dmg_pct, 100 * o.ier, 100 * d.buff_duration_pct,
               d.cooldown_reduction_seconds, 100 * o.mastery);
-  std::printf("HEXA Converted %lld\n",
-              static_cast<long long>(HexaConverted(c, state.catalogs.skill_catalog())));
+  std::printf("HEXA Converted %lld\n", static_cast<long long>(HexaConverted(
+                                           c, state.catalogs.skill_catalog())));
   for (const auto& [key, skill] : state.catalogs.skills()) {
     if (skill.hexa_node() != 0 && c.skill_level(skill) > 0) {
       std::printf("hexa kind %d %s: %d\n", skill.hexa_node(),

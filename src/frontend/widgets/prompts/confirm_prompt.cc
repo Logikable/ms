@@ -103,15 +103,16 @@ ConfirmChoice ActionConfirm::OnEvent(ftxui::Event event, bool enabled,
 ftxui::Element ActionConfirm::RenderButtons(const std::string& label,
                                             bool enabled) const {
   const bool on_cancel = OnCancel(enabled);
-  return CenteredRow(ButtonRow(label, "Cancel", !on_cancel, on_cancel, enabled));
+  return CenteredRow(
+      ButtonRow(label, "Cancel", !on_cancel, on_cancel, enabled));
 }
 
 ftxui::Element ActionConfirm::RenderBelow() const {
   if (confirm_.open()) {
     return confirm_.RenderWindow();
   }
-  return ftxui::text("") | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL,
-                                       ConfirmPrompt::kWindowHeight);
+  return ftxui::text("") |
+         ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, ConfirmPrompt::kWindowHeight);
 }
 
 }  // namespace ms

@@ -49,12 +49,10 @@ Catalogs Catalogs::Finalize(RawCatalogs raw) {
   built.bosses_ = Share(std::move(raw.bosses));
   built.bis_tables_ = Share(std::move(raw.bis_tables));
   if (built.equips_ != nullptr) {
-    built.equips_by_name_ =
-        Share(IndexByDisplayName(*built.equips_));
+    built.equips_by_name_ = Share(IndexByDisplayName(*built.equips_));
   }
   if (built.items_ != nullptr) {
-    built.items_by_name_ =
-        Share(IndexByDisplayName(*built.items_));
+    built.items_by_name_ = Share(IndexByDisplayName(*built.items_));
   }
   return built;
 }

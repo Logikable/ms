@@ -35,7 +35,8 @@ bool TakesUpgradeSlots(const EquipPrototype& proto);
 // Extra slots built into every scrollable item (GMS's retired Golden Hammers).
 constexpr int kBuiltInUpgradeSlots = 2;
 
-// Fresh copy initialized from `proto.dropped_as()` with remaining upgrade slots.
+// Fresh copy initialized from `proto.dropped_as()` with remaining upgrade
+// slots.
 Equip FreshEquip(const EquipPrototype& proto);
 
 // Always prefer over proto.upgrade_slots() (adds kBuiltInUpgradeSlots).
@@ -109,7 +110,8 @@ class StackableItem : public Item {
 
 class EquipTabItem : public Item {
  public:
-  // Star-only gains; pass stars >= 0 to query another star count (-1 = current).
+  // Star-only gains; pass stars >= 0 to query another star count (-1 =
+  // current).
   EquipStats StarForceStatGains(int stars = -1) const;
   EquipStats FlameStatGains() const;
   // Base + scroll + star force + flame + flat soul stats.

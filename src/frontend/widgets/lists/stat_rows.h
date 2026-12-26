@@ -50,9 +50,11 @@ std::vector<StatLine> ExtraStatLines(
 // second. The All Stats screen always shows everything. The advancement can be
 // any character's on `account`. `derived` is the character at `preset`, which
 // the panel has already worked out.
-std::vector<StatLine> PanelExtraStatLines(
-    const CharacterInstance& character, const AccountInstance& account,
-    const SkillCatalog& skills, const DerivedStats& derived, Activity preset);
+std::vector<StatLine> PanelExtraStatLines(const CharacterInstance& character,
+                                          const AccountInstance& account,
+                                          const SkillCatalog& skills,
+                                          const DerivedStats& derived,
+                                          Activity preset);
 
 // The four AP stats, ordered to fill the All Stats screen's left column and
 // then its right, so the rows read STR/INT and DEX/LUK. A stat that gear or a

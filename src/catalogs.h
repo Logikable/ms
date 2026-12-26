@@ -69,8 +69,12 @@ class Catalogs {
   const std::map<std::string, ItemPrototype>& items() const;
   const std::map<std::string, Mob>& mobs() const;
   const std::map<std::string, MapData>& maps() const;
-  const SkillCatalog& skill_catalog() const { return skills_; }
-  const std::map<std::string, Skill>& skills() const { return skills_.all(); }
+  const SkillCatalog& skill_catalog() const {
+    return skills_;
+  }
+  const std::map<std::string, Skill>& skills() const {
+    return skills_.all();
+  }
   const std::map<std::string, EquipSet>& equip_sets() const;
   const std::shared_ptr<const std::map<std::string, EquipSet>>& equip_sets_ptr()
       const {

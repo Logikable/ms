@@ -33,9 +33,9 @@ double Window(const GameState& state) {
 }  // namespace
 
 double BisFightRate(GameState& state) {
-  const Mob* target = MaxBossTarget(state.catalogs.bosses(),
-                                    state.catalogs.mobs(),
-                                    state.character.proto().level());
+  const Mob* target =
+      MaxBossTarget(state.catalogs.bosses(), state.catalogs.mobs(),
+                    state.character.proto().level());
   if (target == nullptr) {
     return BisSwingRate(state);
   }

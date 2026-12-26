@@ -6,11 +6,12 @@
  * familiar_list.h) and has its own presets with total familiar levels and
  * unspent EXP beside them.
  *
- * Focus moves top to bottom through zones. The top zone is the tab bar, where Left and Right switch tabs. Once cubing unlocks the presets,
- * the Gear tab has a second row under the bar with the three gear presets,
- * which Left and Right move between. Down moves into the tab's list, and Up
- * from the top row returns to the bar. Enter opens the item context menu
- * through the on_enter callback passed to MakeComponent().
+ * Focus moves top to bottom through zones. The top zone is the tab bar, where
+ * Left and Right switch tabs. Once cubing unlocks the presets, the Gear tab has
+ * a second row under the bar with the three gear presets, which Left and Right
+ * move between. Down moves into the tab's list, and Up from the top row returns
+ * to the bar. Enter opens the item context menu through the on_enter callback
+ * passed to MakeComponent().
  *
  * The Expand tab sits at the far right of the bar. It is a door rather than a
  * page: selecting it shows one line saying so, and Enter opens the panel to

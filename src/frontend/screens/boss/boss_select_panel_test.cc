@@ -231,7 +231,8 @@ TEST(BossSelectPanelTest, TheScreenIsTheSameSizeForEveryFight) {
 TEST(BossSelectPanelTest, PhaseHpAndLevelReadOffTheMobs) {
   std::unique_ptr<GameState> owner = WithBosses();
   GameState& state = *owner;
-  const BossDifficulty& normal = state.catalogs.bosses().at("zakum").difficulties(0);
+  const BossDifficulty& normal =
+      state.catalogs.bosses().at("zakum").difficulties(0);
   EXPECT_EQ(PhaseHp(state, normal.phases(0)), 5600000);
   EXPECT_EQ(PhaseHp(state, normal.phases(1)), 7000000);
   EXPECT_EQ(BossLevel(state, normal), 110);

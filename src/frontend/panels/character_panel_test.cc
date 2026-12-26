@@ -1206,7 +1206,8 @@ TEST_F(CharacterPanelTest, OnlyALenderPaysForTheLentColumn) {
   wide_comp->OnEvent(ftxui::Event::ArrowRight);
 
   CharacterInstance plain = MakeWarrior(rng_, /*sp=*/3);
-  CharacterPanel narrow(plain, account_, panel_focus_, Held(MakeSkillCatalog()));
+  CharacterPanel narrow(plain, account_, panel_focus_,
+                        Held(MakeSkillCatalog()));
   ftxui::Component narrow_comp = narrow.MakeComponent();
   narrow_comp->OnEvent(ftxui::Event::ArrowRight);
 

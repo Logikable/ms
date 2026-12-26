@@ -206,7 +206,7 @@ TEST_F(SaveTest, WritesAndReadsBackASwitchedOnToggle) {
   bishop.set_job_stage(4);
   bishop.set_hyper_sp(1);
   saved->character.RestoreFrom(bishop, saved->catalogs.equips_by_name(),
-                                      saved->catalogs.items_by_name());
+                               saved->catalogs.items_by_name());
   ASSERT_TRUE(saved->character.LearnSkill(toggle));
   ASSERT_TRUE(saved->character.ToggleSkill(toggle));
   ASSERT_TRUE(SaveGameToFile(*saved, path_));
@@ -221,7 +221,7 @@ TEST_F(SaveTest, WritesAndReadsBackBothHyperStatPresets) {
   Character grown;
   grown.set_level(160);
   saved->character.RestoreFrom(grown, saved->catalogs.equips_by_name(),
-                                      saved->catalogs.items_by_name());
+                               saved->catalogs.items_by_name());
   ASSERT_TRUE(saved->character.AllocateHyperStat(HYPER_STAT_FIELD_EXP,
                                                  StatPreset::kFirst, 4));
   ASSERT_TRUE(saved->character.AllocateHyperStat(HYPER_STAT_FIELD_BOSS_DAMAGE,
@@ -250,7 +250,7 @@ TEST_F(SaveTest, ASaveWithOverspentHyperStatsIsTrimmed) {
   (*PresetOf(*grown.mutable_hyper_stats(), StatPreset::kFirst)
         .mutable_levels())[HYPER_STAT_FIELD_DAMAGE] = 10;
   saved->character.RestoreFrom(grown, saved->catalogs.equips_by_name(),
-                                      saved->catalogs.items_by_name());
+                               saved->catalogs.items_by_name());
   ASSERT_TRUE(SaveGameToFile(*saved, path_));
 
   std::unique_ptr<GameState> loaded = MakeState();

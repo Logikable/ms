@@ -14,7 +14,9 @@
 
 namespace ms {
 
-Catalogs LoadCatalogs() { return EmbeddedCatalogs(); }
+Catalogs LoadCatalogs() {
+  return EmbeddedCatalogs();
+}
 
 GameState NewState(const Catalogs& catalogs, unsigned int seed) {
   TestOptions options;

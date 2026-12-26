@@ -105,8 +105,8 @@ void PutIntoPlay(GameState& state, const std::vector<CharacterSave>& all,
                                state.character.proto().job_stage());
   const CharacterSave& arriving = all[slot];
   state.character.RestoreFrom(arriving.character(),
-                                     state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
   // A save written under older rules is the only thing that can arrive with
   // inconsistent points, so all four are checked here: AP and SP against the
   // levels that paid for them, skills against the data's current maximums, and

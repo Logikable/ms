@@ -251,8 +251,8 @@ void BossArena::AddSharedStacks(const std::vector<SharedLine>& lines,
   for (std::size_t i = 0; i < lines.size();) {
     const SharedLine& first = lines[i];
     DamageStack stack;
-    stack.owner = first.owner >= 0 &&
-                          first.owner < static_cast<int>(member_of_player.size())
+    stack.owner = first.owner >= 0 && first.owner < static_cast<int>(
+                                                        member_of_player.size())
                       ? member_of_player[first.owner]
                       : 0;
     stack.source = first.source;
@@ -631,8 +631,8 @@ void BossArena::FallSlot(const BossPhase& phase, BossSlot& slot) {
   if (MayEnter(phase, slot.x, slot.y + 1, BoundsOf(phase, slot.zone))) {
     ++slot.y;
   }
-  slot.falling = slot.y < slot.ground_y &&
-                 MayEnter(phase, slot.x, slot.y + 1, BoundsOf(phase, slot.zone));
+  slot.falling = slot.y < slot.ground_y && MayEnter(phase, slot.x, slot.y + 1,
+                                                    BoundsOf(phase, slot.zone));
 }
 
 void BossArena::MoveSlot(const BossPhase& phase, BossSlot& slot) {

@@ -36,7 +36,7 @@ namespace {
 
 const char* const kTabLabels[] = {"Gear", "Symbols", "Familiar"};
 constexpr UpgradeMenuEntries kGearUpgrades = {
-    kGearMenuScroll, kGearMenuStarForce, kGearMenuCube,  kGearMenuFlame,
+    kGearMenuScroll, kGearMenuStarForce, kGearMenuCube,   kGearMenuFlame,
     kGearMenuHammer, kGearMenuSoul,      kGearMenuPolish,
 };
 std::string SymbolKindLabel(SymbolKind kind) {

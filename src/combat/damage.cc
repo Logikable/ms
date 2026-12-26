@@ -268,9 +268,9 @@ namespace {
 // Adds `delta * steps` into `at` for every field of SkillEffect, split into two
 // helpers to keep functions short and walk fields in Impl_ memory order.
 // EffectAtTest.CoversEverySkillEffectField checks every descriptor field.
-#define MS_ADD_SKILL_EFFECT_FIELD(field)            \
+#define MS_ADD_SKILL_EFFECT_FIELD(field)                \
   if (const double step = delta.field(); step != 0.0) { \
-    at.set_##field(at.field() + step * steps);      \
+    at.set_##field(at.field() + step * steps);          \
   }
 
 void AddEffectScaledCore(const SkillEffect& delta, double steps,

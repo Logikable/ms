@@ -145,9 +145,10 @@ bool Sweep(const Catalogs& catalogs, const std::string& in,
       return false;
     }
     if (FightBoss(trial, fight.first, fight.second).won) {
-      state.account.RecordSoloClear(
-          fight.first,
-          state.catalogs.bosses().at(fight.first).difficulties(fight.second).name());
+      state.account.RecordSoloClear(fight.first, state.catalogs.bosses()
+                                                     .at(fight.first)
+                                                     .difficulties(fight.second)
+                                                     .name());
     }
   }
   state.character.set_noblesse_sp_earned(
@@ -162,7 +163,8 @@ bool Sweep(const Catalogs& catalogs, const std::string& in,
       "x%.3f.\n",
       state.character.noblesse_sp_earned(), levels,
       shopper.Power(state) / before);
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     if (entry.second.guild() == GUILD_SKILL_NOBLESSE) {
       std::printf("  %s %d\n", entry.second.name().c_str(),
                   state.character.ListedSkillLevel(entry.second));
@@ -265,8 +267,8 @@ bool PrintShelf(const Catalogs& catalogs, const std::string& path) {
   const double power = shopper.Power(state);
   const std::vector<GearShopper::Candidate> offers = shopper.Shelf(state);
   const CharacterInstance& character = state.character;
-  const DerivedStats derived =
-      DerivedStatsFor(character, state.catalogs.skill_catalog(), {}, {}, Activity::kBossing);
+  const DerivedStats derived = DerivedStatsFor(
+      character, state.catalogs.skill_catalog(), {}, {}, Activity::kBossing);
   const EquipStats worn = TotalEquipStats(character, derived);
   const Character& p = character.proto();
   auto cp_with = [&](const EquipStats& added) {
@@ -774,8 +776,8 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
   GearShopper shopper{plan};
   shopper.yardstick().Aim(fight);
   const std::string against = FightName(state, fight);
-  const int64_t start_cp =
-      CharacterCombatPower(state.character, state.catalogs.skill_catalog(), Activity::kBossing);
+  const int64_t start_cp = CharacterCombatPower(
+      state.character, state.catalogs.skill_catalog(), Activity::kBossing);
   const double start_dpm = kDpmPerPower * shopper.Power(state);
   const int64_t purse = state.character.meso();
   std::printf(
@@ -830,7 +832,8 @@ bool PrintGoals(const Catalogs& catalogs, const std::string& path, int runs,
       "defence.\n",
       against.c_str(), FormatWithCommas(static_cast<int64_t>(end_dpm)).c_str(),
       100.0 * (end_dpm / start_dpm - 1.0),
-      FormatWithCommas(CharacterCombatPower(state.character, state.catalogs.skill_catalog(),
+      FormatWithCommas(CharacterCombatPower(state.character,
+                                            state.catalogs.skill_catalog(),
                                             Activity::kBossing))
           .c_str());
   return true;
@@ -972,9 +975,10 @@ int Run() {
     PrintBossGear(state);
   }
   const int level = state.character.proto().level();
-  std::printf("%s, level %d. Noblesse SP earned %d.\n\n",
-              state.character.proto().name().c_str(), level,
-              NoblesseSpEarned(state.account.solo_clears(), state.catalogs.bosses()));
+  std::printf(
+      "%s, level %d. Noblesse SP earned %d.\n\n",
+      state.character.proto().name().c_str(), level,
+      NoblesseSpEarned(state.account.solo_clears(), state.catalogs.bosses()));
   std::printf("%-24s %-8s %5s %5s %4s %6s %8s %9s\n", "Boss", "Diff", "Unlck",
               "Solo", "+SP", "Wins", "Avg s", "Left@clk");
   for (const std::pair<std::string, int>& fight :

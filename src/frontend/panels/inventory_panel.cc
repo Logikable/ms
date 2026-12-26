@@ -30,7 +30,7 @@ namespace ms {
 namespace {
 
 constexpr UpgradeMenuEntries kBagUpgrades = {
-    kMenuScroll, kMenuStarForce, kMenuCube,  kMenuFlame,
+    kMenuScroll, kMenuStarForce, kMenuCube,   kMenuFlame,
     kMenuHammer, kMenuSoul,      kMenuPolish,
 };
 

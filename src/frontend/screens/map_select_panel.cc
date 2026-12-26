@@ -130,7 +130,8 @@ int WeightedLevel(const GameState& state, const MapData& map) {
 // character is short: that is a penalty, not a locked door, and players read
 // red as one.
 ftxui::Element ForceCell(const GameState& state, const MapData& map) {
-  MapForce force = MapForceFor(map, state.character, state.catalogs.skill_catalog());
+  MapForce force =
+      MapForceFor(map, state.character, state.catalogs.skill_catalog());
   if (force.required == 0) {
     return ftxui::text(std::string(kForceWidth, ' '));
   }
@@ -144,7 +145,8 @@ MapSelectPanel::MapSelectPanel(const GameState& state)
   // Sort by weighted level, then by name so equal maps keep a stable order,
   // then put each map into its band, which keeps every band sorted too.
   std::vector<std::pair<std::pair<int, std::string>, std::string>> sorted;
-  for (const std::pair<const std::string, MapData>& entry : state_.catalogs.maps()) {
+  for (const std::pair<const std::string, MapData>& entry :
+       state_.catalogs.maps()) {
     int level = WeightedLevel(state_, entry.second);
     sorted.push_back({{level, entry.second.name()}, entry.first});
   }
@@ -152,7 +154,8 @@ MapSelectPanel::MapSelectPanel(const GameState& state)
   pages_.resize(kBandCount);
   for (const std::pair<std::pair<int, std::string>, std::string>& entry :
        sorted) {
-    pages_[BandFor(RegionOf(state_.catalogs.maps().at(entry.second)), entry.first.first)]
+    pages_[BandFor(RegionOf(state_.catalogs.maps().at(entry.second)),
+                   entry.first.first)]
         .push_back(entry.second);
   }
 }
@@ -271,7 +274,8 @@ ftxui::Element MapSelectPanel::RenderBandBar() const {
 std::string MapSelectPanel::PageForceHeader() const {
   for (const std::string& key : pages_[page_]) {
     MapForce force =
-        MapForceFor(state_.catalogs.maps().at(key), state_.character, state_.catalogs.skill_catalog());
+        MapForceFor(state_.catalogs.maps().at(key), state_.character,
+                    state_.catalogs.skill_catalog());
     if (force.required > 0) {
       return force.abbreviation;
     }
@@ -325,7 +329,8 @@ ftxui::Element MapSelectPanel::RenderMobTable() const {
   std::string selected = selected_map();
   rows.push_back(
       ftxui::text(PadRight(
-          " " + (selected.empty() ? "" : state_.catalogs.maps().at(selected).name()),
+          " " + (selected.empty() ? ""
+                                  : state_.catalogs.maps().at(selected).name()),
           kMobTableWidth)) |
       ftxui::color(kTheme));
   rows.push_back(ThemedSeparator());

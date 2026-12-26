@@ -1,5 +1,3 @@
-#include "src/character/character.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -12,6 +10,7 @@
 
 #include "absl/algorithm/container.h"
 #include "absl/types/span.h"
+#include "src/character/character.h"
 #include "src/character/force/symbol.h"
 #include "src/character/job_branch.h"
 #include "src/item/equip_instance.h"

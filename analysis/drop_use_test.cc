@@ -52,7 +52,7 @@ std::unique_ptr<GameState> BeltAndCoin() {
   hero.set_level(200);
   hero.set_job(JOB_HERO);
   state->character.RestoreFrom(hero, state->catalogs.equips_by_name(),
-                                      state->catalogs.items_by_name());
+                               state->catalogs.items_by_name());
   Boss boss;
   boss.set_name("Boss");
   BossDifficulty* normal = boss.add_difficulties();
@@ -93,7 +93,8 @@ TEST(DropUseTest, CountsWhatDroppedAndWhatWasUsedWhileItMattered) {
   GameState& state = *owner;
   DropUse use(state);
   use.Clear("boss", "Normal", Paid(2, 4, 1.5), 1.0);
-  state.character.AddItem(state.catalogs.items().at("coin"), 2);  // two coins spent
+  state.character.AddItem(state.catalogs.items().at("coin"),
+                          2);  // two coins spent
   for (const char* key : {"belt", "hat"}) {
     state.character.PickUp(
         std::make_unique<EquipInstance>(state.catalogs.equips().at(key)));

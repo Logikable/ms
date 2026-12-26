@@ -114,7 +114,9 @@ TEST(MenuPanelTest, ALeavingEntryLeavesNoDeadPress) {
   panel.MoveCursor(-1);
   ASSERT_EQ(panel.selected(), MenuEntry::kSettings);
   GameState fresh = EmptyState();
-  state.character.RestoreFrom(fresh.character.ToProto(), state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(fresh.character.ToProto(),
+                              state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
   ASSERT_EQ(panel.selected(), MenuEntry::kSettings);
   panel.MoveCursor(-1);
   EXPECT_NE(panel.selected(), MenuEntry::kSettings);
@@ -215,8 +217,8 @@ TEST(MenuPanelTest, TheBoxCaretsItsCursorAndIsWideEnoughForIt) {
     panel.MoveBoxCursor(1);
   }
   std::string box = RenderBox(panel);
-  const bool has_jukebox = MenuPanel::SettingsEntries().front() ==
-                           SettingsEntry::kJukebox;
+  const bool has_jukebox =
+      MenuPanel::SettingsEntries().front() == SettingsEntry::kJukebox;
   if (has_jukebox) {
     EXPECT_NE(box.find("│> Jukebox  │"), std::string::npos);
     EXPECT_NE(box.find("│  Keybinds │"), std::string::npos);
@@ -236,8 +238,8 @@ TEST(MenuPanelTest, TheBoxAndTheMenuRowShareOneCursor) {
   int focus = kMenuPanel;
   MenuPanel panel(state, analysis, focus);
   OpenBoxOn(panel, MenuEntry::kSettings);
-  const bool has_jukebox = MenuPanel::SettingsEntries().front() ==
-                           SettingsEntry::kJukebox;
+  const bool has_jukebox =
+      MenuPanel::SettingsEntries().front() == SettingsEntry::kJukebox;
   const int last = has_jukebox ? 2 : 1;
   // Up enters the box from the bottom, so the entry nearest the row comes
   // first.

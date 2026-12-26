@@ -696,8 +696,8 @@ std::vector<PayingSkill> PayingSkills(
     if (!GrantsAnything(character, skill, bonus, activity)) {
       continue;
     }
-    paying.push_back(
-        PayingSkill{entry.for_job, EffectiveSkillLevel(character, skill, bonus)});
+    paying.push_back(PayingSkill{entry.for_job,
+                                 EffectiveSkillLevel(character, skill, bonus)});
   }
   return paying;
 }
@@ -1652,8 +1652,8 @@ DerivedBasis::DerivedBasis(const CharacterInstance& character,
   held_->skills = skills;
   held_->preset = preset;
   held_->worn = WornFor(character, preset, gear);
-  held_->before = LearnedBeforeBuffs(character, held_->skills, allies, preset,
-                                     held_->worn);
+  held_->before =
+      LearnedBeforeBuffs(character, held_->skills, allies, preset, held_->worn);
 }
 
 DerivedBasis::~DerivedBasis() = default;
