@@ -955,19 +955,15 @@ TEST_F(GearPlanTest, OffersSacredSymbolsForBossAndGrandIncome) {
   GearShopper shopper{GearPlan()};
   shopper.yardstick().Aim({"seren", 0});
   shopper.SetIncome(income);
-  bool has_force_run = false;
   double grand_gain = 0.0;
   double cernium_gain = 0.0;
   for (const GearShopper::Candidate& offer : shopper.Shelf(*state_)) {
-    if (!offer.symbol_run.empty()) {
-      has_force_run = true;
-    } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
+    if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_TALLAHART) {
       grand_gain = offer.gain;
     } else if (offer.symbol && offer.slot == EQUIP_SLOT_SYMBOL_CERNIUM) {
       cernium_gain = offer.gain;
     }
   }
-  EXPECT_TRUE(has_force_run);
   EXPECT_GT(grand_gain, 0.0);
   EXPECT_GT(cernium_gain, 0.0);
 }

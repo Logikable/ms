@@ -332,20 +332,16 @@ class GearShopper {
   // needs, since meso alone can't level one.
   std::optional<Candidate> SymbolOffer(GameState& state, const Basis& basis,
                                        EquipSlot slot);
-  // The cheapest symbol levels that lift `force`'s damage factor (and, for a
-  // Sacred boss fight, finish that boss's own symbol for its Lv11 bonus) at the
+  // The cheapest Arcane Symbol levels that lift `force`'s damage factor at the
   // best gain per meso.
   std::optional<Candidate> BestForceRun(const GameState& state,
                                         const Basis& basis,
-                                        const MapForce& force,
-                                        const std::string& boss_key = "");
+                                        const MapForce& force);
   std::optional<Candidate> ForceRunOffer(GameState& state, const Basis& basis);
   // Permanent unlock of boss-only consumables (Other Consumables), priced at
   // its permanent meso cost against the boss damage it adds.
   std::optional<Candidate> ConsumableOffer(GameState& state,
                                            const Basis& basis);
-  std::optional<Candidate> FarmForceRunOffer(GameState& state,
-                                             const Basis& farm);
   // Cube offers for every slot that takes one, priced against `best`: the
   // combat power a meso buys elsewhere on the shelf. Income lines convert at
   // this rate.
