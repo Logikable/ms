@@ -88,9 +88,6 @@ double FightOnce(GameState& state, const std::pair<std::string, int>& fight,
     log.best_seconds = outcome.seconds;
     log.best_power = power;
   }
-  state.character.RecordBossClear(
-      fight.first, difficulty.name(),
-      kSimEpoch + static_cast<int64_t>(now + outcome.seconds));
   return outcome.seconds;
 }
 
