@@ -71,6 +71,32 @@ cc_library(
 )
 
 cc_library(
+    name = "skill_catalog",
+    srcs = ["skill_catalog.cc"],
+    hdrs = ["skill_catalog.h"],
+    deps = [
+        "//src/character:job_branch",
+        "//src/character:skill_placement",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@protobuf",
+    ],
+)
+
+cc_test(
+    name = "skill_catalog_test",
+    size = "small",
+    srcs = ["skill_catalog_test.cc"],
+    deps = [
+        ":skill_catalog",
+        "//src/character:skill_placement",
+        "//src/protos:character_proto_cc",
+        "//src/protos:skill_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "spawn",
     hdrs = ["spawn.h"],
     deps = ["//src/protos:mob_proto_cc"],
