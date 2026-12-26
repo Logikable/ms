@@ -115,6 +115,20 @@ struct AttackBuildMode {
   bool off_clock = false;
   bool mirrored = false;
   bool skip_swing_fd = false;
+  bool unscaled_speed = false;
+};
+
+// Invariant character and encounter inputs shared across every helper inside
+// BuildAttackSet.
+struct AttackBuildContext {
+  const Character& proto;
+  const EquipStats& equipped;
+  const DerivedStats& derived;
+  const SkillCatalog& skills;
+  EquipType weapon_type;
+  int attack_speed;
+  double speed_factor;
+  const std::vector<CombatType>& types;
 };
 
 // One burn's damage per mob type. It uses the attack's stats but its own
@@ -572,20 +586,17 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
 
 // The strike this attack triggers on its own cooldown, priced as a separate
 // attack. It isn't the character's attack, so nothing is triggered by it.
-void AddSideStrike(const Character& proto, const EquipStats& equipped,
-                   EquipType weapon, const Skill& skill, int level,
-                   const std::vector<CombatType>& types,
-                   const DerivedStats& derived, const SkillBonus* aimed_bonus,
-                   const PassiveOffense& base_passives, double speed_factor,
-                   AttackOption& attack) {
+void AddSideStrike(const AttackBuildContext& ctx, const Skill& skill, int level,
+                   const SkillBonus* aimed_bonus,
+                   const PassiveOffense& base_passives, AttackOption& attack) {
   const SideStrike& side = skill.side_strike();
   // Uses the character's stats without skill-specific bonuses. Bonuses aimed at
   // this skill by name belong to the attack (GMS's Showdown - Reinforce doesn't
   // boost the shuriken), and the skill itself isn't passed, so its own effects
   // stay on the attack too. The strike deals only what it lists.
-  OffenseStats stats =
-      OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
-                      equipped, weapon, nullptr, level, base_passives);
+  OffenseStats stats = OffenseStatsFor(
+      ctx.proto.job(), ctx.proto.level(), ctx.proto.allocated_stats(),
+      ctx.equipped, ctx.weapon_type, nullptr, level, base_passives);
   SkillEffect thrown = EffectAt(side.base(), side.per_level(), level);
   stats.skill_pct = thrown.skill_pct();
   stats.normal_skill_pct = thrown.normal_skill_pct();
@@ -602,7 +613,7 @@ void AddSideStrike(const Character& proto, const EquipStats& equipped,
   strike.credit = attack.credit;
   strike.max_enemies =
       side.max_enemies() > 0 ? side.max_enemies() : attack.max_enemies;
-  strike.cooldown_seconds = side.cooldown_seconds() * speed_factor;
+  strike.cooldown_seconds = side.cooldown_seconds() * ctx.speed_factor;
   strike.scatter_hits = side.scatter().hits();
   strike.scatter_repeat_kept = 1.0 + side.scatter().repeat_final_dmg_pct();
   strike.scatter_hits_per_dot = side.scatter().hits_per_dot();
@@ -613,7 +624,7 @@ void AddSideStrike(const Character& proto, const EquipStats& equipped,
           ? std::min(1.0, side.chance() + side.chance_per_level() * (level - 1))
           : 1.0;
   std::vector<double> once;
-  for (const CombatType& type : types) {
+  for (const CombatType& type : ctx.types) {
     once.push_back(ExpectedAttackDamage(stats, *type.mob) * share);
   }
   // One group per strike, like extra hits: Mighty Mjolnir leaves a shockwave on
@@ -722,51 +733,52 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
 }
 
 // One attack's damage against every mob type. `skill` is null for the basic
-// attack, a plain 100% hit on one target. `equipped` is the character's gear
-// plus what passives grant; the formula can't tell them apart.
-AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
-                       EquipType weapon, const Skill* skill, int level,
-                       const std::vector<CombatType>& types,
-                       const DerivedStats& derived, int attack_speed,
-                       double speed_factor, AttackBuildMode mode = {}) {
+// attack, a plain 100% hit on one target. `ctx.equipped` is the character's
+// gear plus what passives grant; the formula can't tell them apart.
+AttackOption AttackFor(const AttackBuildContext& ctx, const Skill* skill,
+                       int level, AttackBuildMode mode = {}) {
   AttackOption attack;
-  AddSwingClocks(skill, level, derived, attack_speed, speed_factor, attack);
+  const int attack_speed =
+      mode.unscaled_speed ? kUnscaledAttackSpeedStage : ctx.attack_speed;
+  AddSwingClocks(skill, level, ctx.derived, attack_speed, ctx.speed_factor,
+                 attack);
   attack.credit = attack.name;
   const SkillBonus* aimed_bonus = nullptr;
   if (skill != nullptr) {
     std::map<std::string, SkillBonus>::const_iterator aimed =
-        derived.skill_bonus.find(skill->name());
-    if (aimed != derived.skill_bonus.end()) {
+        ctx.derived.skill_bonus.find(skill->name());
+    if (aimed != ctx.derived.skill_bonus.end()) {
       aimed_bonus = &aimed->second;
     }
   }
-  PassiveOffense base_passives = PassiveOffenseFor(derived, nullptr);
+  PassiveOffense base_passives = PassiveOffenseFor(ctx.derived, nullptr);
   if (mode.off_clock && !mode.mirrored) {
     base_passives.mirror_line_pct = 0.0;
   }
   OffenseStats offense = OffenseStatsFor(
-      proto.job(), proto.level(), proto.allocated_stats(), equipped, weapon,
-      skill, level, base_passives, aimed_bonus, mode.skip_swing_fd);
-  attack.damage_per_hit.reserve(types.size());
-  for (const CombatType& type : types) {
+      ctx.proto.job(), ctx.proto.level(), ctx.proto.allocated_stats(),
+      ctx.equipped, ctx.weapon_type, skill, level, base_passives, aimed_bonus,
+      mode.skip_swing_fd);
+  attack.damage_per_hit.reserve(ctx.types.size());
+  for (const CombatType& type : ctx.types) {
     attack.damage_per_hit.push_back(ExpectedAttackDamage(offense, *type.mob));
   }
-  AddCastShape(skill, level, derived, offense, speed_factor, attack);
+  AddCastShape(skill, level, ctx.derived, offense, ctx.speed_factor, attack);
   attack.held = skill != nullptr && skill->hexa_node() == HEXA_NODE_KIND_ASCENT;
-  for (const SwingProc& proc : derived.procs) {
+  for (const SwingProc& proc : ctx.derived.procs) {
     if (attack.held) {
       break;
     }
     attack.procs.push_back({proc.chance, proc.damage_pct, proc.hp_recover_pct});
   }
-  AddFreezeStacks(skill, derived, offense, types, attack);
+  AddFreezeStacks(skill, ctx.derived, offense, ctx.types, attack);
   if (skill != nullptr) {
-    AddLeadHit(*skill, offense, level, types, attack);
+    AddLeadHit(*skill, offense, level, ctx.types, attack);
     // Two hits at once (like the hammer and its brand exploding), differing
     // only in multiplier, so each is priced separately and summed.
     for (const SwingHit& hit : skill->extra_hit()) {
       if (!hit.separate_attacks()) {
-        AddSwingHit(hit, offense, level, types, attack);
+        AddSwingHit(hit, offense, level, ctx.types, attack);
       }
     }
     // Hits another skill adds to this one by name, priced separately and
@@ -776,39 +788,38 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
     if (aimed_bonus != nullptr) {
       finish_bonus = aimed_bonus->finish_skill_pct;
       for (const SwingHit& hit : aimed_bonus->extra_hit) {
-        AddSwingHit(hit, offense, level, types, attack);
+        AddSwingHit(hit, offense, level, ctx.types, attack);
       }
       // A wound another skill adds to this one by name. Assassinate and Sonic
       // Blow don't mention it; Trickblade names them. See Wound.
       attack.wound_stacks = aimed_bonus->wound_stacks;
       attack.wound_max_stacks = aimed_bonus->wound_max_stacks;
-      attack.wound_seconds = aimed_bonus->wound_seconds * speed_factor;
+      attack.wound_seconds = aimed_bonus->wound_seconds * ctx.speed_factor;
     }
-    AddChannel(*skill, offense, level, types, speed_factor, finish_bonus,
-               attack);
-    AddStrikeTimes(*skill, speed_factor, attack);
+    AddChannel(*skill, offense, level, ctx.types, ctx.speed_factor,
+               finish_bonus, attack);
+    AddStrikeTimes(*skill, ctx.speed_factor, attack);
   }
   // The plain stats everything triggered by the attack is priced from: no
   // skill, so no multiplier or lines, and no shadow, which copies the attack
   // but not what it triggers.
-  OffenseStats follow =
-      OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
-                      equipped, weapon, nullptr, 0, base_passives);
+  OffenseStats follow = OffenseStatsFor(
+      ctx.proto.job(), ctx.proto.level(), ctx.proto.allocated_stats(),
+      ctx.equipped, ctx.weapon_type, nullptr, 0, base_passives);
   follow.mirror_lines = 0;
   if (!attack.held) {
-    AddBurns(skill, derived, aimed_bonus, offense, follow, level, types,
-             speed_factor, attack);
+    AddBurns(skill, ctx.derived, aimed_bonus, offense, follow, level, ctx.types,
+             ctx.speed_factor, attack);
   }
-  AddFinalAttacks(skill, derived, follow, level,
-                  skill != nullptr ? attack.lines : 1, types, mode.off_clock,
-                  attack);
+  AddFinalAttacks(skill, ctx.derived, follow, level,
+                  skill != nullptr ? attack.lines : 1, ctx.types,
+                  mode.off_clock, attack);
   if (skill != nullptr) {
-    AddFollowUps(*skill, derived, offense, follow, level, types, mode.off_clock,
-                 attack);
+    AddFollowUps(*skill, ctx.derived, offense, follow, level, ctx.types,
+                 mode.off_clock, attack);
   }
   if (skill != nullptr && skill->has_side_strike()) {
-    AddSideStrike(proto, equipped, weapon, *skill, level, types, derived,
-                  aimed_bonus, base_passives, speed_factor, attack);
+    AddSideStrike(ctx, *skill, level, aimed_bonus, base_passives, attack);
   }
   return attack;
 }
@@ -986,15 +997,11 @@ Skill FinalStrikeSkill(const Skill& bleed, const SwingHit& burst) {
 
 // The damage-dealing part of a buff, or of one of its forms: an attack on the
 // buff's timer that fires only while that buff (and form) is active.
-void AddBuffPulse(const Character& proto, const EquipStats& equipped,
-                  EquipType weapon_type, const Skill& skill,
+void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
                   const BuffPulse& pulse, int stance, int level,
-                  const DerivedStats& derived, const SkillCatalog& skills,
-                  int attack_speed, double speed_factor,
-                  const std::vector<CombatType>& types, double start_delay,
-                  AttackSet& set) {
-  double interval =
-      PulseIntervalSeconds(pulse, skills, attack_speed, speed_factor);
+                  double start_delay, AttackSet& set) {
+  double interval = PulseIntervalSeconds(pulse, ctx.skills, ctx.attack_speed,
+                                         ctx.speed_factor);
   if (interval <= 0.0) {
     return;
   }
@@ -1002,16 +1009,15 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
   // keeps the shadow.
   const AttackBuildMode pulse_mode{/*off_clock=*/true,
                                    /*mirrored=*/pulse.mirrored(),
-                                   /*skip_swing_fd=*/true};
+                                   /*skip_swing_fd=*/true,
+                                   /*unscaled_speed=*/true};
   if (pulse.fires_on_raise()) {
     start_delay -= interval;
   }
   // Everything here fires on the buff's timer rather than being an attack, so
   // nothing that triggers on attacks applies.
   auto own_clock = [&](const Skill& built) {
-    AttackOption attack =
-        AttackFor(proto, equipped, weapon_type, &built, level, types, derived,
-                  kUnscaledAttackSpeedStage, speed_factor, pulse_mode);
+    AttackOption attack = AttackFor(ctx, &built, level, pulse_mode);
     attack.swing_seconds = 0.0;
     ClearSwingRiders(attack);
     return attack;
@@ -1081,12 +1087,11 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
 
 // Adds any auto-firing parts of a skill alongside its normal attack. Most
 // skills have none.
-void AddAutoModes(const Character& proto, const EquipStats& equipped,
-                  EquipType weapon_type, const Skill& skill, int level,
-                  const DerivedStats& derived, const SkillCatalog& skills,
-                  int attack_speed, double speed_factor,
-                  const std::vector<CombatType>& types, AttackSet& set) {
-  const AttackBuildMode off_clock_mode{/*off_clock=*/true};
+void AddAutoModes(const AttackBuildContext& ctx, const Skill& skill, int level,
+                  AttackSet& set) {
+  const AttackBuildMode off_clock_mode{/*off_clock=*/true, /*mirrored=*/false,
+                                       /*skip_swing_fd=*/false,
+                                       /*unscaled_speed=*/true};
   for (const AutoMode& mode : skill.auto_mode()) {
     if (mode.cast_interval_seconds() <= 0.0 && mode.attacks_per_cast() <= 0) {
       continue;
@@ -1094,9 +1099,7 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
     Skill built = AutoModeSkill(skill, mode);
     // Attack speed doesn't apply: this fires on its own interval, which weapon
     // speed doesn't affect.
-    AttackOption attack =
-        AttackFor(proto, equipped, weapon_type, &built, level, types, derived,
-                  kUnscaledAttackSpeedStage, speed_factor, off_clock_mode);
+    AttackOption attack = AttackFor(ctx, &built, level, off_clock_mode);
     attack.swing_seconds = 0.0;  // not an attack, so never charged
     ClearSwingRiders(attack);    // swing-triggered effects don't apply
     attack.strikes_per_pulse = std::max(1, mode.casts());
@@ -1108,7 +1111,7 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
       set.triggered_attacks.push_back(std::move(attack));
       continue;
     }
-    attack.interval_seconds = mode.cast_interval_seconds() * speed_factor;
+    attack.interval_seconds = mode.cast_interval_seconds() * ctx.speed_factor;
     set.auto_attacks.push_back(std::move(attack));
   }
   // The opening fires first, so the buff's own pulse starts once its ticks
@@ -1116,20 +1119,17 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
   const BuffPulse& opening = skill.buff().opening_pulse();
   double opened = 0.0;
   if (Pulses(opening) && opening.max_pulses() > 0) {
-    AddBuffPulse(proto, equipped, weapon_type, skill, opening, -1, level,
-                 derived, skills, attack_speed, speed_factor, types, 0.0, set);
+    AddBuffPulse(ctx, skill, opening, -1, level, 0.0, set);
     opened = opening.max_pulses() *
-             PulseIntervalSeconds(opening, skills, attack_speed, speed_factor);
+             PulseIntervalSeconds(opening, ctx.skills, ctx.attack_speed,
+                                  ctx.speed_factor);
   }
-  AddBuffPulse(proto, equipped, weapon_type, skill, skill.buff().pulse(), -1,
-               level, derived, skills, attack_speed, speed_factor, types,
-               opened, set);
+  AddBuffPulse(ctx, skill, skill.buff().pulse(), -1, level, opened, set);
   // A buff with forms has one pulse per form. All are listed, and only the form
   // the cast raised fires, which needs_buff_stance controls.
   for (int i = 0; i < skill.buff().stance_size(); ++i) {
-    AddBuffPulse(proto, equipped, weapon_type, skill,
-                 skill.buff().stance(i).pulse(), i, level, derived, skills,
-                 attack_speed, speed_factor, types, 0.0, set);
+    AddBuffPulse(ctx, skill, skill.buff().stance(i).pulse(), i, level, 0.0,
+                 set);
   }
 }
 
@@ -1397,19 +1397,15 @@ Skill WoundFormSkill(const Skill& skill, const WoundForm& form) {
 // Attaches the form the fight uses instead of the normal attack while a wound
 // is at max stacks. Built here directly, unlike empowered forms, since it
 // always belongs to the skill that lists it.
-void AttachWoundForm(const Character& proto, const EquipStats& equipped,
-                     EquipType weapon_type, const Skill& skill, int learned,
-                     const DerivedStats& derived, int attack_speed,
-                     double speed_factor, const std::vector<CombatType>& types,
-                     AttackOption& attack) {
+void AttachWoundForm(const AttackBuildContext& ctx, const Skill& skill,
+                     int learned, AttackOption& attack) {
   const Wound& wound = skill.wound();
   if (wound.max_stacks() <= 0 || !wound.has_form()) {
     return;
   }
   Skill form = WoundFormSkill(skill, wound.form());
   attack.wound_max_stacks = wound.max_stacks();
-  AttackOption heavier = AttackFor(proto, equipped, weapon_type, &form, learned,
-                                   types, derived, attack_speed, speed_factor);
+  AttackOption heavier = AttackFor(ctx, &form, learned);
   CreditTo(skill.name(), heavier);
   attack.wound_form = std::make_shared<AttackOption>(std::move(heavier));
 }
@@ -1417,12 +1413,9 @@ void AttachWoundForm(const Character& proto, const EquipStats& equipped,
 // Attaches `skill`'s empowered form to every attack it upgrades. The form
 // replaces the attack, so it keeps its timing: an animation for an attack, and
 // none for a summon, which keeps the timer it replaced.
-void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
-                         EquipType weapon_type, const Skill& skill,
+void AttachEmpoweredForm(const AttackBuildContext& ctx, const Skill& skill,
                          const EmpoweredForm& upgrade, int learned,
-                         const DerivedStats& derived, int attack_speed,
-                         double speed_factor,
-                         const std::vector<CombatType>& types, SkillKind kind,
+                         SkillKind kind,
                          const std::map<std::string, SkillBoosts>& boosts,
                          std::vector<AttackOption>& into) {
   // If no target is named, it upgrades its own skill's attack.
@@ -1451,11 +1444,10 @@ void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
     // Apply the book's bonuses filed under the form's own name.
     Skill boosted;
     const Skill& swung = Boosted(form, learned, boosts, boosted);
-    std::shared_ptr<AttackOption> swing =
-        std::make_shared<AttackOption>(AttackFor(
-            proto, equipped, weapon_type, &swung, learned, types, derived,
-            attack_speed, speed_factor,
-            AttackBuildMode{/*off_clock=*/kind == SKILL_KIND_AUTO_ATTACK}));
+    std::shared_ptr<AttackOption> swing = std::make_shared<AttackOption>(
+        AttackFor(ctx, &swung, learned,
+                  AttackBuildMode{/*off_clock=*/kind ==
+                                  SKILL_KIND_AUTO_ATTACK}));
     if (!own_delay) {
       swing->swing_seconds = attack.swing_seconds;
     }
@@ -1470,7 +1462,7 @@ void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
     }
     attack.empowered_every = upgrade.casts_per_trigger();
     attack.empowered_cooldown_seconds =
-        upgrade.cooldown_seconds() * speed_factor;
+        upgrade.cooldown_seconds() * ctx.speed_factor;
     attack.brands_enemies = upgrade.brands_each_enemy();
     attack.empowered = swing;
   }
@@ -1478,11 +1470,8 @@ void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
 
 // A second pass after every attack is built, since a skill's form may target
 // another skill by name before that skill is built.
-void AddEmpoweredForms(const Character& proto, const LearnedBook& book,
-                       const EquipStats& equipped, EquipType weapon_type,
-                       const DerivedStats& derived, int attack_speed,
-                       double speed_factor,
-                       const std::vector<CombatType>& types, AttackSet& set) {
+void AddEmpoweredForms(const AttackBuildContext& ctx, const LearnedBook& book,
+                       AttackSet& set) {
   for (const LearnedBook::Entry& entry : book.learned) {
     const Skill& skill = *entry.skill;
     int learned = entry.level;
@@ -1494,13 +1483,10 @@ void AddEmpoweredForms(const Character& proto, const LearnedBook& book,
           upgrade.cooldown_seconds() <= 0.0) {
         continue;
       }
-      AttachEmpoweredForm(proto, equipped, weapon_type, skill, upgrade, learned,
-                          derived, attack_speed, speed_factor, types,
-                          SKILL_KIND_ATTACK, book.boosts, set.attacks);
-      AttachEmpoweredForm(proto, equipped, weapon_type, skill, upgrade, learned,
-                          derived, attack_speed, speed_factor, types,
-                          SKILL_KIND_AUTO_ATTACK, book.boosts,
-                          set.auto_attacks);
+      AttachEmpoweredForm(ctx, skill, upgrade, learned, SKILL_KIND_ATTACK,
+                          book.boosts, set.attacks);
+      AttachEmpoweredForm(ctx, skill, upgrade, learned, SKILL_KIND_AUTO_ATTACK,
+                          book.boosts, set.auto_attacks);
     }
   }
 }
@@ -1553,10 +1539,8 @@ bool HangLoad(const Magazine& magazine, AttackOption& load, AttackSet& set) {
 
 // Adds one attack for each learned buff that loads one. A separate pass because
 // the skill with the magazine is a buff, which AddAttacks has already skipped.
-void AddMagazines(const CharacterInstance& wearer, const LearnedBook& book,
-                  const EquipStats& total_stats, const DerivedStats& derived,
-                  EquipType weapon_type, int attack_speed, double speed_factor,
-                  const std::vector<CombatType>& types, AttackSet& set) {
+void AddMagazines(const AttackBuildContext& ctx, const LearnedBook& book,
+                  AttackSet& set) {
   for (const LearnedBook::Entry& entry : book.learned) {
     const Skill& skill = *entry.skill;
     const Magazine& magazine = skill.buff().magazine();
@@ -1567,13 +1551,11 @@ void AddMagazines(const CharacterInstance& wearer, const LearnedBook& book,
     Skill loaded = MagazineSkill(skill, magazine);
     Skill boosted;
     const Skill& swung = Boosted(loaded, learned, book.boosts, boosted);
-    AttackOption attack =
-        AttackFor(wearer.proto(), total_stats, weapon_type, &swung, learned,
-                  types, derived, attack_speed, speed_factor);
+    AttackOption attack = AttackFor(ctx, &swung, learned);
     CreditTo(skill.name(), attack);
     attack.charges = magazine.charges();
     attack.charges_per_swing = std::max(1, magazine.charges_per_swing());
-    attack.recharge_seconds = magazine.recharge_seconds() * speed_factor;
+    attack.recharge_seconds = magazine.recharge_seconds() * ctx.speed_factor;
     attack.recharge_max = magazine.recharge_max();
     // A stored attack nothing else fires is its own button. One that another
     // attack fires stays in the list, where its charges are counted, but is
@@ -1626,17 +1608,13 @@ void FileAutoAttack(const Skill& swung, double speed_factor,
 
 // Every attack the character could use, basic attack first. Skills on their
 // own timer go to auto_attacks instead. Passives apply to whichever attack is
-// chosen, so each gets the full `derived`.
-void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
-                const EquipStats& total_stats, const DerivedStats& derived,
-                EquipType weapon_type, int attack_speed, double speed_factor,
-                const std::vector<CombatType>& types, AttackSet& set) {
-  const Character& proto = wearer.proto();
+// chosen, so each gets the full `ctx.derived`.
+void AddAttacks(const AttackBuildContext& ctx, const LearnedBook& book,
+                AttackSet& set) {
   set.attacks.reserve(book.learned.size() + 1);
   set.auto_attacks.reserve(8);
   set.triggered_attacks.reserve(4);
-  set.attacks.push_back(AttackFor(proto, total_stats, weapon_type, nullptr, 0,
-                                  types, derived, attack_speed, speed_factor));
+  set.attacks.push_back(AttackFor(ctx, nullptr, 0));
   for (const LearnedBook::Entry& entry : book.learned) {
     if (!entry.available) {
       continue;
@@ -1645,8 +1623,7 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
     // Lines and reach other skills grant this one were applied before building
     // anything, so everything below sees one skill.
     const Skill& swung = *entry.swung;
-    AddAutoModes(proto, total_stats, weapon_type, swung, learned, derived,
-                 book.skills, attack_speed, speed_factor, types, set);
+    AddAutoModes(ctx, swung, learned, set);
     // Skills that can't be used as an attack stop here. Their auto-firing parts
     // were already added, which is all an aura does.
     if (!Castable(swung)) {
@@ -1655,8 +1632,7 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
     // Everything below uses `swung`, not `skill`, or a bonus that changed the
     // trigger would be lost.
     AttackOption attack = AttackFor(
-        proto, total_stats, weapon_type, &swung, learned, types, derived,
-        attack_speed, speed_factor,
+        ctx, &swung, learned,
         AttackBuildMode{/*off_clock=*/swung.kind() == SKILL_KIND_AUTO_ATTACK});
     if (attack.heal_fraction > 0.0) {
       MakeCastHarmless(attack);
@@ -1667,12 +1643,11 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
       if (swung.hits_per_attack_count() > 1) {
         attack.count_weight = 1.0 / swung.hits_per_attack_count();
       }
-      AttachWoundForm(proto, total_stats, weapon_type, swung, learned, derived,
-                      attack_speed, speed_factor, types, attack);
+      AttachWoundForm(ctx, swung, learned, attack);
       set.attacks.push_back(std::move(attack));
       continue;
     }
-    FileAutoAttack(swung, speed_factor, attack, set);
+    FileAutoAttack(swung, ctx.speed_factor, attack, set);
   }
 }
 
@@ -1738,15 +1713,21 @@ AttackSet BuildAttackSet(const CharacterInstance& wearer,
                          EquipType weapon_type, AttackSpeed weapon_attack_speed,
                          double speed_factor,
                          const std::vector<CombatType>& types) {
-  int attack_speed = AttackSpeedStageFor(wearer, weapon_attack_speed, derived);
   const EquipStats total_stats = TotalEquipStats(wearer, derived);
+  const AttackBuildContext ctx{
+      wearer.proto(),
+      total_stats,
+      derived,
+      book.skills,
+      weapon_type,
+      AttackSpeedStageFor(wearer, weapon_attack_speed, derived),
+      speed_factor,
+      types,
+  };
   AttackSet set;
-  AddAttacks(wearer, book, total_stats, derived, weapon_type, attack_speed,
-             speed_factor, types, set);
-  AddMagazines(wearer, book, total_stats, derived, weapon_type, attack_speed,
-               speed_factor, types, set);
-  AddEmpoweredForms(wearer.proto(), book, total_stats, weapon_type, derived,
-                    attack_speed, speed_factor, types, set);
+  AddAttacks(ctx, book, set);
+  AddMagazines(ctx, book, set);
+  AddEmpoweredForms(ctx, book, set);
   NumberDots(set, static_cast<int>(derived.dots.size()));
   set.freeze_cap = derived.freeze.cap;
   return set;
@@ -2141,7 +2122,7 @@ void AddBuffedSets(const GameState& state, const CharacterInstance& character,
     return;
   }
   params.buffed_source.state = &state;
-  params.buffed_source.character_ref = &character;
+  params.buffed_source.wearer = &character;
   params.buffed_source.weapon_type = weapon.equip_type();
   params.buffed_source.weapon_attack_speed = weapon.attack_speed();
   params.buffed_source.buff_skills = buff_skills;
@@ -2198,10 +2179,7 @@ AttackSet BuildBuffedSet(const CombatParams& params, int mask) {
     }
   }
   const CharacterInstance& wearer =
-      source.character != nullptr
-          ? *source.character
-          : (source.character_ref != nullptr ? *source.character_ref
-                                             : source.state->character);
+      source.wearer != nullptr ? *source.wearer : source.state->character;
   const SkillCatalog& skills = source.state->catalogs.skill_catalog();
   if (source.derived == nullptr) {
     source.derived = std::make_shared<const DerivedBasis>(
@@ -2380,11 +2358,6 @@ const EquipPrototype* EquippedWeapon(const CharacterInstance& character,
       character.equipped(character.SlotFor(PresetKind::kEquip, activity));
   WornGear::const_iterator it = equipped.find(EQUIP_SLOT_PRIMARY_WEAPON);
   return it == equipped.end() ? nullptr : &it->second->prototype();
-}
-
-const EquipPrototype* EquippedWeapon(const GameState& state,
-                                     Activity activity) {
-  return EquippedWeapon(state.character, activity);
 }
 
 std::string BossEncounterKey(const std::string& boss,
@@ -2615,7 +2588,7 @@ CombatParams ComputeBossParamsFor(const GameState& state,
   AddAttacks(state, wearer, derived, std::move(basis), *weapon, 1.0,
              Activity::kBossing, params);
   if (rules.sealed && params.buffed_source.state != nullptr) {
-    params.buffed_source.character = std::move(sealed_character);
+    params.buffed_source.sealed_character = std::move(sealed_character);
   }
   params.buffed_source.encounter_damage_pct = symbol_boss_pct;
   PriceAscentsBare(state, wearer, boss_key, difficulty, phase, rules, *weapon,

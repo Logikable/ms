@@ -75,7 +75,8 @@ TEST(LiberationTest, TanadianRuinJoinsAfterLotus) {
 
 TEST(LiberationTest, TheWeaponIsOfTheTypeWorn) {
   std::unique_ptr<GameState> state = Hero();
-  const EquipPrototype* worn = EquippedWeapon(*state, Activity::kBossing);
+  const EquipPrototype* worn =
+      EquippedWeapon(state->character, Activity::kBossing);
   ASSERT_NE(worn, nullptr);
   const EquipPrototype* genesis = GenesisWeaponFor(*state);
   ASSERT_NE(genesis, nullptr);

@@ -53,7 +53,8 @@ bool Liberated(const CharacterInstance& character) {
 }
 
 const EquipPrototype* GenesisWeaponFor(const GameState& state) {
-  const EquipPrototype* worn = EquippedWeapon(state, Activity::kBossing);
+  const EquipPrototype* worn =
+      EquippedWeapon(state.character, Activity::kBossing);
   if (worn == nullptr) {
     return nullptr;
   }

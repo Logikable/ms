@@ -3428,7 +3428,7 @@ void TuiController::OnBossSelectEvent(ftxui::Event event) {
     } else if (panels_.boss_select.selected_coming_soon()) {
       OpenSentenceNotice(kBossNotice, title + " is coming soon!",
                          /*refusal=*/true, "Close");
-    } else if (EquippedWeapon(state_) == nullptr) {
+    } else if (EquippedWeapon(state_.character) == nullptr) {
       OpenNotice(kBossNotice, {"You have no weapon equipped!"},
                  /*refusal=*/true, "Close");
     } else if (!panels_.boss_select.selected_unlocked()) {

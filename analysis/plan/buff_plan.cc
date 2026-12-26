@@ -74,7 +74,7 @@ ConsumableType BestTotem(GameState& state, const BuffYield& yield) {
 // speed stage. False for a character already at the fastest stage the formula
 // models, or holding no weapon.
 bool RaisesTheStage(GameState& state) {
-  const EquipPrototype* weapon = EquippedWeapon(state);
+  const EquipPrototype* weapon = EquippedWeapon(state.character);
   if (weapon == nullptr) {
     return false;
   }

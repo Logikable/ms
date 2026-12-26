@@ -78,7 +78,7 @@ struct RosterChange {
 struct RosterBaseline {
   DropBasis basis;
   double rate = 0.0;   // meso a second on the map
-  double boss = 0.0;   // BossRateOver
+  double boss = 0.0;   // BossRate
   double power = 0.0;  // the shopper's yardstick power
 };
 
@@ -101,11 +101,11 @@ double WorthOf(Session& run, const RosterBaseline& now,
     if (new_outer) {
       const LegionWorth farm_w = MeasureLegionWorth(
           run.state, StatPreset::kFirst, [&basis](GameState& state) {
-            return CrowdRateOver(state, basis, kBookSeconds);
+            return CrowdRate(state, state.character, basis);
           });
       const LegionWorth boss_w = MeasureLegionWorth(
           run.state, StatPreset::kSecond, [&basis](GameState& state) {
-            return BossRateOver(state, basis, kBookSeconds);
+            return BossRate(state, state.character, basis);
           });
       SpendLegionByWorth(run.state.character, StatPreset::kFirst, farm_w);
       SpendLegionByWorth(run.state.character, StatPreset::kSecond, boss_w);
@@ -119,7 +119,7 @@ double WorthOf(Session& run, const RosterBaseline& now,
   double after[2] = {0.0, 0.0};
   ParallelFor(2, [&](int i) {
     after[i] = i == 0 ? FarmRate(run, basis)
-                      : BossRateOver(run.state, basis, kBookSeconds);
+                      : BossRate(run.state, run.state.character, basis);
   });
   const double rate_after = after[0];
   const double boss_after = after[1];
@@ -334,7 +334,7 @@ void ConsiderAlts(Session& run) {
   now.basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                            run.shopper.yardstick());
   now.rate = FarmRate(run, now.basis);
-  now.boss = BossRateOver(run.state, now.basis, kBookSeconds);
+  now.boss = BossRate(run.state, run.state.character, now.basis);
   now.power = run.shopper.Power(run.state);
   const RosterChange* best = nullptr;
   double best_worth = 0.0;

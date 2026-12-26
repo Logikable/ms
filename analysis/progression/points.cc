@@ -44,10 +44,10 @@ bool RefreshWorthPair(Session& run, WorthCache<T>& cache, bool force,
   measure(
       world,
       [&world, &basis](const CharacterInstance& trial) {
-        return CrowdRateOver(world, trial, basis, kBookSeconds);
+        return CrowdRate(world, trial, basis);
       },
       [&world, &basis](const CharacterInstance& trial) {
-        return BossRateOver(world, trial, basis, kBookSeconds);
+        return BossRate(world, trial, basis);
       },
       &cache.farming, &cache.bossing);
   cache.measured = true;
@@ -99,8 +99,8 @@ void SpendNoblessePoints(Session& run) {
   DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                  run.shopper.yardstick());
   SpendNoblesseSp(run.state.character, run.state.catalogs.skills(),
-                  [&run, &basis](CharacterInstance&) {
-                    return BossRateOver(run.state, basis, kBookSeconds);
+                  [&run, &basis](CharacterInstance& character) {
+                    return BossRate(run.state, character, basis);
                   });
 }
 

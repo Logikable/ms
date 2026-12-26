@@ -20,36 +20,24 @@ namespace ms {
 // third as long.
 inline constexpr double kStep = 0.5;
 
-// How long the book's ranking is played out. Shorter than a weapon tryout,
-// since a ranking only needs to settle an order, and it's redone at every level
-// of every climb.
-inline constexpr double kBookSeconds = 10.0;
-
 // Seconds in a day, which a daily reset waits out. The game is idle, so a day
 // of playtime is a day.
 inline constexpr double kDaySeconds = 24.0 * 60.0 * 60.0;
 
-// Meso per second the character earns on the map, counting damage and the drop
-// and meso levers. It ignores the respawn cap; BuffYield handles that with a
-// played fight.
-double CrowdRateOver(const GameState& state, const DropBasis& basis,
-                     double seconds);
-double CrowdRateOver(const GameState& state, const CharacterInstance& character,
-                     const DropBasis& basis, double seconds);
+// Meso per second `character` earns on `state.current_map`, counting damage and
+// the drop and meso levers (evaluated against `state`'s catalogs, map, and drop
+// basis). Ignores the respawn cap; BuffYield handles that with a played fight.
+double CrowdRate(const GameState& state, const CharacterInstance& character,
+                 const DropBasis& basis);
 
 // What one clear of `difficulty` pays: flat meso, unaffected by %meso, plus
 // drops at the drop rate, valued via //analysis:drop_value.
 double BossPayout(const GameState& state, const DropBasis& basis,
                   const BossDifficulty& difficulty, double item_drop_pct);
 
-// Meso per second from the target fight: a clear's payout over how long it
-// takes. In meso, like the crowd rate, so the book can weigh the two.
-double BossRateOver(const GameState& state, const DropBasis& basis,
-                    double seconds);
-double BossRateOver(const GameState& state, const CharacterInstance& character,
-                    const DropBasis& basis, double seconds);
-
-double BossRate(const GameState& state, const DropBasis& basis);
+// Meso per second `character` earns from `state`'s aimed boss fight: a clear's
+// payout over how long it takes, in meso so the book can weigh it against
+// CrowdRate.
 double BossRate(const GameState& state, const CharacterInstance& character,
                 const DropBasis& basis);
 
@@ -57,7 +45,6 @@ double BossRate(const GameState& state, const CharacterInstance& character,
 // reaches Hilla with nothing that kills her. The geometric mean, not a sum, so
 // a build that can't hurt a boss can't score on the map alone. If one rate has
 // nothing to measure, the other is used alone.
-double BookRate(const GameState& state, const DropBasis& basis);
 double BookRate(const GameState& state, const CharacterInstance& character,
                 const DropBasis& basis);
 
