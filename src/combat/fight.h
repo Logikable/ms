@@ -287,7 +287,15 @@ class CombatSim {
   double BurnStateCredit(const CombatParams& params,
                          const AttackOption& attack) const;
   // Both status bonuses in one factor, since every caller wants both.
-  double StateBoost(const AttackOption& attack, const QueuedMob& mob) const;
+  double StateBoost(const AttackOption& attack, const QueuedMob& mob) const {
+    if (freeze_stacks_ <= 0 && attack.scar_fd <= 0.0 &&
+        (!attack.collects_stun_lift || mob.stunned_left_seconds <= 0.0) &&
+        attack.fd_when_afflicted == 0.0 && attack.fd_per_dot <= 0.0) {
+      return 1.0;
+    }
+    return StateBoostSlow(attack, mob);
+  }
+  double StateBoostSlow(const AttackOption& attack, const QueuedMob& mob) const;
   // Applies this attack's scar to the front `hit` mobs, after the strike, like
   // burns. Stored as a probability: n lines scar with probability 1 - (1 -
   // chance)^n.
@@ -382,7 +390,10 @@ class CombatSim {
   void RunWound(double dt);
   // Whether a living monster's wound has enough stacks for `attack`'s heavier
   // form. False for every attack except Trickblade's form.
-  bool WoundFull(const AttackOption& attack) const;
+  bool WoundFull(const AttackOption& attack) const {
+    return attack.wound_form != nullptr &&
+           wound_.stacks >= attack.wound_max_stacks;
+  }
 
   int Reached(const AttackOption& attack) const;
   void RunBarrage(const CombatParams& params, double dt);
