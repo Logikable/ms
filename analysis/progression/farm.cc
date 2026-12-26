@@ -55,16 +55,17 @@ constexpr double kBookCycles = 1.0;
 // It's based on the character's book, not the learned buffs, so SpendBook's two
 // candidates are compared over the same window. `seconds` is in game seconds
 // and is stretched on the way out for MeasureFight.
-double WindowFor(const GameState& state, double seconds) {
+double WindowFor(const GameState& state, const CharacterInstance& character,
+                 double seconds) {
   double cycle = 0.0;
   for (const std::pair<const std::string, Skill>& entry : state.skills) {
     const Skill& skill = entry.second;
-    if (skill.has_buff() && state.character.HasBookFor(skill)) {
+    if (skill.has_buff() && character.HasBookFor(skill)) {
       cycle = std::max(cycle, skill.cooldown_seconds());
     }
   }
   return std::max(seconds, kBookCycles * CappedCycle(cycle)) *
-         GameSpeedFactor(state.character.proto().level());
+         GameSpeedFactor(character.proto().level());
 }
 
 // Meso value of one point of damage on the map: what the mobs pay divided by
@@ -89,9 +90,10 @@ double MesoPerDamage(const GameState& state, const DropBasis& basis,
 
 }  // namespace
 
-double CrowdRateOver(const GameState& state, const DropBasis& basis,
-                     double seconds) {
-  CombatParams params = ComputeCombatParams(state);
+double CrowdRateOver(const GameState& state, const CharacterInstance& character,
+                     const DropBasis& basis, double seconds) {
+  CombatParams params =
+      ComputeCombatParams(state, character, state.current_map);
   if (!params.active || params.types.empty()) {
     return 0.0;
   }
@@ -100,23 +102,30 @@ double CrowdRateOver(const GameState& state, const DropBasis& basis,
     enemies += type.simultaneous;
   }
   enemies = std::max(1, enemies);
-  Sequence played = MeasureFight(params, WindowFor(state, seconds), enemies);
+  Sequence played =
+      MeasureFight(params, WindowFor(state, character, seconds), enemies);
   if (!Exact()) {
     ToCycleShare(params, &played);
   }
   if (played.seconds <= 0.0) {
     return 0.0;
   }
-  DerivedStats derived = DerivedStatsFor(state.character, state.skills);
+  DerivedStats derived = DerivedStatsFor(character, state.skills);
   return played.damage / played.seconds *
          MesoPerDamage(state, basis, params, derived.item_drop_pct) *
          (1.0 + MesoBonus(derived)) * derived.meso_final_mult;
 }
 
+double CrowdRateOver(const GameState& state, const DropBasis& basis,
+                     double seconds) {
+  return CrowdRateOver(state, state.character, basis, seconds);
+}
+
 namespace {
 
-double CrowdRate(const GameState& state, const DropBasis& basis) {
-  return CrowdRateOver(state, basis, kBookSeconds);
+double CrowdRate(const GameState& state, const CharacterInstance& character,
+                 const DropBasis& basis) {
+  return CrowdRateOver(state, character, basis, kBookSeconds);
 }
 
 }  // namespace
@@ -133,8 +142,8 @@ double BossPayout(const GameState& state, const DropBasis& basis,
   return paid;
 }
 
-double BossRateOver(const GameState& state, const DropBasis& basis,
-                    double seconds) {
+double BossRateOver(const GameState& state, const CharacterInstance& character,
+                    const DropBasis& basis, double seconds) {
   std::pair<std::string, int> fight;
   if (!AimedFight(state, &fight)) {
     return 0.0;
@@ -143,7 +152,7 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
       state.bosses.at(fight.first).difficulties(fight.second);
   int phase = BossObjectivePhase(state.mobs, difficulty);
   CombatParams params =
-      ComputeBossParams(state, fight.first, difficulty, phase);
+      ComputeBossParams(state, character, fight.first, difficulty, phase);
   if (!params.active) {
     return 0.0;
   }
@@ -151,7 +160,7 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
   if (body <= 0) {
     return 0.0;
   }
-  const double window = WindowFor(state, seconds);
+  const double window = WindowFor(state, character, seconds);
   double ascents = 0.0;
   Sequence played = MeasureFightWithAscents(params, window, &ascents);
   if (played.seconds <= 0.0) {
@@ -163,21 +172,33 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
   double dps =
       WithAscents(played.damage / played.seconds, static_cast<double>(body),
                   ascents, difficulty.time_limit_seconds());
-  double drop_pct = DerivedStatsFor(state.character, state.skills, {},
-                                    state.party, Activity::kBossing)
+  double drop_pct = DerivedStatsFor(character, state.skills, {}, state.party,
+                                    Activity::kBossing)
                         .item_drop_pct;
   return BossPayout(state, basis, difficulty, drop_pct) * dps / body;
 }
 
-double BossRate(const GameState& state, const DropBasis& basis) {
-  return BossRateOver(state, basis, kBookSeconds);
+double BossRateOver(const GameState& state, const DropBasis& basis,
+                    double seconds) {
+  return BossRateOver(state, state.character, basis, seconds);
 }
 
-double BookRate(const GameState& state, const DropBasis& basis) {
+double BossRate(const GameState& state, const CharacterInstance& character,
+                const DropBasis& basis) {
+  return BossRateOver(state, character, basis, kBookSeconds);
+}
+
+double BossRate(const GameState& state, const DropBasis& basis) {
+  return BossRate(state, state.character, basis);
+}
+
+double BookRate(const GameState& state, const CharacterInstance& character,
+                const DropBasis& basis) {
   // Two fights that only read the character, so they're played side by side.
   double rates[2] = {0.0, 0.0};
   ParallelFor(2, [&](int i) {
-    rates[i] = i == 0 ? CrowdRate(state, basis) : BossRate(state, basis);
+    rates[i] = i == 0 ? CrowdRate(state, character, basis)
+                      : BossRate(state, character, basis);
   });
   const double crowd = rates[0];
   const double boss = rates[1];
@@ -188,6 +209,10 @@ double BookRate(const GameState& state, const DropBasis& basis) {
     return crowd;
   }
   return std::sqrt(crowd * boss);
+}
+
+double BookRate(const GameState& state, const DropBasis& basis) {
+  return BookRate(state, state.character, basis);
 }
 
 Yield MeasureYield(const GameState& state, const CombatParams& params) {

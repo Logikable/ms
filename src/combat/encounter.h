@@ -449,6 +449,9 @@ struct BuffedSetSource {
   // lazy buff windows for a sealed mission whose ScopedGear is restored as soon
   // as ComputeBossParams returns. Declared before `derived` so it outlives it.
   std::shared_ptr<const CharacterInstance> character;
+  // Non-owning character override for trial evaluations that outlive params
+  // (e.g. parallel plan probes); takes effect when `character` is null.
+  const CharacterInstance* character_ref = nullptr;
   // The character's stats before any buff, made with the first set and shared
   // by the rest: every set reads the same character. Shared rather than owned
   // so CombatParams stays copyable.
@@ -699,6 +702,8 @@ struct CombatParams {
 
 // The character's equipped weapon, or null. A fight needs one, so screens that
 // offer a fight check this first.
+const EquipPrototype* EquippedWeapon(const CharacterInstance& character,
+                                     Activity activity = Activity::kFarming);
 const EquipPrototype* EquippedWeapon(const GameState& state,
                                      Activity activity = Activity::kFarming);
 
@@ -708,6 +713,12 @@ CombatParams ComputeCombatParams(const GameState& state);
 
 // The same on `map` instead of the character's own.
 CombatParams ComputeCombatParams(const GameState& state,
+                                 const std::string& map);
+
+// The same evaluating `character` against `state`'s read-only world catalogs
+// and party. `character` must outlive the returned CombatParams.
+CombatParams ComputeCombatParams(const GameState& state,
+                                 const CharacterInstance& character,
                                  const std::string& map);
 
 // A Liberation mission's handicaps on an ordinary boss fight; see
@@ -728,6 +739,14 @@ struct MissionRules {
 // and the fight runs in real time rather than stretched by game speed, since
 // the player watches bosses rather than idling.
 CombatParams ComputeBossParams(const GameState& state,
+                               const std::string& boss_key,
+                               const BossDifficulty& difficulty, int phase,
+                               const MissionRules& rules = {});
+
+// The same evaluating `character` against `state`'s read-only world catalogs
+// and party. `character` must outlive the returned CombatParams.
+CombatParams ComputeBossParams(const GameState& state,
+                               const CharacterInstance& character,
                                const std::string& boss_key,
                                const BossDifficulty& difficulty, int phase,
                                const MissionRules& rules = {});

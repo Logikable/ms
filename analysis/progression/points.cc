@@ -60,11 +60,27 @@ void SpendHyperPoints(Session& run) {
   if (run.state.character.proto().level() < kHyperStatUnlockLevel) {
     return;
   }
-  RefreshWorth(
-      run, run.hyper, /*force=*/false,
-      [](GameState& state, StatPreset preset, const MeasuredHyperRate& rate) {
-        return MeasureHyperWorth(state, preset, rate);
-      });
+  const int64_t power = PowerNow(run.state);
+  std::pair<std::string, int> aim;
+  AimedFight(run.state, &aim);
+  if (!run.hyper.measured || aim != run.hyper.aim ||
+      power >= run.hyper.power * kRemeasureGrowth) {
+    const DropBasis basis = DropBasisFor(
+        run.state, run.shopper.power_per_meso(), run.shopper.yardstick());
+    const GameState& world = run.state;
+    MeasureHyperWorthPair(
+        world.character,
+        [&world, &basis](const CharacterInstance& trial) {
+          return CrowdRateOver(world, trial, basis, kBookSeconds);
+        },
+        [&world, &basis](const CharacterInstance& trial) {
+          return BossRateOver(world, trial, basis, kBookSeconds);
+        },
+        &run.hyper.farming, &run.hyper.bossing);
+    run.hyper.measured = true;
+    run.hyper.power = power;
+    run.hyper.aim = std::move(aim);
+  }
   // Redone every look, not only when the table is re-measured: the pool grows a
   // level at a time, and a new point can make it worth moving an old one.
   SpendHyperStats(run.state, StatPreset::kFirst, run.hyper.farming);

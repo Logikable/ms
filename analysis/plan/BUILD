@@ -19,10 +19,12 @@ cc_library(
     srcs = ["hyper_plan.cc"],
     hdrs = ["hyper_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:stat_preset",
         "//src/character/matrix:hyper_plan",
+        "//src/character/matrix:hyper_stats",
         "//src/protos:character_proto_cc",
     ],
 )
