@@ -1470,8 +1470,8 @@ void SeedPlay(GameState& state) {
 }
 
 // The workbench, where everything exists to reach a screen without playing up
-// to it. --job unset uses kTestAdvancement and buys its whole book, so the
-// default workbench is complete instead of half-built.
+// to it. --job unset uses kTestAdvancement; earlier books are bought either way
+// and `test.skills` (default TestSkills::kZero) controls the current stage.
 void SeedTest(GameState& state, const TestOptions& test) {
   state.exp_multiplier = kTestExpMultiplier;
   ThrowWorkbenchSwitches(state);

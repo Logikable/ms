@@ -56,7 +56,7 @@ std::string SacredSymbolMap(const GameState& state,
 double SacredShare(double clear_seconds, double speed_factor);
 
 // Every Sacred Symbol's area in order, up to and including the first that pays
-// nothing. Measured at any advancement; the claim is what asks for the 6th.
+// nothing. Measured at any level; the claim gates on level >= kGrandisLevel.
 std::vector<SacredArea> MeasureSacredAreas(const GameState& state,
                                            ClearStat stat = kSacredClearStat);
 

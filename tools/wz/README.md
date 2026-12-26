@@ -17,7 +17,9 @@ mounted. Rebuild it only when the client updates.
 `wz.py` reads it whole: header, version hash, encrypted offsets, directory
 walk and the img property serialisation.
 
-- **Version 271**, encver 30 at fstart 60.
+- **Auto-detected version** (`wz.py` probes around `known = 272` starting at
+  `fstart` 60; GMS v273 packs use `encver` 24, while the committed
+  `string_cache.json.gz` is still from v271).
 - Strings are **XOR-only** -- mask `0xAA` ascending for ASCII, `0xAAAA` for
   unicode. No AES key is needed.
 - Each `_NNN.wz` is a **complete standalone container** with its own header and
