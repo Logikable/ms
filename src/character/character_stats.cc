@@ -85,7 +85,7 @@ struct RawRegen {
 // Accumulator extending DerivedStats with pre-fold grants; FoldDerived
 // computes max_hp, max_mp, def, base_def, and regen_pulses at the end.
 struct PassiveTotals : DerivedStats {
-  BoostHeirs boost_heirs;
+  const BoostHeirs* boost_heirs = nullptr;
   int hp_grant = 0;
   int mp_grant = 0;
   int def_grant = 0;
@@ -390,9 +390,11 @@ void AddSkillBonus(const SkillBoost& boost, int level, const std::string& from,
       (1.0 + into.final_dmg_pct) * (1.0 + aimed.final_dmg_pct()) - 1.0;
   into.final_attack_chance += aimed.final_attack_chance();
   into.final_attack_extra_pct += aimed.final_attack_extra_pct();
-  into.buff_effect = EffectAt(
-      into.buff_effect,
-      EffectAt(boost.buff_effect(), boost.buff_effect_per_level(), level), 2);
+  if (boost.has_buff_effect() || boost.has_buff_effect_per_level()) {
+    into.buff_effect = EffectAt(
+        into.buff_effect,
+        EffectAt(boost.buff_effect(), boost.buff_effect_per_level(), level), 2);
+  }
   into.dot_skill_pct +=
       boost.dot_skill_pct() + boost.dot_skill_pct_per_level() * (level - 1);
   into.dot_duration_seconds += boost.dot_duration_seconds();
@@ -420,7 +422,9 @@ void AddSkillBonuses(
       continue;
     }
     for (const std::string& name :
-         BoostTargetNames(boost, totals.boost_heirs)) {
+         totals.boost_heirs != nullptr
+             ? BoostTargetNames(boost, *totals.boost_heirs)
+             : BoostTargetNames(boost)) {
       AddSkillBonus(boost, level, from, totals.skill_bonus[name]);
     }
   }
@@ -464,9 +468,12 @@ class ExclusiveBest {
   }
 
   SkillEffect Thin(const Skill& skill, const SkillEffect& effect) const {
+    if (skill.exclusive_group().empty()) {
+      return effect;
+    }
     std::map<std::string, std::map<int, Claim>>::const_iterator group =
         best_.find(skill.exclusive_group());
-    if (skill.exclusive_group().empty() || group == best_.end()) {
+    if (group == best_.end()) {
       return effect;
     }
     SkillEffect thinned = effect;
@@ -491,12 +498,31 @@ class ExclusiveBest {
   std::map<std::string, std::map<int, Claim>> best_;
 };
 
+void ClearSwingLevers(SkillEffect& kept) {
+  kept.clear_ied_pct();
+  kept.clear_ier_pct();
+  kept.clear_boss_pct();
+  kept.clear_damage_pct();
+  kept.clear_normal_pct();
+  kept.clear_crit_rate();
+  kept.clear_final_dmg_pct();
+  kept.clear_hp_recover_pct();
+  kept.clear_meso_drop_cut();
+  kept.clear_final_attack_chance_cut();
+  kept.clear_max_hp_damage_pct();
+}
+
 void AddPassive(const Skill& skill, int level, EquipType weapon,
                 const ExclusiveBest& exclusive, PassiveTotals& totals,
                 bool offense_only = false) {
-  SkillEffect granted = exclusive.Thin(skill, SkillEffectAt(skill, level));
+  SkillEffect granted = SkillEffectAt(skill, level);
+  if (!skill.exclusive_group().empty()) {
+    granted = exclusive.Thin(skill, granted);
+  }
   if (DealsDamage(skill.kind())) {
-    AddEffect(WithoutSwingLevers(granted), totals);
+    SkillEffect non_swing = granted;
+    ClearSwingLevers(non_swing);
+    AddEffect(non_swing, totals);
     AddEffect(PassiveEffectAt(skill, level), totals);
   } else {
     AddEffect(granted, totals);
@@ -649,7 +675,7 @@ bool ReachesThisMember(const CharacterInstance& character,
 // first. An ally's own Combat Orders raises what they grant; a level the party
 // granted them does not.
 std::vector<AllyGrant> PartyGrants(const CharacterInstance& character,
-                                   const std::map<std::string, Skill>& skills,
+                                   const SkillCatalog& skills,
                                    absl::Span<const CharacterInstance> allies,
                                    Activity activity) {
   std::map<std::string, AllyGrant> best;
@@ -659,12 +685,13 @@ std::vector<AllyGrant> PartyGrants(const CharacterInstance& character,
     int bonus = BonusSkillLevels(ally, skills);
     std::set<std::string> theirs =
         DormantSkillNames(ally, skills, bonus, activity);
-    for (const std::pair<const std::string, Skill>& entry : skills) {
-      const Skill& skill = entry.second;
+    for (const Skill* skill_ptr :
+         skills.ally_grants_for_job(ally.proto().job())) {
+      const Skill& skill = *skill_ptr;
       // An Advanced X includes all of the X it replaces, party part included.
       // So a Bishop gives Blessed Harmony and not the Blessed Ensemble under
       // it.
-      if (theirs.count(skill.name()) > 0 || !GrantsToAllies(skill) ||
+      if (theirs.count(skill.name()) > 0 ||
           !GrantsAnything(ally, skill, bonus, activity)) {
         continue;
       }
@@ -708,29 +735,26 @@ std::vector<AllyGrant> PartyGrants(const CharacterInstance& character,
 struct PayingSkill {
   const Skill* skill = nullptr;
   int level = 0;
-  // The character's line's own copy, when the skill has one; see ForJob.
-  std::shared_ptr<const Skill> for_job;
 };
 
 std::vector<PayingSkill> PayingSkills(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, int bonus,
+    const CharacterInstance& character, const SkillCatalog& skills, int bonus,
     absl::Span<const CharacterInstance> allies, Activity activity,
     StatPreset gear, bool account_only = false) {
   std::set<std::string> superseded =
       account_only ? std::set<std::string>{}
                    : DormantSkillNames(character, skills, bonus, activity);
+  const Job job = character.proto().job();
+  const std::vector<SkillCatalog::JobSkill>& bucket =
+      account_only ? skills.account_for_job(job) : skills.for_job(job);
   std::vector<PayingSkill> paying;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
-    if (account_only && skill.account_levels_per_level() <= 0) {
-      continue;
-    }
+  for (const SkillCatalog::JobSkill& entry : bucket) {
+    const Skill& skill = *entry.raw;
     // Read from the gear being weighed, which need not be the activity's.
     if (skill.granted_by_equip()) {
       int level = character.EquipmentSkillLevel(skill, gear);
       if (level > 0 && skill.kind() == SKILL_KIND_PASSIVE) {
-        paying.push_back(PayingSkill{&skill, level});
+        paying.push_back(PayingSkill{entry.for_job, level});
       }
       continue;
     }
@@ -753,15 +777,7 @@ std::vector<PayingSkill> PayingSkills(
       continue;
     }
     paying.push_back(
-        PayingSkill{&skill, EffectiveSkillLevel(character, skill, bonus)});
-  }
-  for (PayingSkill& entry : paying) {
-    Skill scratch;
-    const Skill& own = ForJob(*entry.skill, character.proto().job(), scratch);
-    if (&own == &scratch) {
-      entry.for_job = std::make_shared<const Skill>(std::move(scratch));
-      entry.skill = entry.for_job.get();
-    }
+        PayingSkill{entry.for_job, EffectiveSkillLevel(character, skill, bonus)});
   }
   return paying;
 }
@@ -841,15 +857,14 @@ struct PassivesBeforeBuffs {
 };
 
 PassivesBeforeBuffs LearnedBeforeBuffs(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills,
+    const CharacterInstance& character, const SkillCatalog& skills,
     absl::Span<const CharacterInstance> allies, Activity activity,
     StatPreset gear, bool account_only = false, bool offense_only = false) {
   PassivesBeforeBuffs before;
   PassiveTotals& totals = before.totals;
   if (!account_only) {
     if (!offense_only) {
-      totals.boost_heirs = BoostHeirsIn(skills);
+      totals.boost_heirs = &skills.boost_heirs();
     }
     before.bonus = BonusSkillLevels(character, skills, allies);
     before.in_company = !allies.empty();
@@ -863,12 +878,16 @@ PassivesBeforeBuffs LearnedBeforeBuffs(
   // into it, from the character's own book and the party alike.
   ExclusiveBest& exclusive = before.exclusive;
   for (const PayingSkill& entry : paying) {
-    exclusive.Consider(
-        *entry.skill,
-        EffectAt(entry.skill->base(), entry.skill->per_level(), entry.level));
+    if (!entry.skill->exclusive_group().empty()) {
+      exclusive.Consider(
+          *entry.skill,
+          EffectAt(entry.skill->base(), entry.skill->per_level(), entry.level));
+    }
   }
   for (const AllyGrant& grant : before.party) {
-    exclusive.Consider(*grant.skill, AllyEffectOf(grant));
+    if (!grant.skill->exclusive_group().empty()) {
+      exclusive.Consider(*grant.skill, AllyEffectOf(grant));
+    }
   }
   for (const PayingSkill& entry : paying) {
     AddPassive(*entry.skill, entry.level, weapon, exclusive, totals,
@@ -905,7 +924,7 @@ PassiveTotals LearnedWithBuffs(const CharacterInstance& character,
 }
 
 PassiveTotals LearnedPassives(const CharacterInstance& character,
-                              const std::map<std::string, Skill>& skills,
+                              const SkillCatalog& skills,
                               absl::Span<const BuffUp> buffs_up,
                               absl::Span<const CharacterInstance> allies,
                               Activity activity,
@@ -1408,17 +1427,7 @@ int FoldPercent(int flat, double pct) {
 // Must stay in sync with SwingLeversOf below.
 SkillEffect WithoutSwingLevers(const SkillEffect& effect) {
   SkillEffect kept = effect;
-  kept.clear_ied_pct();
-  kept.clear_ier_pct();
-  kept.clear_boss_pct();
-  kept.clear_damage_pct();
-  kept.clear_normal_pct();
-  kept.clear_crit_rate();
-  kept.clear_final_dmg_pct();
-  kept.clear_hp_recover_pct();
-  kept.clear_meso_drop_cut();
-  kept.clear_final_attack_chance_cut();
-  kept.clear_max_hp_damage_pct();
+  ClearSwingLevers(kept);
   return kept;
 }
 
@@ -1450,17 +1459,17 @@ bool SkillAllowsWeapon(const Skill& skill, EquipType weapon) {
 }  // namespace
 
 int BonusSkillLevels(const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills,
+                     const SkillCatalog& skills,
                      absl::Span<const CharacterInstance> allies) {
   // What each source gives, keyed by its exclusive group, or by its own name if
   // it has none, so two ungrouped sources still add up. A group gives its best
   // value rather than the sum, like every other lever.
   std::map<std::string, double> by_source;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
+  for (const Skill* skill_ptr : skills.bonus_level_skills()) {
+    const Skill& skill = *skill_ptr;
     // Their whole book, common nodes included, so this uses HoldsSkillFrom
     // rather than the advancement, which no common node names.
-    if (!GrantsSkillLevels(skill) || !character.HoldsSkillFrom(skill)) {
+    if (!character.HoldsSkillFrom(skill)) {
       continue;
     }
     int level = character.skill_level(skill);
@@ -1482,11 +1491,10 @@ int BonusSkillLevels(const CharacterInstance& character,
   // that grants levels never receives them, so this can't loop.
   if (bonus <= 0.0) {
     for (const CharacterInstance& ally : allies) {
-      for (const std::pair<const std::string, Skill>& entry : skills) {
-        const Skill& skill = entry.second;
+      for (const Skill* skill_ptr : skills.ally_bonus_level_skills()) {
+        const Skill& skill = *skill_ptr;
         int level = ally.skill_level(skill);
-        if (!GrantsToAllies(skill) || level <= 0 ||
-            !ally.HoldsSkillFrom(skill)) {
+        if (level <= 0 || !ally.HoldsSkillFrom(skill)) {
           continue;
         }
         bonus = std::max(bonus, skill.ally_base().skill_level_bonus() +
@@ -1498,6 +1506,12 @@ int BonusSkillLevels(const CharacterInstance& character,
   // Floored after a nudge: the per-level step can't be written exactly, so the
   // top of the ladder lands just under the whole level it should reach.
   return static_cast<int>(std::floor(bonus + kPercentEpsilon));
+}
+
+int BonusSkillLevels(const CharacterInstance& character,
+                     const std::map<std::string, Skill>& skills,
+                     absl::Span<const CharacterInstance> allies) {
+  return BonusSkillLevels(character, SkillCatalog::Build(skills), allies);
 }
 
 int LevelWithBonus(const Skill& skill, int learned, int bonus) {
@@ -1516,21 +1530,21 @@ int EffectiveSkillLevel(const CharacterInstance& character, const Skill& skill,
   return LevelWithBonus(skill, character.skill_level(skill, activity), bonus);
 }
 
-std::set<std::string> DormantSkillNames(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, int bonus, Activity activity) {
+std::set<std::string> DormantSkillNames(const CharacterInstance& character,
+                                        const SkillCatalog& skills, int bonus,
+                                        Activity activity) {
   std::set<std::string> names;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
+  for (const Skill* skill_ptr :
+       skills.supersedes_for_job(character.proto().job())) {
+    const Skill& skill = *skill_ptr;
     // A skill that grants nothing replaces nothing. An unlearned Piercing Arrow
     // II leaves the Piercing Arrow it will later replace still swinging.
-    if (!skill.supersedes_skill_name().empty() &&
-        GrantsAnything(character, skill, bonus, activity)) {
+    if (GrantsAnything(character, skill, bonus, activity)) {
       names.insert(skill.supersedes_skill_name());
     }
-    if (skill.replaces_skill_name().empty()) {
-      continue;
-    }
+  }
+  for (const Skill* skill_ptr : skills.replaces_skills()) {
+    const Skill& skill = *skill_ptr;
     // One row of the book shows one of the two forms, and the toggle picks
     // which. A character who never learned the toggle has it off, so every form
     // is dormant for them.
@@ -1541,6 +1555,13 @@ std::set<std::string> DormantSkillNames(
     }
   }
   return names;
+}
+
+std::set<std::string> DormantSkillNames(
+    const CharacterInstance& character,
+    const std::map<std::string, Skill>& skills, int bonus, Activity activity) {
+  return DormantSkillNames(character, SkillCatalog::Build(skills), bonus,
+                           activity);
 }
 
 bool BarredFrom(const Skill& skill, Activity activity) {
@@ -1560,17 +1581,39 @@ bool SkillGearMet(const CharacterInstance& character, const Skill& skill,
   return SkillAllowsWeapon(skill, character.weapon_type(gear));
 }
 
-std::vector<const Skill*> BuffSkillsFor(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills, Activity activity) {
+std::vector<const Skill*> BuffSkillsFor(const CharacterInstance& character,
+                                        const SkillCatalog& skills,
+                                        Activity activity) {
   std::vector<const Skill*> buffs;
   std::set<std::string> dormant = DormantSkillNames(
       character, skills, BonusSkillLevels(character, skills), activity);
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
+  for (const Skill* skill_ptr : skills.buffs_for_job(character.proto().job())) {
+    const Skill& skill = *skill_ptr;
     // The three checks every passive passes (whose book, what gear, what
     // level), plus one shared with swings: a skill the book isn't showing has
     // no buff to cast.
+    if (!character.HoldsSkillFrom(skill, activity) ||
+        !SkillGearMet(character, skill, activity) ||
+        character.skill_level(skill, activity) <= 0 ||
+        dormant.count(skill.name()) > 0 || BarredFrom(skill, activity)) {
+      continue;
+    }
+    buffs.push_back(&skill);
+  }
+  return buffs;
+}
+
+std::vector<const Skill*> BuffSkillsFor(
+    const CharacterInstance& character,
+    const std::map<std::string, Skill>& skills, Activity activity) {
+  // Temporary bridge until callers pass SkillCatalog; scans `skills` directly
+  // so returned pointers point into the caller's map.
+  const SkillCatalog catalog = SkillCatalog::Build(skills);
+  std::vector<const Skill*> buffs;
+  std::set<std::string> dormant = DormantSkillNames(
+      character, catalog, BonusSkillLevels(character, catalog), activity);
+  for (const std::pair<const std::string, Skill>& entry : skills) {
+    const Skill& skill = entry.second;
     if (!GrantsBuff(skill) || !character.HoldsSkillFrom(skill, activity) ||
         !SkillGearMet(character, skill, activity) ||
         character.skill_level(skill, activity) <= 0 ||
@@ -1583,20 +1626,45 @@ std::vector<const Skill*> BuffSkillsFor(
 }
 
 double BuffDurationPctFor(const CharacterInstance& character,
-                          const std::map<std::string, Skill>& skills) {
+                          const SkillCatalog& skills) {
   return LearnedPassives(character, skills, {}, {}, Activity::kFarming)
       .buff_duration_pct;
 }
 
+double BuffDurationPctFor(const CharacterInstance& character,
+                          const std::map<std::string, Skill>& skills) {
+  return BuffDurationPctFor(character, SkillCatalog::Build(skills));
+}
+
 std::vector<AllyGrant> AllyBuffsFor(
-    const CharacterInstance& character,
-    const std::map<std::string, Skill>& skills,
+    const CharacterInstance& character, const SkillCatalog& skills,
     absl::Span<const CharacterInstance> allies) {
   std::vector<AllyGrant> buffs;
   for (const AllyGrant& grant :
        PartyGrants(character, skills, allies, Activity::kFarming)) {
     if (GrantsBuffToAllies(*grant.skill)) {
       buffs.push_back(grant);
+    }
+  }
+  return buffs;
+}
+
+std::vector<AllyGrant> AllyBuffsFor(
+    const CharacterInstance& character,
+    const std::map<std::string, Skill>& skills,
+    absl::Span<const CharacterInstance> allies) {
+  // Temporary bridge until callers pass SkillCatalog; resolves returned
+  // pointers back into `skills`.
+  const SkillCatalog catalog = SkillCatalog::Build(skills);
+  std::vector<AllyGrant> buffs = AllyBuffsFor(character, catalog, allies);
+  for (AllyGrant& grant : buffs) {
+    for (const std::pair<const std::string, Skill>& entry : skills) {
+      if (entry.second.name() == grant.skill->name() &&
+          entry.second.SerializeAsString() ==
+              grant.skill->SerializeAsString()) {
+        grant.skill = &entry.second;
+        break;
+      }
     }
   }
   return buffs;
@@ -1752,9 +1820,9 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   passives.crit_dmg +=
       passives.crit_dmg_per_crit_rate * (passives.crit_rate + kBaseCritRate);
 
-  // Copied from the totals: every field they share is already set, and what
-  // follows only changes what the fold has to change.
-  DerivedStats stats = passives;
+  // Moved out of the base subobject so skill_bonus/final_attacks/dots/procs
+  // aren't deep-copied; PassiveTotals' own fields remain intact below.
+  DerivedStats stats = std::move(static_cast<DerivedStats&>(passives));
   stats.activity = preset;
   stats.gear = worn;
   AddPools(proto.level(), allocated, equipped, passives, stats);
@@ -1793,7 +1861,7 @@ StatPreset WornFor(const CharacterInstance& character, Activity preset,
 }  // namespace
 
 DerivedStats DerivedStatsFor(const CharacterInstance& character,
-                             const std::map<std::string, Skill>& skills,
+                             const SkillCatalog& skills,
                              absl::Span<const BuffUp> buffs_up,
                              absl::Span<const CharacterInstance> allies,
                              Activity preset, std::optional<StatPreset> gear) {
@@ -1805,24 +1873,43 @@ DerivedStats DerivedStatsFor(const CharacterInstance& character,
                                       buffs_up));
 }
 
+DerivedStats DerivedStatsFor(const CharacterInstance& character,
+                             const std::map<std::string, Skill>& skills,
+                             absl::Span<const BuffUp> buffs_up,
+                             absl::Span<const CharacterInstance> allies,
+                             Activity preset, std::optional<StatPreset> gear) {
+  return DerivedStatsFor(character, SkillCatalog::Build(skills), buffs_up,
+                         allies, preset, gear);
+}
+
 struct DerivedBasis::Held {
   const CharacterInstance* character = nullptr;
+  // Keeps boost_heirs backing data alive even if caller passed a temporary.
+  SkillCatalog skills;
   Activity preset = Activity::kFarming;
   StatPreset worn = StatPreset::kFirst;
   PassivesBeforeBuffs before;
 };
 
 DerivedBasis::DerivedBasis(const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
+                           const SkillCatalog& skills,
                            absl::Span<const CharacterInstance> allies,
                            Activity preset, std::optional<StatPreset> gear)
     : held_(std::make_unique<Held>()) {
   held_->character = &character;
+  held_->skills = skills;
   held_->preset = preset;
   held_->worn = WornFor(character, preset, gear);
-  held_->before =
-      LearnedBeforeBuffs(character, skills, allies, preset, held_->worn);
+  held_->before = LearnedBeforeBuffs(character, held_->skills, allies, preset,
+                                     held_->worn);
 }
+
+DerivedBasis::DerivedBasis(const CharacterInstance& character,
+                           const std::map<std::string, Skill>& skills,
+                           absl::Span<const CharacterInstance> allies,
+                           Activity preset, std::optional<StatPreset> gear)
+    : DerivedBasis(character, SkillCatalog::Build(skills), allies, preset,
+                   gear) {}
 
 DerivedBasis::~DerivedBasis() = default;
 
@@ -1845,8 +1932,8 @@ struct OffenseHeld {
 };
 
 OffenseHeld BuildOffenseHeld(const CharacterInstance& character,
-                             const std::map<std::string, Skill>& skills,
-                             Activity preset, std::optional<StatPreset> gear) {
+                             const SkillCatalog& skills, Activity preset,
+                             std::optional<StatPreset> gear) {
   OffenseHeld held;
   held.character = &character;
   held.preset = preset;
@@ -1928,10 +2015,15 @@ struct OffenseBasis::Held {
 };
 
 OffenseBasis::OffenseBasis(const CharacterInstance& character,
-                           const std::map<std::string, Skill>& skills,
-                           Activity preset, std::optional<StatPreset> gear)
+                           const SkillCatalog& skills, Activity preset,
+                           std::optional<StatPreset> gear)
     : held_(std::make_unique<Held>(
           Held{BuildOffenseHeld(character, skills, preset, gear)})) {}
+
+OffenseBasis::OffenseBasis(const CharacterInstance& character,
+                           const std::map<std::string, Skill>& skills,
+                           Activity preset, std::optional<StatPreset> gear)
+    : OffenseBasis(character, SkillCatalog::Build(skills), preset, gear) {}
 
 OffenseBasis::~OffenseBasis() = default;
 
@@ -2014,15 +2106,10 @@ EquipStats PotentialStatGrant(const CharacterInstance& character,
 }
 
 int OwnedArcaneForce(const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills,
-                     Activity activity) {
+                     const SkillCatalog& skills, Activity activity) {
   int force = character.base_arcane_force(activity);
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
-    if (skill.base().arcane_force() == 0.0 &&
-        skill.per_level().arcane_force() == 0.0) {
-      continue;
-    }
+  for (const Skill* skill_ptr : skills.arcane_force_skills()) {
+    const Skill& skill = *skill_ptr;
     int level = character.skill_level(skill, activity);
     if (level <= 0 || !character.HoldsSkillFrom(skill, activity)) {
       continue;
@@ -2032,11 +2119,22 @@ int OwnedArcaneForce(const CharacterInstance& character,
   return force;
 }
 
+int OwnedArcaneForce(const CharacterInstance& character,
+                     const std::map<std::string, Skill>& skills,
+                     Activity activity) {
+  return OwnedArcaneForce(character, SkillCatalog::Build(skills), activity);
+}
+
 int TotalIntFor(const CharacterInstance& character,
-                const std::map<std::string, Skill>& skills) {
+                const SkillCatalog& skills) {
   DerivedStats derived = DerivedStatsFor(character, skills);
   return character.proto().allocated_stats().int_() +
          TotalEquipStats(character, derived).int_();
+}
+
+int TotalIntFor(const CharacterInstance& character,
+                const std::map<std::string, Skill>& skills) {
+  return TotalIntFor(character, SkillCatalog::Build(skills));
 }
 
 EquipStats TotalEquipStats(const CharacterInstance& character,
@@ -2053,16 +2151,29 @@ EquipStats TotalEquipStats(const CharacterInstance& character,
 }
 
 OffenseStats CharacterOffense(const CharacterInstance& character,
+                              const SkillCatalog& skills, Activity preset,
+                              std::optional<StatPreset> gear) {
+  return EvalOffense(BuildOffenseHeld(character, skills, preset, gear));
+}
+
+OffenseStats CharacterOffense(const CharacterInstance& character,
                               const std::map<std::string, Skill>& skills,
                               Activity preset, std::optional<StatPreset> gear) {
-  return EvalOffense(BuildOffenseHeld(character, skills, preset, gear));
+  return CharacterOffense(character, SkillCatalog::Build(skills), preset, gear);
+}
+
+int64_t CharacterCombatPower(const CharacterInstance& character,
+                             const SkillCatalog& skills, Activity preset,
+                             std::optional<StatPreset> gear) {
+  return CombatPower(CharacterOffense(character, skills, preset, gear),
+                     preset == Activity::kBossing);
 }
 
 int64_t CharacterCombatPower(const CharacterInstance& character,
                              const std::map<std::string, Skill>& skills,
                              Activity preset, std::optional<StatPreset> gear) {
-  return CombatPower(CharacterOffense(character, skills, preset, gear),
-                     preset == Activity::kBossing);
+  return CharacterCombatPower(character, SkillCatalog::Build(skills), preset,
+                              gear);
 }
 
 namespace {
@@ -2095,14 +2206,12 @@ int BowAdjustment(const CharacterInstance& character, StatPreset gear) {
 // The highest weapon constant among the weapons the character's own weapon
 // mastery names, or `current` for a job with none or one weapon.
 double BestWeaponConstant(const CharacterInstance& character,
-                          const std::map<std::string, Skill>& skills,
-                          double current) {
+                          const SkillCatalog& skills, double current) {
   const Job job = character.proto().job();
   double best = current;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    const Skill& skill = entry.second;
-    if (skill.base().mastery() <= 0.0 ||
-        character.BookHeldFor(skill) == JOB_ADVANCEMENT_UNSPECIFIED) {
+  for (const Skill* skill_ptr : skills.mastery_for_job(job)) {
+    const Skill& skill = *skill_ptr;
+    if (character.BookHeldFor(skill) == JOB_ADVANCEMENT_UNSPECIFIED) {
       continue;
     }
     for (int weapon : skill.required_equip_type()) {
@@ -2116,8 +2225,7 @@ double BestWeaponConstant(const CharacterInstance& character,
 }  // namespace
 
 OffenseStats GmsCharacterOffense(const CharacterInstance& character,
-                                 const std::map<std::string, Skill>& skills,
-                                 Activity preset,
+                                 const SkillCatalog& skills, Activity preset,
                                  std::optional<StatPreset> gear) {
   // GMS counts no skill but Blessing of the Fairy (account_levels_per_level >
   // 0), no familiar, and no consumables or temporary boss buffs.
@@ -2127,7 +2235,8 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
       character, preset, worn,
       LearnedWithBuffs(character,
                        LearnedBeforeBuffs(character, skills, /*allies=*/{},
-                                          preset, worn, /*account_only=*/true),
+                                          preset, worn, /*account_only=*/true,
+                                          /*offense_only=*/true),
                        /*buffs_up=*/{}),
       /*with_familiars=*/false, /*with_buffs=*/false);
   const EquipStats sources[] = {character.equip_stats(derived.gear),
@@ -2150,11 +2259,26 @@ OffenseStats GmsCharacterOffense(const CharacterInstance& character,
   return offense;
 }
 
+OffenseStats GmsCharacterOffense(const CharacterInstance& character,
+                                 const std::map<std::string, Skill>& skills,
+                                 Activity preset,
+                                 std::optional<StatPreset> gear) {
+  return GmsCharacterOffense(character, SkillCatalog::Build(skills), preset,
+                             gear);
+}
+
+int64_t GmsCharacterCombatPower(const CharacterInstance& character,
+                                const SkillCatalog& skills, Activity preset,
+                                std::optional<StatPreset> gear) {
+  return GmsCombatPower(GmsCharacterOffense(character, skills, preset, gear));
+}
+
 int64_t GmsCharacterCombatPower(const CharacterInstance& character,
                                 const std::map<std::string, Skill>& skills,
                                 Activity preset,
                                 std::optional<StatPreset> gear) {
-  return GmsCombatPower(GmsCharacterOffense(character, skills, preset, gear));
+  return GmsCharacterCombatPower(character, SkillCatalog::Build(skills), preset,
+                                 gear);
 }
 
 }  // namespace ms

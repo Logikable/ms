@@ -267,18 +267,23 @@ double HexaDamageShare(Job job, double damage,
 }
 
 int64_t HexaConverted(const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills) {
+                      const SkillCatalog& skills) {
   const Job job = character.proto().job();
   const double damage = ConvertedDamage(
       job, CharacterOffense(character, skills, Activity::kBossing));
   std::map<std::string, int> nodes;
-  for (const std::pair<const std::string, Skill>& entry : skills) {
-    if (entry.second.hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
-      nodes[entry.second.name()] = character.skill_level(entry.second);
+  for (const SkillCatalog::JobSkill& entry : skills.for_job(job)) {
+    if (entry.raw->hexa_node() != HEXA_NODE_KIND_UNSPECIFIED) {
+      nodes[entry.raw->name()] = character.skill_level(*entry.raw);
     }
   }
   return std::llround(
       ConvertedScore(damage * HexaDamageShare(job, damage, nodes)));
+}
+
+int64_t HexaConverted(const CharacterInstance& character,
+                      const std::map<std::string, Skill>& skills) {
+  return HexaConverted(character, SkillCatalog::Build(skills));
 }
 
 }  // namespace ms

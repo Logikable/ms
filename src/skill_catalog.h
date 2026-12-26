@@ -29,7 +29,7 @@ class SkillCatalog {
   };
 
   // Empty catalog (zero heap allocation).
-  SkillCatalog();
+  explicit SkillCatalog();
 
   static SkillCatalog Build(std::map<std::string, Skill> skills);
 

@@ -19,6 +19,7 @@
 #include "src/protos/item.pb.h"
 #include "src/protos/mob.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -58,21 +59,35 @@ FlameLines MaxFlameFor(const EquipPrototype& proto, int level,
 
 // Allocates Noblesse SP, Legion, Hyper Stats, and weapon soul by expected hit
 // on MaxBossTarget. Call SpendMaxLegion before SpendMaxHyperStats.
+void SpendMaxNoblesse(CharacterInstance& character, const SkillCatalog& skills,
+                      const std::map<std::string, Boss>& bosses,
+                      const std::map<std::string, Mob>& mobs);
 void SpendMaxNoblesse(CharacterInstance& character,
                       const std::map<std::string, Skill>& skills,
                       const std::map<std::string, Boss>& bosses,
                       const std::map<std::string, Mob>& mobs);
 
+void SpendMaxLegion(CharacterInstance& character, const SkillCatalog& skills,
+                    const std::map<std::string, Boss>& bosses,
+                    const std::map<std::string, Mob>& mobs);
 void SpendMaxLegion(CharacterInstance& character,
                     const std::map<std::string, Skill>& skills,
                     const std::map<std::string, Boss>& bosses,
                     const std::map<std::string, Mob>& mobs);
 
 void SpendMaxHyperStats(CharacterInstance& character,
+                        const SkillCatalog& skills,
+                        const std::map<std::string, Boss>& bosses,
+                        const std::map<std::string, Mob>& mobs);
+void SpendMaxHyperStats(CharacterInstance& character,
                         const std::map<std::string, Skill>& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs);
 
+void WearMaxSoul(CharacterInstance& character, const SkillCatalog& skills,
+                 const std::map<std::string, Boss>& bosses,
+                 const std::map<std::string, Mob>& mobs,
+                 const std::map<std::string, ItemPrototype>& items);
 void WearMaxSoul(CharacterInstance& character,
                  const std::map<std::string, Skill>& skills,
                  const std::map<std::string, Boss>& bosses,
@@ -98,6 +113,10 @@ AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level);
 // Picks the top three bossing Inner Ability lines from Legendary rank on
 // (excludes lines invisible to a single hit, like Buff Duration / Attack Speed).
 void SpendMaxBossAbility(CharacterInstance& character,
+                         const SkillCatalog& skills,
+                         const std::map<std::string, Boss>& bosses,
+                         const std::map<std::string, Mob>& mobs);
+void SpendMaxBossAbility(CharacterInstance& character,
                          const std::map<std::string, Skill>& skills,
                          const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs);
@@ -107,6 +126,10 @@ const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs, int level);
 
 // Single plain swing at MaxBossTarget (blind to cooldowns and buffs).
+double MaxBossSwingRate(CharacterInstance& character,
+                        const SkillCatalog& skills,
+                        const std::map<std::string, Boss>& bosses,
+                        const std::map<std::string, Mob>& mobs);
 double MaxBossSwingRate(CharacterInstance& character,
                         const std::map<std::string, Skill>& skills,
                         const std::map<std::string, Boss>& bosses,

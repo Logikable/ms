@@ -19,6 +19,7 @@
 #include "src/item/upgrade/potential.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -205,6 +206,9 @@ inline constexpr int kLevelsPastMasterLevel = 2;
 
 // Granted levels from own book, or from `allies` if character has none.
 int BonusSkillLevels(const CharacterInstance& character,
+                     const SkillCatalog& skills,
+                     absl::Span<const CharacterInstance> allies = {});
+int BonusSkillLevels(const CharacterInstance& character,
                      const std::map<std::string, Skill>& skills,
                      absl::Span<const CharacterInstance> allies = {});
 
@@ -223,10 +227,16 @@ SkillEffect SwingLeversOf(const SkillEffect& effect);
 // Skills inactivated by superseding skills or an off toggle form.
 // Exclusive groups are handled per-lever in DerivedStatsFor, not here.
 std::set<std::string> DormantSkillNames(
+    const CharacterInstance& character, const SkillCatalog& skills, int bonus,
+    Activity activity = Activity::kFarming);
+std::set<std::string> DormantSkillNames(
     const CharacterInstance& character,
     const std::map<std::string, Skill>& skills, int bonus,
     Activity activity = Activity::kFarming);
 
+std::vector<const Skill*> BuffSkillsFor(
+    const CharacterInstance& character, const SkillCatalog& skills,
+    Activity activity = Activity::kFarming);
 std::vector<const Skill*> BuffSkillsFor(
     const CharacterInstance& character,
     const std::map<std::string, Skill>& skills,
@@ -239,8 +249,13 @@ struct AllyGrant {
 };
 
 double BuffDurationPctFor(const CharacterInstance& character,
+                          const SkillCatalog& skills);
+double BuffDurationPctFor(const CharacterInstance& character,
                           const std::map<std::string, Skill>& skills);
 
+std::vector<AllyGrant> AllyBuffsFor(const CharacterInstance& character,
+                                    const SkillCatalog& skills,
+                                    absl::Span<const CharacterInstance> allies);
 std::vector<AllyGrant> AllyBuffsFor(const CharacterInstance& character,
                                     const std::map<std::string, Skill>& skills,
                                     absl::Span<const CharacterInstance> allies);
@@ -257,15 +272,25 @@ struct BuffUp {
 
 // Symbols + Hyper Stat + held skills granting SkillEffect.arcane_force.
 int OwnedArcaneForce(const CharacterInstance& character,
+                     const SkillCatalog& skills,
+                     Activity activity = Activity::kFarming);
+int OwnedArcaneForce(const CharacterInstance& character,
                      const std::map<std::string, Skill>& skills,
                      Activity activity = Activity::kFarming);
 
+int TotalIntFor(const CharacterInstance& character, const SkillCatalog& skills);
 int TotalIntFor(const CharacterInstance& character,
                 const std::map<std::string, Skill>& skills);
 
 // Ally party grants skip skills the character already has (unless
 // ally_effect_stacks) and skills superseded by any ally. `gear` overrides the
 // gear preset chosen by `preset`.
+DerivedStats DerivedStatsFor(const CharacterInstance& character,
+                             const SkillCatalog& skills,
+                             absl::Span<const BuffUp> buffs_up = {},
+                             absl::Span<const CharacterInstance> allies = {},
+                             Activity preset = Activity::kFarming,
+                             std::optional<StatPreset> gear = std::nullopt);
 DerivedStats DerivedStatsFor(const CharacterInstance& character,
                              const std::map<std::string, Skill>& skills,
                              absl::Span<const BuffUp> buffs_up = {},
@@ -277,6 +302,10 @@ DerivedStats DerivedStatsFor(const CharacterInstance& character,
 // `skills`, and `allies` must outlive it unchanged.
 class DerivedBasis {
  public:
+  DerivedBasis(const CharacterInstance& character, const SkillCatalog& skills,
+               absl::Span<const CharacterInstance> allies = {},
+               Activity preset = Activity::kFarming,
+               std::optional<StatPreset> gear = std::nullopt);
   DerivedBasis(const CharacterInstance& character,
                const std::map<std::string, Skill>& skills,
                absl::Span<const CharacterInstance> allies = {},
@@ -300,6 +329,9 @@ class DerivedBasis {
 // call.
 class OffenseBasis {
  public:
+  OffenseBasis(const CharacterInstance& character, const SkillCatalog& skills,
+               Activity preset = Activity::kFarming,
+               std::optional<StatPreset> gear = std::nullopt);
   OffenseBasis(const CharacterInstance& character,
                const std::map<std::string, Skill>& skills,
                Activity preset = Activity::kFarming,
@@ -336,10 +368,18 @@ EquipStats PotentialStatGrant(const CharacterInstance& character,
                               const EquipStats& worn_extra = EquipStats());
 
 OffenseStats CharacterOffense(const CharacterInstance& character,
+                              const SkillCatalog& skills,
+                              Activity preset = Activity::kFarming,
+                              std::optional<StatPreset> gear = std::nullopt);
+OffenseStats CharacterOffense(const CharacterInstance& character,
                               const std::map<std::string, Skill>& skills,
                               Activity preset = Activity::kFarming,
                               std::optional<StatPreset> gear = std::nullopt);
 
+int64_t CharacterCombatPower(const CharacterInstance& character,
+                             const SkillCatalog& skills,
+                             Activity preset = Activity::kFarming,
+                             std::optional<StatPreset> gear = std::nullopt);
 int64_t CharacterCombatPower(const CharacterInstance& character,
                              const std::map<std::string, Skill>& skills,
                              Activity preset = Activity::kFarming,
@@ -348,11 +388,19 @@ int64_t CharacterCombatPower(const CharacterInstance& character,
 // GMS Combat Power terms: Blessing of the Fairy only, no familiars/consumables,
 // weapon normalized to the bow of its level.
 OffenseStats GmsCharacterOffense(const CharacterInstance& character,
+                                 const SkillCatalog& skills,
+                                 Activity preset = Activity::kFarming,
+                                 std::optional<StatPreset> gear = std::nullopt);
+OffenseStats GmsCharacterOffense(const CharacterInstance& character,
                                  const std::map<std::string, Skill>& skills,
                                  Activity preset = Activity::kFarming,
                                  std::optional<StatPreset> gear = std::nullopt);
 
 // `preset` picks only the gear; boss damage always counts.
+int64_t GmsCharacterCombatPower(const CharacterInstance& character,
+                                const SkillCatalog& skills,
+                                Activity preset = Activity::kFarming,
+                                std::optional<StatPreset> gear = std::nullopt);
 int64_t GmsCharacterCombatPower(const CharacterInstance& character,
                                 const std::map<std::string, Skill>& skills,
                                 Activity preset = Activity::kFarming,

@@ -21,6 +21,7 @@
 #include "src/combat/damage.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 
 namespace ms {
 
@@ -50,6 +51,8 @@ double HexaDamageShare(Job job, double damage,
 // The character's HEXA Converted score. Like GMS's Combat Power it is always
 // read against a boss, on the Boss loadout. Restraint and Continuous Rings,
 // cooldown reduction and buff duration aren't counted.
+int64_t HexaConverted(const CharacterInstance& character,
+                      const SkillCatalog& skills);
 int64_t HexaConverted(const CharacterInstance& character,
                       const std::map<std::string, Skill>& skills);
 

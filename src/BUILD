@@ -185,6 +185,7 @@ cc_library(
     srcs = ["map_force.cc"],
     hdrs = ["map_force.h"],
     deps = [
+        ":skill_catalog",
         "//src/character",
         "//src/character:character_stats",
         "//src/character:stat_preset",

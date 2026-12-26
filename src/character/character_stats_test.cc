@@ -23,6 +23,7 @@
 #include "src/protos/familiar.pb.h"
 #include "src/protos/legion.pb.h"
 #include "src/protos/skill.pb.h"
+#include "src/skill_catalog.h"
 #include "src/testing/data_files.h"
 #include "src/testing/prototypes.h"
 
@@ -4659,6 +4660,84 @@ TEST(OffenseBasisTest, MatchesCharacterOffenseAcrossMutations) {
   soul.set_line(SOUL_LINE_BOSS_DAMAGE);
   ASSERT_TRUE(c.TakeSoul(EQUIP_SLOT_PRIMARY_WEAPON, soul));
   expect_same(basis);
+}
+
+TEST(SkillCatalogStatsTest, RealDataCatalogMatchesAcrossJobsAndAllies) {
+  const std::map<std::string, Skill>& raw_skills = TestData<Skill>("skills");
+  const SkillCatalog catalog = SkillCatalog::Build(raw_skills);
+
+  std::mt19937 rng(17);
+  auto make_job = [&](Job job, int stage, int level, EquipType weapon_type) {
+    Character proto;
+    proto.set_name(Job_Name(job));
+    proto.set_level(level);
+    proto.set_job(job);
+    proto.set_job_stage(stage);
+    proto.mutable_allocated_stats()->set_str(1000);
+    proto.mutable_allocated_stats()->set_dex(1000);
+    proto.mutable_allocated_stats()->set_int_(1000);
+    proto.mutable_allocated_stats()->set_luk(1000);
+    for (const std::pair<const std::string, Skill>& entry : raw_skills) {
+      const Skill& s = entry.second;
+      if (s.replaces_skill_name().empty() && s.hexa_core().empty() &&
+          !s.name().empty()) {
+        (*proto.mutable_skill_levels())[s.name()] = SkillMaxLevel(s);
+      }
+    }
+    CharacterInstance c(rng, std::move(proto));
+    c.set_account_max_level(280);
+    EquipPrototype weapon;
+    weapon.set_name("Test Weapon");
+    weapon.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+    weapon.set_equip_type(weapon_type);
+    weapon.mutable_base_stats()->set_attack(300);
+    weapon.mutable_base_stats()->set_magic_attack(300);
+    c.PickUp(std::make_unique<EquipInstance>(weapon));
+    c.Equip(0);
+    return c;
+  };
+
+  CharacterInstance bishop = make_job(JOB_BISHOP, 6, 280, EQUIP_TYPE_STAFF);
+  std::vector<CharacterInstance> allies;
+  allies.push_back(std::move(bishop));
+
+  const std::pair<Job, EquipType> cases[] = {
+      {JOB_BEGINNER, EQUIP_TYPE_ONE_HANDED_SWORD},
+      {JOB_HERO, EQUIP_TYPE_TWO_HANDED_SWORD},
+      {JOB_BOW_MASTER, EQUIP_TYPE_BOW},
+      {JOB_NIGHT_LORD, EQUIP_TYPE_CLAW},
+      {JOB_SHADOWER, EQUIP_TYPE_DAGGER},
+  };
+  for (const auto& [job, weapon] : cases) {
+    CharacterInstance c =
+        make_job(job, job == JOB_BEGINNER ? 0 : 6, 280, weapon);
+    const std::vector<const Skill*> buffs =
+        BuffSkillsFor(c, catalog, Activity::kBossing);
+    std::vector<BuffUp> up;
+    for (const Skill* s : buffs) {
+      up.push_back(BuffUp{s});
+    }
+    const DerivedStats direct =
+        DerivedStatsFor(c, catalog, up, allies, Activity::kBossing);
+    const DerivedBasis basis(c, catalog, allies, Activity::kBossing);
+    const DerivedStats via_basis = basis.With(up);
+    EXPECT_EQ(direct.max_hp, via_basis.max_hp);
+    EXPECT_DOUBLE_EQ(direct.damage_pct, via_basis.damage_pct);
+    EXPECT_DOUBLE_EQ(direct.final_dmg_pct, via_basis.final_dmg_pct);
+    EXPECT_DOUBLE_EQ(direct.ied, via_basis.ied);
+    EXPECT_EQ(direct.skill_bonus.size(), via_basis.skill_bonus.size());
+
+    const OffenseBasis ob(c, catalog, Activity::kBossing);
+    const OffenseStats fast = ob.Offense();
+    const OffenseStats direct_off =
+        CharacterOffense(c, catalog, Activity::kBossing);
+    EXPECT_EQ(fast.primary, direct_off.primary);
+    EXPECT_EQ(fast.attack, direct_off.attack);
+    EXPECT_DOUBLE_EQ(fast.final_dmg_pct, direct_off.final_dmg_pct);
+    EXPECT_DOUBLE_EQ(fast.ied, direct_off.ied);
+    EXPECT_GT(GmsCharacterCombatPower(c, catalog, Activity::kBossing), 0);
+    EXPECT_GE(OwnedArcaneForce(c, catalog, Activity::kBossing), 0);
+  }
 }
 
 }  // namespace

@@ -999,9 +999,8 @@ double MaxHyperRate(const OffenseBasis& basis, Activity preset,
   return ExpectedAttackDamage(offense, *target);
 }
 
-double MaxHyperRate(CharacterInstance& character,
-                    const std::map<std::string, Skill>& skills, Activity preset,
-                    const Mob* target) {
+double MaxHyperRate(CharacterInstance& character, const SkillCatalog& skills,
+                    Activity preset, const Mob* target) {
   const OffenseStats offense = CharacterOffense(character, skills, preset);
   if (target == nullptr) {
     return CombatPower(offense, preset == Activity::kBossing);
@@ -1237,20 +1236,26 @@ FlameLines MaxFlameFor(const EquipPrototype& proto, int level,
   return lines;
 }
 
-void SpendMaxNoblesse(CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills,
+void SpendMaxNoblesse(CharacterInstance& character, const SkillCatalog& skills,
                       const std::map<std::string, Boss>& bosses,
                       const std::map<std::string, Mob>& mobs) {
   const Mob* target = NominalTarget(bosses, mobs, character.proto().level(),
                                     Activity::kBossing);
-  RefundNoblesseSp(character, skills);
-  SpendNoblesseSp(character, skills, [&skills, target](CharacterInstance& c) {
-    return MaxHyperRate(c, skills, Activity::kBossing, target);
-  });
+  RefundNoblesseSp(character, skills.all());
+  SpendNoblesseSp(character, skills.all(),
+                  [&skills, target](CharacterInstance& c) {
+                    return MaxHyperRate(c, skills, Activity::kBossing, target);
+                  });
 }
 
-void SpendMaxLegion(CharacterInstance& character,
-                    const std::map<std::string, Skill>& skills,
+void SpendMaxNoblesse(CharacterInstance& character,
+                      const std::map<std::string, Skill>& skills,
+                      const std::map<std::string, Boss>& bosses,
+                      const std::map<std::string, Mob>& mobs) {
+  SpendMaxNoblesse(character, SkillCatalog::Build(skills), bosses, mobs);
+}
+
+void SpendMaxLegion(CharacterInstance& character, const SkillCatalog& skills,
                     const std::map<std::string, Boss>& bosses,
                     const std::map<std::string, Mob>& mobs) {
   const int level = character.proto().level();
@@ -1264,8 +1269,15 @@ void SpendMaxLegion(CharacterInstance& character,
   }
 }
 
+void SpendMaxLegion(CharacterInstance& character,
+                    const std::map<std::string, Skill>& skills,
+                    const std::map<std::string, Boss>& bosses,
+                    const std::map<std::string, Mob>& mobs) {
+  SpendMaxLegion(character, SkillCatalog::Build(skills), bosses, mobs);
+}
+
 void SpendMaxHyperStats(CharacterInstance& character,
-                        const std::map<std::string, Skill>& skills,
+                        const SkillCatalog& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs) {
   const int level = character.proto().level();
@@ -1281,8 +1293,14 @@ void SpendMaxHyperStats(CharacterInstance& character,
   }
 }
 
-void WearMaxSoul(CharacterInstance& character,
-                 const std::map<std::string, Skill>& skills,
+void SpendMaxHyperStats(CharacterInstance& character,
+                        const std::map<std::string, Skill>& skills,
+                        const std::map<std::string, Boss>& bosses,
+                        const std::map<std::string, Mob>& mobs) {
+  SpendMaxHyperStats(character, SkillCatalog::Build(skills), bosses, mobs);
+}
+
+void WearMaxSoul(CharacterInstance& character, const SkillCatalog& skills,
                  const std::map<std::string, Boss>& bosses,
                  const std::map<std::string, Mob>& mobs,
                  const std::map<std::string, ItemPrototype>& items) {
@@ -1340,8 +1358,16 @@ void WearMaxSoul(CharacterInstance& character,
   character.TakeSoul(EQUIP_SLOT_PRIMARY_WEAPON, soul);
 }
 
+void WearMaxSoul(CharacterInstance& character,
+                 const std::map<std::string, Skill>& skills,
+                 const std::map<std::string, Boss>& bosses,
+                 const std::map<std::string, Mob>& mobs,
+                 const std::map<std::string, ItemPrototype>& items) {
+  WearMaxSoul(character, SkillCatalog::Build(skills), bosses, mobs, items);
+}
+
 void SpendMaxBossAbility(CharacterInstance& character,
-                         const std::map<std::string, Skill>& skills,
+                         const SkillCatalog& skills,
                          const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs) {
   const int level = character.proto().level();
@@ -1384,6 +1410,13 @@ void SpendMaxBossAbility(CharacterInstance& character,
     }
   }
   character.SetAbility(best, slot);
+}
+
+void SpendMaxBossAbility(CharacterInstance& character,
+                         const std::map<std::string, Skill>& skills,
+                         const std::map<std::string, Boss>& bosses,
+                         const std::map<std::string, Mob>& mobs) {
+  SpendMaxBossAbility(character, SkillCatalog::Build(skills), bosses, mobs);
 }
 
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level) {
@@ -1471,11 +1504,18 @@ const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
 }
 
 double MaxBossSwingRate(CharacterInstance& character,
-                        const std::map<std::string, Skill>& skills,
+                        const SkillCatalog& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs) {
   return MaxHyperRate(character, skills, Activity::kBossing,
                       MaxBossTarget(bosses, mobs, character.proto().level()));
+}
+
+double MaxBossSwingRate(CharacterInstance& character,
+                        const std::map<std::string, Skill>& skills,
+                        const std::map<std::string, Boss>& bosses,
+                        const std::map<std::string, Mob>& mobs) {
+  return MaxBossSwingRate(character, SkillCatalog::Build(skills), bosses, mobs);
 }
 
 }  // namespace ms

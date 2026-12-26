@@ -22,8 +22,7 @@ MapForce SacredPowerFor(int required, const CharacterInstance& character) {
 }
 
 MapForce ArcaneForceFor(int required, const CharacterInstance& character,
-                        const std::map<std::string, Skill>& skills,
-                        Activity activity) {
+                        const SkillCatalog& skills, Activity activity) {
   MapForce force;
   force.name = "Arcane Force";
   force.abbreviation = "AF";
@@ -36,7 +35,7 @@ MapForce ArcaneForceFor(int required, const CharacterInstance& character,
 }  // namespace
 
 MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
-                     const std::map<std::string, Skill>& skills) {
+                     const SkillCatalog& skills) {
   MapForce force;
   if (map.arcane_force() > 0) {
     force = ArcaneForceFor(map.arcane_force(), character, skills,
@@ -45,6 +44,11 @@ MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
     force = SacredPowerFor(map.sacred_power(), character);
   }
   return force;
+}
+
+MapForce MapForceFor(const MapData& map, const CharacterInstance& character,
+                     const std::map<std::string, Skill>& skills) {
+  return MapForceFor(map, character, SkillCatalog::Build(skills));
 }
 
 int PhaseSacredPower(const BossDifficulty& difficulty, int phase) {
@@ -57,7 +61,7 @@ int PhaseSacredPower(const BossDifficulty& difficulty, int phase) {
 
 MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
                       const CharacterInstance& character,
-                      const std::map<std::string, Skill>& skills) {
+                      const SkillCatalog& skills) {
   if (difficulty.arcane_force() > 0) {
     return ArcaneForceFor(difficulty.arcane_force(), character, skills,
                           Activity::kBossing);
@@ -67,6 +71,12 @@ MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
     return SacredPowerFor(sacred, character);
   }
   return {};
+}
+
+MapForce BossForceFor(const BossDifficulty& difficulty, int phase,
+                      const CharacterInstance& character,
+                      const std::map<std::string, Skill>& skills) {
+  return BossForceFor(difficulty, phase, character, SkillCatalog::Build(skills));
 }
 
 bool AsksForForce(const MapData& map) {
