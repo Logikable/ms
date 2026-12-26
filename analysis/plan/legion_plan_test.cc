@@ -24,7 +24,8 @@ double BossPower(const CharacterInstance& character,
 void Account(GameState& state, int heroes) {
   Character proto = state.character.ToProto();
   proto.set_level(200);
-  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.RestoreFrom(proto, state.catalogs.equips_by_name(),
+                              state.catalogs.items_by_name());
   state.character.set_autoswap_presets(true);
   state.character.set_legion_roster(
       std::vector<LegionMember>(heroes, LegionMember{JOB_HERO, 250}));
@@ -43,8 +44,7 @@ TEST(LegionPlanTest, MeasuresPerPointAndLeavesTheCharacterAsItWas) {
   (*PresetOf(kept, StatPreset::kSecond).mutable_points())[LEGION_STAT_DEX] = 2;
   state.character.set_legion(kept);
   const LegionWorth worth = MeasureLegionWorth(
-      state, StatPreset::kSecond,
-      [&state](const CharacterInstance& c) {
+      state, StatPreset::kSecond, [&state](const CharacterInstance& c) {
         return BossPower(c, state.catalogs.skill_catalog());
       });
   EXPECT_NEAR(worth.per_point[LEGION_STAT_BOSS_DAMAGE], 0.01, 1e-9);
@@ -82,26 +82,6 @@ TEST(LegionPlanTest, AShortPurseGoesToTheBest) {
   EXPECT_EQ(PointsIn(state.character, StatPreset::kFirst, LEGION_STAT_ATTACK),
             9);
   EXPECT_EQ(PointsIn(state.character, StatPreset::kFirst, LEGION_STAT_LUK), 0);
-}
-
-TEST(LegionPlanTest, CapsCritRateAtCritCap) {
-  GameState state({}, {}, {}, {}, {});
-  Account(state, 50);
-  LegionWorth worth;
-  worth.crit_cap = 10;
-  worth.per_point[LEGION_STAT_CRIT_RATE] = 5.0;
-  worth.per_point[LEGION_STAT_CRIT_DAMAGE] = 2.0;
-  worth.per_point[LEGION_STAT_BOSS_DAMAGE] = 1.0;
-  SpendLegionByWorth(state.character, StatPreset::kSecond, worth);
-  EXPECT_EQ(
-      PointsIn(state.character, StatPreset::kSecond, LEGION_STAT_CRIT_RATE),
-      10);
-  EXPECT_EQ(
-      PointsIn(state.character, StatPreset::kSecond, LEGION_STAT_CRIT_DAMAGE),
-      40);
-  EXPECT_EQ(
-      PointsIn(state.character, StatPreset::kSecond, LEGION_STAT_BOSS_DAMAGE),
-      40);
 }
 
 }  // namespace

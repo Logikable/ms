@@ -37,7 +37,6 @@ cc_library(
         "//analysis:parallel",
         "//src:game_state",
         "//src/character",
-        "//src/character:character_stats",
         "//src/character:stat_preset",
         "//src/character/account:legion",
         "//src/protos:legion_proto_cc",
