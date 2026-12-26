@@ -596,10 +596,15 @@ FamiliarSpend SpendFamiliars(GameState& state,
 
 FamiliarSpend SpendFamiliars(GameState& state, HeldYardstick& yard,
                              const FamiliarPrices& prices) {
+  if (state.character.proto().level() < kFamiliarsLevel) {
+    return FamiliarSpend();
+  }
+  // Prime on the unstripped state before SpendCubes clears a familiar's lines,
+  // since KitKey does not track familiars.
+  const Yardstick& cached_yard = yard.For(state);
   int cached_bond = -1;
   std::optional<DerivedBasis> basis;
   std::map<std::string, SkillBonus> skill_bonus;
-  const Yardstick* cached_yard = nullptr;
   const auto power = [&](GameState& inner) {
     const int bond =
         FamiliarSkillLevel(TotalFamiliarLevels(inner.character.familiars()));
@@ -613,14 +618,10 @@ FamiliarSpend SpendFamiliars(GameState& state, HeldYardstick& yard,
     if (fresh) {
       skill_bonus = std::move(derived.skill_bonus);
     }
-    // KitKey ignores familiars, so one lazy fetch preserves first-call priming.
-    if (cached_yard == nullptr) {
-      cached_yard = &yard.For(inner);
-    }
     PassiveOffense passives = PassiveOffenseFor(derived, nullptr);
     passives.skill_bonus = std::move(skill_bonus);
     const double worth =
-        WorthOf(inner, *cached_yard, TotalEquipStats(inner.character, derived),
+        WorthOf(inner, cached_yard, TotalEquipStats(inner.character, derived),
                 passives);
     skill_bonus = std::move(passives.skill_bonus);
     return worth;

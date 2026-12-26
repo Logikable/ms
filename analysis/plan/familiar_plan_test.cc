@@ -190,6 +190,7 @@ TEST(SpendFamiliarsTest, YardstickOverloadMatchesFullDerivedStats) {
   init(fast_state);
   init(slow_state);
   HeldYardstick fast_yard, slow_yard;
+  slow_yard.For(slow_state);
   FamiliarPrices prices{1e-4 / kFamiliarCubeMeso, 0.05, 0};
   const FamiliarSpend fast = SpendFamiliars(fast_state, fast_yard, prices);
   const FamiliarSpend slow = SpendFamiliars(
