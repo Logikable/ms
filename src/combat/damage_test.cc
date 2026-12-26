@@ -1164,9 +1164,6 @@ TEST_F(DamageTakenTest, AHitWorthMoreThanAPointIsNotRaisedToOne) {
   EXPECT_LT(landed, 2.0);
 }
 
-// EffectAt walks whatever fields the message has, not a hand-written list, so
-// these check the shape of the ladder: every kind of field grows with level,
-// level 1 is exactly the base, and a bool has no ladder.
 TEST(EffectAtTest, EveryKindOfLeverClimbsWithTheLevel) {
   SkillEffect base;
   base.set_attack(10);       // int32
@@ -1185,6 +1182,37 @@ TEST(EffectAtTest, EveryKindOfLeverClimbsWithTheLevel) {
   EXPECT_DOUBLE_EQ(at_ten.crit_rate(), 0.14);
   // per_level doesn't set it, so it stays at the base value at any level.
   EXPECT_DOUBLE_EQ(at_ten.boss_pct(), 0.10);
+}
+
+// Guards the direct field list in EffectAt against new SkillEffect fields.
+TEST(EffectAtTest, CoversEverySkillEffectField) {
+  const google::protobuf::Descriptor* desc = SkillEffect::descriptor();
+  const google::protobuf::Reflection* reflect = SkillEffect::GetReflection();
+  SkillEffect base;
+  SkillEffect per_level;
+  for (int i = 0; i < desc->field_count(); ++i) {
+    const google::protobuf::FieldDescriptor* field = desc->field(i);
+    if (field->cpp_type() == google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
+      reflect->SetDouble(&base, field, 1.0 + i * 0.25);
+      reflect->SetDouble(&per_level, field, 0.5 + i * 0.125);
+    } else if (field->cpp_type() ==
+               google::protobuf::FieldDescriptor::CPPTYPE_BOOL) {
+      reflect->SetBool(&per_level, field, true);
+    } else {
+      FAIL() << "Unhandled SkillEffect field type: " << field->name();
+    }
+  }
+  const SkillEffect at = EffectAt(base, per_level, 4);
+  for (int i = 0; i < desc->field_count(); ++i) {
+    const google::protobuf::FieldDescriptor* field = desc->field(i);
+    if (field->cpp_type() == google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE) {
+      EXPECT_DOUBLE_EQ(reflect->GetDouble(at, field),
+                       (1.0 + i * 0.25) + (0.5 + i * 0.125) * 3.0)
+          << field->name();
+    } else {
+      EXPECT_TRUE(reflect->GetBool(at, field)) << field->name();
+    }
+  }
 }
 
 TEST(EffectAtTest, ABoolStandsWhereverItIsSet) {

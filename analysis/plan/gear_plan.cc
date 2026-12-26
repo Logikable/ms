@@ -1016,7 +1016,7 @@ std::vector<GearShopper::Candidate> GearShopper::SplitOffers(
   }
   // Every trial ends by putting this back, which destroys every EquipInstance
   // the character held; nothing below keeps one across a trial.
-  const Character before = state.character.ToProto();
+  const CharacterInstance before = state.character.Snapshot();
   for (const std::pair<EquipSlot, std::string>& piece : shared) {
     const EquipPrototype proto =
         state.character.WornAt(kBossGear, piece.first)->prototype();
@@ -1043,7 +1043,7 @@ std::vector<GearShopper::Candidate> GearShopper::SplitOffers(
         offers.push_back(offer);
       }
     }
-    state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    state.character.Restore(before);
   }
   return offers;
 }

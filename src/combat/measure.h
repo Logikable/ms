@@ -79,6 +79,12 @@ void ToCycleShare(const CombatParams& params, Sequence* played);
 // dealt it, so the run is not played twice.
 double MeasureAscents(const CombatParams& params, double horizon, double held);
 
+// Like MeasureFight(params, horizon, 1), and writes MeasureAscents's result
+// into `ascents` while reusing the measurement copy's buff cache and the
+// simulation state before the first Ascent release.
+Sequence MeasureFightWithAscents(const CombatParams& params, double horizon,
+                                 double* ascents);
+
 // `dps` from a measured fight, as a fight against `body` HP whose Ascent uses
 // add `ascents`: the same time spent on less of the body. A fight past its
 // `time_limit` seconds (0 for none) ends there, so the uses spread over the

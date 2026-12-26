@@ -109,17 +109,13 @@ bool HasTag(const Skill* skill, SkillTag tag) {
   return false;
 }
 
-// Only the character's own attacks throw meso, so pulses on their own timer
-// never do.
-void StripMesoDrops(DerivedStats& derived) {
-  std::vector<FinalAttackSource> kept;
-  for (const FinalAttackSource& source : derived.final_attacks) {
-    if (!source.per_line) {
-      kept.push_back(source);
-    }
-  }
-  derived.final_attacks = std::move(kept);
-}
+// Flags that vary between direct swings and off-clock summons/pulses without
+// copying DerivedStats.
+struct AttackBuildMode {
+  bool off_clock = false;
+  bool mirrored = false;
+  bool skip_swing_fd = false;
+};
 
 // One burn's damage per mob type. It uses the attack's stats but its own
 // multiplier and hits: a burn is what the attack leaves behind, not the attack.
@@ -442,9 +438,10 @@ void AddLeadHit(const Skill& skill, const OffenseStats& offense, int level,
 // writes the same poison to the same slot. They use the plain `follow` stats,
 // like Final Attacks: the poison is on the claw, not in the skill.
 void AddBurns(const Skill* skill, const DerivedStats& derived,
-              const OffenseStats& offense, const OffenseStats& follow,
-              int level, const std::vector<CombatType>& types,
-              double speed_factor, AttackOption& attack) {
+              const SkillBonus* aimed_bonus, const OffenseStats& offense,
+              const OffenseStats& follow, int level,
+              const std::vector<CombatType>& types, double speed_factor,
+              AttackOption& attack) {
   for (const CharacterDot& carried : derived.dots) {
     attack.dots.push_back(BurnFor(carried.dot, follow, carried.level, types,
                                   speed_factor, nullptr));
@@ -454,13 +451,8 @@ void AddBurns(const Skill* skill, const DerivedStats& derived,
   if (skill == nullptr || skill->dot().interval_seconds() <= 0.0) {
     return;
   }
-  // Look up by the attack's own name rather than its parent's, so a form with
-  // its own burn gets bonuses filed under its name.
-  std::map<std::string, SkillBonus>::const_iterator boost =
-      derived.skill_bonus.find(skill->name());
   attack.dots.push_back(
-      BurnFor(skill->dot(), offense, level, types, speed_factor,
-              boost != derived.skill_bonus.end() ? &boost->second : nullptr));
+      BurnFor(skill->dot(), offense, level, types, speed_factor, aimed_bonus));
   attack.dots.back().credit = skill->name();
 }
 
@@ -508,7 +500,7 @@ int CastsWithExtraHits(const Skill& skill) {
 // loose. Shadow copies don't count as the character's lines.
 void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
                      OffenseStats follow, int level, int swing_lines,
-                     const std::vector<CombatType>& types,
+                     const std::vector<CombatType>& types, bool off_clock,
                      AttackOption& attack) {
   if (attack.held) {
     return;  // an Ascent triggers nothing
@@ -529,6 +521,9 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
   // The character's stats before any source adds to them.
   const OffenseStats carried = follow;
   for (const FinalAttackSource& source : derived.final_attacks) {
+    if (off_clock && source.per_line) {
+      continue;
+    }
     if (source.required_tag != SKILL_TAG_UNSPECIFIED &&
         !HasTag(skill, source.required_tag)) {
       continue;
@@ -580,31 +575,25 @@ void AddFinalAttacks(const Skill* skill, const DerivedStats& derived,
 void AddSideStrike(const Character& proto, const EquipStats& equipped,
                    EquipType weapon, const Skill& skill, int level,
                    const std::vector<CombatType>& types,
-                   const DerivedStats& derived, double speed_factor,
+                   const DerivedStats& derived, const SkillBonus* aimed_bonus,
+                   const PassiveOffense& base_passives, double speed_factor,
                    AttackOption& attack) {
   const SideStrike& side = skill.side_strike();
   // Uses the character's stats without skill-specific bonuses. Bonuses aimed at
   // this skill by name belong to the attack (GMS's Showdown - Reinforce doesn't
   // boost the shuriken), and the skill itself isn't passed, so its own effects
   // stay on the attack too. The strike deals only what it lists.
-  PassiveOffense unaimed = PassiveOffenseFor(derived);
-  unaimed.skill_bonus.erase(skill.name());
   OffenseStats stats =
       OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
-                      equipped, weapon, nullptr, level, unaimed);
+                      equipped, weapon, nullptr, level, base_passives);
   SkillEffect thrown = EffectAt(side.base(), side.per_level(), level);
   stats.skill_pct = thrown.skill_pct();
   stats.normal_skill_pct = thrown.normal_skill_pct();
   stats.normal_pct += thrown.normal_pct();
   stats.crit_rate += thrown.crit_rate();
-  if (side.takes_final_damage_boosts()) {
-    std::map<std::string, SkillBonus>::const_iterator aimed =
-        derived.skill_bonus.find(skill.name());
-    if (aimed != derived.skill_bonus.end()) {
-      stats.final_dmg_pct =
-          (1.0 + stats.final_dmg_pct) * (1.0 + aimed->second.final_dmg_pct) -
-          1.0;
-    }
+  if (side.takes_final_damage_boosts() && aimed_bonus != nullptr) {
+    stats.final_dmg_pct =
+        (1.0 + stats.final_dmg_pct) * (1.0 + aimed_bonus->final_dmg_pct) - 1.0;
   }
   stats.lines = std::max(1, side.lines());
   stats.mirror_lines = stats.lines;
@@ -708,7 +697,7 @@ void AddStrikeTimes(const Skill& skill, double speed_factor,
 void AddFollowUps(const Skill& skill, const DerivedStats& derived,
                   const OffenseStats& offense, const OffenseStats& follow,
                   int level, const std::vector<CombatType>& types,
-                  AttackOption& attack) {
+                  bool off_clock, AttackOption& attack) {
   for (const SwingHit& hit : skill.extra_hit()) {
     if (!hit.separate_attacks()) {
       continue;
@@ -724,7 +713,8 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
     one.max_enemies =
         hit.max_enemies() > 0 ? hit.max_enemies() : attack.max_enemies;
     one.procs = attack.procs;
-    AddFinalAttacks(&skill, derived, follow, level, lines, types, one);
+    AddFinalAttacks(&skill, derived, follow, level, lines, types, off_clock,
+                    one);
     attack.follow_up = std::make_shared<AttackOption>(std::move(one));
     attack.follow_ups = SwingHitCasts(hit);
     return;
@@ -738,13 +728,27 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
                        EquipType weapon, const Skill* skill, int level,
                        const std::vector<CombatType>& types,
                        const DerivedStats& derived, int attack_speed,
-                       double speed_factor) {
+                       double speed_factor, AttackBuildMode mode = {}) {
   AttackOption attack;
   AddSwingClocks(skill, level, derived, attack_speed, speed_factor, attack);
   attack.credit = attack.name;
-  OffenseStats offense = OffenseStatsFor(
-      proto.job(), proto.level(), proto.allocated_stats(), equipped, weapon,
-      skill, level, PassiveOffenseFor(derived, skill));
+  const SkillBonus* aimed_bonus = nullptr;
+  if (skill != nullptr) {
+    std::map<std::string, SkillBonus>::const_iterator aimed =
+        derived.skill_bonus.find(skill->name());
+    if (aimed != derived.skill_bonus.end()) {
+      aimed_bonus = &aimed->second;
+    }
+  }
+  PassiveOffense base_passives = PassiveOffenseFor(derived, nullptr);
+  if (mode.off_clock && !mode.mirrored) {
+    base_passives.mirror_line_pct = 0.0;
+  }
+  OffenseStats offense =
+      OffenseStatsFor(proto.job(), proto.level(), proto.allocated_stats(),
+                      equipped, weapon, skill, level, base_passives,
+                      aimed_bonus, mode.skip_swing_fd);
+  attack.damage_per_hit.reserve(types.size());
   for (const CombatType& type : types) {
     attack.damage_per_hit.push_back(ExpectedAttackDamage(offense, *type.mob));
   }
@@ -769,19 +773,17 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
     // Hits another skill adds to this one by name, priced separately and
     // already evaluated at the granting skill's level. See
     // SkillBoost::extra_hit.
-    std::map<std::string, SkillBonus>::const_iterator aimed =
-        derived.skill_bonus.find(skill->name());
     double finish_bonus = 0.0;
-    if (aimed != derived.skill_bonus.end()) {
-      finish_bonus = aimed->second.finish_skill_pct;
-      for (const SwingHit& hit : aimed->second.extra_hit) {
+    if (aimed_bonus != nullptr) {
+      finish_bonus = aimed_bonus->finish_skill_pct;
+      for (const SwingHit& hit : aimed_bonus->extra_hit) {
         AddSwingHit(hit, offense, level, types, attack);
       }
       // A wound another skill adds to this one by name. Assassinate and Sonic
       // Blow don't mention it; Trickblade names them. See Wound.
-      attack.wound_stacks = aimed->second.wound_stacks;
-      attack.wound_max_stacks = aimed->second.wound_max_stacks;
-      attack.wound_seconds = aimed->second.wound_seconds * speed_factor;
+      attack.wound_stacks = aimed_bonus->wound_stacks;
+      attack.wound_max_stacks = aimed_bonus->wound_max_stacks;
+      attack.wound_seconds = aimed_bonus->wound_seconds * speed_factor;
     }
     AddChannel(*skill, offense, level, types, speed_factor, finish_bonus,
                attack);
@@ -792,20 +794,22 @@ AttackOption AttackFor(const Character& proto, const EquipStats& equipped,
   // but not what it triggers.
   OffenseStats follow = OffenseStatsFor(
       proto.job(), proto.level(), proto.allocated_stats(), equipped, weapon,
-      nullptr, 0, PassiveOffenseFor(derived, nullptr));
+      nullptr, 0, base_passives);
   follow.mirror_lines = 0;
   if (!attack.held) {
-    AddBurns(skill, derived, offense, follow, level, types, speed_factor,
-             attack);
+    AddBurns(skill, derived, aimed_bonus, offense, follow, level, types,
+             speed_factor, attack);
   }
   AddFinalAttacks(skill, derived, follow, level,
-                  skill != nullptr ? attack.lines : 1, types, attack);
+                  skill != nullptr ? attack.lines : 1, types, mode.off_clock,
+                  attack);
   if (skill != nullptr) {
-    AddFollowUps(*skill, derived, offense, follow, level, types, attack);
+    AddFollowUps(*skill, derived, offense, follow, level, types, mode.off_clock,
+                 attack);
   }
   if (skill != nullptr && skill->has_side_strike()) {
     AddSideStrike(proto, equipped, weapon, *skill, level, types, derived,
-                  speed_factor, attack);
+                  aimed_bonus, base_passives, speed_factor, attack);
   }
   return attack;
 }
@@ -986,33 +990,20 @@ Skill FinalStrikeSkill(const Skill& bleed, const SwingHit& burst) {
 void AddBuffPulse(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill,
                   const BuffPulse& pulse, int stance, int level,
-                  const DerivedStats& derived, double mirror_line_pct,
-                  const SkillCatalog& skills, int attack_speed,
-                  double speed_factor, const std::vector<CombatType>& types,
-                  double start_delay, AttackSet& set) {
+                  const DerivedStats& derived, const SkillCatalog& skills,
+                  int attack_speed, double speed_factor,
+                  const std::vector<CombatType>& types, double start_delay,
+                  AttackSet& set) {
   double interval =
       PulseIntervalSeconds(pulse, skills, attack_speed, speed_factor);
   if (interval <= 0.0) {
     return;
   }
   // The swing's own final damage stays off the pulse, and a mirrored pulse
-  // gets the shadow back. Copied only then: a copy per pulse is slow.
-  std::map<std::string, SkillBonus>::const_iterator aimed =
-      derived.skill_bonus.find(skill.name());
-  bool swing_only = aimed != derived.skill_bonus.end() &&
-                    aimed->second.swing_final_dmg_pct != 0.0;
-  const DerivedStats* stats = &derived;
-  DerivedStats adjusted;
-  if (swing_only || pulse.mirrored()) {
-    adjusted = derived;
-    if (swing_only) {
-      adjusted.skill_bonus[skill.name()].swing_final_dmg_pct = 0.0;
-    }
-    if (pulse.mirrored()) {
-      adjusted.mirror_line_pct = mirror_line_pct;
-    }
-    stats = &adjusted;
-  }
+  // keeps the shadow.
+  const AttackBuildMode pulse_mode{/*off_clock=*/true,
+                                   /*mirrored=*/pulse.mirrored(),
+                                   /*skip_swing_fd=*/true};
   if (pulse.fires_on_raise()) {
     start_delay -= interval;
   }
@@ -1020,8 +1011,8 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
   // nothing that triggers on attacks applies.
   auto own_clock = [&](const Skill& built) {
     AttackOption attack =
-        AttackFor(proto, equipped, weapon_type, &built, level, types, *stats,
-                  kUnscaledAttackSpeedStage, speed_factor);
+        AttackFor(proto, equipped, weapon_type, &built, level, types, derived,
+                  kUnscaledAttackSpeedStage, speed_factor, pulse_mode);
     attack.swing_seconds = 0.0;
     ClearSwingRiders(attack);
     return attack;
@@ -1031,8 +1022,8 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
   wound.interval_seconds = interval;
   // Restore the HP recovery ClearSwingRiders removed: Darkness Aura's heal is
   // on the aura's own attack, so it's paid per pulse.
-  wound.hp_recover_pct =
-      EffectAt(pulse.base(), pulse.per_level(), level).hp_recover_pct();
+  wound.hp_recover_pct = pulse.base().hp_recover_pct() +
+                         pulse.per_level().hp_recover_pct() * (level - 1);
   wound.strikes_per_pulse = std::max(1, pulse.casts());
   wound.max_pulses = pulse.max_pulses();
   wound.needs_buff_stance = stance;
@@ -1093,10 +1084,10 @@ void AddBuffPulse(const Character& proto, const EquipStats& equipped,
 // skills have none.
 void AddAutoModes(const Character& proto, const EquipStats& equipped,
                   EquipType weapon_type, const Skill& skill, int level,
-                  const DerivedStats& derived, double mirror_line_pct,
-                  const SkillCatalog& skills, int attack_speed,
-                  double speed_factor, const std::vector<CombatType>& types,
-                  AttackSet& set) {
+                  const DerivedStats& derived, const SkillCatalog& skills,
+                  int attack_speed, double speed_factor,
+                  const std::vector<CombatType>& types, AttackSet& set) {
+  const AttackBuildMode off_clock_mode{/*off_clock=*/true};
   for (const AutoMode& mode : skill.auto_mode()) {
     if (mode.cast_interval_seconds() <= 0.0 && mode.attacks_per_cast() <= 0) {
       continue;
@@ -1106,7 +1097,7 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
     // speed doesn't affect.
     AttackOption attack =
         AttackFor(proto, equipped, weapon_type, &built, level, types, derived,
-                  kUnscaledAttackSpeedStage, speed_factor);
+                  kUnscaledAttackSpeedStage, speed_factor, off_clock_mode);
     attack.swing_seconds = 0.0;  // not an attack, so never charged
     ClearSwingRiders(attack);    // swing-triggered effects don't apply
     attack.strikes_per_pulse = std::max(1, mode.casts());
@@ -1127,21 +1118,19 @@ void AddAutoModes(const Character& proto, const EquipStats& equipped,
   double opened = 0.0;
   if (Pulses(opening) && opening.max_pulses() > 0) {
     AddBuffPulse(proto, equipped, weapon_type, skill, opening, -1, level,
-                 derived, mirror_line_pct, skills, attack_speed, speed_factor,
-                 types, 0.0, set);
+                 derived, skills, attack_speed, speed_factor, types, 0.0, set);
     opened = opening.max_pulses() *
              PulseIntervalSeconds(opening, skills, attack_speed, speed_factor);
   }
   AddBuffPulse(proto, equipped, weapon_type, skill, skill.buff().pulse(), -1,
-               level, derived, mirror_line_pct, skills, attack_speed,
-               speed_factor, types, opened, set);
+               level, derived, skills, attack_speed, speed_factor, types,
+               opened, set);
   // A buff with forms has one pulse per form. All are listed, and only the form
   // the cast raised fires, which needs_buff_stance controls.
   for (int i = 0; i < skill.buff().stance_size(); ++i) {
     AddBuffPulse(proto, equipped, weapon_type, skill,
-                 skill.buff().stance(i).pulse(), i, level, derived,
-                 mirror_line_pct, skills, attack_speed, speed_factor, types,
-                 0.0, set);
+                 skill.buff().stance(i).pulse(), i, level, derived, skills,
+                 attack_speed, speed_factor, types, 0.0, set);
   }
 }
 
@@ -1187,6 +1176,7 @@ struct LearnedBook {
     const Skill* swung = nullptr;
   };
   Activity activity = Activity::kFarming;
+  int bonus = 0;
   std::map<std::string, SkillBoosts> boosts;
   // The catalog, for the skills a pulse is paced by.
   SkillCatalog skills;
@@ -1271,14 +1261,14 @@ LearnedBook LearnBook(const CharacterInstance& character,
   LearnedBook book;
   book.activity = activity;
   book.skills = skills;
-  int bonus = BonusSkillLevels(character, skills);
-  book.boosts = BoostsByTarget(character, skills, bonus, activity);
+  book.bonus = BonusSkillLevels(character, skills);
+  book.boosts = BoostsByTarget(character, skills, book.bonus, activity);
   std::set<std::string> superseded =
-      DormantSkillNames(character, skills, bonus, activity);
+      DormantSkillNames(character, skills, book.bonus, activity);
   const Job job = character.proto().job();
   for (const SkillCatalog::JobSkill& entry : skills.for_job(job)) {
     const Skill* raw = entry.raw;
-    int level = EffectiveSkillLevel(character, *raw, bonus, activity);
+    int level = EffectiveSkillLevel(character, *raw, book.bonus, activity);
     if (level <= 0) {
       continue;
     }
@@ -1464,7 +1454,8 @@ void AttachEmpoweredForm(const Character& proto, const EquipStats& equipped,
     const Skill& swung = Boosted(form, learned, boosts, boosted);
     std::shared_ptr<AttackOption> swing = std::make_shared<AttackOption>(
         AttackFor(proto, equipped, weapon_type, &swung, learned, types, derived,
-                  attack_speed, speed_factor));
+                  attack_speed, speed_factor,
+                  AttackBuildMode{/*off_clock=*/kind == SKILL_KIND_AUTO_ATTACK}));
     if (!own_delay) {
       swing->swing_seconds = attack.swing_seconds;
     }
@@ -1498,11 +1489,6 @@ void AddEmpoweredForms(const Character& proto, const LearnedBook& book,
     if (skill.empowered_form_size() == 0) {
       continue;
     }
-    // A form replacing a pulse is a pulse: no shadow and no meso, for the
-    // reason given in AddAttacks.
-    DerivedStats off_clock = derived;
-    off_clock.mirror_line_pct = 0.0;
-    StripMesoDrops(off_clock);
     for (const EmpoweredForm& upgrade : skill.empowered_form()) {
       if (upgrade.casts_per_trigger() <= 0 &&
           upgrade.cooldown_seconds() <= 0.0) {
@@ -1512,7 +1498,7 @@ void AddEmpoweredForms(const Character& proto, const LearnedBook& book,
                           derived, attack_speed, speed_factor, types,
                           SKILL_KIND_ATTACK, book.boosts, set.attacks);
       AttachEmpoweredForm(proto, equipped, weapon_type, skill, upgrade, learned,
-                          off_clock, attack_speed, speed_factor, types,
+                          derived, attack_speed, speed_factor, types,
                           SKILL_KIND_AUTO_ATTACK, book.boosts,
                           set.auto_attacks);
     }
@@ -1568,10 +1554,9 @@ bool HangLoad(const Magazine& magazine, AttackOption& load, AttackSet& set) {
 // Adds one attack for each learned buff that loads one. A separate pass because
 // the skill with the magazine is a buff, which AddAttacks has already skipped.
 void AddMagazines(const CharacterInstance& wearer, const LearnedBook& book,
-                  const DerivedStats& derived, EquipType weapon_type,
-                  int attack_speed, double speed_factor,
+                  const EquipStats& total_stats, const DerivedStats& derived,
+                  EquipType weapon_type, int attack_speed, double speed_factor,
                   const std::vector<CombatType>& types, AttackSet& set) {
-  const EquipStats total_stats = TotalEquipStats(wearer, derived);
   for (const LearnedBook::Entry& entry : book.learned) {
     const Skill& skill = *entry.skill;
     const Magazine& magazine = skill.buff().magazine();
@@ -1643,16 +1628,13 @@ void FileAutoAttack(const Skill& swung, double speed_factor,
 // own timer go to auto_attacks instead. Passives apply to whichever attack is
 // chosen, so each gets the full `derived`.
 void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
-                const DerivedStats& derived, EquipType weapon_type,
-                int attack_speed, double speed_factor,
+                const EquipStats& total_stats, const DerivedStats& derived,
+                EquipType weapon_type, int attack_speed, double speed_factor,
                 const std::vector<CombatType>& types, AttackSet& set) {
   const Character& proto = wearer.proto();
-  const EquipStats total_stats = TotalEquipStats(wearer, derived);
-  // A skill on its own timer isn't the character's attack: no shadow copies it
-  // and it throws no meso, just as AttackFor removes its Final Attacks.
-  DerivedStats off_clock = derived;
-  off_clock.mirror_line_pct = 0.0;
-  StripMesoDrops(off_clock);
+  set.attacks.reserve(book.learned.size() + 1);
+  set.auto_attacks.reserve(8);
+  set.triggered_attacks.reserve(4);
   set.attacks.push_back(AttackFor(proto, total_stats, weapon_type, nullptr, 0,
                                   types, derived, attack_speed, speed_factor));
   for (const LearnedBook::Entry& entry : book.learned) {
@@ -1663,9 +1645,8 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
     // Lines and reach other skills grant this one were applied before building
     // anything, so everything below sees one skill.
     const Skill& swung = *entry.swung;
-    AddAutoModes(proto, total_stats, weapon_type, swung, learned, off_clock,
-                 derived.mirror_line_pct, book.skills, attack_speed,
-                 speed_factor, types, set);
+    AddAutoModes(proto, total_stats, weapon_type, swung, learned, derived,
+                 book.skills, attack_speed, speed_factor, types, set);
     // Skills that can't be used as an attack stop here. Their auto-firing parts
     // were already added, which is all an aura does.
     if (!Castable(swung)) {
@@ -1673,10 +1654,10 @@ void AddAttacks(const CharacterInstance& wearer, const LearnedBook& book,
     }
     // Everything below uses `swung`, not `skill`, or a bonus that changed the
     // trigger would be lost.
-    AttackOption attack =
-        AttackFor(proto, total_stats, weapon_type, &swung, learned, types,
-                  swung.kind() == SKILL_KIND_AUTO_ATTACK ? off_clock : derived,
-                  attack_speed, speed_factor);
+    AttackOption attack = AttackFor(
+        proto, total_stats, weapon_type, &swung, learned, types, derived,
+        attack_speed, speed_factor,
+        AttackBuildMode{/*off_clock=*/swung.kind() == SKILL_KIND_AUTO_ATTACK});
     if (attack.heal_fraction > 0.0) {
       MakeCastHarmless(attack);
     }
@@ -1729,7 +1710,7 @@ void NumberDots(AttackSet& set, int shared) {
       // The forms that take its place.
       for (std::shared_ptr<const AttackOption>* form :
            {&attack.empowered, &attack.wound_form}) {
-        if (*form != nullptr) {
+        if (*form != nullptr && !(*form)->dots.empty()) {
           AttackOption copy = **form;
           number(copy);
           *form = std::make_shared<AttackOption>(std::move(copy));
@@ -1739,7 +1720,8 @@ void NumberDots(AttackSet& set, int shared) {
   }
   // An attack that fires a load holds its own copy of it, made before this.
   for (AttackOption& attack : set.attacks) {
-    if (attack.loaded != nullptr) {
+    if (attack.loaded != nullptr &&
+        !set.attacks[attack.loaded_attack].dots.empty()) {
       AttackOption load = *attack.loaded;
       load.dots = set.attacks[attack.loaded_attack].dots;
       attack.loaded = std::make_shared<AttackOption>(std::move(load));
@@ -1757,14 +1739,14 @@ AttackSet BuildAttackSet(const CharacterInstance& wearer,
                          double speed_factor,
                          const std::vector<CombatType>& types) {
   int attack_speed = AttackSpeedStageFor(wearer, weapon_attack_speed, derived);
+  const EquipStats total_stats = TotalEquipStats(wearer, derived);
   AttackSet set;
-  AddAttacks(wearer, book, derived, weapon_type, attack_speed, speed_factor,
-             types, set);
-  AddMagazines(wearer, book, derived, weapon_type, attack_speed, speed_factor,
-               types, set);
-  AddEmpoweredForms(wearer.proto(), book, TotalEquipStats(wearer, derived),
-                    weapon_type, derived, attack_speed, speed_factor, types,
-                    set);
+  AddAttacks(wearer, book, total_stats, derived, weapon_type, attack_speed,
+             speed_factor, types, set);
+  AddMagazines(wearer, book, total_stats, derived, weapon_type, attack_speed,
+               speed_factor, types, set);
+  AddEmpoweredForms(wearer.proto(), book, total_stats, weapon_type, derived,
+                    attack_speed, speed_factor, types, set);
   NumberDots(set, static_cast<int>(derived.dots.size()));
   set.freeze_cap = derived.freeze.cap;
   return set;
@@ -1926,28 +1908,30 @@ void SetHowRaised(const Skill& skill, int level, int stage, double speed_factor,
 
 // Adds what the fight needs to run each buff's timer at its learned level. The
 // buffs' effects aren't here; they're built into the damage tables.
-void AddBuffs(const GameState& state,
+void AddBuffs(const GameState& state, const LearnedBook& book,
               const std::vector<const Skill*>& buff_skills, double speed_factor,
               const DerivedStats& derived, CombatParams& params) {
   const double buff_duration_pct = derived.buff_duration_pct;
   const CharacterInstance& character = state.character;
-  const SkillCatalog& skills = state.catalogs.skill_catalog();
   absl::Span<const CharacterInstance> party = absl::MakeConstSpan(state.party);
-  int bonus = BonusSkillLevels(character, skills);
-  std::map<std::string, SkillBoosts> boosts =
-      BoostsByTarget(character, skills, bonus, derived.activity);
+  const SkillBoosts kEmptyBoost;
   const Skill* previous = nullptr;
   int copy = 0;
   for (const Skill* skill : buff_skills) {
     copy = skill == previous ? copy + 1 : 0;
     previous = skill;
-    int level = EffectiveSkillLevel(character, *skill, bonus, derived.activity);
+    int level =
+        EffectiveSkillLevel(character, *skill, book.bonus, derived.activity);
     const Buff& buff = skill->buff();
     // Which stage this entry is. Stacking buffs' entries are identical (each is
     // gained by its own roll and lasts the full duration), so only staged buffs
     // number their copies.
     int stage = buff.stages() > 0 || buff.has_opening() ? copy : 0;
-    BuffOption option = BuffClockFor(buff, level, boosts[skill->name()],
+    std::map<std::string, SkillBoosts>::const_iterator boost_it =
+        book.boosts.find(skill->name());
+    const SkillBoosts& boost =
+        boost_it != book.boosts.end() ? boost_it->second : kEmptyBoost;
+    BuffOption option = BuffClockFor(buff, level, boost,
                                      BuffDurationFor(*skill, buff_duration_pct),
                                      speed_factor, stage);
     option.name = skill->name();
@@ -1991,6 +1975,9 @@ void AddBuffs(const GameState& state,
 std::vector<BuffUp> AddAllyBuffs(const GameState& state, double speed_factor,
                                  int budget, CombatParams& params) {
   std::vector<BuffUp> raised;
+  if (state.party.empty() || budget <= 0) {
+    return raised;
+  }
   // Everyone in the area, caster included. There are no positions here, so
   // nobody is ever out of range. See AllyIntLever.
   int party_size = static_cast<int>(state.party.size()) + 1;
@@ -2324,6 +2311,7 @@ void AddPacing(const GameState& state, const DerivedStats& derived,
 // then one table per buff combination. Damage taken uses the unbuffed stats: no
 // buff raises max HP, and damage-reducing buffs apply to the hit itself.
 void AddAttacks(const GameState& state, const DerivedStats& derived,
+                std::shared_ptr<const DerivedBasis> basis,
                 const EquipPrototype& weapon, double speed_factor,
                 Activity preset, CombatParams& params) {
   const SkillCatalog& skills = state.catalogs.skill_catalog();
@@ -2332,7 +2320,6 @@ void AddAttacks(const GameState& state, const DerivedStats& derived,
   AttackSet base =
       BuildAttackSet(state.character, *book, derived, weapon.equip_type(),
                      weapon.attack_speed(), speed_factor, params.types);
-  params.buffed_source.book = std::move(book);
   params.attacks = std::move(base.attacks);
   params.auto_attacks = std::move(base.auto_attacks);
   params.triggered_attacks = std::move(base.triggered_attacks);
@@ -2341,12 +2328,16 @@ void AddAttacks(const GameState& state, const DerivedStats& derived,
   if (static_cast<int>(buff_skills.size()) > kMaxBuffWindows) {
     buff_skills.resize(kMaxBuffWindows);
   }
-  AddBuffs(state, buff_skills, speed_factor, derived, params);
+  AddBuffs(state, *book, buff_skills, speed_factor, derived, params);
+  params.buffed_source.book = std::move(book);
   std::vector<BuffUp> ally_buffs = AddAllyBuffs(
       state, speed_factor,
       kMaxBuffWindows - static_cast<int>(buff_skills.size()), params);
   AddBuffedSets(state, buff_skills, ally_buffs, derived, weapon, speed_factor,
                 preset, params);
+  if (params.buffed_source.state != nullptr) {
+    params.buffed_source.derived = std::move(basis);
+  }
   TagBuffGatedPulses(params.buffs, buff_skills, params.auto_attacks);
   TagBuffSilencedSummons(params.buffs, buff_skills, params.auto_attacks);
   TagBuffSilencedCasts(params.buffs, params.triggered_attacks);
@@ -2402,8 +2393,10 @@ CombatParams ComputeCombatParamsFor(const GameState& state, const MapData& map,
   }
 
   const SkillCatalog& skills = state.catalogs.skill_catalog();
-  DerivedStats derived =
-      DerivedStatsFor(state.character, skills, {}, state.party);
+  std::shared_ptr<const DerivedBasis> basis =
+      std::make_shared<const DerivedBasis>(state.character, skills,
+                                           absl::MakeConstSpan(state.party));
+  DerivedStats derived = basis->With({});
   // The effect of the map's force requirement on both sides. Stored on derived,
   // which every builder below uses, since the requirement belongs to the map
   // and neither side alone can compute it.
@@ -2429,7 +2422,8 @@ CombatParams ComputeCombatParamsFor(const GameState& state, const MapData& map,
   if (params.types.empty()) {
     return params;
   }
-  AddAttacks(state, derived, *weapon, speed_factor, Activity::kFarming, params);
+  AddAttacks(state, derived, std::move(basis), *weapon, speed_factor,
+             Activity::kFarming, params);
   params.active = true;
   return params;
 }
@@ -2549,9 +2543,30 @@ CombatParams ComputeBossParamsFor(const GameState& state,
     return params;
   }
 
+  // Sealed missions wear ScopedGear only during ComputeBossParams; keep a
+  // snapshot before constructing DerivedBasis so lazy buff windows keep the
+  // sealed gear once ScopedGear ends.
+  std::shared_ptr<const CharacterInstance> sealed_character;
+  if (rules.sealed) {
+    sealed_character =
+        std::make_shared<const CharacterInstance>(state.character.Snapshot());
+  }
+  const CharacterInstance& wearer =
+      sealed_character != nullptr ? *sealed_character : state.character;
+  const SkillCatalog& skills = state.catalogs.skill_catalog();
   // Boss fights use the bossing stat allocation.
-  DerivedStats derived =
-      BossDerived(state, state.character, boss_key, difficulty, phase, rules);
+  std::shared_ptr<const DerivedBasis> basis =
+      std::make_shared<const DerivedBasis>(wearer, skills,
+                                           absl::MakeConstSpan(state.party),
+                                           Activity::kBossing);
+  DerivedStats derived = basis->With({});
+  const double symbol_boss_pct =
+      SymbolBossDamagePct(wearer, boss_key, derived.gear);
+  derived.damage_pct += symbol_boss_pct;
+  ForceFactors force =
+      BossForceFor(difficulty, phase, wearer, skills).factors;
+  derived.force_damage_factor = force.damage_dealt * rules.damage_factor;
+  derived.force_taken_factor = force.damage_taken;
   // Boss fights run in real time at every level. Game speed stretches idle maps
   // so the player can leave them running; a watched fight needs neither that
   // nor respawns. Both intervals stay 0.
@@ -2574,15 +2589,12 @@ CombatParams ComputeBossParamsFor(const GameState& state,
       params.scaled_mobs.push_back(std::move(scaled));
     }
   }
-  AddAttacks(state, derived, *weapon, 1.0, Activity::kBossing, params);
+  AddAttacks(state, derived, std::move(basis), *weapon, 1.0, Activity::kBossing,
+             params);
   if (rules.sealed && params.buffed_source.state != nullptr) {
-    // Sealed missions wear ScopedGear only during ComputeBossParams; keep a
-    // snapshot so lazy buff windows keep the sealed gear once ScopedGear ends.
-    params.buffed_source.character =
-        std::make_shared<const CharacterInstance>(state.character.Snapshot());
+    params.buffed_source.character = std::move(sealed_character);
   }
-  params.buffed_source.encounter_damage_pct =
-      SymbolBossDamagePct(state.character, boss_key, derived.gear);
+  params.buffed_source.encounter_damage_pct = symbol_boss_pct;
   PriceAscentsBare(state, boss_key, difficulty, phase, rules, *weapon, params);
   params.drop_roll_item_drop_pct = DropRollRate(state, derived);
   HalveBossReach(params);

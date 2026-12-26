@@ -237,10 +237,10 @@ EquipType MeasureBestType(GameState& state, bool budget) {
       state.character.inventory().room() < static_cast<int>(ladders.size())) {
     return EQUIP_TYPE_UNSPECIFIED;
   }
-  // Each try-on leaves the displaced copy in the bag, and restoring from the
-  // proto is the only way to undo that. Without it, the bag fills with unbought
-  // weapons and the room check stops the character shopping for good.
-  Character before = state.character.ToProto();
+  // Each try-on leaves the displaced copy in the bag; without restoring the
+  // snapshot, the bag fills with unbought weapons and the room check stops the
+  // character shopping for good.
+  const CharacterInstance before = state.character.Snapshot();
 
   // The weapon in hand goes first so a tie keeps it. A Frozen weapon can't be
   // bought twice with one token, and after spending the character may only
@@ -279,8 +279,7 @@ EquipType MeasureBestType(GameState& state, bool budget) {
 
   // Undo every try-on. What the character wears is what they paid for, which
   // the buying code below handles.
-  state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+  state.character.Restore(before);
   return winner;
 }
 
@@ -624,14 +623,13 @@ std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
        state.character.equipped(kBossGear)) {
     worn.push_back(entry.first);
   }
-  Character before = state.character.ToProto();
+  const CharacterInstance before = state.character.Snapshot();
   std::map<EquipSlot, const Scroll*> chosen;
   for (EquipSlot slot : worn) {
     const Scroll* scroll = BestScrollForSlot(state, slot, success_rate);
-    // Each try-on left the previous item in the bag; restoring from the proto
-    // undoes that (see FullyUpgrade).
-    state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
-                                       state.catalogs.items_by_name());
+    // Each try-on left the previous item in the bag; restoring the snapshot
+    // undoes that.
+    state.character.Restore(before);
     if (scroll != nullptr) {
       chosen[slot] = scroll;
     }
@@ -863,13 +861,14 @@ void OutfitDrops(GameState& state, const std::set<std::string>& skip) {
 }
 
 EquipType SettledWeaponType(GameState& state, bool budget) {
-  Character before = state.character.ToProto();
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  const CharacterInstance before = state.character.Snapshot();
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     while (state.character.LearnSkill(entry.second)) {
     }
   }
   EquipType type = MeasureBestType(state, budget);
-  state.character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+  state.character.Restore(before);
   return type;
 }
 
@@ -1249,7 +1248,7 @@ void WearSkillRings(GameState& state,
   }
   *memo = key;
   const std::string name = character.inventory()[restraint].prototype().name();
-  const Character before = character.ToProto();
+  const CharacterInstance before = character.Snapshot();
   const double base = power(state);
   double best = base;
   EquipSlot best_slot = EQUIP_SLOT_UNSPECIFIED;
@@ -1262,7 +1261,7 @@ void WearSkillRings(GameState& state,
       best = tried;
       best_slot = slot;
     }
-    character.RestoreFrom(before, state.catalogs.equips_by_name(), state.catalogs.items_by_name());
+    character.Restore(before);
   }
   if (best_slot != EQUIP_SLOT_UNSPECIFIED) {
     character.Equip(BestRingInBag(character, kRestraint), gear, best_slot);
