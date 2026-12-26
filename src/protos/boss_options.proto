@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package ms;
+
+// Must match across party members to start a fight, except void_drops.
+message BossOptions {
+  bool practice = 1;
+  bool void_drops = 2;
+}

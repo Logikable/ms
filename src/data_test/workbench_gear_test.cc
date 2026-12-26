@@ -16,7 +16,6 @@
 #include "src/game_state.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
-#include "src/proto_loader.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
@@ -24,12 +23,10 @@
 #include "src/protos/mob.pb.h"
 #include "src/protos/scroll.pb.h"
 #include "src/protos/skill.pb.h"
-#include "tools/cpp/runfiles/runfiles.h"
+#include "src/testing/data_files.h"
 
 namespace ms {
 namespace {
-
-using bazel::tools::cpp::runfiles::Runfiles;
 
 // Every advancement a character can start at the top of, read from the enum
 // descriptor instead of listed by hand. A hand-written list only gets new jobs
@@ -68,28 +65,13 @@ bool IsFrozen(const EquipPrototype& proto) {
 
 class WorkbenchGearTest : public ::testing::Test {
  protected:
-  // Loaded once for the whole suite: the catalogs don't change during a test,
-  // and parsing them per test was most of this file's run time.
-  static void SetUpTestSuite() {
-    std::string err;
-    runfiles_.reset(Runfiles::CreateForTest(&err));
-    ASSERT_NE(runfiles_, nullptr) << err;
-    equips_ = LoadTextProtoDir<EquipPrototype>(Dir("equip"));
-    scrolls_ = LoadTextProtoDir<Scroll>(Dir("scrolls"));
-    items_ = LoadTextProtoDir<ItemPrototype>(Dir("items"));
-    mobs_ = LoadTextProtoDir<Mob>(Dir("mobs"));
-    maps_ = LoadTextProtoDir<MapData>(Dir("maps"));
-    skills_ = LoadTextProtoDir<Skill>(Dir("skills"));
+  void SetUp() override {
     ASSERT_FALSE(equips_.empty());
-  }
-
-  static std::string Dir(const std::string& name) {
-    return runfiles_->Rlocation("ms/data/" + name);
   }
 
   // `level` 0 puts the character at the top of their advancement, where --job
   // leaves them.
-  static GameState Workbench(JobAdvancement advancement, int level = 0) {
+  GameState Workbench(JobAdvancement advancement, int level = 0) const {
     TestOptions options;
     options.job = advancement;
     options.level = level;
@@ -97,22 +79,15 @@ class WorkbenchGearTest : public ::testing::Test {
                      GameMode::kTest, options);
   }
 
-  static std::unique_ptr<Runfiles> runfiles_;
-  static std::map<std::string, EquipPrototype> equips_;
-  static std::map<std::string, Scroll> scrolls_;
-  static std::map<std::string, ItemPrototype> items_;
-  static std::map<std::string, Mob> mobs_;
-  static std::map<std::string, MapData> maps_;
-  static std::map<std::string, Skill> skills_;
+  const std::map<std::string, EquipPrototype>& equips_ =
+      TestData<EquipPrototype>("equip");
+  const std::map<std::string, Scroll>& scrolls_ = TestData<Scroll>("scrolls");
+  const std::map<std::string, ItemPrototype>& items_ =
+      TestData<ItemPrototype>("items");
+  const std::map<std::string, Mob>& mobs_ = TestData<Mob>("mobs");
+  const std::map<std::string, MapData>& maps_ = TestData<MapData>("maps");
+  const std::map<std::string, Skill>& skills_ = TestData<Skill>("skills");
 };
-
-std::unique_ptr<Runfiles> WorkbenchGearTest::runfiles_;
-std::map<std::string, EquipPrototype> WorkbenchGearTest::equips_;
-std::map<std::string, Scroll> WorkbenchGearTest::scrolls_;
-std::map<std::string, ItemPrototype> WorkbenchGearTest::items_;
-std::map<std::string, Mob> WorkbenchGearTest::mobs_;
-std::map<std::string, MapData> WorkbenchGearTest::maps_;
-std::map<std::string, Skill> WorkbenchGearTest::skills_;
 
 // The required levels on `worn`'s ladder among the items this character could
 // equip, highest first. OwnedFromLevel checks what CanEquip can't: a token tier

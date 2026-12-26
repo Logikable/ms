@@ -28,7 +28,7 @@ TEST(BgmTest, EveryMapNamesATrackInTheBuild) {
   if (tracks.empty()) {
     GTEST_SKIP() << "built with --define=audio=off";
   }
-  std::map<std::string, MapData> maps = LoadTestData<MapData>("maps");
+  const std::map<std::string, MapData>& maps = TestData<MapData>("maps");
   // An empty catalog would pass every check below, so require a minimum count
   // and one specific map.
   ASSERT_GE(maps.size(), 60u);
@@ -45,7 +45,7 @@ TEST(BgmTest, EveryBossOpensOnATrackInTheBuild) {
   if (tracks.empty()) {
     GTEST_SKIP() << "built with --define=audio=off";
   }
-  std::map<std::string, Boss> bosses = LoadTestData<Boss>("bosses");
+  const std::map<std::string, Boss>& bosses = TestData<Boss>("bosses");
   ASSERT_GE(bosses.size(), 10u);
   ASSERT_EQ(bosses.at("horntail").difficulties(0).phases(2).bgm(), "HonTale");
   for (const auto& [stem, boss] : bosses) {

@@ -71,11 +71,11 @@ cc_library(
         "//src/combat:fight_authority",
         "//src/combat:loot",
         "//src/combat:pity",
+        "//src/protos:boss_options_proto_cc",
         "//src/protos:boss_proto_cc",
         "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/protos:mob_proto_cc",
-        "//src/protos:multiplayer_proto_cc",
     ],
 )
 

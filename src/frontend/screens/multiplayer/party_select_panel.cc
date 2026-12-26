@@ -6,8 +6,9 @@
 #include <vector>
 
 #include "ftxui/dom/elements.hpp"
-#include "src/character/character.h"
+#include "src/character/job_branch.h"
 #include "src/character/job_name.h"
+#include "src/character/username.h"
 #include "src/frontend/types.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/text/colors.h"

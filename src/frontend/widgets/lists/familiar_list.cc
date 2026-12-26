@@ -7,7 +7,7 @@
 
 #include "ftxui/dom/elements.hpp"
 #include "src/character/account/familiar.h"
-#include "src/character/character.h"
+#include "src/character/username.h"
 #include "src/frontend/widgets/lists/item_row.h"
 #include "src/frontend/widgets/text/format.h"
 #include "src/frontend/widgets/text/game_names.h"

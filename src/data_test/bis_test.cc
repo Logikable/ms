@@ -266,7 +266,7 @@ TEST(BisSearchTest, ALevelTheTableMissesIsSearched) {
   EXPECT_GT(BisFightRate(*bis), BisFightRate(*max));
 }
 
-// Bow Master's, the one 6th job offered.
+// Representative 6th-job branch.
 TEST(BisSixthJobTest, BuysTheHexaMatrixAndOpensEveryStatNode) {
   constexpr int kHexaLevel = 280;
   std::unique_ptr<GameState> state = NewState(

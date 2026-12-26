@@ -149,7 +149,6 @@ cc_test(
     ],
     deps = [
         "//src:game_state",
-        "//src:proto_loader",
         "//src/character",
         "//src/character:exp_table",
         "//src/character:max_character",
@@ -163,7 +162,7 @@ cc_test(
         "//src/protos:mob_proto_cc",
         "//src/protos:scroll_proto_cc",
         "//src/protos:skill_proto_cc",
-        "@bazel_tools//tools/cpp/runfiles",
+        "//src/testing:data_files",
         "@googletest//:gtest_main",
     ],
 )

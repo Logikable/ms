@@ -7,7 +7,7 @@ cc_library(
     srcs = ["player_list_panel.cc"],
     hdrs = ["player_list_panel.h"],
     deps = [
-        "//src/character",
+        "//src/character:username",
         "//src/frontend:types",
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/lists:item_menu",
@@ -39,8 +39,9 @@ cc_library(
     srcs = ["party_select_panel.cc"],
     hdrs = ["party_select_panel.h"],
     deps = [
-        "//src/character",
+        "//src/character:job_branch",
         "//src/character:job_name",
+        "//src/character:username",
         "//src/frontend:types",
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/lists:item_menu",

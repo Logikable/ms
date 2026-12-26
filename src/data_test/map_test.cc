@@ -21,20 +21,20 @@
 namespace ms {
 namespace {
 
-std::map<std::string, Mob> LoadMobs() {
-  return LoadTestData<Mob>("mobs");
+const std::map<std::string, Mob>& LoadMobs() {
+  return TestData<Mob>("mobs");
 }
 
-std::map<std::string, MapData> LoadMaps() {
-  return LoadTestData<MapData>("maps");
+const std::map<std::string, MapData>& LoadMaps() {
+  return TestData<MapData>("maps");
 }
 
-std::map<std::string, ItemPrototype> LoadItems() {
-  return LoadTestData<ItemPrototype>("items");
+const std::map<std::string, ItemPrototype>& LoadItems() {
+  return TestData<ItemPrototype>("items");
 }
 
-std::map<std::string, EquipPrototype> LoadEquips() {
-  return LoadTestData<EquipPrototype>("equip");
+const std::map<std::string, EquipPrototype>& LoadEquips() {
+  return TestData<EquipPrototype>("equip");
 }
 
 // The symbol `mob` drops, or null if it drops none.
@@ -58,7 +58,7 @@ constexpr int kArcaneRiverFloor = 200;
 // fewer monsters than its data says. This has caused a live bug before, and
 // nothing else would catch it.
 TEST(MapDataTest, EverySpawnNamesAMob) {
-  std::map<std::string, Mob> mobs = LoadMobs();
+  const std::map<std::string, Mob>& mobs = LoadMobs();
   for (const std::pair<const std::string, MapData>& entry : LoadMaps()) {
     for (const Spawn& spawn : entry.second.spawns()) {
       EXPECT_GT(mobs.count(spawn.mob()), 0u)
@@ -76,8 +76,8 @@ TEST(MapDataTest, EverySpawnNamesAMob) {
 // The same for drops: the item is looked up by stem when the kill happens, and
 // one that can't be found is skipped, so the mob drops nothing.
 TEST(MapDataTest, EveryDropNamesAnItem) {
-  std::map<std::string, ItemPrototype> items = LoadItems();
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
   for (const std::pair<const std::string, Mob>& entry : LoadMobs()) {
     for (const MobDrop& drop : entry.second.drops()) {
       EXPECT_NE(drop.drop_case(), MobDrop::DROP_NOT_SET)
@@ -157,7 +157,7 @@ TEST(MapDataTest, EveryMobInAPiecesReachDropsIt) {
 // Deliberately not checked: price = twice the mob's level. The wiki uses the
 // item's level, and the two only agree often enough to look like a rule.
 TEST(MapDataTest, EveryEtcDropIsWorthSomething) {
-  std::map<std::string, ItemPrototype> items = LoadItems();
+  const std::map<std::string, ItemPrototype>& items = LoadItems();
   for (const std::pair<const std::string, Mob>& entry : LoadMobs()) {
     for (const MobDrop& drop : entry.second.drops()) {
       std::map<std::string, ItemPrototype>::const_iterator it =
@@ -210,7 +210,7 @@ TEST(MapDataTest, EveryMobCanBeFoughtAndIsWorthFighting) {
 // Only the map says whether a mob is in the river or Grandis: Tenebris drops no
 // symbol, and Black Heaven runs to 219 without a force.
 TEST(MapDataTest, EveryMapMobIsDescribed) {
-  std::map<std::string, Mob> mobs = LoadMobs();
+  const std::map<std::string, Mob>& mobs = LoadMobs();
   for (const std::pair<const std::string, MapData>& entry : LoadMaps()) {
     if (entry.second.arcane_force() > 0 || entry.second.sacred_power() > 0) {
       continue;
@@ -236,8 +236,8 @@ TEST(MapDataTest, EveryMapMobIsDescribed) {
 // second check only reaches down to the level floor: Black Heaven runs to 219
 // outside the river.
 TEST(MapDataTest, ArcaneForceGoesWithArcaneRiver) {
-  std::map<std::string, Mob> mobs = LoadMobs();
-  std::map<std::string, EquipPrototype> equips = LoadEquips();
+  const std::map<std::string, Mob>& mobs = LoadMobs();
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
   int checked = 0;
   for (const std::pair<const std::string, MapData>& entry : LoadMaps()) {
     for (const Spawn& spawn : entry.second.spawns()) {
@@ -268,7 +268,7 @@ TEST(MapDataTest, ArcaneForceGoesWithArcaneRiver) {
 // A map is in the river, in Grandis, or in neither, and Grandis opens at its
 // own level. A map requiring both would be treated as river only.
 TEST(MapDataTest, SacredPowerGoesWithGrandis) {
-  std::map<std::string, Mob> mobs = LoadMobs();
+  const std::map<std::string, Mob>& mobs = LoadMobs();
   int checked = 0;
   for (const std::pair<const std::string, MapData>& entry : LoadMaps()) {
     if (entry.second.sacred_power() == 0) {

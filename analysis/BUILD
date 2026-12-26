@@ -321,6 +321,7 @@ cc_library(
 
 cc_test(
     name = "parallel_test",
+    size = "small",
     srcs = ["parallel_test.cc"],
     deps = [
         ":parallel",
