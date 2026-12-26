@@ -194,7 +194,6 @@ cc_library(
         "//src/character/force:sacred_power",
         "//src/protos:boss_proto_cc",
         "//src/protos:map_proto_cc",
-        "//src/protos:skill_proto_cc",
     ],
 )
 

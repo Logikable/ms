@@ -65,7 +65,6 @@ cc_library(
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/lists:stat_rows",
         "//src/frontend/widgets/text:format",
-        "//src/protos:skill_proto_cc",
         "@ftxui//:component",
         "@ftxui//:dom",
     ],

@@ -205,7 +205,6 @@ cc_library(
         "//src/frontend/widgets/text:game_names",
         "//src/item:equip_instance",
         "//src/protos:equip_proto_cc",
-        "//src/protos:skill_proto_cc",
     ],
 )
 
