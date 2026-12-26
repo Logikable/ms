@@ -101,12 +101,13 @@ std::vector<std::string> EquipShelf(const GameState& state) {
 // fill their own slots and aren't what a branch equips in its off-hand.
 std::vector<std::string> SecondaryShelf(const GameState& state) {
   std::vector<std::string> keys = EquipShelf(state);
-  keys.erase(std::remove_if(keys.begin(), keys.end(),
-                            [&state](const std::string& key) {
-                              return state.catalogs.equips().at(key).equip_slot() !=
-                                     EQUIP_SLOT_SECONDARY;
-                            }),
-             keys.end());
+  keys.erase(
+      std::remove_if(keys.begin(), keys.end(),
+                     [&state](const std::string& key) {
+                       return state.catalogs.equips().at(key).equip_slot() !=
+                              EQUIP_SLOT_SECONDARY;
+                     }),
+      keys.end());
   return keys;
 }
 
@@ -137,8 +138,9 @@ bool BuyOne(GameState& state, const EquipPrototype& proto) {
   }
   const TokenPrice* price = PayablePrice(state, proto);
   return price != nullptr &&
-         state.character.BuyWithToken(proto, price->token_item(),
-                                      state.catalogs.items().at(price->token_item()), 1);
+         state.character.BuyWithToken(
+             proto, price->token_item(),
+             state.catalogs.items().at(price->token_item()), 1);
 }
 
 // Best tier of `type` the character can use, or null if the shop stocks none
@@ -345,7 +347,8 @@ std::vector<const Scroll*> ScrollsFor(const GameState& state,
   }
   std::set<int> categories(proto.equip_job_categories().begin(),
                            proto.equip_job_categories().end());
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     const Scroll& scroll = entry.second;
     if (scroll.tier() != TierForLevel(proto.required_level()) ||
         scroll.target() != target ||
@@ -613,7 +616,7 @@ void FullyUpgrade(GameState& state, int star_cap) {
         AtCeiling(entry.second, scroll, star_cap);
   }
   state.character.RestoreFrom(before, state.catalogs.equips_by_name(),
-                                     state.catalogs.items_by_name());
+                              state.catalogs.items_by_name());
 }
 
 std::map<EquipSlot, const Scroll*> ChooseScrolls(GameState& state,
@@ -1111,7 +1114,8 @@ int OpenBoxes(GameState& state) {
       if (box.has_ring_box()) {
         const std::string skill = RingPick(state, box.ring_box());
         if (!skill.empty() &&
-            state.character.OpenRingBox(box, skill, state.catalogs.equips()) != nullptr) {
+            state.character.OpenRingBox(box, skill, state.catalogs.equips()) !=
+                nullptr) {
           again = true;
         } else if (skill.empty() && !box.ring_box().items().empty()) {
           // Once every skill ring from the box is already at top level, extract
@@ -1119,7 +1123,8 @@ int OpenBoxes(GameState& state) {
           for (const std::string& item_key : box.ring_box().items()) {
             std::map<std::string, ItemPrototype>::const_iterator it =
                 state.catalogs.items().find(item_key);
-            if (it == state.catalogs.items().end() || !it->second.has_grindstone()) {
+            if (it == state.catalogs.items().end() ||
+                !it->second.has_grindstone()) {
               continue;
             }
             bool wanted = false;
@@ -1151,7 +1156,8 @@ int OpenBoxes(GameState& state) {
 int PolishRings(GameState& state) {
   int polished = 0;
   CharacterInstance& character = state.character;
-  for (const std::pair<const std::string, ItemPrototype>& entry : state.catalogs.items()) {
+  for (const std::pair<const std::string, ItemPrototype>& entry :
+       state.catalogs.items()) {
     const ItemPrototype& stone = entry.second;
     if (!stone.has_grindstone()) {
       continue;
@@ -1169,13 +1175,13 @@ int PolishRings(GameState& state) {
       ForEachPolishTarget(
           character, stone,
           [&](StatPreset preset, EquipSlot slot) {
-            outcome =
-                character.PolishRing(slot, stone, stones, state.catalogs.equips(), preset);
+            outcome = character.PolishRing(slot, stone, stones,
+                                           state.catalogs.equips(), preset);
             return outcome != RollOutcome::kRefused;
           },
           [&](int i) {
-            outcome =
-                character.PolishInventoryRing(i, stone, stones, state.catalogs.equips());
+            outcome = character.PolishInventoryRing(i, stone, stones,
+                                                    state.catalogs.equips());
             return outcome != RollOutcome::kRefused;
           });
       polished += outcome == RollOutcome::kSucceeded ? 1 : 0;
@@ -1293,7 +1299,8 @@ int UseDroppedScrolls(GameState& state) {
   const Job job = character.proto().job();
   const bool magic = PrimaryStatField(job) == STAT_FIELD_INT;
   std::vector<const Scroll*> scrolls;
-  for (const std::pair<const std::string, Scroll>& entry : state.catalogs.scrolls()) {
+  for (const std::pair<const std::string, Scroll>& entry :
+       state.catalogs.scrolls()) {
     if (!entry.second.paid_with().empty()) {
       scrolls.push_back(&entry.second);
     }
@@ -1350,11 +1357,6 @@ int CountEquipsOwned(const GameState& state, const std::string& name) {
 
 int AvailableCopies(const GameState& state, const EquipPrototype& proto) {
   int copies = CountEquipsOwned(state, proto.name());
-  for (const StackableItem& stack : state.character.stackables()) {
-    if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
-      copies += stack.count();
-    }
-  }
   for (const TokenPrice& price : proto.token_prices()) {
     std::map<std::string, ItemPrototype>::const_iterator token =
         state.catalogs.items().find(price.token_item());

@@ -32,7 +32,6 @@
 #include "src/item/currency.h"
 #include "src/item/equip_instance.h"
 #include "src/item/item.h"
-#include "src/item/shop.h"
 #include "src/item/upgrade/soul.h"
 #include "src/item/upgrade/spell_trace_cost.h"
 #include "src/item/upgrade/star_force_cost.h"
@@ -122,21 +121,8 @@ int SparesInBag(const CharacterInstance& character, const std::string& name) {
   return CountEquipsIn(character.inventory(), name);
 }
 
-bool OpenBoxSpare(GameState& state, const EquipPrototype& proto) {
-  if (state.character.inventory().full()) {
-    return false;
-  }
-  for (const StackableItem& stack : state.character.stackables()) {
-    if (stack.count() > 0 && BoxHolds(stack.prototype(), proto)) {
-      const ItemPrototype box = stack.prototype();
-      return state.character.OpenBox(box, proto);
-    }
-  }
-  return false;
-}
-
 // How many booms on this piece could be recovered from: spares in the bag and
-// bank, boxes, and copies the tokens held would buy. Unlimited for shop pieces.
+// bank, and copies the tokens held would buy. Unlimited for shop pieces.
 double CopiesFor(const GameState& state, const EquipPrototype& proto) {
   if (proto.shop_price() > 0) {
     return std::numeric_limits<double>::infinity();
@@ -1562,9 +1548,6 @@ bool GearShopper::RecoverBoom(GameState& state, StatPreset owner,
     }
   }
   if (spare_index < 0 && WithdrawSpare(state, proto.name())) {
-    spare_index = state.character.inventory().size() - 1;
-  }
-  if (spare_index < 0 && OpenBoxSpare(state, proto)) {
     spare_index = state.character.inventory().size() - 1;
   }
   const bool held = spare_index >= 0;

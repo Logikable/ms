@@ -196,7 +196,6 @@ cc_library(
         "//src/item:bank",
         "//src/item:currency",
         "//src/item:equip_instance",
-        "//src/item:shop",
         "//src/item/upgrade:flame",
         "//src/item/upgrade:soul",
         "//src/item/upgrade:spell_trace_cost",
