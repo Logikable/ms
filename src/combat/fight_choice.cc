@@ -40,7 +40,8 @@ double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack) const {
   double total = 0.0;
   for (const FinalAttackRoll& roll : attack.per_swing_final_attack_rolls) {
     double each = 0.0;
-    for (int j = 0; j < ReachTargets(roll.max_enemies); ++j) {
+    const int targets = ReachTargets(roll.max_enemies);
+    for (int j = 0; j < targets; ++j) {
       each += roll.damage[queue_[j].type];
     }
     total += each * roll.chance * roll.count;
@@ -48,7 +49,8 @@ double CombatSim::PerSwingFinalAttackValue(const AttackOption& attack) const {
       continue;
     }
     double strike = 0.0;
-    for (int j = 0; j < ReachTargets(roll.extra_max_enemies); ++j) {
+    const int extra_targets = ReachTargets(roll.extra_max_enemies);
+    for (int j = 0; j < extra_targets; ++j) {
       strike += roll.extra_damage[queue_[j].type];
     }
     total += strike * roll.chance * roll.count / roll.extra_every;
@@ -65,7 +67,10 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
   // pulses that hit nothing.
   int pulses = ChannelPulses(attack, hit);
   int extras = ExtraLines(attack);
-  std::vector<double> shares = ScatterShares(attack, hit);
+  std::vector<double> shares;
+  if (attack.scatter_hits > 0 && hit > 0) {
+    shares = ScatterShares(attack, hit);
+  }
   for (int j = 0; j < hit; ++j) {
     int type = queue_[j].type;
     // What releasing early gives up. The dropped pulses are the last ones,
@@ -79,16 +84,22 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
     total += (attack.damage_per_hit[type] - dropped + extra) *
              (shares.empty() ? 1.0 : shares[j]);
   }
-  total *= PierceMean(attack.pierce_gain_pct, hit);
-  for (int lead : LeadTargets(attack, hit)) {
-    total += attack.lead_damage[queue_[lead].type];
+  if (attack.pierce_gain_pct > 0.0 && hit > 1) {
+    total *= PierceMean(attack.pierce_gain_pct, hit);
+  }
+  if (!attack.lead_damage.empty()) {
+    for (int lead : LeadTargets(attack, hit)) {
+      total += attack.lead_damage[queue_[lead].type];
+    }
   }
   if (!attack.final_attack_damage.empty()) {
     for (int j = 0; j < hit; ++j) {
       total += attack.final_attack_damage[queue_[j].type];
     }
   }
-  total += PerSwingFinalAttackValue(attack);
+  if (!attack.per_swing_final_attack_rolls.empty()) {
+    total += PerSwingFinalAttackValue(attack);
+  }
   // Each follow-up is an attack of its own, so it carries its own riders.
   if (attack.follow_up != nullptr) {
     total += attack.follow_ups *
@@ -96,8 +107,11 @@ double CombatSim::StrikeDamage(const AttackOption& attack, int hit) const {
   }
   // The attack chooser must count the wide part, or an attack whose current is
   // most of its value would look like the orb alone.
-  for (int j = 0; j < WideHitTargets(attack, hit); ++j) {
-    total += attack.wide_hit_damage[queue_[j].type];
+  if (!attack.wide_hit_damage.empty()) {
+    const int wide = WideHitTargets(attack, hit);
+    for (int j = 0; j < wide; ++j) {
+      total += attack.wide_hit_damage[queue_[j].type];
+    }
   }
   // A proc hits one enemy, so count it once however wide the attack, as a share
   // of that enemy's damage.
@@ -196,8 +210,10 @@ double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
     return SwingDamage(*attack.wound_form, index);
   }
   int hit = Reached(attack);
-  double total = StrikeDamage(attack, hit) * BarrageStrikes(attack) +
-                 BurnDamage(attack, hit);
+  double total = StrikeDamage(attack, hit) * BarrageStrikes(attack);
+  if (!attack.dots.empty()) {
+    total += BurnDamage(attack, hit);
+  }
   // Kept separate because these apply whichever form is used, and the averaging
   // below is between the two forms.
   double side = SideStrikeDamage(attack, index) + LoadedDamage(attack);
@@ -303,7 +319,7 @@ bool CombatSim::Releasing(const CombatParams& params) const {
 }
 
 int CombatSim::TopAttack(const CombatParams& params,
-                         const std::vector<bool>& held) const {
+                         const HeldSet& held) const {
   int best = -1;
   double best_rate = -1.0;
   int best_ascent = -1;
@@ -311,7 +327,7 @@ int CombatSim::TopAttack(const CombatParams& params,
   const std::vector<AttackOption>& options = Attacks(params);
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     const AttackOption& attack = options[i];
-    if (held[i] || !OnOffer(params, i)) {
+    if (held.Has(i) || !OnOffer(params, i)) {
       continue;
     }
     double rate = SwingRate(params, attack, i);
@@ -355,10 +371,14 @@ CombatSim::ComingWindow CombatSim::NextWindow(
     return buff.laid_by_attack < 0 && buff.charge_lines <= 0 &&
            buff.shield_hits <= 0;
   };
+  const bool has_guard =
+      !queue_.empty() && queue_.front().guard.cut < queue_.front().guard.open;
   const int count = static_cast<int>(buffs_.size());
   for (int i = 0; i < count; ++i) {
     if (buffs_[i].left <= 0.0 && foreseen(params.buffs[i])) {
-      window.seconds = std::min(window.seconds, ReadyIn(params, i));
+      const double ready =
+          has_guard ? ReadyIn(params, i) : buffs_[i].cooldown_left;
+      window.seconds = std::min(window.seconds, ready);
     }
   }
   if (!std::isfinite(window.seconds)) {
@@ -370,9 +390,12 @@ CombatSim::ComingWindow CombatSim::NextWindow(
       if (buffs_[i].left <= window.seconds) {
         window.mask &= ~(1 << i);
       }
-    } else if (foreseen(params.buffs[i]) &&
-               ReadyIn(params, i) <= window.seconds) {
-      window.mask |= 1 << i;
+    } else if (foreseen(params.buffs[i])) {
+      const double ready =
+          has_guard ? ReadyIn(params, i) : buffs_[i].cooldown_left;
+      if (ready <= window.seconds) {
+        window.mask |= 1 << i;
+      }
     }
   }
   return window;
@@ -448,7 +471,7 @@ int CombatSim::BestAttack(const CombatParams& params) const {
   if (queue_.empty()) {
     return -1;  // nothing to hit, so nothing to choose
   }
-  std::vector<bool> held(Attacks(params).size(), false);
+  HeldSet held;
   int best = TopAttack(params, held);
   if (best < 0) {
     return -1;
@@ -458,10 +481,10 @@ int CombatSim::BestAttack(const CombatParams& params) const {
   if (window.seconds > 0.0 && window.mask != buff_mask_ &&
       window.seconds < SecondsLeft(params)) {
     while (HoldSaves(params, best, window)) {
-      held[best] = true;
+      held.Set(best, true);
       int filler = TopAttack(params, held);
       if (!HoldPays(params, best, filler, window)) {
-        held[best] = false;
+        held.Set(best, false);
         break;
       }
       best = filler;
@@ -473,7 +496,7 @@ int CombatSim::BestAttack(const CombatParams& params) const {
   }
   const ComingWindow opening = {wait, buff_mask_};
   while (HoldSaves(params, best, opening)) {
-    held[best] = true;
+    held.Set(best, true);
     int filler = TopAttack(params, held);
     if (!GuardHoldPays(params, best, filler, wait)) {
       return best;
@@ -491,9 +514,12 @@ bool CombatSim::GuardHolds(const CombatParams& params, int index) const {
   }
   // Pressed while waiting is what no long cooldown is saved for, so another
   // held Origin isn't counted as the filler.
-  std::vector<bool> held(Attacks(params).size(), false);
-  for (int i = 0; i < static_cast<int>(held.size()); ++i) {
-    held[i] = i == index || HoldSaves(params, i, opening);
+  HeldSet held;
+  const int count = static_cast<int>(Attacks(params).size());
+  for (int i = 0; i < count; ++i) {
+    if (i == index || HoldSaves(params, i, opening)) {
+      held.Set(i, true);
+    }
   }
   return GuardHoldPays(params, index, TopAttack(params, held), wait);
 }
