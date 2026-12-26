@@ -13,13 +13,10 @@ void DamageLedger::BeginStep(bool recording) {
   strikes_of_event_.clear();
 }
 
-void DamageLedger::OpenLandings(int mobs, int hit, DamageSource source,
-                                const std::string& credit, int casts) {
-  if (!recording_) {
-    return;
-  }
+void DamageLedger::OpenLandingsSlow(int mobs, int hit, DamageSource source,
+                                    const std::string& credit, int casts) {
   landing_source_ = source;
-  landing_credit_ = Credit(credit);
+  landing_credit_ = CreditSlow(credit);
   landing_cast_ = next_cast_ + 1;
   next_cast_ += std::max(1, casts);
   landing_event_.assign(mobs, 0);
@@ -28,10 +25,7 @@ void DamageLedger::OpenLandings(int mobs, int hit, DamageSource source,
   }
 }
 
-Landing DamageLedger::LandingAt(int mob_id, int index, double scale) const {
-  if (!recording_) {
-    return {0, 0, {}, scale};
-  }
+Landing DamageLedger::LandingAtSlow(int mob_id, int index, double scale) const {
   int event = index < static_cast<int>(landing_event_.size())
                   ? landing_event_[index]
                   : 0;
@@ -39,18 +33,7 @@ Landing DamageLedger::LandingAt(int mob_id, int index, double scale) const {
           scale,  landing_credit_, landing_cast_};
 }
 
-Landing DamageLedger::StandAlone(int mob_id, DamageSource source, int credit) {
-  int event = NextEvent();
-  if (!recording_) {
-    return {0, event, source, 1.0};
-  }
-  return {mob_id, event, source, 1.0, credit, ++next_cast_};
-}
-
-int DamageLedger::Credit(const std::string& skill) {
-  if (!recording_) {
-    return -1;
-  }
+int DamageLedger::CreditSlow(const std::string& skill) {
   std::map<std::string, int>::const_iterator it = credit_of_name_.find(skill);
   if (it != credit_of_name_.end()) {
     return it->second;
@@ -69,11 +52,8 @@ const std::string& DamageLedger::credit_name(int credit) const {
   return credit_names_[credit];
 }
 
-void DamageLedger::RecordLine(const Landing& landing, double damage,
-                              bool crit) {
-  if (!recording_) {
-    return;
-  }
+void DamageLedger::RecordLineSlow(const Landing& landing, double damage,
+                                  bool crit) {
   FileLine(landing, damage, crit, NextStrike(landing.event));
 }
 
@@ -88,20 +68,13 @@ void DamageLedger::FileLine(const Landing& landing, double damage, bool crit,
                               landing.cast});
 }
 
-void DamageLedger::RecordRolls(const Landing& landing, double damage) {
-  if (!recording_) {
-    return;
-  }
+void DamageLedger::RecordRollsSlow(const Landing& landing, double damage) {
   // The whole roll is one hit: its lines landed together and are drawn
   // together.
   int strike = NextStrike(landing.event);
   for (const LineRoll& roll : line_rolls_) {
     FileLine(landing, damage * roll.share, roll.crit, strike);
   }
-}
-
-std::vector<LineRoll>* DamageLedger::LineSink() {
-  return recording_ ? &line_rolls_ : nullptr;
 }
 
 }  // namespace ms

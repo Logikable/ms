@@ -99,31 +99,64 @@ class DamageLedger {
   // Numbers `casts` casts starting from this landing: a five-pulse hold is five
   // casts.
   void OpenLandings(int mobs, int hit, DamageSource source,
-                    const std::string& credit, int casts = 1);
+                    const std::string& credit, int casts = 1) {
+    if (!recording_) {
+      return;
+    }
+    OpenLandingsSlow(mobs, hit, source, credit, casts);
+  }
   // The landing for the monster at `index`, scaled by `scale`, using the event
   // OpenLandings gave it.
-  Landing LandingAt(int mob_id, int index, double scale) const;
+  Landing LandingAt(int mob_id, int index, double scale) const {
+    if (!recording_) {
+      return {0, 0, {}, scale};
+    }
+    return LandingAtSlow(mob_id, index, scale);
+  }
   // A new event for a landing that stands alone. Counted even when not
   // recording, so event numbers are the same either way.
   int NextEvent() {
     return ++next_event_;
   }
   // A landing with its own event and cast, such as one tick of a burn.
-  Landing StandAlone(int mob_id, DamageSource source, int credit);
+  Landing StandAlone(int mob_id, DamageSource source, int credit) {
+    int event = NextEvent();
+    if (!recording_) {
+      return {0, event, source, 1.0};
+    }
+    return {mob_id, event, source, 1.0, credit, ++next_cast_};
+  }
 
   // The ID `skill` is credited under, or -1 when not recording. IDs are never
   // reused, so they stay valid across steps.
-  int Credit(const std::string& skill);
+  int Credit(const std::string& skill) {
+    if (!recording_) {
+      return -1;
+    }
+    return CreditSlow(skill);
+  }
   const std::string& credit_name(int credit) const;
   // Records one line of `damage`, already scaled, against `landing`. Each call
   // is one hit of the landing's event.
-  void RecordLine(const Landing& landing, double damage, bool crit);
+  void RecordLine(const Landing& landing, double damage, bool crit) {
+    if (!recording_) {
+      return;
+    }
+    RecordLineSlow(landing, damage, crit);
+  }
   // Records the lines from the last RollFactor as a landing of `damage`, each
   // line getting its share. Each call is one hit.
-  void RecordRolls(const Landing& landing, double damage);
+  void RecordRolls(const Landing& landing, double damage) {
+    if (!recording_) {
+      return;
+    }
+    RecordRollsSlow(landing, damage);
+  }
   // Where a roll writes its per-line shares: the scratch buffer, or null when
   // not recording.
-  std::vector<LineRoll>* LineSink();
+  std::vector<LineRoll>* LineSink() {
+    return recording_ ? &line_rolls_ : nullptr;
+  }
 
  private:
   // Whether lines are being recorded at all, from the params.
@@ -150,6 +183,12 @@ class DamageLedger {
   // recording allocates once instead of once per line.
   std::vector<LineRoll> line_rolls_;
 
+  void OpenLandingsSlow(int mobs, int hit, DamageSource source,
+                        const std::string& credit, int casts);
+  Landing LandingAtSlow(int mob_id, int index, double scale) const;
+  int CreditSlow(const std::string& skill);
+  void RecordLineSlow(const Landing& landing, double damage, bool crit);
+  void RecordRollsSlow(const Landing& landing, double damage);
   // Returns the next hit number for `event` and advances it.
   int NextStrike(int event);
   // Records one line under a hit number already taken.
