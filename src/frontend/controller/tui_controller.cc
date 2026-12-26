@@ -292,10 +292,10 @@ void TuiController::OpenHyperReset(StatPreset preset) {
 }
 
 void TuiController::OpenVMatrixReset() {
-  // Starts on Cancel, like the Hyper question: the points are refunded, but
-  // rebuilding a matrix is much more work than fourteen rows.
-  view_.v_matrix_reset_prompt.Open(/*cancel_selected=*/true);
-  screen_ = kVMatrixReset;
+  OpenConfirm(
+      kVMatrixReset, {"Reset V Matrix?"}, kMain,
+      [this]() { state_.character.ResetVMatrix(state_.skills); },
+      /*cancel_selected=*/true);
 }
 
 std::string TuiController::hyper_reset_question() const {
@@ -440,11 +440,19 @@ void TuiController::OnHexaStatMenuEvent(ftxui::Event event) {
                                        main_stat);
       screen_ = kHexaStatActivate;
       return;
-    case kHexaStatMenuReset:
-      // Starts on Cancel: the levels it clears are not paid back.
-      view_.hexa_reset_prompt.Open(/*cancel_selected=*/true);
-      screen_ = kHexaStatResetConfirm;
+    case kHexaStatMenuReset: {
+      const int node = view_.hexa_node;
+      OpenConfirm(
+          kHexaStatResetConfirm,
+          {"Reset this node's stats?", "This action is irreversible."},
+          kHexaStatMenu,
+          [this, node]() {
+            state_.character.ResetHexaStatNode(node);
+            screen_ = kMain;
+          },
+          /*cancel_selected=*/true);
       return;
+    }
     default:
       screen_ = HexaStatReturn();
       return;
@@ -455,8 +463,14 @@ void TuiController::OnHexaStatActivateEvent(ftxui::Event event) {
   switch (panels_.hexa_activate.OnEvent(event)) {
     case HexaStatActivatePanel::Result::kAccept:
       if (!panels_.hexa_activate.changing()) {
-        view_.hexa_confirm_prompt.Open();
-        screen_ = kHexaStatConfirm;
+        OpenConfirm(
+            kHexaStatConfirm, {"Activate with these stats?"},
+            kHexaStatActivate, [this]() {
+              const HexaStatNode& draft = panels_.hexa_activate.draft();
+              state_.character.OpenHexaStatNode(draft.primary(), draft.first(),
+                                                draft.second());
+              screen_ = kMain;
+            });
         break;
       }
       {
@@ -472,17 +486,6 @@ void TuiController::OnHexaStatActivateEvent(ftxui::Event event) {
     case HexaStatActivatePanel::Result::kPending:
       break;
   }
-}
-
-// Cancel goes back to the picks, which are kept.
-void TuiController::OnHexaStatConfirmEvent(ftxui::Event event) {
-  if (!OnConfirm(view_.hexa_confirm_prompt.OnEvent(event), kHexaStatActivate)) {
-    return;
-  }
-  const HexaStatNode& draft = panels_.hexa_activate.draft();
-  state_.character.OpenHexaStatNode(draft.primary(), draft.first(),
-                                    draft.second());
-  screen_ = kMain;
 }
 
 void TuiController::OnHexaStatEnhanceEvent(ftxui::Event event) {
@@ -1130,6 +1133,36 @@ bool TuiController::OnConfirm(ConfirmChoice choice, Screen back) {
   return choice == ConfirmChoice::kConfirmed;
 }
 
+void TuiController::OpenConfirm(Screen screen, std::vector<std::string> lines,
+                                Screen return_to,
+                                std::function<void()> on_confirm,
+                                bool cancel_selected, std::string title) {
+  view_.confirm.title = std::move(title);
+  view_.confirm.lines = std::move(lines);
+  view_.confirm.return_to = return_to;
+  view_.confirm.prompt.Open(cancel_selected);
+  on_confirm_ = std::move(on_confirm);
+  screen_ = screen;
+}
+
+void TuiController::CloseConfirm() {
+  view_.confirm.prompt.Close();
+  on_confirm_ = nullptr;
+}
+
+void TuiController::OnConfirmDialogEvent(const ftxui::Event& event) {
+  const ConfirmChoice choice = view_.confirm.prompt.OnEvent(event);
+  if (choice == ConfirmChoice::kPending) {
+    return;
+  }
+  std::function<void()> action = std::move(on_confirm_);
+  on_confirm_ = nullptr;
+  screen_ = view_.confirm.return_to;
+  if (choice == ConfirmChoice::kConfirmed && action) {
+    action();
+  }
+}
+
 void TuiController::OnModalEvent(ftxui::Event event) {
   switch (screen_) {
     case kItemMenu:
@@ -1193,7 +1226,12 @@ void TuiController::OnModalEvent(ftxui::Event event) {
     case kHexaStatActivate:
       return OnHexaStatActivateEvent(event);
     case kHexaStatConfirm:
-      return OnHexaStatConfirmEvent(event);
+    case kHexaStatResetConfirm:
+    case kVMatrixReset:
+    case kTradeLeave:
+    case kBossAbort:
+    case kQuit:
+      return OnConfirmDialogEvent(event);
     case kHexaStatInspect:
       if (IsBack(event) || IsForward(event)) {
         screen_ = kHexaStatMenu;
@@ -1201,12 +1239,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return;
     case kHexaStatEnhance:
       return OnHexaStatEnhanceEvent(event);
-    case kHexaStatResetConfirm:
-      if (OnConfirm(view_.hexa_reset_prompt.OnEvent(event), kHexaStatMenu)) {
-        state_.character.ResetHexaStatNode(view_.hexa_node);
-        screen_ = kMain;
-      }
-      return;
     case kJobInspect:
       return OnJobInspectEvent(event);
     case kJobAdvance:
@@ -1285,11 +1317,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
         state_.character.ResetHyperStats(hyper_preset_);
       }
       return;
-    case kVMatrixReset:
-      if (OnConfirm(view_.v_matrix_reset_prompt.OnEvent(event), kMain)) {
-        state_.character.ResetVMatrix(state_.skills);
-      }
-      return;
     case kAbilityReroll:
       return OnAbilityRerollEvent(event);
     case kSymbolCombine:
@@ -1340,11 +1367,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return;
     case kTradeConfirm:
       return OnTradeConfirmEvent(event);
-    case kTradeLeave:
-      if (OnConfirm(view_.trade_leave_prompt.OnEvent(event), kTrade)) {
-        LeaveTrade();
-      }
-      return;
     case kTradeInspect:
       return OnCardEvent(event, panels_.inspect, kTrade);
     case kPartySelect:
@@ -1372,8 +1394,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return;
     case kBossFight:
       return OnBossFightEvent(event);
-    case kBossAbort:
-      return OnBossAbortEvent(event);
     case kBossClear:
     case kBossTimeout:
       return OnBossResultEvent(event);
@@ -1460,8 +1480,6 @@ void TuiController::OnModalEvent(ftxui::Event event) {
         screen_ = kMain;
       }
       return;
-    case kQuit:
-      return OnQuitEvent(event);
     case kMain:
       return;
   }
@@ -1792,18 +1810,13 @@ void TuiController::OnSkillInspectEvent(ftxui::Event event) {
 }
 
 void TuiController::OpenQuit() {
-  // Starts on Cancel: an accidental Escape doesn't mean the player wants to
-  // quit, and a stray Enter after it shouldn't end the session.
-  view_.quit_prompt.Open(/*cancel_selected=*/true);
-  view_.quit_return = OnCharacterSelect() ? kCharacterSelect : kMain;
-  screen_ = kQuit;
-}
-
-void TuiController::OnQuitEvent(ftxui::Event event) {
-  if (OnConfirm(view_.quit_prompt.OnEvent(event), view_.quit_return)) {
-    quit_requested_ = true;
-    screen_ = kMain;
-  }
+  OpenConfirm(
+      kQuit, {"Quit Game?"}, OnCharacterSelect() ? kCharacterSelect : kMain,
+      [this]() {
+        quit_requested_ = true;
+        screen_ = kMain;
+      },
+      /*cancel_selected=*/true);
 }
 
 void TuiController::SwitchedCharacter() {
@@ -2497,6 +2510,7 @@ void TuiController::AdvanceParty() {
     panels_.party_select.CloseMenu();
     panels_.player_list.CloseMenu();
     view_.party_prompt.Close();
+    CloseConfirm();
     inspect_pending_.clear();
     RaisePartyNotice(
         lobby.message.empty() ? "Lost the connection." : lobby.message,
@@ -2591,6 +2605,7 @@ void TuiController::OpenPartyFight(const MultiplayerSnapshot& lobby) {
   panels_.menu.CloseBox();
   panels_.party_select.CloseMenu();
   view_.party_prompt.Close();
+  CloseConfirm();
   screen_ = kBossFight;
 }
 
@@ -2864,6 +2879,7 @@ void TuiController::AdvanceTrade(const MultiplayerSnapshot& lobby) {
     left_trade_id_.clear();
     if (open) {
       panels_.trade.CloseMenu();
+      CloseConfirm();
       screen_ = trade_return_;
       RaisePartyNotice("They left the trade.", /*refusal=*/false);
     }
@@ -2890,6 +2906,7 @@ void TuiController::ApplyCompletedTrade(const TradeOffer& received) {
              mine.ToWire(state_.character), received);
   panels_.trade.Reset();
   view_.trade_prompt.Close();
+  CloseConfirm();
   left_trade_id_.clear();
   if (OnTradeScreen()) {
     screen_ = trade_return_;
@@ -2970,7 +2987,7 @@ void TuiController::SendTradeOffer() {
 }
 
 void TuiController::LeaveTrade() {
-  view_.trade_leave_prompt.Close();
+  CloseConfirm();
   view_.trade_prompt.Close();
   panels_.trade.CloseMenu();
   left_trade_id_ = Lobby().trade.id();
@@ -3005,10 +3022,8 @@ void TuiController::OnTradeEvent(ftxui::Event event) {
     return;
   }
   if (IsBack(event)) {
-    // Asks rather than leaving immediately: Escape is one key away from
-    // everywhere, and leaving ends the trade for both players.
-    view_.trade_leave_prompt.Open();
-    screen_ = kTradeLeave;
+    OpenConfirm(kTradeLeave, {"Leave this trade?"}, kTrade,
+                [this]() { LeaveTrade(); });
   }
   // Everything else is swallowed: this is a modal screen, and the ticker's
   // redraw also arrives as an event.
@@ -3680,8 +3695,20 @@ void TuiController::OnDailiesEvent(ftxui::Event event) {
 
 void TuiController::OnBossFightEvent(ftxui::Event event) {
   if (IsBack(event)) {
-    view_.boss_abort_prompt.Open(/*cancel_selected=*/true);
-    screen_ = kBossAbort;
+    const std::string title =
+        boss_run_ == nullptr ? std::string("") : boss_run_->title();
+    OpenConfirm(
+        kBossAbort, {"Stop fighting " + title + "?"}, kBossFight,
+        [this]() {
+          if (boss_run_ == nullptr) {
+            return;
+          }
+          if (in_party_fight()) {
+            party_fight_->Leave();
+          }
+          boss_run_->Abort();
+        },
+        /*cancel_selected=*/true);
     return;
   }
   // The arrows move the player between the phase's positions. The player
@@ -3698,16 +3725,6 @@ void TuiController::OnBossFightEvent(ftxui::Event event) {
     }
   }
   // Everything else is swallowed: the fight runs by itself.
-}
-
-void TuiController::OnBossAbortEvent(ftxui::Event event) {
-  if (OnConfirm(view_.boss_abort_prompt.OnEvent(event), kBossFight) &&
-      boss_run_ != nullptr) {
-    if (in_party_fight()) {
-      party_fight_->Leave();
-    }
-    boss_run_->Abort();
-  }
 }
 
 void TuiController::AdvanceBossRun(double elapsed_seconds) {

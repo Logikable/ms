@@ -78,9 +78,8 @@ class Tui {
   ftxui::Element TradeItemAmountDialog();
   ftxui::Element TradeConfirmDialog();
   ftxui::Element RenderTradeInspect();
-  ftxui::Element QuitDialog();
+  ftxui::Element ConfirmDialogBox();
   ftxui::Element HyperResetDialog();
-  ftxui::Element VMatrixResetDialog();
   ftxui::Element PresetMoveDialog();
   ftxui::Element AbilityRerollDialog();
   ftxui::Element BuffBuyDialog();
@@ -91,7 +90,6 @@ class Tui {
   ftxui::Element PartyNoticeDialog();
   ftxui::Element BossConfirmDialog();
   ftxui::Element NoticeDialog();
-  ftxui::Element BossAbortDialog();
   ftxui::Element RenderBossFight();
   ftxui::Element BossFightOverlay();
   ftxui::Element HexaMenuAt(int cursor_row, int panel_width);

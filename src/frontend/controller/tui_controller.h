@@ -377,6 +377,14 @@ class TuiController {
   // Leaves `screen_` unchanged while pending; otherwise moves to `back` and
   // returns true only on confirm.
   bool OnConfirm(ConfirmChoice choice, Screen back);
+  // Opens the shared plain-text confirmation overlay. `on_confirm` must
+  // capture only `this` and values (never pointers/references to locals or
+  // bag/worn items).
+  void OpenConfirm(Screen screen, std::vector<std::string> lines,
+                   Screen return_to, std::function<void()> on_confirm,
+                   bool cancel_selected = false, std::string title = "");
+  void CloseConfirm();
+  void OnConfirmDialogEvent(const ftxui::Event& event);
 
   // Where the item under the focused panel's cursor is. The only place that
   // reads panel_focus_ to answer that.
@@ -409,7 +417,6 @@ class TuiController {
   void OnBuffMenuEvent(ftxui::Event event);
   void OnHexaStatMenuEvent(ftxui::Event event);
   void OnHexaStatActivateEvent(ftxui::Event event);
-  void OnHexaStatConfirmEvent(ftxui::Event event);
   void OnHexaStatEnhanceEvent(ftxui::Event event);
   // Whether the player's own node `view_.hexa_node` has room for a level and
   // the Fragments to pay for it.
@@ -418,7 +425,6 @@ class TuiController {
   // screen it was opened from.
   Screen HexaStatReturn() const;
   void OnJobInspectEvent(ftxui::Event event);
-  void OnQuitEvent(ftxui::Event event);
   void OnCharacterSelectEvent(ftxui::Event event);
   void OnLegionEvent(ftxui::Event event);
   void OnLegionMenuEvent(ftxui::Event event);
@@ -584,7 +590,6 @@ class TuiController {
   void OpenSymbolClaim();
   void OnDailiesEvent(ftxui::Event event);
   void OnBossFightEvent(ftxui::Event event);
-  void OnBossAbortEvent(ftxui::Event event);
   void OnBossResultEvent(ftxui::Event event);
   // Releases the finished run and returns to the fight list. Every panel a
   // fight ends on is dismissed with this.
@@ -685,6 +690,7 @@ class TuiController {
   int buy_back_row_ = 0;
   int& panel_focus_;
   Screen screen_ = kMain;
+  std::function<void()> on_confirm_;
   // The item the open modal is about, set once when the player picks it. One
   // ref serves every modal since only one is open at a time; each accessor
   // below checks screen_ to see whose it is.

@@ -534,15 +534,14 @@ ftxui::Element Tui::JobAdvanceDialog() {
       view_.job_advance_prompt.Render());
 }
 
+ftxui::Element Tui::ConfirmDialogBox() {
+  return DialogWindow(view_.confirm.title, CenteredRows(view_.confirm.lines),
+                      view_.confirm.prompt.Render());
+}
+
 ftxui::Element Tui::HyperResetDialog() {
   return DialogWindow("", {CenteredRow(controller_.hyper_reset_question())},
                       view_.hyper_reset_prompt.Render());
-}
-
-ftxui::Element Tui::VMatrixResetDialog() {
-  // The matrix is shared rather than per preset, so the question names none.
-  return DialogWindow("", {CenteredRow("Reset V Matrix?")},
-                      view_.v_matrix_reset_prompt.Render());
 }
 
 ftxui::Element Tui::PresetMoveDialog() {
@@ -592,13 +591,6 @@ ftxui::Element Tui::BuffBuyDialog() {
                         affordable)),
       },
       ConfirmButtons(view_.buff_buy_prompt.focus(), affordable));
-}
-
-ftxui::Element Tui::QuitDialog() {
-  // No title: the question is the whole dialog, and a " Quit Game " title over
-  // a "Quit Game?" row would ask it twice.
-  return DialogWindow("", {CenteredRow("Quit Game?")},
-                      view_.quit_prompt.Render());
 }
 
 ftxui::Element Tui::RenderMenuBox() {
@@ -723,21 +715,12 @@ void Tui::PrepareReload(std::chrono::steady_clock::time_point now) {
   ms::ReadyToReload();
 }
 
-ftxui::Element Tui::BossAbortDialog() {
-  const BossRun* run = controller_.boss_run();
-  return DialogWindow(
-      "",
-      {CenteredRow("Stop fighting " +
-                   (run == nullptr ? std::string("") : run->title()) + "?")},
-      view_.boss_abort_prompt.Render());
-}
-
 // What is shown over the arena, if anything: the leave prompt, or the fight's
 // result. Null while the fight is in progress.
 ftxui::Element Tui::BossFightOverlay() {
   switch (controller_.screen()) {
     case kBossAbort:
-      return BossAbortDialog();
+      return ConfirmDialogBox();
     case kBossNotice:
       return NoticeDialog();
     case kBossClear:
@@ -1156,14 +1139,11 @@ ftxui::Element Tui::RenderScreen() {
     case kJobAdvance:
       return OverMain(JobAdvanceDialog());
     case kQuit:
-      // Over the screen it was opened from. The character select is the only
-      // one that isn't the main view, and showing a game behind the question
-      // would answer it for the player.
-      if (view_.quit_return == kCharacterSelect) {
+      if (view_.confirm.return_to == kCharacterSelect) {
         return Overlay(Centred(panels_.character_select.Render()),
-                       QuitDialog());
+                       ConfirmDialogBox());
       }
-      return OverMain(QuitDialog());
+      return OverMain(ConfirmDialogBox());
     case kOffline:
       return OverMain(OfflineCard(
           view_.offline_report, view_.offline_prompt.Render(),
@@ -1262,9 +1242,7 @@ ftxui::Element Tui::RenderScreen() {
     case kTradeConfirm:
       return Overlay(Centred(panels_.trade.Render()), TradeConfirmDialog());
     case kTradeLeave:
-      return Overlay(Centred(panels_.trade.Render()),
-                     DialogWindow("", {CenteredRow("Leave this trade?")},
-                                  view_.trade_leave_prompt.Render()));
+      return Overlay(Centred(panels_.trade.Render()), ConfirmDialogBox());
     case kTradeInspect:
       return RenderTradeInspect();
     case kBank:
@@ -1345,7 +1323,7 @@ ftxui::Element Tui::RenderScreen() {
     case kHyperReset:
       return OverMain(HyperResetDialog());
     case kVMatrixReset:
-      return OverMain(VMatrixResetDialog());
+      return OverMain(ConfirmDialogBox());
     case kPresetMove:
       // Over the screen it returns to, so the presets it swaps stay in view.
       if (view_.preset_return == kLegion) {
@@ -1372,10 +1350,8 @@ ftxui::Element Tui::RenderScreen() {
       return ftxui::dbox({std::move(screen), Floating(panel.RenderDropdown())});
     }
     case kHexaStatConfirm:
-      return Overlay(
-          OverMain(panels_.hexa_activate.Render()),
-          DialogWindow("", {CenteredRow("Activate with these stats?")},
-                       view_.hexa_confirm_prompt.Render()));
+      return Overlay(OverMain(panels_.hexa_activate.Render()),
+                     ConfirmDialogBox());
     case kHexaStatInspect: {
       const CharacterInstance& character = controller_.hexa_character();
       const int index = view_.hexa_node;
@@ -1401,11 +1377,7 @@ ftxui::Element Tui::RenderScreen() {
       return Overlay(std::move(screen), panel.RenderPrompt(node));
     }
     case kHexaStatResetConfirm:
-      return Overlay(RenderMain(),
-                     DialogWindow("",
-                                  {CenteredRow("Reset this node's stats?"),
-                                   CenteredRow("This action is irreversible.")},
-                                  view_.hexa_reset_prompt.Render()));
+      return Overlay(RenderMain(), ConfirmDialogBox());
     case kStatInspect:
       panels_.stat_inspect.SetStat(view_.stat_inspect,
                                    controller_.stat_inspect_breakdown());
