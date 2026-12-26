@@ -689,8 +689,7 @@ AbilityRank AbilityRankWanted() {
 // shelf. Repeated --rounds times, because each changes the value of the others.
 GearSpend SpendEverything(GameState& state, const Fight& fight) {
   const GameState& world = state;
-  const CharacterSkillRate rate = [&world,
-                                   &fight](const CharacterInstance& inner) {
+  const SkillRate rate = [&world, &fight](const CharacterInstance& inner) {
     return PlanRate(world, inner, fight);
   };
   GearShopper shopper{GearPlan()};

@@ -25,6 +25,7 @@
 #include "absl/strings/str_join.h"
 #include "absl/strings/str_replace.h"
 #include "absl/strings/str_split.h"
+#include "analysis/parallel.h"
 #include "analysis/plan/cube_plan.h"
 #include "analysis/plan/flame_plan.h"
 #include "analysis/plan/gear_plan.h"
@@ -873,15 +874,18 @@ bool PrintHexa(const Catalogs& catalogs, const std::string& path) {
       FormatWithCommas(fragments).c_str(), FightName(state, fight).c_str(),
       FormatWithCommas(static_cast<int64_t>(kDpmPerPower * start)).c_str(),
       HexaStatsText(c.hexa_stats()).c_str());
-  const SkillRate rate = [&shopper](GameState& inner) {
-    return shopper.Power(inner);
-  };
   std::vector<HexaPurchase> bought;
   GameState held = NewState(catalogs, 1);  // walks the purchases, pricing each
   if (!Load(catalogs, path, held)) {
     return false;
   }
+  const CharacterInstance start_held = held.character.Snapshot();
+  const SkillRate rate = [&](const CharacterInstance& trial) {
+    held.character.Restore(trial);
+    return shopper.Power(held);
+  };
   SpendHexaMatrix(state, rate, nullptr, nullptr, &bought);
+  held.character.Restore(start_held);
   std::vector<std::string> rows;
   int64_t node_energy = 0;
   int64_t node_fragments = 0;
@@ -938,6 +942,9 @@ int Run() {
                : 1;
   }
   if (absl::GetFlag(FLAGS_hexa)) {
+    // HeldYardstick caches by KitKey (which omits hexa_stats), so evaluate
+    // SpendHexaMatrix sequentially for deterministic cache order.
+    SetParallelThreads(1);
     return PrintHexa(catalogs, path) ? 0 : 1;
   }
   if (absl::GetFlag(FLAGS_shelf)) {

@@ -124,8 +124,7 @@ void ReplanBook(Session& run) {
   DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                  run.shopper.yardstick());
   const GameState& world = run.state;
-  const CharacterSkillRate book_rate = [&world,
-                                        &basis](const CharacterInstance& c) {
+  const SkillRate book_rate = [&world, &basis](const CharacterInstance& c) {
     return BookRate(world, c, basis);
   };
   SpendBookWithToggles(run.state, book_rate, &run.toggles);
@@ -153,8 +152,7 @@ void SpendSolErda(Session& run) {
   // HEXA Stats score off bossing alone (the user's call): a stat is chosen
   // once and kept, and bossing is what it's chosen for.
   const GameState& world = state;
-  const CharacterSkillRate bossing = [&world,
-                                      &basis](const CharacterInstance& c) {
+  const SkillRate bossing = [&world, &basis](const CharacterInstance& c) {
     const double boss = BossRate(world, c, basis);
     return boss > 0.0 ? boss : BookRate(world, c, basis);
   };

@@ -220,6 +220,7 @@ sim_binary(
     name = "save_boss_sim",
     srcs = ["save_boss_sim.cc"],
     deps = [
+        "//analysis:parallel",
         "//analysis:sim_boss",
         "//analysis:sim_world",
         "//analysis:star_force_curve",
