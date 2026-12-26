@@ -88,7 +88,7 @@ DamageBreakdown Play(GameState& state, const std::string& key, int difficulty) {
   BossOptions practice_only;
   practice_only.set_practice(true);
   BossRun run(key, state.bosses.at(key), difficulty, /*authority=*/nullptr,
-              practice_only);
+              practice_only, BossRunMode::kHeadlessWithBreakdown);
   while (!run.done() &&
          run.breakdown().seconds() < absl::GetFlag(FLAGS_seconds)) {
     run.Advance(state, kStepSeconds);
