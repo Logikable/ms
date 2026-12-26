@@ -41,7 +41,8 @@ std::unique_ptr<GameState> FifthJob(int64_t v_points) {
   proto.set_job(JOB_DARK_KNIGHT);
   proto.set_job_stage(5);
   proto.set_v_points(v_points);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
+                               state->catalogs.items_by_name());
   return state;
 }
 
@@ -99,13 +100,16 @@ TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
+                               state->catalogs.items_by_name());
   const Skill& good = state->catalogs.skills().at("good");
   SpendHexaMatrix(*state, [&good](const CharacterInstance& inner) {
     return 1.0 + inner.skill_level(good);
   });
-  EXPECT_EQ(state->character.skill_level(state->catalogs.skills().at("good")), 30);
-  EXPECT_EQ(state->character.skill_level(state->catalogs.skills().at("idle")), 0);
+  EXPECT_EQ(state->character.skill_level(state->catalogs.skills().at("good")),
+            30);
+  EXPECT_EQ(state->character.skill_level(state->catalogs.skills().at("idle")),
+            0);
   const HexaStats& stats = state->character.hexa_stats();
   ASSERT_EQ(stats.nodes_size(), kHexaStatNodes);
   for (const HexaStatNode& node : stats.nodes()) {
@@ -131,19 +135,22 @@ TEST(SpendHexaMatrixTest, ANodeThatMeasuredNothingIsPricedAgain) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
+                               state->catalogs.items_by_name());
   const Skill& good = state->catalogs.skills().at("good");
   const Skill& late = state->catalogs.skills().at("late");
   MatrixMemo memo;
   SpendHexaMatrix(
-      *state, [&good](const CharacterInstance& inner) {
+      *state,
+      [&good](const CharacterInstance& inner) {
         return 1.0 + inner.skill_level(good);
       },
       &memo);
   ASSERT_EQ(state->character.skill_level(good), 30);
   ASSERT_EQ(state->character.skill_level(late), 0);
   SpendHexaMatrix(
-      *state, [&good, &late](const CharacterInstance& inner) {
+      *state,
+      [&good, &late](const CharacterInstance& inner) {
         return 1.0 + inner.skill_level(good) + inner.skill_level(late);
       },
       &memo);
@@ -164,7 +171,8 @@ TEST(SpendHexaMatrixTest, ANodeThatPaysOnlyWholeIsBoughtTowardIt) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(1000);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
+                               state->catalogs.items_by_name());
   // Each level short of the top costs a little; the top pays for them all.
   const Skill& late = state->catalogs.skills().at("late");
   const SkillRate rate = [&late](const CharacterInstance& inner) {
@@ -172,7 +180,8 @@ TEST(SpendHexaMatrixTest, ANodeThatPaysOnlyWholeIsBoughtTowardIt) {
     return level == kHexaNodeMaxLevel ? 100.0 : 1.0 - 0.001 * level;
   };
   SpendHexaMatrix(*state, rate);
-  const int started = state->character.skill_level(state->catalogs.skills().at("late"));
+  const int started =
+      state->character.skill_level(state->catalogs.skills().at("late"));
   EXPECT_GT(started, 0);
   EXPECT_LT(started, kHexaNodeMaxLevel);
   state->character.AddSolErdaFragments(5000);
@@ -194,11 +203,11 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
   proto.set_sol_erda_fragments(20000);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
+  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
+                               state->catalogs.items_by_name());
   const SkillRate boss = [](const CharacterInstance& inner) {
-    return 1.0 +
-           HexaStatTotalsFor(inner.hexa_stats(), inner.proto().level())
-               .boss_pct;
+    return 1.0 + HexaStatTotalsFor(inner.hexa_stats(), inner.proto().level())
+                     .boss_pct;
   };
   SpendHexaMatrix(*state, boss);
   const HexaStats held = state->character.hexa_stats();
@@ -222,76 +231,6 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
       }
     }
   }
-}
-
-TEST(SpendHexaMatrixTest, SavesForHigherRoiSkillOverJunk) {
-  Skill cheap = MasteryNode("cheap");
-  Skill big = MasteryNode("big");
-  big.set_hexa_node(HEXA_NODE_KIND_ENHANCEMENT);
-  std::map<std::string, Skill> skills = {{"cheap", cheap}, {"big", big}};
-  auto state = std::make_unique<GameState>(
-      std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
-      std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
-      std::map<std::string, MapData>{}, skills);
-  Character proto;
-  proto.set_level(270);
-  proto.set_job(JOB_DARK_KNIGHT);
-  proto.set_job_stage(6);
-  proto.set_sol_erda_energy(50 * kEnergyPerSolErda);
-  // Enough for cheap Mastery Lv1 (50 frags), short of big Enhancement Lv1 (75).
-  proto.set_sol_erda_fragments(55);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(), state->catalogs.items_by_name());
-  const Skill& cheap_ref = state->catalogs.skills().at("cheap");
-  const Skill& big_ref = state->catalogs.skills().at("big");
-  const SkillRate rate = [&cheap_ref,
-                          &big_ref](const CharacterInstance& inner) {
-    return 1.0 + 0.001 * inner.skill_level(cheap_ref) +
-           0.50 * inner.skill_level(big_ref);
-  };
-  SpendHexaMatrix(*state, rate);
-  // Must save fragments for `big` instead of spending on low-ROI `cheap`.
-  EXPECT_EQ(state->character.skill_level(cheap_ref), 0);
-  EXPECT_EQ(state->character.sol_erda_fragments(), 55);
-}
-
-// Reusing offers across SpendHexaStats with a live memo buys high-ROI skill
-// levels first, then opens and rolls HEXA Stats, then spends leftover
-// fragments on lower-ROI skills in the second pass.
-TEST(SpendHexaMatrixTest, ReusesMemoAcrossHexaStatsAndSecondPass) {
-  Skill good = MasteryNode("good");
-  Skill inert = MasteryNode("inert");
-  Skill tail = MasteryNode("tail");
-  std::map<std::string, Skill> skills = {
-      {"good", good}, {"inert", inert}, {"tail", tail}};
-  auto state = std::make_unique<GameState>(
-      std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
-      std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
-      std::map<std::string, MapData>{}, skills);
-  Character proto;
-  proto.set_level(270);
-  proto.set_job(JOB_DARK_KNIGHT);
-  proto.set_job_stage(6);
-  proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
-  proto.set_sol_erda_fragments(5000);
-  state->character.RestoreFrom(proto, state->catalogs.equips_by_name(),
-                               state->catalogs.items_by_name());
-  const Skill& good_ref = state->catalogs.skills().at("good");
-  const Skill& inert_ref = state->catalogs.skills().at("inert");
-  const Skill& tail_ref = state->catalogs.skills().at("tail");
-  const SkillRate score = [&](const CharacterInstance& c) {
-    const double stat_bonus =
-        HexaStatTotalsFor(c.hexa_stats(), c.proto().level()).boss_pct;
-    return 1.0 + stat_bonus + 0.08 * c.skill_level(good_ref) +
-           0.00005 * c.skill_level(tail_ref);
-  };
-  MatrixMemo memo;
-  SpendHexaMatrix(*state, score, &memo);
-  EXPECT_EQ(state->character.skill_level(good_ref), kHexaNodeMaxLevel);
-  EXPECT_EQ(state->character.skill_level(inert_ref), 0);
-  EXPECT_GT(state->character.skill_level(tail_ref), 0);
-  EXPECT_EQ(state->character.hexa_stats().nodes_size(), kHexaStatNodes);
-  EXPECT_GT(memo.relative.count("tail"), 0u);
-  EXPECT_EQ(memo.relative.count("inert"), 0u);
 }
 
 }  // namespace
