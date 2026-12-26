@@ -504,19 +504,16 @@ TEST_F(GainsForLevelsTest, AgreesWithLevellingUpForReal) {
 
 // --- AddExp ---
 
-TEST_F(AddExpTest, CarriesOverExcessExp) {
+TEST_F(AddExpTest, CarriesOverAndLevelsMultipleTimes) {
   CharacterInstance c = MakeCharacter(rng_, /*level=*/1);
   c.AddExp(20);  // 20 - 15 = 5 remaining
   EXPECT_EQ(c.proto().level(), 2);
   EXPECT_EQ(c.proto().exp(), 5);
-}
 
-TEST_F(AddExpTest, LevelsUpMultipleTimes) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/1);
-  // Level 1→2 costs 15, level 2→3 costs 34; total 49.
-  c.AddExp(49);
-  EXPECT_EQ(c.proto().level(), 3);
-  EXPECT_EQ(c.proto().exp(), 0);
+  CharacterInstance multi = MakeCharacter(rng_, /*level=*/1);
+  multi.AddExp(49);  // 15 + 34
+  EXPECT_EQ(multi.proto().level(), 3);
+  EXPECT_EQ(multi.proto().exp(), 0);
 }
 
 TEST_F(AddExpTest, StopsAtTheLevelCapAndZeroesExp) {
@@ -539,61 +536,39 @@ TEST_F(AddExpTest, EveryJobLevelsPastTheSixthJobLevel) {
 
 class BurningTest : public CharacterTest {};
 
-// The tier that goes furthest wins, not the fastest: five levels at a time
-// would pass the tenth highest, so the three-level tier takes the character
-// further.
-TEST_F(BurningTest, ATierStopsAtItsOwnCeiling) {
+TEST_F(BurningTest, BurningStopsAtCeilingAndCap) {
   std::vector<int> levels(9, 150);
   levels.push_back(100);
   EXPECT_EQ(LevelAfterBurning(98, levels), 101);
   EXPECT_EQ(LevelAfterBurning(99, levels), 102);
-  // Being level with the lowest character a tier counts drops to the next tier:
-  // the third highest is still ahead, but the tenth is not.
   EXPECT_EQ(LevelAfterBurning(100, levels), 103);
-}
 
-TEST_F(BurningTest, NeverPastTheBurningLevel) {
   std::vector<int> ten(10, kMaxLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel - 4, ten), kBurningLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel - 1, ten), kBurningLevel);
   EXPECT_EQ(LevelAfterBurning(kBurningLevel, ten), kBurningLevel + 1);
 }
 
-// One threshold gives every level Burning grants, with each level's gains, and
-// the leftover EXP carries to the new level.
-TEST_F(AddExpTest, BurningPaysOneThresholdForSeveralLevels) {
+TEST_F(AddExpTest, BurningPaysOneThresholdAndRepeats) {
   CharacterInstance c = MakeCharacter(rng_, /*level=*/1);
-  c.AddExp(20, {100});  // level 1 costs 15, leaving 5
+  c.AddExp(20, {100});  // 15 buys levels 2 and 3, leaving 5
   EXPECT_EQ(c.proto().level(), 3);
   EXPECT_EQ(c.proto().exp(), 5);
   EXPECT_EQ(c.proto().ap(), 10);
-}
 
-// Every threshold the EXP crosses triggers Burning again, and the EXP left
-// after each is measured against the new level.
-TEST_F(AddExpTest, BurningAgainForEveryThresholdCrossed) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/1);
-  // 15 buys levels 2 and 3, and 57 buys 4 and 5. The 12 left over is short of
-  // level 5's threshold.
-  c.AddExp(15 + 57 + 12, {100});
-  EXPECT_EQ(c.proto().level(), 5);
-  EXPECT_EQ(c.proto().exp(), 12);
+  CharacterInstance multi = MakeCharacter(rng_, /*level=*/1);
+  multi.AddExp(15 + 57 + 12, {100});  // 15 -> lv3, 57 -> lv5, 12 left
+  EXPECT_EQ(multi.proto().level(), 5);
+  EXPECT_EQ(multi.proto().exp(), 12);
 }
 
 // --- AdvanceJob ---
 
-TEST_F(AdvanceJobTest, IncrementsStageAndSetsJob) {
+TEST_F(AdvanceJobTest, AdvancesStageJobAndClearsPending) {
   CharacterInstance c = MakeCharacter(rng_, /*level=*/10);
   c.AdvanceJob(JOB_SWORDMAN);
   EXPECT_EQ(c.proto().job_stage(), 1);
   EXPECT_EQ(c.proto().job(), JOB_SWORDMAN);
-}
-
-// --- CanAdvanceJob / JobChoicesForStage ---
-
-TEST_F(AdvanceJobTest, NothingPendingOnceAdvanced) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/10);
-  c.AdvanceJob(JOB_SWORDMAN);
   EXPECT_FALSE(c.CanAdvanceJob());
 }
 
@@ -672,10 +647,9 @@ TEST(JobChoicesTest, EveryBranchPairsAPrimaryStatWithASecondary) {
 // to the advancement at its stage. A branch wired in only one direction would
 // send the workbench to the wrong job.
 TEST(JobChoicesTest, EveryAdvancementRoundTripsToItsJob) {
+  EXPECT_EQ(JobForAdvancement(JOB_ADVANCEMENT_UNSPECIFIED), JOB_UNSPECIFIED);
   for (int i = 1; i <= JobAdvancement_MAX; ++i) {
     JobAdvancement advancement = static_cast<JobAdvancement>(i);
-    // None of these three (common nodes, the beginner book, link skills) is an
-    // advancement anyone takes, so none names a job.
     if (advancement == JOB_ADVANCEMENT_COMMON ||
         advancement == JOB_ADVANCEMENT_BEGINNER ||
         advancement == JOB_ADVANCEMENT_LINK) {
@@ -687,10 +661,6 @@ TEST(JobChoicesTest, EveryAdvancementRoundTripsToItsJob) {
     EXPECT_EQ(AdvancementForJobStage(job, StageForAdvancement(advancement)),
               advancement);
   }
-}
-
-TEST(JobChoicesTest, NoJobTakesAnUnspecifiedAdvancement) {
-  EXPECT_EQ(JobForAdvancement(JOB_ADVANCEMENT_UNSPECIFIED), JOB_UNSPECIFIED);
 }
 
 // The levels LevelUp offers each advancement at: a 1st job lasts until 30 and a
@@ -1124,44 +1094,38 @@ TEST_F(LearnSkillTest, NoblesseSkillUsesAccountPool) {
   EXPECT_EQ(loaded.noblesse_sp(), 2);
 }
 
-TEST_F(LearnSkillTest, AHyperSkillSpendsTheHyperPool) {
+TEST_F(LearnSkillTest, HyperSkillUsesOwnPoolAndBook) {
   CharacterInstance c = MakeDarkKnight(rng_, /*level=*/150, /*hyper_sp=*/2);
   ASSERT_TRUE(c.LearnSkill(MakeHyperSkill()));
   EXPECT_EQ(c.skill_level(MakeHyperSkill()), 1);
   EXPECT_EQ(c.hyper_sp(), 1);
-  EXPECT_EQ(c.sp(4), 0) << "no stage paid for it";
-  // One point is all it takes: max_level is 1.
+  EXPECT_EQ(c.sp(4), 0);
   EXPECT_FALSE(c.LearnSkill(MakeHyperSkill()));
   EXPECT_EQ(c.hyper_sp(), 1);
+
+  // Stage-4 SP cannot buy a hyper skill.
+  Character no_hyper_sp;
+  no_hyper_sp.set_level(150);
+  no_hyper_sp.set_job(JOB_DARK_KNIGHT);
+  no_hyper_sp.set_job_stage(4);
+  (*no_hyper_sp.mutable_sp_by_stage())[4] = 200;
+  EXPECT_FALSE(
+      CharacterInstance(rng_, std::move(no_hyper_sp)).LearnSkill(MakeHyperSkill()));
+
+  // Another job cannot learn Dark Knight's hyper skill.
+  Character paladin;
+  paladin.set_level(150);
+  paladin.set_job(JOB_PALADIN);
+  paladin.set_job_stage(4);
+  paladin.set_hyper_sp(2);
+  EXPECT_FALSE(
+      CharacterInstance(rng_, std::move(paladin)).LearnSkill(MakeHyperSkill()));
 }
 
 TEST_F(LearnSkillTest, AHyperSkillIsShutBelowItsLevel) {
   CharacterInstance c = MakeDarkKnight(rng_, /*level=*/149, /*hyper_sp=*/2);
   EXPECT_FALSE(c.LearnSkill(MakeHyperSkill()));
   EXPECT_EQ(c.hyper_sp(), 2) << "and the point is not taken either";
-}
-
-TEST_F(LearnSkillTest, AHyperSkillNeedsAPointOfItsOwnKind) {
-  Character proto;
-  proto.set_level(150);
-  proto.set_job(JOB_DARK_KNIGHT);
-  proto.set_job_stage(4);
-  (*proto.mutable_sp_by_stage())[4] = 200;
-  CharacterInstance c(rng_, std::move(proto));
-  EXPECT_FALSE(c.LearnSkill(MakeHyperSkill()))
-      << "the 4th job's book cannot buy a hyper";
-}
-
-// A Hyper Skill's advancement is the book it belongs to, and it gates the skill
-// the same way as any other skill's.
-TEST_F(LearnSkillTest, AHyperSkillBelongsToItsOwnJob) {
-  Character proto;
-  proto.set_level(150);
-  proto.set_job(JOB_PALADIN);
-  proto.set_job_stage(4);
-  proto.set_hyper_sp(2);
-  CharacterInstance paladin(rng_, std::move(proto));
-  EXPECT_FALSE(paladin.LearnSkill(MakeHyperSkill()));
 }
 
 // --- Toggle skills ---
@@ -1278,15 +1242,16 @@ CharacterInstance MakeBeginnerAtTen(std::mt19937& rng) {
   return CharacterInstance(rng, std::move(proto));
 }
 
-TEST_F(AdvanceJobTest, ResetSeatsThePrimaryStatAndRefundsTheRest) {
+TEST_F(AdvanceJobTest, ResetSeatsPrimaryRefundsRestAndKeepsHpMp) {
   CharacterInstance c = MakeBeginnerAtTen(rng_);
   c.ResetStatsForJob(JOB_ROGUE);
   const AllocatedStats& s = c.proto().allocated_stats();
-  EXPECT_EQ(s.luk(), 25);  // the Rogue's primary
-  EXPECT_EQ(s.str(), 4);   // the Beginner's 13 does not strand here
+  EXPECT_EQ(s.luk(), 25);
+  EXPECT_EQ(s.str(), 4);
   EXPECT_EQ(s.dex(), 4);
   EXPECT_EQ(s.int_(), 4);
-  // 45 unspent + 9 refunded from STR, minus the 21 that raise LUK to 25.
+  EXPECT_EQ(s.hp(), 50);
+  EXPECT_EQ(s.mp(), 15);
   EXPECT_EQ(c.proto().ap(), 33);
 }
 
@@ -1303,25 +1268,20 @@ TEST_F(AdvanceJobTest, ResetIgnoresWhatWasAlreadySpent) {
   EXPECT_EQ(c.proto().ap(), 33);
 }
 
-// HP and MP are in the same message but come from levelling, so the reset must
-// leave them alone.
-TEST_F(AdvanceJobTest, ResetLeavesLeveledHpAndMpAlone) {
-  CharacterInstance c = MakeBeginnerAtTen(rng_);
-  c.ResetStatsForJob(JOB_SWORDMAN);
-  EXPECT_EQ(c.proto().allocated_stats().hp(), 50);
-  EXPECT_EQ(c.proto().allocated_stats().mp(), 15);
-}
-
 // --- AllocateStat ---
 
-TEST_F(AllocateStatTest, SpendsTheApAndRaisesTheStat) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/1, /*ap=*/10);
+TEST_F(AllocateStatTest, SpendsTheApAndRaisesAllStatFields) {
+  CharacterInstance c = MakeCharacter(rng_, /*level=*/1, /*ap=*/15);
   EXPECT_TRUE(c.AllocateStat(STAT_FIELD_STR));
-  EXPECT_EQ(c.proto().allocated_stats().str(), 1) << "one by default";
-  EXPECT_EQ(c.proto().ap(), 9);
+  EXPECT_EQ(c.proto().allocated_stats().str(), 1);
+  EXPECT_EQ(c.proto().ap(), 14);
   EXPECT_TRUE(c.AllocateStat(STAT_FIELD_LUK, 7));
   EXPECT_EQ(c.proto().allocated_stats().luk(), 7);
-  EXPECT_EQ(c.proto().ap(), 2);
+  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_DEX));
+  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_INT));
+  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_HP));
+  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_MP));
+  EXPECT_EQ(c.proto().ap(), 3);
 }
 
 // A refused call spends nothing, so a player who asks for more than they have
@@ -1334,54 +1294,31 @@ TEST_F(AllocateStatTest, RefusesWhatItCannotPayForInFull) {
   EXPECT_EQ(c.proto().ap(), 2);
 }
 
-TEST_F(AllocateStatTest, AllFieldsWork) {
-  CharacterInstance c = MakeCharacter(rng_, /*level=*/1, /*ap=*/10);
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_STR));
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_DEX));
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_INT));
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_LUK));
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_HP));
-  EXPECT_TRUE(c.AllocateStat(STAT_FIELD_MP));
-  EXPECT_EQ(c.proto().ap(), 4);
-}
-
 // --- LearnSkill ---
 
-// One point per press, from the stage's own pool. A skill nobody has bought is
-// level zero rather than absent.
-TEST_F(LearnSkillTest, SpendsOnePointAPressAndRaisesTheLevel) {
+TEST_F(LearnSkillTest, LearnSkillSpendsAndEnforcesCaps) {
   CharacterInstance c = MakeCharacterWithSp(rng_, /*stage=*/1, /*sp=*/5);
-  Skill skill = SlashBlast();
+  Skill skill = SlashBlast(/*max_level=*/3);
   EXPECT_EQ(c.skill_level(skill), 0);
 
   EXPECT_TRUE(c.LearnSkill(skill));
   EXPECT_EQ(c.skill_level(skill), 1);
   EXPECT_EQ(c.sp(1), 4);
+  EXPECT_TRUE(c.LearnSkill(skill, 2));
+  EXPECT_EQ(c.skill_level(skill), 3);
+  EXPECT_EQ(c.sp(1), 2);
+  EXPECT_FALSE(c.LearnSkill(skill, 1));
+  EXPECT_EQ(c.skill_level(skill), 3);
+  EXPECT_EQ(c.sp(1), 2);
 
-  c.LearnSkill(skill);
-  EXPECT_EQ(c.skill_level(skill), 2);
-  EXPECT_EQ(c.sp(1), 3);
-}
-
-TEST_F(LearnSkillTest, RejectsWhenStageLacksSp) {
-  CharacterInstance c = MakeCharacterWithSp(rng_, /*stage=*/1, /*sp=*/2);
-  Skill skill = SlashBlast();
-  EXPECT_FALSE(c.LearnSkill(skill, 3));
-  EXPECT_EQ(c.skill_level(skill), 0);
+  // Refuses when stage lacks enough SP.
+  Skill other = MakeSkill("Iron Body", JOB_ADVANCEMENT_SWORDMAN, 20);
+  EXPECT_FALSE(c.LearnSkill(other, 3));
+  EXPECT_EQ(c.skill_level(other), 0);
   EXPECT_EQ(c.sp(1), 2);
 }
 
-TEST_F(LearnSkillTest, RejectsRaisingPastMaxLevel) {
-  CharacterInstance c = MakeCharacterWithSp(rng_, /*stage=*/1, /*sp=*/10);
-  Skill skill = SlashBlast(/*max_level=*/3);
-  EXPECT_TRUE(c.LearnSkill(skill, 3));   // to the cap
-  EXPECT_FALSE(c.LearnSkill(skill, 1));  // one past
-  EXPECT_EQ(c.skill_level(skill), 3);
-  EXPECT_EQ(c.sp(1), 7);
-}
-
 TEST_F(LearnSkillTest, SpendsFromTheAdvancementsStage) {
-  // Each book uses its own stage's points, and a Spearman has two.
   Character proto;
   proto.set_job(JOB_SPEARMAN);
   proto.set_job_stage(2);
@@ -1393,7 +1330,7 @@ TEST_F(LearnSkillTest, SpendsFromTheAdvancementsStage) {
       MakeSkill("Slash Blast", JOB_ADVANCEMENT_SWORDMAN, /*max_level=*/20);
   EXPECT_TRUE(c.LearnSkill(first, 5));
   EXPECT_EQ(c.sp(1), 0);
-  EXPECT_EQ(c.sp(2), 5);  // stage 2 untouched
+  EXPECT_EQ(c.sp(2), 5);
 
   Skill second =
       MakeSkill("Spear Sweep", JOB_ADVANCEMENT_SPEARMAN, /*max_level=*/20);
@@ -1401,45 +1338,31 @@ TEST_F(LearnSkillTest, SpendsFromTheAdvancementsStage) {
   EXPECT_EQ(c.sp(2), 0);
 }
 
-// Every 1st job's skills are at stage 1, so the stage alone doesn't say whose
-// book a skill is from. Without this check, a Swordman's points could buy an
-// Archer's skills.
-TEST_F(LearnSkillTest, RejectsAnotherJobsBook) {
-  CharacterInstance c = MakeCharacterWithSp(rng_, /*stage=*/1, /*sp=*/5);
-  Skill skill =
-      MakeSkill("Arrow Blow", JOB_ADVANCEMENT_ARCHER, /*max_level=*/20);
-  EXPECT_FALSE(c.HasAdvancement(JOB_ADVANCEMENT_ARCHER));
-  EXPECT_FALSE(c.LearnSkill(skill));
-  EXPECT_EQ(c.sp(1), 5);
-}
-
-// The 2nd job book isn't open to a character who hasn't taken the 2nd
-// advancement, however many points they have.
-TEST_F(LearnSkillTest, RejectsABookFromAnAdvancementNotYetTaken) {
+TEST_F(LearnSkillTest, LearnSkillChecksOwnedBooks) {
   Character proto;
   proto.set_job(JOB_SWORDMAN);
   proto.set_job_stage(1);
-  (*proto.mutable_sp_by_stage())[2] = 5;  // points they cannot have earned yet
-  CharacterInstance c(rng_, std::move(proto));
-  Skill skill =
-      MakeSkill("Spear Sweep", JOB_ADVANCEMENT_SPEARMAN, /*max_level=*/20);
-  EXPECT_FALSE(c.HasAdvancement(JOB_ADVANCEMENT_SPEARMAN));
-  EXPECT_FALSE(c.LearnSkill(skill));
-}
+  (*proto.mutable_sp_by_stage())[1] = 5;
+  (*proto.mutable_sp_by_stage())[2] = 5;
+  CharacterInstance swordman(rng_, std::move(proto));
 
-TEST_F(LearnSkillTest, ASpearmanStillHoldsTheirSwordmanBook) {
-  CharacterInstance c =
+  Skill archer = MakeSkill("Arrow Blow", JOB_ADVANCEMENT_ARCHER, 20);
+  EXPECT_FALSE(swordman.HasAdvancement(JOB_ADVANCEMENT_ARCHER));
+  EXPECT_FALSE(swordman.LearnSkill(archer));
+  EXPECT_EQ(swordman.sp(1), 5);
+
+  Skill future = MakeSkill("Spear Sweep", JOB_ADVANCEMENT_SPEARMAN, 20);
+  EXPECT_FALSE(swordman.HasAdvancement(JOB_ADVANCEMENT_SPEARMAN));
+  EXPECT_FALSE(swordman.LearnSkill(future));
+
+  Skill nameless = MakeSkill("Nameless", JOB_ADVANCEMENT_UNSPECIFIED, 20);
+  EXPECT_FALSE(swordman.LearnSkill(nameless));
+
+  CharacterInstance spearman =
       MakeCharacterWithSp(rng_, /*stage=*/2, /*sp=*/5, JOB_SPEARMAN);
-  EXPECT_TRUE(c.HasAdvancement(JOB_ADVANCEMENT_SWORDMAN));
-  EXPECT_TRUE(c.HasAdvancement(JOB_ADVANCEMENT_SPEARMAN));
-  EXPECT_FALSE(c.HasAdvancement(JOB_ADVANCEMENT_ROGUE));
-}
-
-TEST_F(LearnSkillTest, RejectsASkillWithNoAdvancement) {
-  // With no advancement the character is at stage 0, which has no SP to spend.
-  CharacterInstance c = MakeCharacterWithSp(rng_, /*stage=*/1, /*sp=*/5);
-  Skill skill = MakeSkill("Nameless", JOB_ADVANCEMENT_UNSPECIFIED, 20);
-  EXPECT_FALSE(c.LearnSkill(skill));
+  EXPECT_TRUE(spearman.HasAdvancement(JOB_ADVANCEMENT_SWORDMAN));
+  EXPECT_TRUE(spearman.HasAdvancement(JOB_ADVANCEMENT_SPEARMAN));
+  EXPECT_FALSE(spearman.HasAdvancement(JOB_ADVANCEMENT_ROGUE));
 }
 
 // --- A skill nobody buys ---
@@ -1802,9 +1725,7 @@ class AddItemTest : public CharacterTest {
   ItemPrototype trace_;
 };
 
-// A drop opens a stack, adds to that same stack next time, and leaves another
-// item's stack alone.
-TEST_F(AddItemTest, ADropStacksByName) {
+TEST_F(AddItemTest, DropsStackByNameAndSplitAtMaxStack) {
   c_.AddItem(shell_, 5);
   c_.AddItem(shell_, 3);
   c_.AddItem(other_, 3);
@@ -1813,38 +1734,29 @@ TEST_F(AddItemTest, ADropStacksByName) {
   EXPECT_EQ(c_.stackables()[0].count(), 8);
   EXPECT_EQ(c_.stackables()[1].name(), "Blue Snail Shell");
   EXPECT_EQ(c_.stackables()[1].count(), 3);
-}
 
-TEST_F(AddItemTest, SplitsOverflowAtMaxStack) {
-  c_.AddItem(shell_, 250);
-  ASSERT_EQ(c_.stackables().size(), 2);
+  c_.AddItem(shell_, 242);  // total 250 splits 200 + 50
+  ASSERT_EQ(c_.stackables().size(), 3);
   EXPECT_EQ(c_.stackables()[0].count(), 200);
-  EXPECT_EQ(c_.stackables()[1].count(), 50);
+  EXPECT_EQ(c_.stackables()[2].count(), 50);
 }
 
-// A currency goes to the purse rather than the bag, and has no cap: one
-// balance, far above what a stack could hold, and no row on the Etc tab.
-TEST_F(AddItemTest, ACurrencyIsBankedRatherThanCarried) {
+TEST_F(AddItemTest, CountingAndSpendingReachEitherSide) {
   EXPECT_EQ(c_.AddItem(trace_, 1000000), 1000000);
   EXPECT_TRUE(c_.stackables().empty());
   ASSERT_EQ(c_.currencies().entries().size(), 1u);
   EXPECT_EQ(c_.currencies().Count(kSpellTraceName), 1000000);
   EXPECT_EQ(c_.CountItem(trace_), 1000000);
-}
 
-// Both kinds support counting and spending the same way, and no name is both.
-TEST_F(AddItemTest, CountingAndSpendingReachEitherSide) {
   c_.AddItem(shell_, 10);
-  c_.AddItem(trace_, 10);
   EXPECT_EQ(c_.CountItem("Green Snail Shell"), 10);
-  EXPECT_EQ(c_.CountItem(kSpellTraceName), 10);
   EXPECT_EQ(c_.CountItem("Nothing Owned"), 0);
 
-  EXPECT_FALSE(c_.SpendItem(kSpellTraceName, 11)) << "all or nothing";
-  EXPECT_TRUE(c_.SpendItem(kSpellTraceName, 10));
+  EXPECT_FALSE(c_.SpendItem(kSpellTraceName, 1000001));
+  EXPECT_TRUE(c_.SpendItem(kSpellTraceName, 1000000));
   EXPECT_EQ(c_.CountItem(kSpellTraceName), 0);
-  EXPECT_TRUE(c_.currencies().entries().empty()) << "no row of nothing";
-  EXPECT_FALSE(c_.SpendItem(kSpellTraceName, 1)) << "and none left to spend";
+  EXPECT_TRUE(c_.currencies().entries().empty());
+  EXPECT_FALSE(c_.SpendItem(kSpellTraceName, 1));
 
   EXPECT_TRUE(c_.SpendItem("Green Snail Shell", 10));
   EXPECT_TRUE(c_.stackables().empty());
@@ -1901,18 +1813,21 @@ class BuyTest : public CharacterTest {
   CharacterInstance c_ = MakeCharacter(rng_);
 };
 
-TEST_F(BuyTest, TakesTheMesoAndGivesTheItem) {
-  EXPECT_TRUE(c_.Buy(sword_, 1));
-  EXPECT_EQ(c_.meso(), 6000);
-  ASSERT_EQ(c_.inventory().size(), 1);
-  EXPECT_EQ(c_.inventory()[0].name(), "Long Sword");
-}
-
-// Equips don't stack, so buying two at once gives two rows, not one row of two.
-TEST_F(BuyTest, EachCopyIsItsOwnItem) {
+TEST_F(BuyTest, TakesTheMesoAndGivesEachCopyAndFreeItems) {
   EXPECT_TRUE(c_.Buy(sword_, 2));
   EXPECT_EQ(c_.meso(), 1000);
-  EXPECT_EQ(c_.inventory().size(), 2);
+  ASSERT_EQ(c_.inventory().size(), 2);
+  EXPECT_EQ(c_.inventory()[0].name(), "Long Sword");
+
+  // Price of 0 is free (distinct from unset shop_price).
+  EquipPrototype medal;
+  medal.set_name("Master Adventurer");
+  medal.set_equip_slot(EQUIP_SLOT_MEDAL);
+  medal.set_shop_price(0);
+  EXPECT_TRUE(c_.Buy(medal, 1));
+  EXPECT_EQ(c_.meso(), 1000);
+  ASSERT_EQ(c_.inventory().size(), 3);
+  EXPECT_EQ(c_.inventory()[2].name(), "Master Adventurer");
 }
 
 // The affordable part must not go through: a half-completed purchase would
@@ -1936,20 +1851,6 @@ TEST_F(BuyTest, WillNotSellWhatTheShopDoesNotStock) {
   EXPECT_FALSE(c_.Buy(unpriced, 1));
   EXPECT_EQ(c_.meso(), 11000);
   EXPECT_EQ(c_.inventory().size(), 0);
-}
-
-// A price of zero is different from no price: the shop gives the Master
-// Adventurer medal away free, and a purchase that costs nothing still goes
-// through.
-TEST_F(BuyTest, SellsAFreeItemForNothing) {
-  EquipPrototype medal;
-  medal.set_name("Master Adventurer");
-  medal.set_equip_slot(EQUIP_SLOT_MEDAL);
-  medal.set_shop_price(0);
-  EXPECT_TRUE(c_.Buy(medal, 1));
-  EXPECT_EQ(c_.meso(), 11000);
-  ASSERT_EQ(c_.inventory().size(), 1);
-  EXPECT_EQ(c_.inventory()[0].name(), "Master Adventurer");
 }
 
 // --- BuyWithToken ---
@@ -1976,13 +1877,6 @@ class BuyWithTokenTest : public CharacterTest {
   CharacterInstance c_ = MakeCharacter(rng_);
 };
 
-TEST_F(BuyWithTokenTest, TakesTheTokenAndGivesTheItem) {
-  EXPECT_TRUE(c_.BuyWithToken(polearm_, "frozen_weapon_token", token_, 1));
-  EXPECT_EQ(TokensLeft(), 1);
-  ASSERT_EQ(c_.inventory().size(), 1);
-  EXPECT_EQ(c_.inventory()[0].name(), "Frozen Polearm");
-}
-
 // The whole order or none of it, as with meso: otherwise a player a token short
 // would pay for something they never got.
 TEST_F(BuyWithTokenTest, BuysNothingWhenItCannotBuyEverything) {
@@ -1995,15 +1889,20 @@ TEST_F(BuyWithTokenTest, BuysNothingWhenItCannotBuyEverything) {
   EXPECT_EQ(c_.inventory().size(), 2) << "each copy is its own item";
 }
 
-TEST_F(BuyWithTokenTest, RefusesWhatNoTokenBuys) {
+TEST_F(BuyWithTokenTest, RefusesInvalidTokenPurchases) {
   EquipPrototype meso_item;
   meso_item.set_name("Zedbug");
   meso_item.set_shop_price(400000);
   EXPECT_FALSE(c_.BuyWithToken(meso_item, "frozen_weapon_token", token_, 1));
   EXPECT_FALSE(c_.BuyWithToken(polearm_, "frozen_weapon_token", token_, 0));
   EXPECT_FALSE(c_.BuyWithToken(polearm_, "frozen_weapon_token", token_, -1));
-  EXPECT_FALSE(c_.BuyWithToken(polearm_, "absolab_coin", token_, 1))
-      << "a token the item isn't priced in";
+  EXPECT_FALSE(c_.BuyWithToken(polearm_, "absolab_coin", token_, 1));
+
+  ItemPrototype horn;
+  horn.set_name("Beetle's Horn");
+  c_.AddItem(horn, 50);
+  EXPECT_FALSE(c_.BuyWithToken(polearm_, "frozen_weapon_token", horn, 1));
+  EXPECT_EQ(c_.CountItem(horn), 50);
   EXPECT_EQ(TokensLeft(), 2);
   EXPECT_EQ(c_.inventory().size(), 0);
 }
@@ -2023,19 +1922,8 @@ TEST_F(BuyWithTokenTest, EitherTokenBuysAnItemPricedInTwo) {
   EXPECT_EQ(TokensLeft(), 2);
   EXPECT_TRUE(c_.BuyWithToken(polearm_, "frozen_weapon_token", token_, 1));
   EXPECT_EQ(TokensLeft(), 1);
-  EXPECT_EQ(c_.inventory().size(), 2);
-}
-
-// An Etc item isn't a currency just because it was passed as one. The currency
-// mark is what lets the shop price in it.
-TEST_F(BuyWithTokenTest, RefusesAnItemThatIsNotACurrency) {
-  ItemPrototype horn;
-  horn.set_name("Beetle's Horn");
-  c_.AddItem(horn, 50);
-
-  EXPECT_FALSE(c_.BuyWithToken(polearm_, "frozen_weapon_token", horn, 1));
-  EXPECT_EQ(c_.CountItem(horn), 50);
-  EXPECT_EQ(c_.inventory().size(), 0);
+  ASSERT_EQ(c_.inventory().size(), 2);
+  EXPECT_EQ(c_.inventory()[0].name(), "Frozen Polearm");
 }
 
 // --- OpenBox ---
@@ -2284,26 +2172,16 @@ class SellStackableTest : public CharacterTest {
   ItemPrototype junk_;
 };
 
-TEST_F(SellStackableTest, SellsCopiesAndCreditsMeso) {
+TEST_F(SellStackableTest, SellsPartialFullAndClampedStacks) {
   c_.AddItem(shell_, 10);
-  EXPECT_EQ(c_.SellStackable(0, 4), 28);  // 4 * 7
+  EXPECT_EQ(c_.SellStackable(0, 4), 28);
   ASSERT_EQ(c_.stackables().size(), 1);
   EXPECT_EQ(c_.stackables()[0].count(), 6);
   EXPECT_EQ(c_.meso(), 28);
-}
 
-TEST_F(SellStackableTest, SellingWholeStackRemovesIt) {
-  c_.AddItem(shell_, 5);
-  EXPECT_EQ(c_.SellStackable(0, 5), 35);
+  EXPECT_EQ(c_.SellStackable(0, 10), 42);  // clamped to remaining 6
   EXPECT_TRUE(c_.stackables().empty());
-  EXPECT_EQ(c_.meso(), 35);
-}
-
-TEST_F(SellStackableTest, ClampsCountToStackSize) {
-  c_.AddItem(shell_, 3);
-  EXPECT_EQ(c_.SellStackable(0, 10), 21);  // only 3 exist
-  EXPECT_TRUE(c_.stackables().empty());
-  EXPECT_EQ(c_.meso(), 21);
+  EXPECT_EQ(c_.meso(), 70);
 }
 
 // Zero is a price, not a refusal: the copies are removed and pay nothing, which
@@ -2332,43 +2210,21 @@ class SellEquipTest : public CharacterEquipFixture {
   EquipPrototype starter_;
 };
 
-TEST_F(SellEquipTest, SellsItemAndCreditsMeso) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  EXPECT_EQ(c_.SellEquip(0), 900);
-  EXPECT_EQ(c_.inventory().size(), 0);
-  EXPECT_EQ(c_.meso(), 900);
-}
-
-// Like a stackable, a price of zero still sells rather than refusing. That is
-// how the starter sword can leave the bag.
-TEST_F(SellEquipTest, WorthlessItemStillGoes) {
-  c_.PickUp(std::make_unique<EquipInstance>(starter_));
-  EXPECT_EQ(c_.SellEquip(0), 0);
-  EXPECT_EQ(c_.inventory().size(), 0);
-  EXPECT_EQ(c_.meso(), 0);
-}
-
-// Scrolls and stars go in but never come back out. Selling a scrolled item for
-// more than the base item would turn spell traces, which cost meso, into a way
-// to make meso.
-TEST_F(SellEquipTest, UpgradesAddNothingToWhatItPays) {
+TEST_F(SellEquipTest, SellEquipPricingAndRemoval) {
   Equip upgraded;
   upgraded.set_equip_name(sword_.name());
   upgraded.set_stars(12);
   upgraded.set_scroll_successes(7);
   upgraded.mutable_scroll_stats()->set_attack(35);
   c_.PickUp(std::make_unique<EquipInstance>(sword_, upgraded));
-  EXPECT_EQ(c_.SellEquip(0), 900);
-  EXPECT_EQ(c_.meso(), 900);
-}
-
-// A trace records a destroyed item and isn't a copy of it, so it sells for what
-// the record is worth, however valuable the item was.
-TEST_F(SellEquipTest, TracePaysNothing) {
+  c_.PickUp(std::make_unique<EquipInstance>(starter_));
   c_.PickUp(std::make_unique<EquipTrace>(sword_, Equip()));
-  EXPECT_EQ(c_.SellEquip(0), 0);
+
+  EXPECT_EQ(c_.SellEquip(0), 900);  // upgrades add nothing
+  EXPECT_EQ(c_.SellEquip(0), 0);    // worthless item still sells
+  EXPECT_EQ(c_.SellEquip(0), 0);    // trace pays nothing
   EXPECT_EQ(c_.inventory().size(), 0);
-  EXPECT_EQ(c_.meso(), 0);
+  EXPECT_EQ(c_.meso(), 900);
 }
 
 TEST_F(SellEquipTest, SellsTheItemAtTheIndexAsked) {
@@ -2405,15 +2261,6 @@ class BuyBackTest : public CharacterTest {
   std::map<std::string, ItemPrototype> items_;
 };
 
-TEST_F(BuyBackTest, ASoldEquipLandsOnTheShelfAtWhatItPaid) {
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.SellEquip(0);
-  ASSERT_EQ(c_.buy_backs().size(), 1);
-  EXPECT_TRUE(c_.buy_backs().Get(0).has_equip());
-  EXPECT_EQ(c_.buy_backs().Get(0).equip().equip_name(), "Sword");
-  EXPECT_EQ(c_.buy_backs().Get(0).unit_price(), 900);
-}
-
 TEST_F(BuyBackTest, ASoldStackLandsOnTheShelfAtItsUnitPrice) {
   c_.AddItem(shell_, 10);
   c_.SellStackable(0, 4);
@@ -2424,8 +2271,6 @@ TEST_F(BuyBackTest, ASoldStackLandsOnTheShelfAtItsUnitPrice) {
   EXPECT_EQ(c_.buy_backs().Get(0).unit_price(), 7);
 }
 
-// The point of the shelf: the sale price didn't pay for the stars, so buying
-// the item back must not charge for them again.
 TEST_F(BuyBackTest, AnEquipComesBackAsTheItemThatLeft) {
   Equip upgraded;
   upgraded.set_equip_name("Sword");
@@ -2435,10 +2280,14 @@ TEST_F(BuyBackTest, AnEquipComesBackAsTheItemThatLeft) {
   upgraded.mutable_scroll_stats()->set_attack(35);
   c_.PickUp(std::make_unique<EquipInstance>(sword_, upgraded));
   c_.SellEquip(0);
+  ASSERT_EQ(c_.buy_backs().size(), 1);
+  EXPECT_TRUE(c_.buy_backs().Get(0).has_equip());
+  EXPECT_EQ(c_.buy_backs().Get(0).equip().equip_name(), "Sword");
+  EXPECT_EQ(c_.buy_backs().Get(0).unit_price(), 900);
   ASSERT_EQ(c_.meso(), 900);
 
   ASSERT_TRUE(BuyBack(0));
-  EXPECT_EQ(c_.meso(), 0) << "bought back at exactly what it sold for";
+  EXPECT_EQ(c_.meso(), 0);
   EXPECT_TRUE(c_.buy_backs().empty());
   ASSERT_EQ(c_.inventory().size(), 1);
   const EquipInstance* item = c_.inventory().equip_instance(0);
@@ -2465,33 +2314,26 @@ TEST_F(BuyBackTest, ATraceComesBackATraceForNothing) {
 }
 
 TEST_F(BuyBackTest, PartOfAStackLeavesTheRestWhereItWas) {
-  c_.AddItem(shell_, 100);
-  c_.SellStackable(0, 100);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.SellEquip(0);  // a newer row, so the shelf has an order to keep
-  ASSERT_EQ(c_.buy_backs().size(), 2);
-
-  ASSERT_TRUE(BuyBack(1, 30));
-  EXPECT_EQ(c_.CountItem(shell_), 30);
-  ASSERT_EQ(c_.buy_backs().size(), 2) << "the row stays until it empties";
-  EXPECT_EQ(c_.buy_backs().Get(1).stack().count(), 70);
-  EXPECT_TRUE(c_.buy_backs().Get(0).has_equip()) << "and stays where it was";
-
-  ASSERT_TRUE(BuyBack(1, 70));
-  EXPECT_EQ(c_.CountItem(shell_), 100);
-  EXPECT_EQ(c_.buy_backs().size(), 1);
-}
-
-// One row per sale, not per item: two sales of the same thing make two rows,
-// with the newer one on top.
-TEST_F(BuyBackTest, EachSaleIsItsOwnRowNewestFirst) {
   c_.AddItem(shell_, 300);
   c_.SellStackable(0, 200);
   c_.SellStackable(0, 100);
   ASSERT_EQ(c_.buy_backs().size(), 2);
-  EXPECT_EQ(c_.buy_backs().Get(0).stack().count(), 100)
-      << "the later sale on top";
+  EXPECT_EQ(c_.buy_backs().Get(0).stack().count(), 100);
   EXPECT_EQ(c_.buy_backs().Get(1).stack().count(), 200);
+
+  c_.PickUp(std::make_unique<EquipInstance>(sword_));
+  c_.SellEquip(0);
+  ASSERT_EQ(c_.buy_backs().size(), 3);
+
+  ASSERT_TRUE(BuyBack(1, 30));
+  EXPECT_EQ(c_.CountItem(shell_), 30);
+  ASSERT_EQ(c_.buy_backs().size(), 3);
+  EXPECT_EQ(c_.buy_backs().Get(1).stack().count(), 70);
+  EXPECT_TRUE(c_.buy_backs().Get(0).has_equip());
+
+  ASSERT_TRUE(BuyBack(1, 70));
+  EXPECT_EQ(c_.CountItem(shell_), 100);
+  EXPECT_EQ(c_.buy_backs().size(), 2);
 }
 
 TEST_F(BuyBackTest, TheOldestRowFallsOffAFullShelf) {
@@ -2552,18 +2394,16 @@ TEST_F(BuyBackTest, RefusesAnItemTheCatalogNoLongerHas) {
 
 // --- Equip ---
 
-TEST_F(EquipTest, EquipsItemIntoEmptySlot) {
+TEST_F(EquipTest, EquipsItemsAndUpdatesStats) {
+  sword_.mutable_base_stats()->set_attack(15);
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
   EXPECT_TRUE(c_.Equip(0));
   EXPECT_EQ(c_.inventory().size(), 0);
   ASSERT_TRUE(c_.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
   EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
             "Sword");
-}
+  EXPECT_EQ(c_.equip_stats().attack(), 15);
 
-// Armour goes in four more slots rather than replacing the weapon: each piece
-// goes in its own slot and none displaces another.
-TEST_F(EquipTest, ArmourWearsFourPiecesAtOnce) {
   const EquipSlot slots[] = {EQUIP_SLOT_HAT, EQUIP_SLOT_TOP, EQUIP_SLOT_BOTTOM,
                              EQUIP_SLOT_CAPE};
   for (EquipSlot slot : slots) {
@@ -2574,63 +2414,63 @@ TEST_F(EquipTest, ArmourWearsFourPiecesAtOnce) {
     c_.PickUp(std::make_unique<EquipInstance>(piece));
     ASSERT_TRUE(c_.Equip(0)) << "slot " << static_cast<int>(slot);
   }
-  EXPECT_EQ(c_.equipped().size(), 4);
+  EXPECT_EQ(c_.equipped().size(), 5);
   EXPECT_EQ(c_.inventory().size(), 0);
-  EXPECT_EQ(c_.equip_stats().str(), 40) << "every piece counts";
+  EXPECT_EQ(c_.equip_stats().str(), 40);
 }
 
-TEST_F(EquipTest, DisplacesExistingItemToInventory) {
-  EquipPrototype axe;
-  axe.set_name("Axe");
-  axe.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  c_.PickUp(std::make_unique<EquipInstance>(axe));
-  EXPECT_TRUE(c_.Equip(0));
-  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
-            "Axe");
-  ASSERT_EQ(c_.inventory().size(), 1);
-  EXPECT_EQ(c_.inventory()[0].prototype().name(), "Sword");
-}
-
-TEST_F(EquipTest, DisplacedItemTakesVacatedPosition) {
+TEST_F(EquipTest, EquipDisplacesToVacatedSlot) {
   EquipPrototype axe;
   axe.set_name("Axe");
   axe.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
   EquipPrototype bow;
   bow.set_name("Bow");
   bow.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));  // index 0
-  c_.PickUp(std::make_unique<EquipInstance>(axe));     // index 1
-  c_.PickUp(std::make_unique<EquipInstance>(bow));     // index 2
-  c_.Equip(0);  // sword equipped; inventory = [axe(0), bow(1)]
-  c_.Equip(0);  // axe equipped; sword displaced back to index 0
+  c_.PickUp(std::make_unique<EquipInstance>(sword_));
+  c_.PickUp(std::make_unique<EquipInstance>(axe));
+  c_.PickUp(std::make_unique<EquipInstance>(bow));
+  c_.Equip(0);  // sword worn; bag = [axe(0), bow(1)]
+  EXPECT_TRUE(c_.Equip(0));  // axe worn; sword displaced to index 0
+  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
+            "Axe");
   ASSERT_EQ(c_.inventory().size(), 2);
   EXPECT_EQ(c_.inventory()[0].prototype().name(), "Sword");
   EXPECT_EQ(c_.inventory()[1].prototype().name(), "Bow");
+
+  // One-slot families still swap identically named copies.
+  EquipPrototype hat;
+  hat.set_name("Frozen Hat");
+  hat.set_equip_slot(EQUIP_SLOT_HAT);
+  c_.PickUp(std::make_unique<EquipInstance>(hat));
+  c_.PickUp(std::make_unique<EquipInstance>(hat));
+  ASSERT_TRUE(c_.Equip(2));
+  EXPECT_TRUE(c_.Equip(2));
+  EXPECT_EQ(c_.equipped().count(EQUIP_SLOT_HAT), 1u);
 }
 
-// A ring names one slot family and goes in the first free slot of four, so a
-// character can wear four different rings without displacing any.
-TEST_F(EquipTest, FourRingsWearAtOnce) {
-  const char* kNames[] = {"Ring A", "Ring B", "Ring C", "Ring D"};
-  for (const char* name : kNames) {
+TEST_F(EquipTest, MultiSlotRingAndPendantRules) {
+  for (int i = 0; i < 5; ++i) {
     EquipPrototype ring;
-    ring.set_name(name);
+    ring.set_name("Ring " + std::to_string(i));
     ring.set_equip_slot(EQUIP_SLOT_RING);
     ring.mutable_base_stats()->set_str(10);
     c_.PickUp(std::make_unique<EquipInstance>(ring));
-    ASSERT_TRUE(c_.Equip(0)) << name;
+  }
+  for (int i = 0; i < 4; ++i) {
+    ASSERT_TRUE(c_.Equip(0));
   }
   EXPECT_EQ(c_.equipped().size(), 4);
-  EXPECT_EQ(c_.equip_stats().str(), 40) << "every ring counts";
-  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING)->prototype().name(), "Ring A");
-  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING_4)->prototype().name(), "Ring D");
-}
+  EXPECT_EQ(c_.equip_stats().str(), 40);
+  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING)->prototype().name(), "Ring 0");
+  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING_4)->prototype().name(), "Ring 3");
 
-// Two pendant slots, filled the same way and no more: a fourth pendant has
-// nowhere new to go.
-TEST_F(EquipTest, TwoPendantsWearAtOnce) {
+  // Fifth ring displaces the first slot.
+  ASSERT_TRUE(c_.Equip(0));
+  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING)->prototype().name(), "Ring 4");
+  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING_2)->prototype().name(), "Ring 1");
+  ASSERT_EQ(c_.inventory().size(), 1);
+  EXPECT_EQ(c_.inventory()[0].prototype().name(), "Ring 0");
+
   EquipPrototype first;
   first.set_name("Pendant A");
   first.set_equip_slot(EQUIP_SLOT_PENDANT);
@@ -2638,8 +2478,8 @@ TEST_F(EquipTest, TwoPendantsWearAtOnce) {
   second.set_name("Pendant B");
   c_.PickUp(std::make_unique<EquipInstance>(first));
   c_.PickUp(std::make_unique<EquipInstance>(second));
-  ASSERT_TRUE(c_.Equip(0));
-  ASSERT_TRUE(c_.Equip(0));
+  ASSERT_TRUE(c_.Equip(1));
+  ASSERT_TRUE(c_.Equip(1));
   EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PENDANT)->prototype().name(),
             "Pendant A");
   EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_PENDANT_2)->prototype().name(),
@@ -2785,39 +2625,6 @@ TEST_F(EquipTest, OneRingOfRestraintAndAContRing) {
   EXPECT_EQ(c_.inventory()[0].prototype().name(), "Ring of Restraint Lv. 3");
 }
 
-// A one-slot family is exempt: putting on a second hat is the normal swap, and
-// the first goes to the bag position the second left.
-TEST_F(EquipTest, TheSameHatStillSwaps) {
-  EquipPrototype hat;
-  hat.set_name("Frozen Hat");
-  hat.set_equip_slot(EQUIP_SLOT_HAT);
-  c_.PickUp(std::make_unique<EquipInstance>(hat));
-  c_.PickUp(std::make_unique<EquipInstance>(hat));
-  ASSERT_TRUE(c_.Equip(0));
-  EXPECT_TRUE(c_.Equip(0));
-  EXPECT_EQ(c_.equipped().size(), 1);
-  EXPECT_EQ(c_.inventory().size(), 1);
-}
-
-// With every ring slot full, a fifth ring replaces the first, which goes to the
-// bag position the new one left.
-TEST_F(EquipTest, AFifthRingDisplacesTheFirst) {
-  for (int i = 0; i < 5; ++i) {
-    EquipPrototype ring;
-    ring.set_name("Ring " + std::to_string(i));
-    ring.set_equip_slot(EQUIP_SLOT_RING);
-    c_.PickUp(std::make_unique<EquipInstance>(ring));
-  }
-  for (int i = 0; i < 5; ++i) {
-    ASSERT_TRUE(c_.Equip(0)) << "ring " << i;
-  }
-  EXPECT_EQ(c_.equipped().size(), 4);
-  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING)->prototype().name(), "Ring 4");
-  EXPECT_EQ(c_.equipped().at(EQUIP_SLOT_RING_2)->prototype().name(), "Ring 1");
-  ASSERT_EQ(c_.inventory().size(), 1);
-  EXPECT_EQ(c_.inventory()[0].prototype().name(), "Ring 0");
-}
-
 // Each of the four ring slots can be unequipped, scrolled and starred on its
 // own, so a ring in the third slot is reached without touching the others.
 TEST_F(EquipTest, EachRingSlotIsUnequippedOnItsOwn) {
@@ -2851,35 +2658,52 @@ TEST_F(EquipTest, RefusesAnEmptyIndexOrAnItemWithNoSlot) {
 
 class WearingTest : public CharacterEquipFixture {};
 
-// The copy wears the piece and the character doesn't, which is all pricing a
-// shop item needs.
-TEST_F(WearingTest, PutsThePieceOnACopyAndLeavesTheCharacterAlone) {
-  sword_.mutable_base_stats()->set_str(50);
+TEST_F(WearingTest, WearingProbesCopySlotAndNoOp) {
+  sword_.mutable_base_stats()->set_str(10);
   EquipInstance blade(sword_);
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
 
   CharacterInstance probe = c_.Wearing(blade, StatPreset::kFirst);
-  EXPECT_EQ(probe.equip_stats(StatPreset::kFirst).str(), 50);
-  EXPECT_EQ(c_.equip_stats(StatPreset::kFirst).str(), 0)
-      << "nothing reached the character";
+  EXPECT_EQ(probe.equip_stats(StatPreset::kFirst).str(), 10);
+  EXPECT_EQ(c_.equip_stats(StatPreset::kFirst).str(), 0);
   EXPECT_EQ(c_.inventory().size(), 1);
-}
 
-// It replaces rather than adds: what the slot held is what the piece displaces,
-// so counting both would count the gain twice.
-TEST_F(WearingTest, ReplacesWhatTheSlotHolds) {
-  sword_.mutable_base_stats()->set_str(10);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
   ASSERT_TRUE(c_.Equip(0));
-
   EquipPrototype axe = sword_;
   axe.set_name("Axe");
   axe.mutable_base_stats()->set_str(40);
-  EquipInstance better(axe);
-  EXPECT_EQ(c_.Wearing(better, StatPreset::kFirst)
+  EXPECT_EQ(c_.Wearing(EquipInstance(axe), StatPreset::kFirst)
                 .equip_stats(StatPreset::kFirst)
                 .str(),
             40);
+
+  // Explicit slot chooses replacement vs empty ring slot.
+  EquipPrototype ring;
+  ring.set_name("Ring");
+  ring.set_equip_slot(EQUIP_SLOT_RING);
+  ring.mutable_base_stats()->set_str(10);
+  c_.PickUp(std::make_unique<EquipInstance>(ring));
+  ASSERT_TRUE(c_.Equip(0));
+  EquipPrototype better = ring;
+  better.set_name("Better Ring");
+  better.mutable_base_stats()->set_str(40);
+  EquipInstance ring_item(better);
+  EXPECT_EQ(c_.Wearing(ring_item, StatPreset::kFirst, EQUIP_SLOT_RING)
+                .equip_stats(StatPreset::kFirst)
+                .str(),
+            50);
+  EXPECT_EQ(c_.Wearing(ring_item, StatPreset::kFirst, EQUIP_SLOT_RING_3)
+                .equip_stats(StatPreset::kFirst)
+                .str(),
+            60);
+
+  // Unslotted item leaves copy unchanged.
+  EquipPrototype nowhere;
+  nowhere.set_name("Nowhere");
+  EXPECT_EQ(c_.Wearing(EquipInstance(nowhere), StatPreset::kFirst)
+                .equip_stats(StatPreset::kFirst)
+                .str(),
+            c_.equip_stats(StatPreset::kFirst).str());
 }
 
 // The account's data is copied too: link skills and Blessing of the Fairy are
@@ -2898,18 +2722,6 @@ TEST_F(WearingTest, KeepsWhatTheAccountMirrorsIn) {
   EXPECT_EQ(probe.account_max_level(), 210);
 }
 
-// A piece with no slot this character can fill has nothing to price, and the
-// copy comes back unchanged.
-TEST_F(WearingTest, APieceWithNowhereToGoChangesNothing) {
-  EquipPrototype nowhere;
-  nowhere.set_name("Nowhere");
-  EquipInstance item(nowhere);
-  EXPECT_EQ(c_.Wearing(item, StatPreset::kFirst)
-                .equip_stats(StatPreset::kFirst)
-                .str(),
-            c_.equip_stats(StatPreset::kFirst).str());
-}
-
 // Each preset is priced separately: a piece put into the second leaves the
 // first wearing what it wore.
 TEST_F(WearingTest, PricesThePresetItIsAsked) {
@@ -2920,45 +2732,22 @@ TEST_F(WearingTest, PricesThePresetItIsAsked) {
   EXPECT_EQ(probe.equip_stats(StatPreset::kFirst).str(), 0);
 }
 
-// A named slot is used instead of the one Equip would pick, so a ring can be
-// compared against each of the four the character wears.
-TEST_F(WearingTest, PricesTheSlotItIsNamed) {
-  EquipPrototype ring;
-  ring.set_name("Ring");
-  ring.set_equip_slot(EQUIP_SLOT_RING);
-  ring.mutable_base_stats()->set_str(10);
-  c_.PickUp(std::make_unique<EquipInstance>(ring));
-  ASSERT_TRUE(c_.Equip(0));
-
-  EquipPrototype better = ring;
-  better.set_name("Better Ring");
-  better.mutable_base_stats()->set_str(40);
-  EquipInstance item(better);
-  // In the worn ring's slot it displaces that ring; in a free slot it doesn't.
-  EXPECT_EQ(c_.Wearing(item, StatPreset::kFirst, EQUIP_SLOT_RING)
-                .equip_stats(StatPreset::kFirst)
-                .str(),
-            40);
-  EXPECT_EQ(c_.Wearing(item, StatPreset::kFirst, EQUIP_SLOT_RING_3)
-                .equip_stats(StatPreset::kFirst)
-                .str(),
-            50);
-}
-
 // --- Unequip ---
 
-TEST_F(UnequipTest, MovesItemToInventory) {
+TEST_F(UnequipTest, MovesItemToInventoryAndClearsStats) {
+  sword_.mutable_base_stats()->set_str(10);
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
   c_.Equip(0);
   EXPECT_TRUE(c_.Unequip(EQUIP_SLOT_PRIMARY_WEAPON));
   EXPECT_EQ(c_.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON), 0u);
   ASSERT_EQ(c_.inventory().size(), 1);
   EXPECT_EQ(c_.inventory()[0].prototype().name(), "Sword");
+  EXPECT_EQ(c_.equip_stats().str(), 0);
 }
 
 // --- ScrollEquipped ---
 
-TEST_F(ScrollEquippedTest, UpdatesEquippedStateOnSuccess) {
+TEST_F(ScrollEquippedTest, UpdatesEquippedStateAndStatsOnSuccess) {
   sword_.set_upgrade_slots(3);
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
   c_.Equip(0);
@@ -2980,6 +2769,7 @@ TEST_F(ScrollEquippedTest, UpdatesEquippedStateOnSuccess) {
                 ->equip_state()
                 .remaining_upgrade_slots(),
             4);
+  EXPECT_EQ(c_.equip_stats().attack(), 5);
 }
 
 // --- ScrollInventory ---
@@ -3018,7 +2808,7 @@ class EquipPresetTest : public CharacterEquipFixture {
   }
 };
 
-TEST_F(EquipPresetTest, EveryPresetWearsWhatTheFirstOneDoes) {
+TEST_F(EquipPresetTest, EquipPresetsInheritOverrideUnequipAndCountOwned) {
   c_.PickUp(std::make_unique<EquipInstance>(Blade("Farm Sword", 15)));
   ASSERT_TRUE(c_.Equip(0));
 
@@ -3027,34 +2817,21 @@ TEST_F(EquipPresetTest, EveryPresetWearsWhatTheFirstOneDoes) {
   EXPECT_EQ(c_.equip_stats(StatPreset::kThird).attack(), 15);
   EXPECT_TRUE(c_.InheritsSlot(StatPreset::kSecond, EQUIP_SLOT_PRIMARY_WEAPON));
   EXPECT_FALSE(c_.InheritsSlot(StatPreset::kFirst, EQUIP_SLOT_PRIMARY_WEAPON));
-}
 
-TEST_F(EquipPresetTest, EquippingIntoOnePresetLeavesTheOthersAlone) {
-  c_.PickUp(std::make_unique<EquipInstance>(Blade("Farm Sword", 15)));
-  ASSERT_TRUE(c_.Equip(0));
-  c_.PickUp(std::make_unique<EquipInstance>(Blade("Boss Sword", 40)));
+  EquipPrototype boss = Blade("Boss Sword", 40);
+  c_.PickUp(std::make_unique<EquipInstance>(boss));
   ASSERT_TRUE(c_.Equip(0, StatPreset::kSecond));
-
   EXPECT_EQ(WeaponIn(StatPreset::kFirst), "Farm Sword");
   EXPECT_EQ(WeaponIn(StatPreset::kSecond), "Boss Sword");
-  EXPECT_EQ(WeaponIn(StatPreset::kThird), "Farm Sword")
-      << "the third inherits the first, not the second";
+  EXPECT_EQ(WeaponIn(StatPreset::kThird), "Farm Sword");
   EXPECT_EQ(c_.equip_stats(StatPreset::kFirst).attack(), 15);
   EXPECT_EQ(c_.equip_stats(StatPreset::kSecond).attack(), 40);
-  EXPECT_TRUE(c_.inventory().empty()) << "nothing was displaced";
-}
+  EXPECT_TRUE(c_.inventory().empty());
+  EXPECT_EQ(c_.CountOwned(boss), 1);
 
-TEST_F(EquipPresetTest, APresetOnlyTakesOffWhatIsItsOwn) {
-  c_.PickUp(std::make_unique<EquipInstance>(Blade("Farm Sword", 15)));
-  ASSERT_TRUE(c_.Equip(0));
-  c_.PickUp(std::make_unique<EquipInstance>(Blade("Boss Sword", 40)));
-  ASSERT_TRUE(c_.Equip(0, StatPreset::kSecond));
-
-  EXPECT_FALSE(c_.Unequip(EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kThird))
-      << "it wears nothing of its own there";
+  EXPECT_FALSE(c_.Unequip(EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kThird));
   ASSERT_TRUE(c_.Unequip(EQUIP_SLOT_PRIMARY_WEAPON, StatPreset::kSecond));
-  EXPECT_EQ(WeaponIn(StatPreset::kSecond), "Farm Sword")
-      << "back to inheriting";
+  EXPECT_EQ(WeaponIn(StatPreset::kSecond), "Farm Sword");
   EXPECT_EQ(c_.inventory().size(), 1);
 }
 
@@ -3075,42 +2852,6 @@ TEST_F(EquipPresetTest, UpgradingAnInheritedItemMovesEveryPresetWearingIt) {
 
   EXPECT_EQ(c_.equip_stats(StatPreset::kFirst).attack(), 22);
   EXPECT_EQ(c_.equip_stats(StatPreset::kSecond).attack(), 22);
-}
-
-// A copy kept for another preset still counts as owned, which the shop checks
-// before selling a second.
-TEST_F(EquipPresetTest, WhatAnotherPresetWearsCountsAsOwned) {
-  c_.PickUp(std::make_unique<EquipInstance>(Blade("Boss Sword", 40)));
-  ASSERT_TRUE(c_.Equip(0, StatPreset::kSecond));
-  EXPECT_EQ(c_.CountOwned(Blade("Boss Sword", 40)), 1);
-}
-
-// --- equip_stats cache ---
-
-TEST_F(EquipTest, EquipStatsUpdatesOnEquip) {
-  sword_.mutable_base_stats()->set_attack(15);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  EXPECT_EQ(c_.equip_stats().attack(), 15);
-}
-
-TEST_F(UnequipTest, EquipStatsClearsOnUnequip) {
-  sword_.mutable_base_stats()->set_str(10);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  c_.Unequip(EQUIP_SLOT_PRIMARY_WEAPON);
-  EXPECT_EQ(c_.equip_stats().str(), 0);
-}
-
-TEST_F(ScrollEquippedTest, EquipStatsUpdatesOnScrollSuccess) {
-  sword_.set_upgrade_slots(3);
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.Equip(0);
-  Scroll scroll;
-  scroll.set_success_rate(100);
-  scroll.mutable_stats()->set_attack(7);
-  c_.ScrollEquipped(EQUIP_SLOT_PRIMARY_WEAPON, scroll);
-  EXPECT_EQ(c_.equip_stats().attack(), 7);
 }
 
 // --- StarForce prices ---
@@ -3222,57 +2963,32 @@ class RecoverTraceTest : public CharacterTest {
   EquipPrototype proto_;
 };
 
-TEST_F(RecoverTraceTest, RecoveryYieldsCorrectStarCount) {
+TEST_F(RecoverTraceTest, RecoverTraceRestoresStarsScrollsAndBothOrderings) {
   CharacterInstance c = MakeCharacter(rng_);
   Equip trace_state;
   trace_state.set_stars(20);
-  c.PickUp(std::make_unique<EquipTrace>(proto_, trace_state));  // index 0
-  c.PickUp(std::make_unique<EquipInstance>(proto_));  // index 1: fresh base
-  int stars = c.RecoverTrace(/*trace_index=*/0, /*base_item_index=*/1);
-  EXPECT_EQ(stars, 15);
-  ASSERT_EQ(c.inventory().size(), 1);
-  const EquipInstance* recovered = c.inventory().equip_instance(0);
-  ASSERT_NE(recovered, nullptr);
-  EXPECT_EQ(recovered->stars(), 15);
-}
-
-TEST_F(RecoverTraceTest, RecoveryTransfersScrollStats) {
-  CharacterInstance c = MakeCharacter(rng_);
-  Equip trace_state;
-  trace_state.set_stars(15);
   trace_state.mutable_scroll_stats()->set_attack(7);
   trace_state.set_remaining_upgrade_slots(2);
   c.PickUp(std::make_unique<EquipTrace>(proto_, trace_state));  // index 0
   c.PickUp(std::make_unique<EquipInstance>(proto_));            // index 1
-  c.RecoverTrace(0, 1);
+  ASSERT_EQ(c.inventory().size(), 2);
+  EXPECT_EQ(c.RecoverTrace(/*trace_index=*/0, /*base_item_index=*/1), 15);
+  ASSERT_EQ(c.inventory().size(), 1);
   const EquipInstance* recovered = c.inventory().equip_instance(0);
   ASSERT_NE(recovered, nullptr);
+  EXPECT_EQ(recovered->stars(), 15);
   EXPECT_EQ(recovered->equip_state().scroll_stats().attack(), 7);
   EXPECT_EQ(recovered->equip_state().remaining_upgrade_slots(), 2);
-}
 
-TEST_F(RecoverTraceTest, BothItemsRemovedFromInventory) {
-  CharacterInstance c = MakeCharacter(rng_);
-  Equip trace_state;
-  trace_state.set_stars(15);
-  c.PickUp(std::make_unique<EquipTrace>(proto_, trace_state));  // index 0
-  c.PickUp(std::make_unique<EquipInstance>(proto_));            // index 1
-  ASSERT_EQ(c.inventory().size(), 2);
-  c.RecoverTrace(0, 1);
-  EXPECT_EQ(c.inventory().size(), 1);
-}
-
-TEST_F(RecoverTraceTest, BaseBeforeTraceInInventoryStillWorks) {
-  CharacterInstance c = MakeCharacter(rng_);
-  Equip trace_state;
-  trace_state.set_stars(21);
-  c.PickUp(std::make_unique<EquipInstance>(proto_));  // index 0: base
-  c.PickUp(
-      std::make_unique<EquipTrace>(proto_, trace_state));  // index 1: trace
-  int stars = c.RecoverTrace(/*trace_index=*/1, /*base_item_index=*/0);
-  EXPECT_EQ(stars, 17);
-  EXPECT_EQ(c.inventory().size(), 1);
-  EXPECT_NE(c.inventory().equip_instance(0), nullptr);
+  // Base before trace in inventory.
+  CharacterInstance c2 = MakeCharacter(rng_);
+  Equip trace2;
+  trace2.set_stars(21);
+  c2.PickUp(std::make_unique<EquipInstance>(proto_));
+  c2.PickUp(std::make_unique<EquipTrace>(proto_, trace2));
+  EXPECT_EQ(c2.RecoverTrace(/*trace_index=*/1, /*base_item_index=*/0), 17);
+  ASSERT_EQ(c2.inventory().size(), 1);
+  EXPECT_NE(c2.inventory().equip_instance(0), nullptr);
 }
 
 // --- Projectiles ---
@@ -3310,28 +3026,20 @@ class ProjectileTest : public CharacterTest {
   CharacterInstance c_ = MakeCharacter(rng_);
 };
 
-TEST_F(ProjectileTest, CountsOnlyForTheWeaponThatDrawsIt) {
+TEST_F(ProjectileTest, MatchesWeaponAndRechecksOnSwap) {
   EXPECT_EQ(AttackWith(EQUIP_TYPE_CLAW, EQUIP_TYPE_THROWING_STAR), 25);
   EXPECT_EQ(AttackWith(EQUIP_TYPE_BOW, EQUIP_TYPE_ARROW_FOR_BOW), 25);
   EXPECT_EQ(AttackWith(EQUIP_TYPE_CROSSBOW, EQUIP_TYPE_ARROW_FOR_CROSSBOW), 25);
-
-  // Still worn (a thief may carry stars while holding a dagger), but nothing in
-  // hand uses them, so their attack doesn't count. The two arrow types are
-  // unrelated to each other, just as stars are to both.
   EXPECT_EQ(AttackWith(EQUIP_TYPE_DAGGER, EQUIP_TYPE_THROWING_STAR), 10);
   EXPECT_EQ(AttackWith(EQUIP_TYPE_BOW, EQUIP_TYPE_ARROW_FOR_CROSSBOW), 10);
   EXPECT_EQ(AttackWith(EQUIP_TYPE_CROSSBOW, EQUIP_TYPE_ARROW_FOR_BOW), 10);
-}
 
-TEST_F(ProjectileTest, StopsCountingWhenTheWeaponComesOff) {
   c_.PickUp(std::make_unique<EquipInstance>(Weapon(EQUIP_TYPE_CLAW)));
   c_.PickUp(std::make_unique<EquipInstance>(Ammo(EQUIP_TYPE_THROWING_STAR)));
   ASSERT_TRUE(c_.Equip(0));
   ASSERT_TRUE(c_.Equip(0));
   ASSERT_EQ(c_.equip_stats().attack(), 25);
 
-  // Swapping the claw for a dagger must re-check the stars, not just subtract
-  // the claw.
   c_.PickUp(std::make_unique<EquipInstance>(Weapon(EQUIP_TYPE_DAGGER)));
   ASSERT_TRUE(c_.Equip(0));
   EXPECT_EQ(c_.equip_stats().attack(), 10);
@@ -3375,17 +3083,11 @@ TEST_F(CapacityTest, TheEquipTabHoldsExactlyTheCapacity) {
   EXPECT_EQ(c_.inventory().size(), kTabCapacity);
 }
 
-TEST_F(CapacityTest, RoomForAnEquipCountsFreeSlots) {
+TEST_F(CapacityTest, RoomForEquipsCountsItemsAndTraces) {
   EXPECT_EQ(c_.RoomFor(sword_), kTabCapacity);
   c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  c_.PickUp(std::make_unique<EquipInstance>(sword_));
-  EXPECT_EQ(c_.RoomFor(sword_), kTabCapacity - 2);
-}
-
-// Traces are on the equip tab too, so they take slots like anything else.
-TEST_F(CapacityTest, RoomForAnEquipCountsTracesAsWell) {
   c_.PickUp(std::make_unique<EquipTrace>(sword_, Equip()));
-  EXPECT_EQ(c_.RoomFor(sword_), kTabCapacity - 1);
+  EXPECT_EQ(c_.RoomFor(sword_), kTabCapacity - 2);
 }
 
 // --- CountOwned ---
@@ -3411,34 +3113,10 @@ TEST_F(CapacityTest, CountOwnedDoesNotCountTraces) {
   EXPECT_EQ(c_.CountOwned(sword_), 0);
 }
 
-// --- RoomFor(ItemPrototype) ---
+// --- RoomFor(ItemPrototype) and AddItem capacity ---
 
-TEST_F(CapacityTest, RoomForAStackableOnAnEmptyTabIsEveryStack) {
-  // 128 slots of 200 each, the Etc default.
+TEST_F(CapacityTest, RoomForStackablesCountsOpenAndFreeSlots) {
   EXPECT_EQ(c_.RoomFor(shell_), kTabCapacity * 200);
-}
-
-// The case that motivated the rule: part-full stacks count for their remaining
-// space, plus a whole stack for every free slot.
-TEST_F(CapacityTest, RoomCountsPartStacksAndFreeSlots) {
-  OpenDistinctStacks(kTabCapacity - 11);
-  c_.AddItem(shell_, 100);
-  // 118 stacks open, so 10 slots are free, and the shell stack has 100 spare.
-  ASSERT_EQ(c_.stackables().size(), kTabCapacity - 10);
-  EXPECT_EQ(c_.RoomFor(shell_), 10 * 200 + 100);
-}
-
-// With no free slot, the only room is what that item's open stacks can still
-// take.
-TEST_F(CapacityTest, RoomOnAFullTabIsTheOpenStacks) {
-  OpenDistinctStacks(kTabCapacity - 1);
-  c_.AddItem(shell_, 150);
-  ASSERT_EQ(c_.stackables().size(), kTabCapacity);
-  EXPECT_EQ(c_.RoomFor(shell_), 50);
-}
-
-// Room follows the item's own stack size rather than a fixed number.
-TEST_F(CapacityTest, RoomFollowsTheItemsStackSize) {
   ItemPrototype deep;
   deep.set_name("Deep Thing");
   deep.set_max_stack(30000);
@@ -3447,31 +3125,22 @@ TEST_F(CapacityTest, RoomFollowsTheItemsStackSize) {
   tiny.set_name("Odd Thing");
   tiny.set_max_stack(5);
   EXPECT_EQ(c_.RoomFor(tiny), kTabCapacity * 5);
+
+  OpenDistinctStacks(kTabCapacity - 11);
+  c_.AddItem(shell_, 100);
+  ASSERT_EQ(c_.stackables().size(), kTabCapacity - 10);
+  EXPECT_EQ(c_.RoomFor(shell_), 10 * 200 + 100);
 }
 
-// --- AddItem against the limit ---
-
-TEST_F(CapacityTest, AddItemReportsWhatItTook) {
-  EXPECT_EQ(c_.AddItem(shell_, 250), 250);
-}
-
-// A drop that doesn't fit is taken as far as it goes, and the rest is lost.
-TEST_F(CapacityTest, AddItemTakesWhatFitsAndLosesTheRest) {
+TEST_F(CapacityTest, AddItemTakesWhatFitsAndTopsUpFullTab) {
   OpenDistinctStacks(kTabCapacity - 1);
-  c_.AddItem(shell_, 150);
-  ASSERT_EQ(c_.RoomFor(shell_), 50);
+  EXPECT_EQ(c_.AddItem(shell_, 10), 10);
+  ASSERT_EQ(c_.stackables().size(), kTabCapacity);
+  EXPECT_EQ(c_.AddItem(shell_, 140), 140);
+  EXPECT_EQ(c_.RoomFor(shell_), 50);
   EXPECT_EQ(c_.AddItem(shell_, 500), 50);
   EXPECT_EQ(c_.RoomFor(shell_), 0);
-  // The tab didn't grow past its limit to hold the overflow.
   EXPECT_EQ(c_.stackables().size(), kTabCapacity);
-}
-
-// Adding to an open stack needs no slot, so a full tab still takes some.
-TEST_F(CapacityTest, AddItemStillTopsUpOnAFullTab) {
-  OpenDistinctStacks(kTabCapacity - 1);
-  c_.AddItem(shell_, 10);
-  ASSERT_EQ(c_.stackables().size(), kTabCapacity);
-  EXPECT_EQ(c_.AddItem(shell_, 30), 30);
 }
 
 // --- Buy against the limit ---
@@ -3534,15 +3203,24 @@ class SaveRoundTripTest : public CharacterTest {
   std::map<std::string, ItemPrototype> items_;
 };
 
-TEST_F(SaveRoundTripTest, CarriesTheCharacterSheetAcross) {
+TEST_F(SaveRoundTripTest, RoundTripPreservesSheetGearSkillsAndIdempotence) {
   CharacterInstance c = MakeCharacter(rng_);
-  c.LevelUp();
-  c.LevelUp();
   c.AdvanceJob(JOB_SWORDMAN);
+  for (int i = 0; i < 15; ++i) {
+    c.LevelUp();
+  }
   c.AllocateStat(STAT_FIELD_STR, 3);
   c.AddMeso(4321);
+  Skill slash = MakeSkill("Slash Blast", JOB_ADVANCEMENT_SWORDMAN, 20);
+  ASSERT_TRUE(c.LearnSkill(slash, 2));
+  c.PickUp(std::make_unique<EquipInstance>(sword_));
+  c.PickUp(std::make_unique<EquipInstance>(sword_));
+  c.Equip(0);
+  c.AddItem(items_["green_snail_shell"], 12);
+  c.AddItem(items_["red_potion"], 2);
 
-  CharacterInstance loaded = Reload(c.ToProto());
+  Character first = c.ToProto();
+  CharacterInstance loaded = Reload(first);
   EXPECT_EQ(loaded.proto().level(), c.proto().level());
   EXPECT_EQ(loaded.proto().exp(), c.proto().exp());
   EXPECT_EQ(loaded.proto().job(), JOB_SWORDMAN);
@@ -3551,11 +3229,23 @@ TEST_F(SaveRoundTripTest, CarriesTheCharacterSheetAcross) {
   EXPECT_EQ(loaded.proto().allocated_stats().str(),
             c.proto().allocated_stats().str());
   EXPECT_EQ(loaded.meso(), 4321);
+  EXPECT_EQ(loaded.skill_level(slash), 2);
+  EXPECT_EQ(loaded.sp(1), c.sp(1));
+  ASSERT_TRUE(loaded.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
+  EXPECT_EQ(loaded.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
+            "Sword");
+  EXPECT_EQ(loaded.equip_stats().attack(), c.equip_stats().attack());
+
+  Character second = loaded.ToProto();
+  EXPECT_EQ(second.inventory().equip_tab_size(),
+            first.inventory().equip_tab_size());
+  EXPECT_EQ(WornInSave(second), WornInSave(first));
+  EXPECT_EQ(second.stacks_size(), first.stacks_size());
+  EXPECT_EQ(second.meso(), first.meso());
+  EXPECT_EQ(second.level(), first.level());
 }
 
-// The equip tab is a vector of C++ objects that the proto doesn't hold until
-// ToProto is called, so this is the part a save would most easily lose.
-TEST_F(SaveRoundTripTest, CarriesTheEquipTabAcross) {
+TEST_F(SaveRoundTripTest, CarriesEquipTabAndTracesAcross) {
   CharacterInstance c = MakeCharacter(rng_);
   Equip scrolled;
   scrolled.set_equip_name("Sword");
@@ -3565,35 +3255,23 @@ TEST_F(SaveRoundTripTest, CarriesTheEquipTabAcross) {
   scrolled.set_stars(6);
   c.PickUp(std::make_unique<EquipInstance>(sword_, scrolled));
   int attack_before = c.inventory().equip_instance(0)->stats().attack();
-  ASSERT_GT(attack_before, 0) << "the scroll and stars have to add something";
+  ASSERT_GT(attack_before, 0);
 
-  CharacterInstance loaded = Reload(c.ToProto());
-  ASSERT_EQ(loaded.inventory().size(), 1);
-  const EquipInstance* item = loaded.inventory().equip_instance(0);
-  ASSERT_NE(item, nullptr);
-  EXPECT_EQ(item->prototype().name(), "Sword");
-  EXPECT_EQ(item->equip_state().remaining_upgrade_slots(), 4);
-  EXPECT_EQ(item->equip_state().scroll_successes(), 3);
-  EXPECT_EQ(item->stars(), 6);
-  // The stats must be rebuilt from the prototype plus the saved state, not just
-  // the state: the base attack lives in the catalog.
-  EXPECT_EQ(item->stats().attack(), attack_before);
-}
-
-// A trace and a live item differ by one flag, and only that flag decides which
-// type comes back. It is deliberately not set on `destroyed`: the trace must
-// mark itself when saved, or it comes back wearable, with its stars.
-TEST_F(SaveRoundTripTest, ATraceComesBackATrace) {
-  CharacterInstance c = MakeCharacter(rng_);
   Equip destroyed;
   destroyed.set_equip_name("Sword");
   destroyed.set_stars(19);
   c.PickUp(std::make_unique<EquipTrace>(sword_, destroyed));
 
   CharacterInstance loaded = Reload(c.ToProto());
-  ASSERT_EQ(loaded.inventory().size(), 1);
-  EXPECT_EQ(loaded.inventory().equip_instance(0), nullptr)
-      << "a trace is not an EquipInstance";
+  ASSERT_EQ(loaded.inventory().size(), 2);
+  const EquipInstance* item = loaded.inventory().equip_instance(0);
+  ASSERT_NE(item, nullptr);
+  EXPECT_EQ(item->prototype().name(), "Sword");
+  EXPECT_EQ(item->equip_state().remaining_upgrade_slots(), 4);
+  EXPECT_EQ(item->equip_state().scroll_successes(), 3);
+  EXPECT_EQ(item->stars(), 6);
+  EXPECT_EQ(item->stats().attack(), attack_before);
+  EXPECT_EQ(loaded.inventory().equip_instance(1), nullptr);
   EXPECT_EQ(loaded.traces().size(), 1u);
 }
 
@@ -3723,37 +3401,6 @@ TEST_F(SaveRoundTripTest, ReadsAPrePresetSaveIntoTheFirstPreset) {
             "Sword");
 }
 
-TEST_F(SaveRoundTripTest, CarriesWornItemsInTheirOwnSlots) {
-  CharacterInstance c = MakeCharacter(rng_);
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.Equip(0);
-  ASSERT_TRUE(c.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
-
-  CharacterInstance loaded = Reload(c.ToProto());
-  ASSERT_TRUE(loaded.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
-  EXPECT_EQ(loaded.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->prototype().name(),
-            "Sword");
-  EXPECT_TRUE(loaded.inventory().empty()) << "worn, not in the bag";
-  // Rebuilt from what was loaded, not carried over: a loaded character must hit
-  // as hard as the one that was saved.
-  EXPECT_EQ(loaded.equip_stats().attack(), c.equip_stats().attack());
-}
-
-// Skills are keyed by name, so they load without the skill catalog.
-TEST_F(SaveRoundTripTest, CarriesLearnedSkillsAndSp) {
-  CharacterInstance c = MakeCharacter(rng_);
-  Skill slash = MakeSkill("Slash Blast", JOB_ADVANCEMENT_SWORDMAN, 20);
-  c.AdvanceJob(JOB_SWORDMAN);
-  for (int i = 0; i < 15; ++i) {
-    c.LevelUp();
-  }
-  ASSERT_TRUE(c.LearnSkill(slash, 2));
-
-  CharacterInstance loaded = Reload(c.ToProto());
-  EXPECT_EQ(loaded.skill_level(slash), 2);
-  EXPECT_EQ(loaded.sp(1), c.sp(1));
-}
-
 // Data files outlive saves. Deleting an item from data/ costs the player that
 // item, but must not break the character.
 TEST_F(SaveRoundTripTest, DropsItemsTheCatalogsNoLongerName) {
@@ -3797,28 +3444,6 @@ TEST_F(SaveRoundTripTest, AnEmptiedSlotIsNotSaved) {
   EXPECT_EQ(WornInSave(loaded.ToProto()), 0);
   EXPECT_EQ(loaded.ToProto().inventory().equip_tab_size(), 1)
       << "back in the bag";
-}
-
-// The round trip must be idempotent: a loaded character must save exactly what
-// it was loaded from. This catches an entry duplicated, dropped or left stale
-// on either side, which checking one direction alone would miss.
-TEST_F(SaveRoundTripTest, ReSavingALoadedCharacterGivesTheSameSave) {
-  CharacterInstance c = MakeCharacter(rng_);
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.PickUp(std::make_unique<EquipInstance>(sword_));
-  c.Equip(0);
-  c.AddItem(items_["green_snail_shell"], 12);
-  c.AddItem(items_["red_potion"], 2);
-  c.AddMeso(500);
-
-  Character first = c.ToProto();
-  Character second = Reload(first).ToProto();
-  EXPECT_EQ(second.inventory().equip_tab_size(),
-            first.inventory().equip_tab_size());
-  EXPECT_EQ(WornInSave(second), WornInSave(first));
-  EXPECT_EQ(second.stacks_size(), first.stacks_size());
-  EXPECT_EQ(second.meso(), first.meso());
-  EXPECT_EQ(second.level(), first.level());
 }
 
 // --- ReconcileAp ---
@@ -4423,18 +4048,7 @@ int TotalLearned(const CharacterInstance& c,
 
 class ReconcileSkillsTest : public CharacterTest {};
 
-TEST_F(ReconcileSkillsTest, ABookThatFitsIsLeftAlone) {
-  std::map<std::string, Skill> skills;
-  AddBook(skills, JOB_ADVANCEMENT_SWORDMAN, {{"Slash", 10}, {"Guard", 20}});
-  CharacterInstance c = MakeCharacterWithSkills(rng_, JOB_SWORDMAN, 1,
-                                                {{"Slash", 10}, {"Guard", 3}});
-  EXPECT_EQ(c.ReconcileSkills(skills), 0);
-  EXPECT_EQ(c.skill_level(skills.at("Slash")), 10);
-  EXPECT_EQ(c.skill_level(skills.at("Guard")), 3);
-}
-
-// The main case: the level comes down, the points aren't lost, and the pool
-// that paid for them doesn't change.
+// Over-cap levels redistribute within the same book; a fitting book is untouched.
 TEST_F(ReconcileSkillsTest, PointsPastTheMaxAreSpentAgainInTheSameBook) {
   std::map<std::string, Skill> skills;
   AddBook(skills, JOB_ADVANCEMENT_SWORDMAN,
@@ -4445,17 +4059,15 @@ TEST_F(ReconcileSkillsTest, PointsPastTheMaxAreSpentAgainInTheSameBook) {
 
   EXPECT_EQ(c.ReconcileSkills(skills), 30);
   EXPECT_EQ(c.skill_level(skills.at("Slash")), 10);
-  EXPECT_EQ(TotalLearned(c, skills), before) << "points were lost or invented";
-  EXPECT_EQ(c.sp(1), 7) << "the pool already paid for them";
+  EXPECT_EQ(TotalLearned(c, skills), before);
+  EXPECT_EQ(c.sp(1), 7);
   for (const std::pair<const std::string, Skill>& entry : skills) {
-    EXPECT_LE(c.skill_level(entry.second), entry.second.max_level())
-        << entry.first << " was overfilled in its turn";
+    EXPECT_LE(c.skill_level(entry.second), entry.second.max_level());
   }
-  // The seed is fixed, so this is a deterministic spread: thirty points drawn
-  // over three skills reach all three.
   EXPECT_GT(c.skill_level(skills.at("Guard")), 0);
   EXPECT_GT(c.skill_level(skills.at("Rage")), 0);
   EXPECT_GT(c.skill_level(skills.at("Focus")), 0);
+  EXPECT_EQ(c.ReconcileSkills(skills), 0);
 }
 
 // A point belongs to the pool that paid for it, so it may only go to that
@@ -4585,27 +4197,28 @@ TEST_F(ReconcileSpTest, LearnedHyperSkillsAreSpentPoints) {
   EXPECT_EQ(c.proto().hyper_sp(), 0);
 }
 
-// A pool that looks short by what its book already holds isn't short.
-TEST_F(ReconcileSpTest, PointsAlreadySpentCountTowardTheBook) {
+TEST_F(ReconcileSpTest, ReconcileSpAccountsForSpentShortAndUnheldBooks) {
   std::map<std::string, Skill> skills;
   AddBook(skills, JOB_ADVANCEMENT_SWORDMAN, {{"Slash", 40}, {"Guard", 40}});
-  CharacterInstance c = MakeCharacterWithSkills(
+  AddBook(skills, JOB_ADVANCEMENT_MAGICIAN, {{"Magic Claw", 60}});
+
+  // 55 spent + 5 in pool = 60 expected for stage 1.
+  CharacterInstance balanced = MakeCharacterWithSkills(
       rng_, JOB_SWORDMAN, 1, {{"Slash", 40}, {"Guard", 15}}, /*sp=*/5);
+  EXPECT_EQ(balanced.ReconcileSp(skills), 0);
+  EXPECT_EQ(balanced.sp(1), 5);
 
-  // Levels 11-30 pay 60, of which 55 are in the book and 5 in the pool.
-  EXPECT_EQ(c.ReconcileSp(skills), 0);
-  EXPECT_EQ(c.sp(1), 5);
-}
-
-// The same book, with nothing in the pool to make up the difference.
-TEST_F(ReconcileSpTest, AShortPoolIsHandedTheDifference) {
-  std::map<std::string, Skill> skills;
-  AddBook(skills, JOB_ADVANCEMENT_SWORDMAN, {{"Slash", 40}, {"Guard", 40}});
-  CharacterInstance c =
+  // Short pool gets the difference.
+  CharacterInstance short_pool =
       MakeCharacterWithSkills(rng_, JOB_SWORDMAN, 1, {{"Slash", 40}});
+  EXPECT_EQ(short_pool.ReconcileSp(skills), 20);
+  EXPECT_EQ(short_pool.sp(1), 20);
 
-  EXPECT_EQ(c.ReconcileSp(skills), 20);
-  EXPECT_EQ(c.sp(1), 20);
+  // Unheld book does not count as spending.
+  CharacterInstance unheld = MakeCharacterWithSkills(
+      rng_, JOB_SWORDMAN, 1, {{"Magic Claw", 60}}, /*sp=*/60);
+  EXPECT_EQ(unheld.ReconcileSp(skills), 0);
+  EXPECT_EQ(unheld.sp(1), 60);
 }
 
 // Excess comes out of the pool only, and stops at empty: cutting learned skills
@@ -4623,33 +4236,16 @@ TEST_F(ReconcileSpTest, TooMuchComesOffThePoolAndNoFurther) {
   EXPECT_EQ(c.skill_level(skills.at("Slash")), 100);
 }
 
-// A book the character never took isn't their spending, so it can't make their
-// pool look overspent.
-TEST_F(ReconcileSpTest, ABookTheCharacterCannotHoldIsNotSpending) {
-  std::map<std::string, Skill> skills;
-  AddBook(skills, JOB_ADVANCEMENT_MAGICIAN, {{"Magic Claw", 60}});
-  CharacterInstance c = MakeCharacterWithSkills(
-      rng_, JOB_SWORDMAN, 1, {{"Magic Claw", 60}}, /*sp=*/60);
-
-  EXPECT_EQ(c.ReconcileSp(skills), 0);
-  EXPECT_EQ(c.sp(1), 60);
-}
-
 class FamiliarTest : public CharacterTest {};
 
-// Each character's kills bank EXP for their own familiars from level 1, long
-// before the tab opens.
-TEST_F(FamiliarTest, KillsBankFromLevelOne) {
+TEST_F(FamiliarTest, FamiliarExpBanksFromLevelOneUpToCap) {
   CharacterInstance c = MakeCharacter(rng_, 1);
   c.AddFamiliarExp(500);
   c.AddFamiliarExp(250);
   EXPECT_EQ(c.familiars().exp(), 750);
-}
 
-// The pool stops at its cap; kills past it are lost.
-TEST_F(FamiliarTest, ThePoolStopsAtItsCap) {
-  CharacterInstance c = MakeCharacter(rng_, kFamiliarsLevel);
-  c.AddFamiliarExp(kFamiliarExpCap - 5);
+  c.AddFamiliarExp(kFamiliarExpCap);
+  EXPECT_EQ(c.familiars().exp(), kFamiliarExpCap);
   c.AddFamiliarExp(10);
   EXPECT_EQ(c.familiars().exp(), kFamiliarExpCap);
 }

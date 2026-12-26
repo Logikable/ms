@@ -515,10 +515,8 @@ constexpr MatrixBand kMatrixBands[] = {
     {270, 1.0, 1.0, 1.0, 1.0},
 };
 
-// The HEXA Matrix the same way, by node kind, from the --exact sweep of
-// 2026-11-27, over every branch. Only Bow Master's 6th job book is written,
-// so its Origin, Ascent and Mastery are its own; every branch buys the shared
-// kinds. Flashpoint and the Ascent at 9 by 280.
+// HEXA Matrix shares by node kind from the progression_sim sweep (origin,
+// ascent, and mastery were measured on Bow Master's 6th job book).
 struct HexaBand {
   int level;
   double origin;
@@ -534,10 +532,8 @@ constexpr HexaBand kHexaBands[] = {
     {280, 0.30, 0.30, 0.98, 0.97, 0.94, 0.92},
 };
 
-// Bow Master's HEXA Stat nodes on arriving at each band, as the --exact sweep
-// of 2026-11-27 rolled and reselected them: primary, then the two additional
-// stats, each with its level. Every branch rolls them now; Bow Master's are
-// kept for continuity.
+// HEXA Stat nodes per band (primary, first, second) from Bow Master's sweep
+// run, kept uniform across jobs for benchmark continuity.
 struct HexaStatBand {
   int level;
   int nodes;

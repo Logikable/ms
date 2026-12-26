@@ -38,16 +38,10 @@ TEST(BossResetTest, TheClockTurnsOverAtFourInTheMorning) {
             LocalTime(2026, 8, kThursday, 4));
   EXPECT_EQ(LastBossReset(LocalTime(2026, 8, kThursday, 23, 59)),
             LocalTime(2026, 8, kThursday, 4));
-}
 
-TEST(BossResetTest, TheNextResetIsADayOn) {
-  int64_t now = LocalTime(2026, 8, kThursday, 12);
-  EXPECT_EQ(NextBossReset(now), LastBossReset(now) + 24 * 60 * 60);
-  EXPECT_GT(NextBossReset(now), now);
-}
-
-TEST(BossResetTest, AClearHoldsUntilTheNextReset) {
   int64_t cleared = LocalTime(2026, 8, kThursday, 12);
+  EXPECT_EQ(NextBossReset(cleared), LastBossReset(cleared) + 24 * 60 * 60);
+  EXPECT_GT(NextBossReset(cleared), cleared);
   EXPECT_FALSE(BossAvailable(cleared, cleared + 60));
   EXPECT_FALSE(
       BossAvailable(cleared, LocalTime(2026, 8, kThursday + 1, 3, 59)));

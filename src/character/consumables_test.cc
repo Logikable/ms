@@ -81,24 +81,17 @@ TEST(ConsumablesTest, BuyingOutrightEndsTheRent) {
             CONSUMABLE_TYPE_WEALTH_ACQUISITION_POTION);
 }
 
-// A buff that is off costs nothing, and one that is on is charged per use.
-TEST(ConsumablesTest, OnlyASwitchedOnBuffCharges) {
+// A buff that is off costs nothing; one that is on charges per use, stopping
+// at zero while staying active.
+TEST(ConsumablesTest, OnlyASwitchedOnBuffChargesAndStopsAtZero) {
   std::mt19937 rng(1);
-  CharacterInstance c = MakeCharacter(rng, 190, 10'000'000);
+  CharacterInstance c = MakeCharacter(rng, 190, 1'400'000);
   EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION, 1), 0);
 
   ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION));
   EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION, 1),
             1'000'000);
-  EXPECT_EQ(c.meso(), 9'000'000);
-}
-
-// The purse pays what it has and stops at zero. The buff stays on.
-TEST(ConsumablesTest, AShortPurseGetsItAtADiscount) {
-  std::mt19937 rng(1);
-  CharacterInstance c = MakeCharacter(rng, 190, 400'000);
-  ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION));
-
+  EXPECT_EQ(c.meso(), 400'000);
   EXPECT_EQ(c.ChargeConsumable(CONSUMABLE_TYPE_EXTREME_GREEN_POTION, 1),
             400'000);
   EXPECT_EQ(c.meso(), 0);
@@ -120,9 +113,10 @@ TEST(ConsumablesTest, TheFarmingClockChargesWhatIsPaidForBySecond) {
   EXPECT_EQ(c.meso(), 9'970'000);
 }
 
-// Two totems never stack: switching one on switches the other off, in either
-// direction, and an owned one stays owned.
-TEST(ConsumablesTest, SwitchingOnATotemSwitchesTheOtherOff) {
+// Two totems never stack: toggling one switches the other off (leaving
+// ownership intact), and a save with both active runs and charges only the
+// faster one unlocked at that level.
+TEST(ConsumablesTest, TotemsAreExclusiveAndOnlyTheFasterWorks) {
   std::mt19937 rng(1);
   CharacterInstance c = MakeCharacter(rng, 240, 1'000'000'000);
   ASSERT_TRUE(c.BuyConsumable(CONSUMABLE_TYPE_WILD_TOTEM));
@@ -138,25 +132,18 @@ TEST(ConsumablesTest, SwitchingOnATotemSwitchesTheOtherOff) {
   ASSERT_TRUE(c.ToggleConsumable(CONSUMABLE_TYPE_WILD_TOTEM));
   EXPECT_FALSE(c.ConsumableActive(CONSUMABLE_TYPE_FRENZY_TOTEM));
   EXPECT_TRUE(c.ConsumableInEffect(CONSUMABLE_TYPE_WILD_TOTEM));
-}
 
-// A save with both totems on (written by hand, or before they were exclusive)
-// gets the faster one, and isn't charged for the other.
-TEST(ConsumablesTest, OfTwoTotemsOnOnlyTheFasterWorksAndCharges) {
-  std::mt19937 rng(1);
   Character proto;
   proto.set_level(240);
   proto.set_meso(1'000'000);
   proto.mutable_consumables()->add_active(CONSUMABLE_TYPE_WILD_TOTEM);
   proto.mutable_consumables()->add_active(CONSUMABLE_TYPE_FRENZY_TOTEM);
-  CharacterInstance c(rng, std::move(proto));
+  CharacterInstance both(rng, std::move(proto));
+  EXPECT_FALSE(both.ConsumableInEffect(CONSUMABLE_TYPE_WILD_TOTEM));
+  EXPECT_TRUE(both.ConsumableInEffect(CONSUMABLE_TYPE_FRENZY_TOTEM));
+  EXPECT_EQ(both.ChargeFarmingConsumables(10.0), 200'000);
 
-  EXPECT_FALSE(c.ConsumableInEffect(CONSUMABLE_TYPE_WILD_TOTEM));
-  EXPECT_TRUE(c.ConsumableInEffect(CONSUMABLE_TYPE_FRENZY_TOTEM));
-  EXPECT_EQ(c.ChargeFarmingConsumables(10.0), 200'000);
-
-  // Below the Frenzy Totem's level it does nothing, so the Wild Totem works.
-  Character young = c.ToProto();
+  Character young = both.ToProto();
   young.set_level(230);
   CharacterInstance below(rng, std::move(young));
   EXPECT_TRUE(below.ConsumableInEffect(CONSUMABLE_TYPE_WILD_TOTEM));

@@ -243,6 +243,20 @@ TEST(MaxCharacterTest, ArmourCarriesThePrimaryStat) {
   EXPECT_EQ(ring.rank(), POTENTIAL_RANK_RARE);
   EXPECT_EQ(LinesOf(ring, POTENTIAL_LINE_TYPE_BONUS_LUK_PCT), 1);
   EXPECT_EQ(ring.lines(2).rank(), POTENTIAL_RANK_RARE);
+
+  // Slots or levels with no cubing get no lines.
+  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_POCKET, gear, STAT_FIELD_STR,
+                            PotentialTrack::kMain)
+                .lines_size(),
+            0);
+  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_HAT, MaxGearForLevel(229),
+                            STAT_FIELD_STR, PotentialTrack::kMain)
+                .lines_size(),
+            0);
+  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_HAT, MaxGearForLevel(229),
+                            STAT_FIELD_STR, PotentialTrack::kBonus)
+                .lines_size(),
+            0);
 }
 
 // The weapon holds boss damage and attack; bonus weaponry holds attack.
@@ -277,23 +291,6 @@ TEST(MaxCharacterTest, WeaponryCarriesItsOwnLines) {
                       STAT_FIELD_STR, PotentialTrack::kMain);
   EXPECT_EQ(early.rank(), POTENTIAL_RANK_LEGENDARY);
   EXPECT_EQ(early.lines(0).type(), POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40);
-}
-
-// A slot that takes no potential gets none, nor does a level with no cubing,
-// nor bonus potential before it opens.
-TEST(MaxCharacterTest, NothingIsCubedThatCannotBe) {
-  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_POCKET, MaxGearForLevel(260),
-                            STAT_FIELD_STR, PotentialTrack::kMain)
-                .lines_size(),
-            0);
-  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_HAT, MaxGearForLevel(229),
-                            STAT_FIELD_STR, PotentialTrack::kMain)
-                .lines_size(),
-            0);
-  EXPECT_EQ(MaxPotentialFor(EQUIP_SLOT_HAT, MaxGearForLevel(229),
-                            STAT_FIELD_STR, PotentialTrack::kBonus)
-                .lines_size(),
-            0);
 }
 
 EquipPrototype Flammable(EquipSlot slot, int level) {

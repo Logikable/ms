@@ -1,16 +1,6 @@
-/* The best a character can be at each level: what a player who spent well is
- * wearing and carrying when they get there.
- *
- * One fixed answer for every job. The %stat lines follow the job, as does
- * whether weapon lines use ATT or M.ATT, but nothing else here depends on the
- * job: the point of the mode is to measure fights against a known character,
- * not to find each job's optimum.
- *
- * Everything here is what //analysis/sims:progression_sim's sweep had on
- * reaching each level -- the gear, stars, potentials, symbols, boss clears,
- * alts, V Matrix and Inner Ability -- read toward its better half (the fifth
- * of ten branches from the top), so a max character is a rich player, not an
- * impossible one. A level between two of its checkpoints takes the one below.
+/* Benchmark character state (--mode=max) at each level, derived from
+ * progression_sim sweeps. Fixed per level (only %stat and ATT/M.ATT follow the
+ * job); levels between checkpoints use the band below.
  */
 #ifndef MS_SRC_CHARACTER_MAX_CHARACTER_H_
 #define MS_SRC_CHARACTER_MAX_CHARACTER_H_
@@ -32,31 +22,19 @@
 
 namespace ms {
 
-// What has been done to every item the character wears, beyond scrolling
-// every upgrade slot. Stars are capped at each item's own limit for its level,
-// so a low-level item in a high-level outfit gets what it can, not what was
-// asked for.
 struct MaxGear {
   int stars = 0;
-  // The weapon's stars, set separately: it is starred first, and before the
-  // cap it sits apart from the rest of the band.
   int weapon_stars = 0;
-  // The level whose potentials every item wears: 200, 230, 260, 270 or 280,
-  // where
-  // //analysis/sims:progression_sim's sweep recorded them. 0 before any cubing.
+  // Checkpoint level for potentials, or 0 before cubing unlocks.
   int potential_level = 0;
 };
 
-// The gear a character at `level` has paid for.
 MaxGear MaxGearForLevel(int level);
 
-// The catalog keys a max character of `level` wears for bosses over their
-// job's own weapon, secondary and ammunition, in the order to put them on.
+// Catalog keys worn for bossing (beyond job weapon/secondary/ammo), in equip
+// order.
 std::vector<std::string> MaxOutfit(Job job, int level);
 
-// A piece the farming preset wears in place of the bossing preset's: `key` in
-// `slot`, cubed for a Meso Obtained and an Item Drop Rate line where set. The
-// Drop preset inherits it, as it does every farming piece.
 struct MaxFarmPiece {
   EquipSlot slot = EQUIP_SLOT_UNSPECIFIED;
   const char* key = nullptr;
@@ -64,118 +42,71 @@ struct MaxFarmPiece {
   bool drop = false;
 };
 
-// The farming preset's own pieces at `level`; MaxOutfit is what bosses wear.
 std::vector<MaxFarmPiece> MaxFarmOutfit(int level);
 
-// The main potential of `piece`: its farm lines at Legendary, then the
-// primary stat. None for a piece with neither line, worn uncubed.
+// Legendary meso/drop lines plus primary stat; empty when neither flag is set.
 Potential MaxFarmPotential(const MaxFarmPiece& piece, StatField primary);
 
-// The level of the symbol in `slot` a max character of `level` wears, or 0 for
-// one they don't hold yet.
+// 0 when the symbol is not yet held.
 int MaxSymbolLevel(EquipSlot slot, int level);
 
-// The potential on `track` that `slot` wears under `gear`, for a character
-// whose damage is based on `primary`. Empty for a slot that takes no potential
-// and for a level without that track.
-//
-// Every item of one kind has the same lines. The variety a real player ends up
-// with is luck, not a decision, and a character whose stats change with the
-// random seed makes fight measurements meaningless.
 Potential MaxPotentialFor(EquipSlot slot, const MaxGear& gear,
                           StatField primary, PotentialTrack track);
 
-// The flame a max character of `level` wears on `proto`, for a job whose damage
-// is based on `primary` and helped by `secondary`. Empty below the first level
-// with a flame band, and for an item that takes no flame. Like a potential,
-// every item of one kind has the same lines.
 FlameLines MaxFlameFor(const EquipPrototype& proto, int level,
                        StatField primary, StatField secondary);
 
-// Spends the account's Noblesse SP, rated by the expected hit on the toughest
-// boss the character's level has unlocked, the same target Ignore Defense is
-// valued against below. Noblesse skills have one allocation for every preset,
-// and bosses are what they are for.
+// Allocates Noblesse SP, Legion, Hyper Stats, and weapon soul by expected hit
+// on MaxBossTarget. Call SpendMaxLegion before SpendMaxHyperStats.
 void SpendMaxNoblesse(CharacterInstance& character,
                       const std::map<std::string, Skill>& skills,
                       const std::map<std::string, Boss>& bosses,
                       const std::map<std::string, Mob>& mobs);
 
-// Spends the Legion's points on the Farm and Boss presets of the character's
-// copy, rated as Hyper Stats are below. Before them, since the Legion's crit
-// and Ignore Defense change their best allocation. The third preset is left
-// empty, as a player's spare.
 void SpendMaxLegion(CharacterInstance& character,
                     const std::map<std::string, Skill>& skills,
                     const std::map<std::string, Boss>& bosses,
                     const std::map<std::string, Mob>& mobs);
 
-// Spends the whole Hyper Stat pool on both presets, best value per point first,
-// discarding any previous allocation. A stat's value is measured on this
-// character instead of listed here (see hyper_plan.h), so the job's own stats
-// decide. `skills` is the catalog combat power is read through; `bosses` and
-// `mobs` are what Ignore Defense is valued against: the toughest fight the
-// character's level has unlocked.
 void SpendMaxHyperStats(CharacterInstance& character,
                         const std::map<std::string, Skill>& skills,
                         const std::map<std::string, Boss>& bosses,
                         const std::map<std::string, Mob>& mobs);
 
-// Puts the best soul the character's level has unlocked on their weapon, from
-// the Soul entry's level on: the
-// highest tier any open boss's shard makes, with whichever of its seven lines
-// hits that boss hardest. Measured, not listed, since the best line depends on
-// the job. `items` is where a shard's tier is read.
 void WearMaxSoul(CharacterInstance& character,
                  const std::map<std::string, Skill>& skills,
                  const std::map<std::string, Boss>& bosses,
                  const std::map<std::string, Mob>& mobs,
                  const std::map<std::string, ItemPrototype>& items);
 
-// The level by which a max character has first beaten `boss` on `difficulty`
-// alone, or 0 for a fight they haven't.
+// First solo-clear level, or 0 if not yet cleared.
 int MaxClearLevel(const std::string& boss, const std::string& difficulty);
 
-// The alts a max account of `level` has levelled for their link skills: each
-// one's line, named by its 2nd job, and level. None is on `played_line`.
 struct MaxAlt {
   Job line = JOB_UNSPECIFIED;
   int level = 0;
 };
+// Link-skill alts on lines other than `played_line`.
 std::vector<MaxAlt> MaxAlts(Job played_line, int level);
 
-// The level a max character of `level` has bought `node` to.
 int MaxMatrixLevel(const Skill& node, int level);
-
-// The same for a HEXA Matrix node, and the HEXA Stat nodes held at `level`.
 int MaxHexaMatrixLevel(const Skill& node, int level);
 HexaStats MaxHexaStats(int level);
-
-// The familiars at `level`: the roster's first three, summoned, with
-// the sweep's lines, and the rest levelled cheapest step first to its total.
-// Empty below the first band.
 FamiliarBook MaxFamiliars(StatField primary, int level);
-
-// The three Inner Ability lines `preset` has at `level`.
 AbilityPreset MaxAbilityPreset(Activity preset, StatField primary, int level);
 
-// Puts on the bossing preset the three Inner Ability lines that hit hardest,
-// measured on this character as Hyper Stats are, from Legendary rank on.
-// Crit Rate was fixed on top until 2026-12-19, and every 4th job at 300 read
-// 120-135% crit. Lines a hit can't see (Buff Duration, Attack Speed) are not
-// offered.
+// Picks the top three bossing Inner Ability lines from Legendary rank on
+// (excludes lines invisible to a single hit, like Buff Duration / Attack Speed).
 void SpendMaxBossAbility(CharacterInstance& character,
                          const std::map<std::string, Skill>& skills,
                          const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs);
 
-// The boss mob with the most PDR among the fights `level` has unlocked, which
-// max mode values Ignore Defense against. Null when none has opened.
+// Highest-PDR boss mob unlocked at `level`, or nullptr if none.
 const Mob* MaxBossTarget(const std::map<std::string, Boss>& bosses,
                          const std::map<std::string, Mob>& mobs, int level);
 
-// One plain swing at MaxBossTarget through the full damage chain, the rate
-// max mode's own allocations are ranked by: blind to cooldowns and buffs.
+// Single plain swing at MaxBossTarget (blind to cooldowns and buffs).
 double MaxBossSwingRate(CharacterInstance& character,
                         const std::map<std::string, Skill>& skills,
                         const std::map<std::string, Boss>& bosses,

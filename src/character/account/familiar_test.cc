@@ -92,13 +92,11 @@ TEST(FamiliarRollTest, TheSecondLineIsPrimeOneTimeInTen) {
     }
   }
   EXPECT_NEAR(prime / static_cast<double>(kRolls), kFamiliarPrimeChance, 0.01);
-}
 
-TEST(FamiliarRollTest, ARareFamiliarHasBothLinesRare) {
-  std::mt19937 rng(4);
+  std::mt19937 rare_rng(4);
   for (int i = 0; i < 200; ++i) {
     for (const FamiliarLine& line :
-         RollFamiliarLines(POTENTIAL_RANK_RARE, rng)) {
+         RollFamiliarLines(POTENTIAL_RANK_RARE, rare_rng)) {
       ASSERT_EQ(line.rank(), POTENTIAL_RANK_RARE);
     }
   }
@@ -186,6 +184,12 @@ TEST(FamiliarTotalsTest, LinesLandWhereTheirPotentialTwinsDo) {
   EXPECT_EQ(totals.attack, 3);
   EXPECT_EQ(totals.lines.flat.max_hp(), 6);
   EXPECT_FALSE(totals.boss_drop);
+
+  *book.add_familiars() = MakeFamiliar(
+      "Rash", 4,
+      {FAMILIAR_LINE_TYPE_BOSS_DROP_RATE, FAMILIAR_LINE_TYPE_BOSS_DROP_RATE});
+  EXPECT_TRUE(SummonedFamiliarTotals(book, Names({"Rash"})).boss_drop);
+  EXPECT_FALSE(SummonedFamiliarTotals(book, Names({})).boss_drop);
 }
 
 TEST(FamiliarTotalsTest, OnlyThreeSummonedFamiliarsCount) {
@@ -201,15 +205,6 @@ TEST(FamiliarTotalsTest, OnlyThreeSummonedFamiliarsCount) {
   EXPECT_DOUBLE_EQ(
       SummonedFamiliarTotals(book, Names({"Beetle", "Snail"})).lines.crit_rate,
       0.16);
-}
-
-TEST(FamiliarTotalsTest, TheBossDropLineIsAFlag) {
-  FamiliarBook book;
-  *book.add_familiars() = MakeFamiliar(
-      "Snail", 4,
-      {FAMILIAR_LINE_TYPE_BOSS_DROP_RATE, FAMILIAR_LINE_TYPE_BOSS_DROP_RATE});
-  EXPECT_TRUE(SummonedFamiliarTotals(book, Names({"Snail"})).boss_drop);
-  EXPECT_FALSE(SummonedFamiliarTotals(book, Names({})).boss_drop);
 }
 
 // An unopened preset summons the starters, read or written.

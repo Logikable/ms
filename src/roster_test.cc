@@ -64,6 +64,12 @@ TEST_F(RosterTest, TheRosterListsMostRecentlyPlayedFirst) {
   state_->inactive_characters.push_back(Slot("Newer", 40, JOB_PAGE, 200));
   state_->played_slot = 1;
 
+  std::vector<CharacterSave> all = AllCharacters(*state_);
+  ASSERT_EQ(all.size(), 3u);
+  EXPECT_EQ(all[0].character().name(), "Old");
+  EXPECT_EQ(all[1].character().name(), "Played");
+  EXPECT_EQ(all[2].character().name(), "Newer");
+
   std::vector<RosterEntry> rows = Roster(*state_);
   ASSERT_EQ(rows.size(), 3u);
   // The played character was stamped when put in, so they're always the newest.
@@ -131,11 +137,6 @@ TEST_F(RosterTest, TheAccountTakesInWhoeverLeavesPlay) {
   EXPECT_EQ(state_->character.proto().level(), 1);
 }
 
-TEST_F(RosterTest, TheLastCharacterCannotBeDeleted) {
-  EXPECT_FALSE(DeleteCharacter(*state_, 0));
-  EXPECT_EQ(Roster(*state_).size(), 1u);
-}
-
 TEST_F(RosterTest, DeletingSomebodyElseLeavesThePlayedCharacterAlone) {
   state_->character.SetUsername("Played");
   state_->inactive_characters.push_back(Slot("Doomed", 30, JOB_FIGHTER, 100));
@@ -150,9 +151,24 @@ TEST_F(RosterTest, DeletingSomebodyElseLeavesThePlayedCharacterAlone) {
   EXPECT_EQ(state_->offline_slot, 1);
   ASSERT_EQ(state_->inactive_characters.size(), 1u);
   EXPECT_EQ(state_->inactive_characters[0].character().name(), "Kept");
+
+  // Deleting the offline character hands the check to whoever is played.
+  std::unique_ptr<GameState> pair = MakeState();
+  pair->character.SetUsername("Played");
+  pair->inactive_characters.push_back(Slot("Farmer", 30, JOB_FIGHTER, 100));
+  pair->played_slot = 1;
+  pair->offline_slot = 0;
+  EXPECT_TRUE(DeleteCharacter(*pair, 0));
+  EXPECT_EQ(pair->character.username(), "Played");
+  EXPECT_EQ(pair->played_slot, 0);
+  EXPECT_EQ(pair->offline_slot, 0);
 }
 
 TEST_F(RosterTest, DeletingThePlayedCharacterSwapsTheOfflineOneIn) {
+  EXPECT_FALSE(DeleteCharacter(*state_, 0))
+      << "the last character cannot be deleted";
+  EXPECT_EQ(Roster(*state_).size(), 1u);
+
   state_->character.SetUsername("Played");
   state_->inactive_characters.push_back(Slot("Farmer", 30, JOB_FIGHTER, 100));
   state_->played_slot = 1;
@@ -165,18 +181,6 @@ TEST_F(RosterTest, DeletingThePlayedCharacterSwapsTheOfflineOneIn) {
   EXPECT_TRUE(state_->inactive_characters.empty());
 }
 
-TEST_F(RosterTest, DeletingTheOfflineCharacterHandsTheCheckToWhoIsPlayed) {
-  state_->character.SetUsername("Played");
-  state_->inactive_characters.push_back(Slot("Farmer", 30, JOB_FIGHTER, 100));
-  state_->played_slot = 1;
-  state_->offline_slot = 0;
-
-  EXPECT_TRUE(DeleteCharacter(*state_, 0));
-  EXPECT_EQ(state_->character.username(), "Played");
-  EXPECT_EQ(state_->played_slot, 0);
-  EXPECT_EQ(state_->offline_slot, 0);
-}
-
 TEST_F(RosterTest, TheCheckMovesWhereItIsPutAndNowhereElse) {
   state_->inactive_characters.push_back(Slot("Farmer", 30, JOB_FIGHTER, 100));
   SetOfflineCharacter(*state_, 1);
@@ -185,19 +189,6 @@ TEST_F(RosterTest, TheCheckMovesWhereItIsPutAndNowhereElse) {
   // mistake, not a choice.
   SetOfflineCharacter(*state_, 7);
   EXPECT_EQ(state_->offline_slot, 1);
-}
-
-TEST_F(RosterTest, AllCharactersFoldsThePlayedOneIntoTheirSlot) {
-  state_->character.SetUsername("Played");
-  state_->inactive_characters.push_back(Slot("Before", 30, JOB_FIGHTER, 100));
-  state_->inactive_characters.push_back(Slot("After", 40, JOB_PAGE, 200));
-  state_->played_slot = 1;
-
-  std::vector<CharacterSave> all = AllCharacters(*state_);
-  ASSERT_EQ(all.size(), 3u);
-  EXPECT_EQ(all[0].character().name(), "Before");
-  EXPECT_EQ(all[1].character().name(), "Played");
-  EXPECT_EQ(all[2].character().name(), "After");
 }
 
 }  // namespace

@@ -497,11 +497,8 @@ std::vector<std::string> BossAccessories() {
           "crystal_ventus_badge"};
 }
 
-// What the shop's Equips shelf puts in the same slots, given instead of bought,
-// since the workbench is a character who already went shopping. The four Cygnus
-// shoulders come last, after the boss drop they replace. `cygnus_shoulders`
-// leaves them out, which suits a character measured against a boss roster,
-// since nobody has beaten Cygnus.
+// Shop accessories given to the workbench; the four Cygnus shoulders come last
+// to replace the boss-dropped shoulder.
 std::vector<std::string> ShopAccessories() {
   return {"lightning_god_ring",          "meister_ring",
           "gold_maple_leaf_emblem",      "master_adventurer",
@@ -792,43 +789,17 @@ void GrowToJob(GameState& state, JobAdvancement advancement, int level,
   WearStarterSymbol(state);
 }
 
-
-
-// The workbench's combat EXP multiplier. High enough that the early levels pass
-// while the tester watches, so level-gated features can be reached without
-// farming.
 constexpr int kTestExpMultiplier = 5;
-
-// How many of each token the workbench starts with: enough to buy a shelf's
-// worth with one left over.
 constexpr int kTestTokens = 20;
-
-// Twenty souls of every boss, enough to reroll a weapon's soul a while.
 constexpr int kTestSoulShards = 200;
-
-// Enough spell traces to scroll every slot several times. Given instead of
-// bought, since the shop sells them 5,000 meso at a time and that's a long way
-// to the scroll screen.
 constexpr int kTestSpellTraces = 30000;
-
-// Of each scroll paid with an item: every slot of three pets three times over,
-// and more than the accessories or the weapon take. Nothing drops them yet, so
-// the workbench is the only way to try one.
 constexpr int kTestHeldScrolls = 90;
-
-// Enough V Points to fill the whole matrix twice: the workbench is for looking
-// at nodes, not farming the sixty days one costs.
 constexpr int64_t kTestVPoints = 5000;
-// The most the VI page's footer has room for: enough for most of a matrix's
-// first levels, not all 1,672 Sol Erda and 48,011 Fragments of it.
+// Fits the VI page footer while funding initial matrix levels.
 constexpr int64_t kTestSolErdaEnergy = 99'990;
 constexpr int64_t kTestSolErdaFragments = 9'999;
-
-// Enough Familiar EXP to take about four familiars to Legendary.
 constexpr int64_t kTestFamiliarExp = 1'000'000;
 
-// `advancement`'s job name as a username, using only letters, digits and
-// spaces, so "I/L Arch Mage" becomes "IL Arch Mage".
 std::string UsernameFor(JobAdvancement advancement) {
   std::string name;
   for (char c : ShortJobName(JobForAdvancement(advancement))) {
@@ -839,18 +810,9 @@ std::string UsernameFor(JobAdvancement advancement) {
   return name.substr(0, kMaxUsernameLength);
 }
 
-// Spare Vanishing Journey symbols for the workbench. A symbol levels up by
-// absorbing duplicates and its first level needs 12, so this is one level on
-// the Symbols tab with some left over: enough to see it progress without
-// farming.
 constexpr int kTestSymbols = 15;
-
-// The most cubes one workbench slot will use trying to reach its rank. Rare to
-// Legendary averages about 65 rolls, so in practice this limit never triggers.
+// Safety cap against pathological RNG hangs on workbench startup.
 constexpr int kMaxSeedCubes = 100000;
-
-// Cernium's first level takes 29, so the same for Grandis: one worn, and a
-// level's worth plus one in the bag.
 constexpr char kTestSacredSymbol[] = "symbol_cernium";
 constexpr int kTestSacredSymbols = 30;
 
@@ -861,7 +823,6 @@ void GiveSymbols(GameState& state) {
   if (state.character.proto().level() < kGrandisLevel) {
     return;
   }
-  // No level reward hands one over, so the worn one comes from here too.
   int worn = static_cast<int>(state.character.inventory().size());
   GiveEquip(state, kTestSacredSymbol);
   state.character.Equip(worn);
@@ -870,11 +831,8 @@ void GiveSymbols(GameState& state) {
   }
 }
 
-// Both potentials on the workbench's gear. Every rank should be on screen at
-// once, so the cubeable slots are dealt the four ranks in turn instead of each
-// rolling its own, and dealt again for the bonus potential so the two ranks on
-// an item don't always match. A rank is reached by cubing until the item gets
-// there, like a player would, which costs only tens of rolls.
+// Deals all four potential ranks across cubeable slots (shuffled separately for
+// main and bonus tracks) so every rank is visible in the workbench.
 void SeedPotentials(GameState& state) {
   std::vector<EquipSlot> slots;
   for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
@@ -889,18 +847,14 @@ void SeedPotentials(GameState& state) {
   for (CubeType cube : {CubeType::kRed, CubeType::kGreen}) {
     std::shuffle(slots.begin(), slots.end(), state.rng);
     for (size_t i = 0; i < slots.size(); ++i) {
-      // Capped instead of trusting the odds: a cube that stopped ranking up
-      // would otherwise hang the workbench on startup.
       state.character.CubeWornUpTo(
           slots[i], cube, kRanks[i % std::size(kRanks)], kMaxSeedCubes);
     }
   }
 }
 
-// A flame on every worn piece that takes one, each from a flame picked at
-// random so the tiers of both are on screen.
 void SeedFlames(GameState& state) {
-  // Slots first: TakeFlame recomputes the stats, which rebuilds equipped().
+  // Collect slots first: TakeFlame rebuilds equipped().
   std::vector<EquipSlot> slots;
   for (const std::pair<const EquipSlot, const EquipInstance*>& kv :
        state.character.equipped()) {
@@ -919,10 +873,7 @@ void SeedFlames(GameState& state) {
   }
 }
 
-// No workbench mode saves, so none of this reaches the player's settings.
-// Autoswap because a workbench character has two allocations at once, GMS CP
-// to set it beside other jobs, and M to mute what a tester hears for hours.
-// The music stays on Follow Map, the shipped default.
+// Workbench-only defaults (never saved): autoswap, GMS CP, and M to mute.
 void ThrowWorkbenchSwitches(GameState& state) {
   state.account.SetAutoswapPresets(true);
   state.account.SetPowerDisplay(POWER_DISPLAY_GMS_CP);
@@ -932,10 +883,6 @@ void ThrowWorkbenchSwitches(GameState& state) {
 }
 
 void FillPurse(GameState& state) {
-  // Enough to buy anything in the shop several times over, so buying screens
-  // can be tested without farming meso. A hundred billion because star force is
-  // the real cost: one attempt near the top costs nine figures, so a billion
-  // gave a tester about sixteen presses.
   state.character.AddMeso(100000000000);
 
   std::map<std::string, ItemPrototype>::const_iterator trace =
@@ -959,9 +906,6 @@ void FillPurse(GameState& state) {
   state.character.AddSolErdaFragments(kTestSolErdaFragments);
   state.character.AddFamiliarExp(kTestFamiliarExp);
 
-  // Some of every currency, so the shop's token shelves can be used without
-  // farming the mobs that drop them, and both columns of the bag's Token tab
-  // are filled without clearing every boss.
   for (const std::pair<const std::string, ItemPrototype>& entry : state.items) {
     if (entry.second.kind() == ITEM_KIND_TOKEN) {
       state.character.AddItem(entry.second, kTestTokens);
@@ -969,17 +913,12 @@ void FillPurse(GameState& state) {
     if (entry.second.kind() == ITEM_KIND_SOUL_SHARD) {
       state.character.AddItem(entry.second, kTestSoulShards);
     }
-    // And boxes, so Open can be tried without a Hard clear.
     if (entry.second.opens_into_case() != ItemPrototype::OPENS_INTO_NOT_SET) {
       state.character.AddItem(entry.second, kTestTokens);
     }
   }
 }
 
-
-// What the max character is left with. The climb's whole income is spent by now
-// (see max_character.cc for the math), so this is pocket change, not a purse to
-// shop with.
 constexpr int64_t kMaxLeftoverMeso = 50000000;
 
 // Every permanent potion the character's level has unlocked. Each is paid for
@@ -1559,8 +1498,7 @@ void SeedTest(GameState& state, const TestOptions& test) {
   // wear, other branches' shoulders, weapons replaced later), and a tester
   // opening the Equip tab should see only what they put there.
   state.character.ClearEquipInventory();
-  // Every level of every Special Skill Ring, in the bag: nothing drops them
-  // yet.
+  // Every level of every Special Skill Ring, in the bag for workbench testing.
   for (const std::pair<const std::string, EquipPrototype>& entry :
        state.equips) {
     if (entry.second.has_equipment_skill()) {

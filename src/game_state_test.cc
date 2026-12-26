@@ -143,10 +143,11 @@ TEST(GameStateTest, TestModeStartsAtTheTopOfTheWrittenLine) {
   EXPECT_NE(
       std::find(reached.begin(), reached.end(), test.character.proto().job()),
       reached.end());
-  // Nothing between the tester and the screens: no pending advancement and no
-  // unspent points.
+  // Nothing between the tester and the screens: no pending advancement, no
+  // unspent points, and a weapon already worn.
   EXPECT_FALSE(test.character.CanAdvanceJob());
   EXPECT_EQ(test.character.proto().ap(), 0);
+  EXPECT_FALSE(test.character.equipped().empty());
 }
 
 // The first key the account binds to Mute, or empty.
@@ -270,26 +271,34 @@ const Equip& WornWeapon(const GameState& state) {
       ->equip_state();
 }
 
-// No flags: gear arrives as it drops, with slots to spend and no stars.
-TEST(GameStateTest, NoUpgradeFlagLeavesTheGearAsItDrops) {
-  GameState state = MakeEquipsState(GearSetup());
-  EXPECT_EQ(WornWeapon(state).remaining_upgrade_slots(), 9);
-  EXPECT_EQ(WornWeapon(state).scroll_successes(), 0);
-  EXPECT_EQ(WornWeapon(state).stars(), 0);
-}
+// No flags leaves gear as it drops; scrolling passes every slot (including the
+// built-in two) with the best trace; starring requires zero remaining slots and
+// caps at the item's level limit.
+TEST(GameStateTest, UpgradeFlagsScrollAndStarUpToTheItemsCap) {
+  GameState plain = MakeEquipsState(GearSetup());
+  EXPECT_EQ(WornWeapon(plain).remaining_upgrade_slots(), 9);
+  EXPECT_EQ(WornWeapon(plain).scroll_successes(), 0);
+  EXPECT_EQ(WornWeapon(plain).stars(), 0);
 
-// Scrolling passes every slot, the built-in two included, with the best-paying
-// trace.
-TEST(GameStateTest, ScrolledPassesEverySlot) {
   GearSetup equips;
-  equips.scrolled = true;
-  GameState state = MakeEquipsState(equips);
-  const Equip& worn = WornWeapon(state);
+  equips.stars = 3;
+  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(), 0)
+      << "stars wait for a shelf with nothing left on it";
+
+  equips = {/*scrolled=*/true, /*stars=*/0};
+  GameState scrolled = MakeEquipsState(equips);
+  const Equip& worn = WornWeapon(scrolled);
   EXPECT_EQ(worn.remaining_upgrade_slots(), 0);
   EXPECT_EQ(worn.scroll_successes(), 9);
   EXPECT_EQ(worn.scroll_stats().attack(), 45);
   EXPECT_EQ(worn.scroll_stats().str(), 27);
   EXPECT_EQ(worn.stars(), 0);
+
+  equips.stars = 3;
+  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(), 3);
+  equips.stars = 22;
+  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(),
+            EquipTabItem::MaxStarsForLevel(30));
 }
 
 // A scroll paid with an item outdoes the traces, but the workbench uses it only
@@ -320,39 +329,26 @@ TEST(GameStateTest, ScrolledTakesAHeldScrollOnlyOnceItDrops) {
   EXPECT_EQ(attack_with({{"mob", mob}}), 90);
 }
 
-// Stars are set exactly as given, capped by the item: a level 30 weapon
-// takes five however many are requested.
-TEST(GameStateTest, SfSetsTheStarsItNamesUpToTheItemsCap) {
-  GearSetup equips;
-  equips.scrolled = true;
-  equips.stars = 3;
-  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(), 3);
-
-  equips.stars = 22;
-  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(),
-            EquipTabItem::MaxStarsForLevel(30));
-}
-
-// Stars need no slots left to scroll, the upgrade screen's own rule, so stars
-// on an item with unspent slots leaves it unstarred.
-TEST(GameStateTest, SfWaitsForAShelfWithNothingLeftOnIt) {
-  GearSetup equips;
-  equips.stars = 3;
-  EXPECT_EQ(WornWeapon(MakeEquipsState(equips)).stars(), 0);
-}
-
-// An item that can't take an upgrade type is left alone for it, whatever the
-// flags: the workbench can't override the data.
-TEST(GameStateTest, TheFlagsLeaveAnItemThatRefusesThePathAlone) {
-  std::map<std::string, EquipPrototype> catalog = GladiusCatalog();
-  catalog["gladius"].add_unsupported_upgrades(UPGRADE_STAR_FORCE);
+// Unsupported paths are skipped, and a piece with zero scroll slots gets no
+// built-in ones either so it goes straight to its stars.
+TEST(GameStateTest, UpgradeFlagsRespectUnsupportedPathsAndZeroSlots) {
   TestOptions test;
   test.job = JOB_ADVANCEMENT_SWORDMAN;
   test.equips = {/*scrolled=*/true, /*stars=*/30};
-  GameState state(catalog, WarriorWeaponTraces(), {}, {}, {}, {},
-                  GameMode::kTest, test);
+
+  std::map<std::string, EquipPrototype> no_sf = GladiusCatalog();
+  no_sf["gladius"].add_unsupported_upgrades(UPGRADE_STAR_FORCE);
+  GameState state(no_sf, WarriorWeaponTraces(), {}, {}, {}, {}, GameMode::kTest,
+                  test);
   EXPECT_EQ(WornWeapon(state).scroll_successes(), 9);
   EXPECT_EQ(WornWeapon(state).stars(), 0);
+
+  std::map<std::string, EquipPrototype> no_slots = GladiusCatalog();
+  no_slots["gladius"].set_upgrade_slots(0);
+  GameState starred(no_slots, WarriorWeaponTraces(), {}, {}, {}, {},
+                    GameMode::kTest, test);
+  EXPECT_EQ(WornWeapon(starred).scroll_successes(), 0);
+  EXPECT_EQ(WornWeapon(starred).stars(), EquipTabItem::MaxStarsForLevel(30));
 }
 
 // Gloves take no stat trace, so the workbench uses the attack one, and the
@@ -409,20 +405,6 @@ TEST(GameStateTest, TheFlagsPreferTheStatTraceOverTheAttackOne) {
   EXPECT_EQ(WornWeapon(state).scroll_stats().str(), 27);
 }
 
-// A piece with no scroll slots gets no built-in ones either, so it goes
-// straight to its stars.
-TEST(GameStateTest, TheFlagsStarAPieceWithNoShelf) {
-  std::map<std::string, EquipPrototype> catalog = GladiusCatalog();
-  catalog["gladius"].set_upgrade_slots(0);
-  TestOptions test;
-  test.job = JOB_ADVANCEMENT_SWORDMAN;
-  test.equips = {/*scrolled=*/true, /*stars=*/30};
-  GameState state(catalog, WarriorWeaponTraces(), {}, {}, {}, {},
-                  GameMode::kTest, test);
-  EXPECT_EQ(WornWeapon(state).scroll_successes(), 0);
-  EXPECT_EQ(WornWeapon(state).stars(), EquipTabItem::MaxStarsForLevel(30));
-}
-
 // --- the --job workbench ---
 
 // A bow, so a chosen bowman job has its own weapon to be given. Named as
@@ -473,18 +455,38 @@ GameState MakeChosenJobState(JobAdvancement advancement) {
                    TestOptions{advancement});
 }
 
-// --job stops at the top of the named advancement, not the workbench's default:
-// an Archer at the last level before the 2nd job, a Hunter at the last before
-// the 3rd.
+// --job stops at the top of the named advancement, spends AP and every earlier
+// book while keeping the job's own book unbought, and equips the weapon its
+// level tops out at.
 TEST(GameStateTest, ChosenJobStartsAtTheTopOfThatAdvancement) {
   GameState archer = MakeChosenJobState(JOB_ADVANCEMENT_ARCHER);
   EXPECT_EQ(archer.character.proto().job(), JOB_ARCHER);
   EXPECT_EQ(archer.character.proto().level(), 30);
+  EXPECT_GT(archer.character.sp(1), 0);
+  for (const std::pair<const std::string, Skill>& entry : archer.skills) {
+    EXPECT_EQ(archer.character.skill_level(entry.second), 0) << entry.first;
+  }
+  ASSERT_TRUE(archer.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
+  EXPECT_EQ(archer.character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->name(),
+            "Ryden");
 
   GameState hunter = MakeChosenJobState(JOB_ADVANCEMENT_HUNTER);
   EXPECT_EQ(hunter.character.proto().job(), JOB_HUNTER);
   EXPECT_EQ(hunter.character.proto().level(), NextAdvancementLevel(2));
   EXPECT_EQ(hunter.character.proto().job_stage(), 2);
+  EXPECT_EQ(hunter.character.proto().ap(), 0);
+  EXPECT_GT(hunter.character.proto().allocated_stats().dex(), 200);
+  EXPECT_EQ(hunter.character.sp(1), 0);
+  EXPECT_GT(hunter.character.sp(2), 0);
+  for (const std::pair<const std::string, Skill>& entry : hunter.skills) {
+    int stage = StageForAdvancement(BookOf(entry.second));
+    int expected = stage < 2 ? entry.second.max_level() : 0;
+    EXPECT_EQ(hunter.character.skill_level(entry.second), expected)
+        << entry.first << " at stage " << stage;
+  }
+  ASSERT_TRUE(hunter.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
+  EXPECT_EQ(hunter.character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->name(),
+            "Asianic Bow");
 }
 
 // --level stops levelling where the tester asked instead of the top of the
@@ -500,47 +502,6 @@ TEST(GameStateTest, ChosenLevelStopsTheClimbWhereItWasAsked) {
   EXPECT_EQ(state.character.proto().job(), JOB_HUNTER)
       << "the advancements below it are still taken on the way";
   EXPECT_EQ(state.character.proto().ap(), 0) << "and the AP is still spent";
-}
-
-// AP is spent, since which stats to raise is never what a tester is checking.
-// Only the chosen job's own book is left, since earlier books weren't requested
-// either.
-TEST(GameStateTest, ChosenJobSpendsTheApAndEveryBookBelowItsOwn) {
-  GameState state = MakeChosenJobState(JOB_ADVANCEMENT_HUNTER);
-  EXPECT_EQ(state.character.proto().ap(), 0);
-  EXPECT_GT(state.character.proto().allocated_stats().dex(), 200);
-  EXPECT_EQ(state.character.sp(1), 0);
-  EXPECT_GT(state.character.sp(2), 0);
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
-    int stage = StageForAdvancement(BookOf(entry.second));
-    int expected = stage < 2 ? entry.second.max_level() : 0;
-    EXPECT_EQ(state.character.skill_level(entry.second), expected)
-        << entry.first << " at stage " << stage;
-  }
-}
-
-// A 1st job's book is its character's highest, so nothing is bought.
-TEST(GameStateTest, AChosenFirstJobKeepsItsWholeBook) {
-  GameState state = MakeChosenJobState(JOB_ADVANCEMENT_ARCHER);
-  EXPECT_GT(state.character.sp(1), 0);
-  for (const std::pair<const std::string, Skill>& entry : state.skills) {
-    EXPECT_EQ(state.character.skill_level(entry.second), 0) << entry.first;
-  }
-}
-
-// Worn, not carried: a 2nd job advances without a new weapon, so the chosen job
-// would arrive empty-handed. An Archer at 30 wears the Ryden, a Hunter at 60
-// the Asianic Bow.
-TEST(GameStateTest, ChosenJobWearsTheWeaponItsLevelTopsOutAt) {
-  GameState archer = MakeChosenJobState(JOB_ADVANCEMENT_ARCHER);
-  ASSERT_TRUE(archer.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
-  EXPECT_EQ(archer.character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->name(),
-            "Ryden");
-
-  GameState hunter = MakeChosenJobState(JOB_ADVANCEMENT_HUNTER);
-  ASSERT_TRUE(hunter.character.equipped().count(EQUIP_SLOT_PRIMARY_WEAPON));
-  EXPECT_EQ(hunter.character.equipped().at(EQUIP_SLOT_PRIMARY_WEAPON)->name(),
-            "Asianic Bow");
 }
 
 // --- play mode ---
@@ -590,14 +551,6 @@ TEST(GameStateTest, TheWorkbenchCarriesNothingItCouldNotWear) {
   EXPECT_TRUE(state.character.inventory().empty());
 }
 
-// Both modes start with a weapon equipped. A level 1 character has no equipped
-// panel or bag, so a weapon only carried could never be used, and without
-// attacking there's no EXP and no way past level 1.
-TEST(GameStateTest, BothModesStartWearingAWeapon) {
-  EXPECT_FALSE(MakeTestModeState().character.equipped().empty());
-  EXPECT_FALSE(MakePlayModeState().character.equipped().empty());
-}
-
 // Neither mode may require a catalog entry: a test's state has no data files,
 // and seeding must not fail because of that.
 TEST(GameStateTest, SeedingSkipsEquipsTheCatalogDoesNotHave) {
@@ -620,27 +573,21 @@ std::map<std::string, EquipPrototype> SymbolCatalog() {
   return {{"symbol_vanishing_journey", symbol}};
 }
 
-TEST(GrantLevelRewardsTest, ReachingTwoHundredHandsOverTheFirstSymbol) {
-  GameState state(SymbolCatalog(), {}, {}, {}, {});
-  GrantLevelRewards(state, 199, 200);
-  ASSERT_EQ(state.character.inventory().size(), 1);
-  EXPECT_EQ(state.character.inventory()[0].prototype().name(),
+TEST(GrantLevelRewardsTest, CrossingTwoHundredHandsOverTheFirstSymbolOnce) {
+  GameState exact(SymbolCatalog(), {}, {}, {}, {});
+  GrantLevelRewards(exact, 199, 200);
+  ASSERT_EQ(exact.character.inventory().size(), 1);
+  EXPECT_EQ(exact.character.inventory()[0].prototype().name(),
             "Arcane Symbol: Vanishing Journey");
-}
 
-// One idle period can take a character straight past the level, and the symbol
-// must still arrive.
-TEST(GrantLevelRewardsTest, ASpanThatSkipsTheLevelStillGrantsIt) {
-  GameState state(SymbolCatalog(), {}, {}, {}, {});
-  GrantLevelRewards(state, 195, 210);
-  EXPECT_EQ(state.character.inventory().size(), 1);
-}
+  GameState skipped(SymbolCatalog(), {}, {}, {}, {});
+  GrantLevelRewards(skipped, 195, 210);
+  EXPECT_EQ(skipped.character.inventory().size(), 1);
 
-TEST(GrantLevelRewardsTest, NoSecondCopyForClimbingPastItAgain) {
-  GameState state(SymbolCatalog(), {}, {}, {}, {});
-  GrantLevelRewards(state, 200, 205);
-  GrantLevelRewards(state, 205, 210);
-  EXPECT_EQ(state.character.inventory().size(), 0);
+  GameState past(SymbolCatalog(), {}, {}, {}, {});
+  GrantLevelRewards(past, 200, 205);
+  GrantLevelRewards(past, 205, 210);
+  EXPECT_EQ(past.character.inventory().size(), 0);
 }
 
 // Honor is paid for every level in the range, long before there's anything to
@@ -878,16 +825,6 @@ TEST(GameStateTest, MaxModeThrowsItsToggles) {
   EXPECT_TRUE(state.character.SkillToggledOn("Righteously Indignant"));
 }
 
-// A max character throws the workbench's switches.
-TEST(GameStateTest, MaxModeThrowsTheSameSwitches) {
-  GameState state = MakeMaxState(230);
-  EXPECT_TRUE(state.account.autoswap_presets());
-  EXPECT_TRUE(state.character.autoswap_presets());
-  EXPECT_EQ(state.account.power_display(), POWER_DISPLAY_GMS_CP);
-  EXPECT_EQ(state.account.jukebox_mode(), JUKEBOX_MODE_FOLLOW_MAP);
-  EXPECT_EQ(MuteKey(state), "M");
-}
-
 const EquipInstance& Worn(const GameState& state, EquipSlot slot) {
   return *state.character.equipped().at(slot);
 }
@@ -1062,10 +999,17 @@ TEST(GameStateTest, MaxModeWearsGenesisFromTheLiberationsLevel) {
   EXPECT_EQ(genesis.equip_state().scroll_successes(), 8);
 }
 
-// The max character at the cap: every slot passed, and the stars the level's
-// band pays for, capped at what the item's level takes.
-TEST(GameStateTest, MaxModeAtTheCapWearsTheWholeBand) {
+// The max character at the cap: every slot passed, stars capped by item level,
+// potentials and flames set for the job, every buff owned (only Frenzy active),
+// leftover meso, and workbench switches thrown.
+TEST(GameStateTest, MaxModeAtTheCapWearsUpgradedGearBuffsAndSwitches) {
   GameState state = MakeMaxState(kSixthJobLevel);
+  EXPECT_TRUE(state.account.autoswap_presets());
+  EXPECT_TRUE(state.character.autoswap_presets());
+  EXPECT_EQ(state.account.power_display(), POWER_DISPLAY_GMS_CP);
+  EXPECT_EQ(state.account.jukebox_mode(), JUKEBOX_MODE_FOLLOW_MAP);
+  EXPECT_EQ(MuteKey(state), "M");
+
   const Equip& weapon = Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).equip_state();
   EXPECT_EQ(weapon.remaining_upgrade_slots(), 0);
   EXPECT_EQ(weapon.scroll_successes(), 9);
@@ -1073,24 +1017,19 @@ TEST(GameStateTest, MaxModeAtTheCapWearsTheWholeBand) {
   EXPECT_EQ(weapon.stars(), 15) << "the level-120 stand-in takes no more";
   EXPECT_EQ(Worn(state, EQUIP_SLOT_HAT).stars(),
             MaxGearForLevel(kSixthJobLevel).stars);
-}
 
-// Every piece has the same lines on both potentials and its flame, set instead
-// of rolled: the weapon gets its own lines, and armour the job's stats.
-TEST(GameStateTest, MaxModeAtTheCapCarriesItsPotentials) {
-  GameState state = MakeMaxState(kSixthJobLevel);
-  const Potential& weapon = Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).potential();
-  EXPECT_EQ(weapon.rank(), POTENTIAL_RANK_LEGENDARY);
-  ASSERT_EQ(weapon.lines_size(), kPotentialLines);
-  EXPECT_EQ(weapon.lines(0).type(), POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40);
+  const Potential& weapon_pot =
+      Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).potential();
+  EXPECT_EQ(weapon_pot.rank(), POTENTIAL_RANK_LEGENDARY);
+  ASSERT_EQ(weapon_pot.lines_size(), kPotentialLines);
+  EXPECT_EQ(weapon_pot.lines(0).type(), POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40);
 
   const Potential& hat = Worn(state, EQUIP_SLOT_HAT).potential();
   EXPECT_EQ(hat.rank(), POTENTIAL_RANK_LEGENDARY);
   ASSERT_EQ(hat.lines_size(), kPotentialLines);
   EXPECT_EQ(hat.lines(0).type(), POTENTIAL_LINE_TYPE_ALL_STATS_PCT);
 
-  EXPECT_EQ(Worn(state, EQUIP_SLOT_PRIMARY_WEAPON).equip_state().flame_size(),
-            kFlameLines);
+  EXPECT_EQ(weapon.flame_size(), kFlameLines);
   EXPECT_EQ(Worn(state, EQUIP_SLOT_HAT).equip_state().flame_size(),
             kFlameLines);
 
@@ -1099,6 +1038,16 @@ TEST(GameStateTest, MaxModeAtTheCapCarriesItsPotentials) {
   EXPECT_EQ(bonus.rank(), POTENTIAL_RANK_EPIC);
   ASSERT_EQ(bonus.lines_size(), kPotentialLines);
   EXPECT_EQ(bonus.lines(0).type(), POTENTIAL_LINE_TYPE_BONUS_STR_PCT);
+
+  for (const ConsumableInfo& buff : AllConsumables()) {
+    EXPECT_TRUE(state.character.ConsumableOwned(buff.type)) << buff.name;
+    EXPECT_EQ(state.character.ConsumableActive(buff.type),
+              buff.type != CONSUMABLE_TYPE_WILD_TOTEM)
+        << buff.name;
+  }
+  EXPECT_EQ(state.character.meso(), 50000000);
+  EXPECT_EQ(state.exp_multiplier, 1);
+  EXPECT_TRUE(state.character.stackables().empty());
 }
 
 // The farming preset wears its own pieces cubed for meso and drop, the Drop
@@ -1138,21 +1087,6 @@ TEST(GameStateTest, MaxModeWearsAFarmingPreset) {
   EXPECT_GT(patch.equip_state().flame_size(), 0);
 }
 
-// Every buff bought and switched on, with the climb's leftover meso, not the
-// workbench's hundred billion. Of the totems, only the Frenzy Totem is on.
-TEST(GameStateTest, MaxModeAtTheCapHasBoughtEveryBuff) {
-  GameState state = MakeMaxState(kSixthJobLevel);
-  for (const ConsumableInfo& buff : AllConsumables()) {
-    EXPECT_TRUE(state.character.ConsumableOwned(buff.type)) << buff.name;
-    EXPECT_EQ(state.character.ConsumableActive(buff.type),
-              buff.type != CONSUMABLE_TYPE_WILD_TOTEM)
-        << buff.name;
-  }
-  EXPECT_EQ(state.character.meso(), 50000000);
-  EXPECT_EQ(state.exp_multiplier, 1);
-  EXPECT_TRUE(state.character.stackables().empty());
-}
-
 // A max character wears the symbols progression_sim's climbs held on arriving
 // at each level, so Arcane Force and Sacred Power are checked against a real
 // character. The first Sacred Symbols come at Grandis, from drops and dailies.
@@ -1172,46 +1106,28 @@ TEST(GameStateTest, MaxModeWearsTheSymbolsTheSweepHeld) {
   }
 }
 
-// Every pool is spent: AP into the job's main stat, SP into its book, and both
-// Hyper Stat allocations down to leftovers.
-TEST(GameStateTest, MaxModeSpendsEveryPool) {
-  GameState state = MakeMaxState(kSixthJobLevel);
-  EXPECT_EQ(state.character.proto().ap(), 0);
-  for (int stage = 1; stage <= 4; ++stage) {
-    EXPECT_EQ(state.character.sp(stage), 0) << "stage " << stage;
-  }
-  for (StatPreset preset : {StatPreset::kFirst, StatPreset::kSecond}) {
-    EXPECT_LT(state.character.hyper_stat_points_left(preset), 20);
-  }
-  EXPECT_EQ(state.character.ability(StatPreset::kSecond).rank(),
-            ABILITY_RANK_LEGENDARY);
-}
-
-// Nothing goes into a stat this character's damage never uses. Each stat's
-// value is measured through combat power, and neither of these affects it,
-// which avoids a hand-maintained list of stats that matter.
-TEST(GameStateTest, MaxModeBuysNoHyperStatThatPaysNothing) {
+// Every pool is spent (AP, SP, Hyper Stats, Legendary ability), nothing goes
+// into stats that pay no combat power, and the bossing allocation follows the
+// boss's defence while farming skips boss damage.
+TEST(GameStateTest, MaxModeSpendsEveryPoolAndPricesHyperStatsForTheFight) {
   GameState state = MakeMaxState(kSixthJobLevel);
   const CharacterInstance& c = state.character;
+  EXPECT_EQ(c.proto().ap(), 0);
+  for (int stage = 1; stage <= 4; ++stage) {
+    EXPECT_EQ(c.sp(stage), 0) << "stage " << stage;
+  }
   for (StatPreset preset : {StatPreset::kFirst, StatPreset::kSecond}) {
+    EXPECT_LT(c.hyper_stat_points_left(preset), 20);
     EXPECT_EQ(c.hyper_stat_level(HYPER_STAT_FIELD_MAX_HP, preset), 0);
     EXPECT_EQ(c.hyper_stat_level(HYPER_STAT_FIELD_EXP, preset), 0);
   }
-  // A Hero attacks with STR, so the other three main stats are worth nothing to
-  // them.
+  EXPECT_EQ(c.ability(StatPreset::kSecond).rank(), ABILITY_RANK_LEGENDARY);
+
   EXPECT_GT(c.hyper_stat_level(HYPER_STAT_FIELD_STR, StatPreset::kFirst), 0);
   for (HyperStatField spare : {HYPER_STAT_FIELD_INT, HYPER_STAT_FIELD_LUK}) {
     EXPECT_EQ(c.hyper_stat_level(spare, StatPreset::kFirst), 0)
         << HyperStatField_Name(spare);
   }
-}
-
-// The two allocations differ where the fights differ: boss damage is worthless
-// while farming, and a boss's defence is what makes Ignore Defense worth
-// buying.
-TEST(GameStateTest, MaxModeHyperStatsFollowTheFightTheyAreFor) {
-  GameState state = MakeMaxState(kSixthJobLevel);
-  const CharacterInstance& c = state.character;
   EXPECT_GT(
       c.hyper_stat_level(HYPER_STAT_FIELD_BOSS_DAMAGE, StatPreset::kSecond), 0);
   EXPECT_EQ(
@@ -1233,20 +1149,16 @@ TEST(GameStateTest, MaxModeIgnoresABossItCannotYetFight) {
                                             StatPreset::kSecond));
 }
 
-// --job names the line, not where to stop in it: the 5th advancement opens at
-// 200 and the max character has taken it.
-TEST(GameStateTest, MaxModeTakesEveryAdvancementTheLevelOffers) {
-  GameState state = MakeMaxState(NextAdvancementLevel(kFifthJobStage - 1));
-  EXPECT_EQ(state.character.proto().job_stage(), kFifthJobStage);
-  EXPECT_TRUE(state.character.v_matrix_unlocked());
-  EXPECT_EQ(state.character.proto().job(), JOB_HERO);
-}
+// --job names the line, not where to stop in it, and stops when no branch is
+// chosen.
+TEST(GameStateTest, MaxModeAdvancesAlongTheChosenLine) {
+  GameState fifth = MakeMaxState(NextAdvancementLevel(kFifthJobStage - 1));
+  EXPECT_EQ(fifth.character.proto().job_stage(), kFifthJobStage);
+  EXPECT_TRUE(fifth.character.v_matrix_unlocked());
+  EXPECT_EQ(fifth.character.proto().job(), JOB_HERO);
 
-// A stage with no branch chosen stops levelling: nothing says which of the
-// three a Swordman became.
-TEST(GameStateTest, MaxModeStaysPutWhenTheLineDoesNotBranch) {
-  GameState state = MakeMaxState(kSixthJobLevel, JOB_ADVANCEMENT_SWORDMAN);
-  EXPECT_EQ(state.character.proto().job_stage(), 1);
+  GameState unbranched = MakeMaxState(kSixthJobLevel, JOB_ADVANCEMENT_SWORDMAN);
+  EXPECT_EQ(unbranched.character.proto().job_stage(), 1);
 }
 
 // The matrix fills as the sweep's did: none of it bought at 200, part at 230,

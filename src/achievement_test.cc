@@ -50,7 +50,7 @@ Equip Flamed(std::vector<std::pair<FlameStat, int>> lines) {
 constexpr PotentialRank kL = POTENTIAL_RANK_LEGENDARY;
 constexpr PotentialRank kU = POTENTIAL_RANK_UNIQUE;
 
-TEST(TriplePrimeTest, ThreeLegendaryLinesOfOneStat) {
+TEST(TriplePrimeTest, RequiresThreeLegendaryLinesOfOneEffect) {
   EXPECT_TRUE(IsTriplePrime(Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
                                        {POTENTIAL_LINE_TYPE_STR_PCT, kL},
                                        {POTENTIAL_LINE_TYPE_STR_PCT, kL}})));
@@ -73,16 +73,11 @@ TEST(TriplePrimeTest, ThreeLegendaryLinesOfOneStat) {
       IsTriplePrime(Lines(kL, {{POTENTIAL_LINE_TYPE_ALL_STATS_PCT, kL},
                                {POTENTIAL_LINE_TYPE_ALL_STATS_PCT, kL},
                                {POTENTIAL_LINE_TYPE_ALL_STATS_PCT, kL}})));
-}
-
-TEST(TriplePrimeTest, AllStatIsNotPartOfAnotherStat) {
   EXPECT_FALSE(
       IsTriplePrime(Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
                                {POTENTIAL_LINE_TYPE_STR_PCT, kL},
-                               {POTENTIAL_LINE_TYPE_ALL_STATS_PCT, kL}})));
-}
-
-TEST(TriplePrimeTest, EveryLineMustBePrime) {
+                               {POTENTIAL_LINE_TYPE_ALL_STATS_PCT, kL}})))
+      << "all-stat is not part of another stat";
   EXPECT_FALSE(IsTriplePrime(Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
                                         {POTENTIAL_LINE_TYPE_STR_PCT, kL},
                                         {POTENTIAL_LINE_TYPE_STR_PCT, kU}})));
@@ -93,7 +88,7 @@ TEST(TriplePrimeTest, EveryLineMustBePrime) {
   EXPECT_FALSE(IsTriplePrime(Potential())) << "no potential";
 }
 
-TEST(PerfectFlameTest, FourTopTierLinesUsefulToOneJob) {
+TEST(PerfectFlameTest, RequiresFourTopTierLinesUsefulToOneJob) {
   EXPECT_TRUE(IsPerfectFlame(Flamed({{FLAME_STAT_STR, 7},
                                      {FLAME_STAT_STR_DEX, 7},
                                      {FLAME_STAT_BOSS_DAMAGE, 7},
@@ -102,9 +97,6 @@ TEST(PerfectFlameTest, FourTopTierLinesUsefulToOneJob) {
                                      {FLAME_STAT_INT_LUK, 7},
                                      {FLAME_STAT_ALL_STAT, 7},
                                      {FLAME_STAT_MAGIC_ATTACK, 7}})));
-}
-
-TEST(PerfectFlameTest, NotWhenALineIsUselessOrBelowTheTopTier) {
   EXPECT_FALSE(IsPerfectFlame(Flamed({{FLAME_STAT_STR, 7},
                                       {FLAME_STAT_STR_DEX, 7},
                                       {FLAME_STAT_DAMAGE, 7},
@@ -190,6 +182,17 @@ TEST_F(AchievementTest, StarsOnAnyCharactersItem) {
 
 TEST_F(AchievementTest, PotentialAndFlameOnAnItem) {
   Equip& item = AltItem();
+  *item.mutable_main_potential() =
+      Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
+                 {POTENTIAL_LINE_TYPE_STR_PCT, kL},
+                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL}});
+  *item.mutable_bonus_potential() =
+      Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
+                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL},
+                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL}});
+  EXPECT_FALSE(Met(ACHIEVEMENT_TRIPLE_PRIME))
+      << "lines split across main and bonus aren't a triple prime";
+
   *item.mutable_bonus_potential() =
       Lines(kL, {{POTENTIAL_LINE_TYPE_BONUS_LUK_PCT, kL},
                  {POTENTIAL_LINE_TYPE_BONUS_LUK_PCT, kL},
@@ -206,6 +209,14 @@ TEST_F(AchievementTest, PotentialAndFlameOnAnItem) {
 }
 
 TEST_F(AchievementTest, SymbolsMaxedOnOneCharacterLeavingOutTheGrandOnes) {
+  for (const char* name : {"Arcane Symbol: Arcana", "Arcane Symbol: Morass"}) {
+    Equip& symbol = AltItem();
+    symbol.set_equip_name(name);
+    symbol.set_symbol_level(20);
+  }
+  EXPECT_FALSE(Met(ACHIEVEMENT_ARCANE_SYMBOLS_MAXED))
+      << "symbols split across characters don't count";
+
   Character& alt = Alt();
   for (const char* name : {"Arcane Symbol: Arcana", "Arcane Symbol: Morass"}) {
     Equip* symbol = alt.mutable_inventory()->add_equip_tab();
@@ -221,15 +232,6 @@ TEST_F(AchievementTest, SymbolsMaxedOnOneCharacterLeavingOutTheGrandOnes) {
   sacred.set_symbol_level(11);
   EXPECT_TRUE(Met(ACHIEVEMENT_SACRED_SYMBOLS_MAXED))
       << "without the Grand Sacred Symbol";
-}
-
-TEST_F(AchievementTest, SymbolsSplitAcrossCharactersDontCount) {
-  for (const char* name : {"Arcane Symbol: Arcana", "Arcane Symbol: Morass"}) {
-    Equip& symbol = AltItem();
-    symbol.set_equip_name(name);
-    symbol.set_symbol_level(20);
-  }
-  EXPECT_FALSE(Met(ACHIEVEMENT_ARCANE_SYMBOLS_MAXED));
 }
 
 TEST_F(AchievementTest, EveryFamiliarAtLevelFourOnOneCharacter) {
@@ -251,19 +253,6 @@ TEST_F(AchievementTest, MesoHeldByOneCharacter) {
   Alt().set_meso(10'000'000'000);
   EXPECT_TRUE(Met(ACHIEVEMENT_MESO_10B));
   EXPECT_FALSE(Met(ACHIEVEMENT_MESO_100B));
-}
-
-TEST_F(AchievementTest, ItemsOnTwoPotentialsArentATriplePrime) {
-  Equip& item = AltItem();
-  *item.mutable_main_potential() =
-      Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
-                 {POTENTIAL_LINE_TYPE_STR_PCT, kL},
-                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL}});
-  *item.mutable_bonus_potential() =
-      Lines(kL, {{POTENTIAL_LINE_TYPE_STR_PCT, kL},
-                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL},
-                 {POTENTIAL_LINE_TYPE_DEX_PCT, kL}});
-  EXPECT_FALSE(Met(ACHIEVEMENT_TRIPLE_PRIME));
 }
 
 TEST_F(AchievementTest, LevelAndLegion) {
@@ -300,6 +289,7 @@ TEST_F(AchievementTest, CheckRecordsOnceAndKeepsWhatIsLost) {
   item.set_stars(17);
   EXPECT_EQ(CheckAchievements(*state_, kCreated + 5),
             std::vector<Achievement>{ACHIEVEMENT_STARS_17});
+  EXPECT_EQ(state_->achievement_progress[ACHIEVEMENT_STARS_17], 17);
   EXPECT_TRUE(CheckAchievements(*state_, kCreated + 9).empty());
   state_->inactive_characters.clear();
   EXPECT_TRUE(CheckAchievements(*state_, kCreated + 9).empty());
@@ -339,12 +329,6 @@ TEST_F(AchievementTest, EveryCounterHasATargetAndAUnit) {
               targets.count(info.achievement) == 1)
         << info.name;
   }
-}
-
-TEST_F(AchievementTest, CheckLeavesTheCountersOnTheState) {
-  AltItem().set_stars(9);
-  CheckAchievements(*state_, kCreated);
-  EXPECT_EQ(state_->achievement_progress[ACHIEVEMENT_STARS_17], 9);
 }
 
 TEST(AchievementCatalogTest, EveryAchievementIsListedOnce) {
