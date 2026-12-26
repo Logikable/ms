@@ -110,9 +110,6 @@ struct BossRetry {
   bool recalled_today = false;
   double retry_at = 0.0;
   int64_t power_at_last_try = 0;
-  double yard_power_at_last_try = 0.0;
-  int sacred_at_last_try = 0;
-  int arcane_at_last_try = 0;
 };
 
 // Cached farming/bossing worth tables for Hyper Stats, Legion, or Inner

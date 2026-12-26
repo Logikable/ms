@@ -112,47 +112,20 @@ constexpr double kNearMiss = 0.25;
 // character must be for any loss to be worth retrying without waiting.
 constexpr double kRetrySeconds = 30.0 * 60.0;
 
-constexpr double kRetryPowerGain = 1.02;
-
-struct PowerSnapshot {
-  int64_t power = 0;
-  double yard_power = 0.0;
-  int sacred_power = 0;
-  int arcane_force = 0;
-};
-
-PowerSnapshot CapturePower(Session& run) {
-  return {PowerNow(run.state), run.shopper.Power(run.state),
-          run.state.character.sacred_power(),
-          OwnedArcaneForce(run.state.character, run.state.catalogs.skill_catalog(),
-                           Activity::kBossing)};
-}
-
-void RecordAttempt(BossRetry& fight, const PowerSnapshot& snap) {
-  fight.power_at_last_try = snap.power;
-  fight.yard_power_at_last_try = snap.yard_power;
-  fight.sacred_at_last_try = snap.sacred_power;
-  fight.arcane_at_last_try = snap.arcane_force;
-}
+constexpr double kRetryPowerGain = 1.05;
 
 // Whether this fight is worth attempting now: always, unless the last attempt
 // lost. After a loss, only once something has changed: a level, kRetryPowerGain
 // more damage, or, after a near miss, kRetrySeconds to rule out bad luck.
 bool WorthATry(const Session& run, const BossRetry& fight, bool levelled,
-               const PowerSnapshot& snap) {
+               int64_t power) {
   if (fight.cleared_today) {
     return false;
   }
   if (!fight.lost) {
     return true;
   }
-  if (levelled || snap.power >= fight.power_at_last_try * kRetryPowerGain) {
-    return true;
-  }
-  if ((fight.yard_power_at_last_try > 0.0 &&
-       snap.yard_power >= fight.yard_power_at_last_try * kRetryPowerGain) ||
-      snap.sacred_power > fight.sacred_at_last_try ||
-      snap.arcane_force > fight.arcane_at_last_try) {
+  if (levelled || power >= fight.power_at_last_try * kRetryPowerGain) {
     return true;
   }
   // Time alone is a reason only after a near miss. Retrying a rout every half
@@ -203,8 +176,9 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
     return 1.0;
   }
   fight_yard.target = ObjectiveBody(state, difficulty);
-  DerivedStats off = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                                     Activity::kBossing);
+  DerivedStats off =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing);
   const double without =
       WorthOf(state, fight_yard, TotalEquipStats(state.character, off),
               PassiveOffenseFor(off));
@@ -212,8 +186,9 @@ double OtherConsumablesMultiplier(GameState& state, HeldYardstick& held,
     return 1.0;
   }
   state.character.ToggleConsumable(CONSUMABLE_TYPE_OTHER_CONSUMABLES);
-  DerivedStats on = DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
-                                    Activity::kBossing);
+  DerivedStats on =
+      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {},
+                      Activity::kBossing);
   const double with =
       WorthOf(state, fight_yard, TotalEquipStats(state.character, on),
               PassiveOffenseFor(on));
@@ -239,18 +214,17 @@ bool CanRentOtherConsumables(const GameState& state, int level,
 // The Liberation, once it opens and until it is won: retried like any fight
 // after a loss, and its weapon worn the moment it is paid. Returns the
 // playtime it took.
-double TryLiberation(Session& run, int level, bool levelled,
-                     const PowerSnapshot& snap) {
+double TryLiberation(Session& run, int level, bool levelled, int64_t power) {
   GameState& state = run.state;
   if (level < kLiberationLevel || Liberated(state.character) ||
       GenesisWeaponFor(state) == nullptr) {
     return 0.0;
   }
   BossRetry& fight = run.fights[kLiberationKey];
-  if (!WorthATry(run, fight, levelled, snap)) {
+  if (!WorthATry(run, fight, levelled, power)) {
     return 0.0;
   }
-  RecordAttempt(fight, snap);
+  fight.power_at_last_try = power;
   BossLog& log = run.climb.bosses[kLiberationKey];
   if (log.attempts == 0) {
     log.label = std::string("Genesis ") + kLiberationName;
@@ -285,7 +259,7 @@ double TryLiberation(Session& run, int level, bool levelled,
     log.first_clear_level = level;
     log.first_clear_seconds = run.seconds + total_seconds;
     log.best_seconds = outcome.seconds;
-    log.best_power = snap.power;
+    log.best_power = power;
     // Paid fresh into the bag, and worn over whatever weapon was: nothing of
     // its level is better.
     const InventoryInstance& bag = state.character.inventory();
@@ -322,9 +296,10 @@ bool RentPays(Session& run, RentBasis& rent, const ConsumableInfo& other,
   if (!rent.drops.has_value()) {
     rent.drops = DropBasisFor(run.state, run.shopper.power_per_meso(),
                               run.shopper.yardstick(), /*by_tier=*/true);
-    rent.drop_pct = DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog(), {},
-                                    {}, Activity::kBossing, kDropGear)
-                        .item_drop_pct;
+    rent.drop_pct =
+        DerivedStatsFor(run.state.character, run.state.catalogs.skill_catalog(),
+                        {}, {}, Activity::kBossing, kDropGear)
+            .item_drop_pct;
   }
   double fallback = 0.0;
   for (int lower : boss.second) {
@@ -354,7 +329,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       entry.second.recalled_today = false;
     }
   }
-  const PowerSnapshot snap = CapturePower(run);
+  const int64_t power = PowerNow(run.state);
   double spent = 0.0;
   const ConsumableInfo* other = nullptr;
   const bool can_rent_other = CanRentOtherConsumables(run.state, level, &other);
@@ -366,19 +341,19 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
     }
     for (int index : boss.second) {
       BossRetry& fight = run.fights[FightKey(boss.first, index)];
-      if (!WorthATry(run, fight, levelled, snap)) {
+      if (!WorthATry(run, fight, levelled, power)) {
         continue;
       }
-      RecordAttempt(fight, snap);
+      fight.power_at_last_try = power;
       BossOutcome outcome;
-      spent += FightOnce(run.state, {boss.first, index}, level, snap.power,
+      spent += FightOnce(run.state, {boss.first, index}, level, power,
                          run.seconds + spent, run.climb, &outcome);
       if (!outcome.won && can_rent_other &&
           run.state.character.meso() >= other->price &&
           RentPays(run, rent, *other, boss, index,
                    1.0 - outcome.left_at_clock)) {
         run.state.character.ToggleConsumable(other->type);
-        spent += FightOnce(run.state, {boss.first, index}, level, snap.power,
+        spent += FightOnce(run.state, {boss.first, index}, level, power,
                            run.seconds + spent, run.climb, &outcome,
                            /*rented_other=*/true);
         run.state.character.ToggleConsumable(other->type);
@@ -396,7 +371,7 @@ bool TakeOnBosses(Session& run, int level, bool levelled) {
       }
     }
   }
-  spent += TryLiberation(run, level, levelled, snap);
+  spent += TryLiberation(run, level, levelled, power);
   if (spent <= 0.0) {
     return false;
   }
