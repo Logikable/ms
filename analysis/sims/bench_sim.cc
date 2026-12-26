@@ -349,7 +349,8 @@ Fight ChosenFight(const Catalogs& catalogs) {
     fight.data = DummyFight();
     return fight;
   }
-  std::map<std::string, Boss>::const_iterator it = catalogs.bosses().find(named);
+  std::map<std::string, Boss>::const_iterator it =
+      catalogs.bosses().find(named);
   if (it == catalogs.bosses().end()) {
     LOG(FATAL) << "Unknown --fight '" << named << "'";
   }
@@ -543,7 +544,8 @@ void RecordBook(const GameState& state, const DerivedStats& derived,
   }
   // At the levels the fight reads, Combat Orders' included.
   int bonus = BonusSkillLevels(state.character, state.catalogs.skill_catalog());
-  for (const std::pair<const std::string, Skill>& entry : state.catalogs.skills()) {
+  for (const std::pair<const std::string, Skill>& entry :
+       state.catalogs.skills()) {
     int learned = EffectiveSkillLevel(state.character, entry.second, bonus,
                                       derived.activity);
     if (learned <= 0) {
@@ -693,6 +695,28 @@ GearSpend SpendEverything(GameState& state, const Fight& fight) {
     return PlanRate(world, inner, fight);
   };
   GearShopper shopper{GearPlan()};
+  // Aim at the lowest-HP unlocked boss so a freshly endowed character with zero
+  // gear IED is not priced against a 300% PDR defence wall where scrolls,
+  // stars, and flames all read zero gain.
+  const std::vector<std::pair<std::string, int>> open =
+      UnlockedBosses(state, state.character.proto().level());
+  if (!open.empty()) {
+    auto boss_hp = [&state](const std::pair<std::string, int>& f) {
+      return BossTotalHp(
+          state.catalogs.mobs(),
+          state.catalogs.bosses().at(f.first).difficulties(f.second));
+    };
+    std::pair<std::string, int> easiest = open.front();
+    int64_t easiest_hp = boss_hp(easiest);
+    for (const std::pair<std::string, int>& cand : open) {
+      const int64_t hp = boss_hp(cand);
+      if (hp < easiest_hp) {
+        easiest_hp = hp;
+        easiest = cand;
+      }
+    }
+    shopper.yardstick().Aim(easiest);
+  }
   for (int round = 0; round < absl::GetFlag(FLAGS_rounds); ++round) {
     // The shelf first, since everything after is ranked on damage dealt, and a
     // character still under the fight's defence wall deals nothing whatever
@@ -854,8 +878,8 @@ Result Measure(const Catalogs& catalogs, int level, const Build& build,
   Activity activity = boss ? Activity::kBossing : Activity::kFarming;
 
   const Character& proto = state.character.proto();
-  DerivedStats derived =
-      DerivedStatsFor(state.character, state.catalogs.skill_catalog(), {}, {}, activity);
+  DerivedStats derived = DerivedStatsFor(
+      state.character, state.catalogs.skill_catalog(), {}, {}, activity);
   OffenseStats bare = OffenseStatsFor(
       proto.job(), proto.level(), proto.allocated_stats(),
       TotalEquipStats(state.character, derived), state.character.weapon_type(),
@@ -1180,8 +1204,9 @@ void Run(int level) {
         BestOfType(catalogs, build.weapon, level, /*below_absolab=*/false);
     std::string weapon = result.weapon;
     if (weapon.empty() || weapon == "-") {
-      weapon = catalogs.equips().count(key) > 0 ? catalogs.equips().at(key).name()
-                                              : "(none this level can wear)";
+      weapon = catalogs.equips().count(key) > 0
+                   ? catalogs.equips().at(key).name()
+                   : "(none this level can wear)";
     }
     // A charm big enough to equalise two jobs pushes the character's CP past an
     // int's range. The figure is the game's own, so it's dropped here rather
