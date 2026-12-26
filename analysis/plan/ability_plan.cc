@@ -163,7 +163,8 @@ void MeasureAbilityPresets(const CharacterInstance& base,
     } else {
       const std::pair<AbilityLineType, AbilityRank>& combo = combos[slot - 1];
       AbilityPreset setup;
-      setup.set_rank(combo.second);  // the top line always has the ability's rank
+      setup.set_rank(
+          combo.second);  // the top line always has the ability's rank
       AbilityLine& line = *setup.add_lines();
       line.set_type(combo.first);
       line.set_rank(combo.second);
@@ -218,8 +219,13 @@ int64_t SpendHonorOnAbility(GameState& state, AbilityRank climb_to,
 
 bool AbilitySettled(const AbilityPreset& preset, AbilityRank climb_to,
                     const AbilityWorth& worth) {
-  if (!AbilityBasicSettled(preset, climb_to, worth)) {
+  if (preset.rank() < climb_to || !GoalLanded(preset, worth)) {
     return false;
+  }
+  for (int i = 1; i < preset.lines_size(); ++i) {
+    if (worth.Of(preset.lines(i)) <= 0.0) {
+      return false;
+    }
   }
   if (climb_to >= ABILITY_RANK_LEGENDARY) {
     const UniqueTargets targets =
@@ -232,19 +238,6 @@ bool AbilitySettled(const AbilityPreset& preset, AbilityRank climb_to,
       }
     }
     return good_unique >= targets.needed;
-  }
-  return true;
-}
-
-bool AbilityBasicSettled(const AbilityPreset& preset, AbilityRank climb_to,
-                         const AbilityWorth& worth) {
-  if (preset.rank() < climb_to || !GoalLanded(preset, worth)) {
-    return false;
-  }
-  for (int i = 1; i < preset.lines_size(); ++i) {
-    if (worth.Of(preset.lines(i)) <= 0.0) {
-      return false;
-    }
   }
   return true;
 }

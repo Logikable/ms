@@ -109,44 +109,22 @@ void SpendHonor(Session& run) {
   if (!run.state.character.inner_ability_unlocked()) {
     return;
   }
-  if (RefreshWorthPair(
-          run, run.ability, /*force=*/false,
-          [](const GameState& world, const AbilityRate& farming,
-             const AbilityRate& bossing, AbilityWorth* farm_out,
-             AbilityWorth* boss_out) {
-            MeasureAbilityWorthPair(world.character, farming, bossing, farm_out,
-                                    boss_out);
-          })) {
+  if (RefreshWorthPair(run, run.ability, /*force=*/false,
+                       [](const GameState& world, const AbilityRate& farming,
+                          const AbilityRate& bossing, AbilityWorth* farm_out,
+                          AbilityWorth* boss_out) {
+                         MeasureAbilityWorthPair(world.character, farming,
+                                                 bossing, farm_out, boss_out);
+                       })) {
     run.climb.farming_worth = run.ability.farming;
     run.climb.bossing_worth = run.ability.bossing;
   }
-  // Roll Bossing Line 1 (Legendary) first, then immediately roll Farming
-  // Line 1 (+20% Meso Obtained) before chasing expensive Unique sublines
-  // on Bossing — otherwise Bossing Lines 2-3 starve Farming +20% Meso for
-  // 80-150 days.
-  const bool boss_basic =
-      AbilityBasicSettled(run.state.character.ability(StatPreset::kSecond),
-                          kAbilityRankWanted, run.ability.bossing);
-  const bool farm_basic =
-      AbilityBasicSettled(run.state.character.ability(StatPreset::kFirst),
-                          kAbilityRankWanted, run.ability.farming);
-  if (!boss_basic) {
-    run.climb.ability_honor_spent +=
-        SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kSecond,
-                            run.ability.bossing);
-  } else if (!farm_basic) {
+  run.climb.ability_honor_spent += SpendHonorOnAbility(
+      run.state, kAbilityRankWanted, StatPreset::kSecond, run.ability.bossing);
+  if (AbilitySettled(run.state.character.ability(StatPreset::kSecond),
+                     kAbilityRankWanted, run.ability.bossing)) {
     run.climb.ability_honor_spent += SpendHonorOnAbility(
         run.state, kAbilityRankWanted, StatPreset::kFirst, run.ability.farming);
-  } else {
-    run.climb.ability_honor_spent +=
-        SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kSecond,
-                            run.ability.bossing);
-    if (AbilitySettled(run.state.character.ability(StatPreset::kSecond),
-                       kAbilityRankWanted, run.ability.bossing)) {
-      run.climb.ability_honor_spent +=
-          SpendHonorOnAbility(run.state, kAbilityRankWanted, StatPreset::kFirst,
-                              run.ability.farming);
-    }
   }
 }
 
