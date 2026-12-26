@@ -357,7 +357,7 @@ EquipPrototype SkillRing(const std::string& skill, int level, EquipSlot slot) {
   return ring;
 }
 
-std::map<std::string, Skill> RingSkills() {
+SkillCatalog RingSkills() {
   Skill continuous;
   continuous.set_name("Continuous Ring");
   continuous.set_kind(SKILL_KIND_PASSIVE);
@@ -378,7 +378,8 @@ std::map<std::string, Skill> RingSkills() {
   BuffStep& step = *buff.add_step();
   step.set_from_level(5);
   step.mutable_base()->set_attack_pct(-0.17);
-  return {{"continuous_ring", continuous}, {"ring_of_restraint", restraint}};
+  return SkillCatalog::Build(
+      {{"continuous_ring", continuous}, {"ring_of_restraint", restraint}});
 }
 
 // An equipment skill is the worn item's, at its level, and the gear preset in
@@ -386,7 +387,7 @@ std::map<std::string, Skill> RingSkills() {
 TEST_F(DerivedStatsTest, AnEquipmentSkillFollowsTheGearPreset) {
   CharacterInstance c = MakeCharacter(rng_, 15, 50, /*mp=*/20);
   c.set_autoswap_presets(true);
-  const std::map<std::string, Skill> skills = RingSkills();
+  const SkillCatalog skills = RingSkills();
   for (int level : {1, 5}) {
     StatPreset gear = level == 1 ? StatPreset::kFirst : StatPreset::kSecond;
     c.PickUp(std::make_unique<EquipInstance>(
@@ -396,7 +397,7 @@ TEST_F(DerivedStatsTest, AnEquipmentSkillFollowsTheGearPreset) {
         SkillRing("Ring of Restraint", level, EQUIP_SLOT_RING)));
     ASSERT_TRUE(c.Equip(c.inventory().size() - 1, gear));
   }
-  const Skill& restraint = skills.at("ring_of_restraint");
+  const Skill& restraint = skills.all().at("ring_of_restraint");
   EXPECT_EQ(c.skill_level(restraint, Activity::kFarming), 1);
   EXPECT_EQ(c.skill_level(restraint, Activity::kBossing), 5);
   EXPECT_EQ(BuffSkillsFor(c, skills, Activity::kBossing),
@@ -422,7 +423,7 @@ TEST_F(DerivedStatsTest, AnEquipmentSkillFollowsTheGearPreset) {
   // Nothing worn, nothing granted.
   ASSERT_TRUE(c.Unequip(EQUIP_SLOT_CONT_RING));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).boss_pct, 0.0);
-  EXPECT_EQ(c.skill_level(skills.at("continuous_ring")), 0);
+  EXPECT_EQ(c.skill_level(skills.all().at("continuous_ring")), 0);
 }
 
 // A V Matrix node grants what it states like any other passive. It belongs to
@@ -437,7 +438,7 @@ TEST_F(DerivedStatsTest, ACommonNodeGrantsWhatItStates) {
   rope.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
   rope.mutable_base()->set_str(1);
   rope.mutable_per_level()->set_str(1);
-  std::map<std::string, Skill> catalog = {{"rope_lift", rope}};
+  const SkillCatalog catalog = SkillCatalog::Build({{"rope_lift", rope}});
 
   EXPECT_EQ(TotalEquipStats(c, DerivedStatsFor(c, catalog)).str(), 0)
       << "unlearned it pays nothing";
@@ -464,7 +465,7 @@ TEST_F(DerivedStatsTest, AFractionalLadderStepsEveryFifthLevel) {
   door.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
   door.mutable_base()->set_str(1);
   door.mutable_per_level()->set_str(0.2);
-  std::map<std::string, Skill> catalog = {{"decent_mystic_door", door}};
+  const SkillCatalog catalog = SkillCatalog::Build({{"decent_mystic_door", door}});
 
   CharacterInstance c = MakeCharacter(rng_, 15, 50, /*mp=*/20);
   while (c.proto().job_stage() < kFifthJobStage) {
@@ -613,7 +614,7 @@ TEST_F(DerivedStatsTest, AWeaponGrantsItsSkillsWhileWorn) {
   ruin.set_granted_by_equip(true);
   ruin.set_max_level(1);
   ruin.mutable_base()->set_final_dmg_pct(0.10);
-  const std::map<std::string, Skill> skills = {{"tanadian_ruin", ruin}};
+  const SkillCatalog skills = SkillCatalog::Build({{"tanadian_ruin", ruin}});
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).final_dmg_pct, 0.0);
   EquipPrototype genesis;
   genesis.set_name("Genesis Staff");
@@ -676,7 +677,7 @@ TEST_F(DerivedStatsTest, AnAlternateFillsTheSlotItShares) {
 TEST_F(DerivedStatsTest, PercentMpAppliesAfterEveryFlatSource) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100, /*mp=*/50);
   Skill boost = MpBoost();
-  std::map<std::string, Skill> skills = {{"mp_boost", boost}};
+  const SkillCatalog skills = SkillCatalog::Build({{"mp_boost", boost}});
   ASSERT_TRUE(c.LearnSkill(boost, 20));
 
   // Flat first: 50 allocated + (25 + 5*19) * 15 levels = 1850, then +20%.
@@ -710,7 +711,7 @@ TEST_F(DerivedStatsTest, AWornPercentageLiftsBothPools) {
 TEST_F(DerivedStatsTest, AWornPercentageSumsWithAPassivesRatherThanStacking) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill iron_body = IronBody();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body}};
+  const SkillCatalog skills = SkillCatalog::Build({{"iron_body", iron_body}});
   ASSERT_TRUE(c.LearnSkill(iron_body, 10));
   EquipPrototype pendant;
   pendant.set_name("Dominator Pendant");
@@ -752,8 +753,8 @@ TEST_F(DerivedStatsTest, GlacialFuryDeepensThePileWhileItStands) {
   CharacterInstance c = MakeCharacter(rng_, 15, 0);
   Skill crush = FreezingCrush();
   Skill fury = GlacialFury();
-  std::map<std::string, Skill> skills = {{"freezing_crush", crush},
-                                         {"glacial_fury", fury}};
+  const SkillCatalog skills = SkillCatalog::Build({{"freezing_crush", crush},
+                                         {"glacial_fury", fury}});
   ASSERT_TRUE(c.LearnSkill(crush, 1));
   ASSERT_TRUE(c.LearnSkill(fury, 1));
 
@@ -773,8 +774,8 @@ TEST_F(DerivedStatsTest, TheBasisGivesWhatDerivedStatsForGives) {
   CharacterInstance c = MakeCharacter(rng_, 15, 0);
   Skill crush = FreezingCrush();
   Skill fury = GlacialFury();
-  std::map<std::string, Skill> skills = {{"freezing_crush", crush},
-                                         {"glacial_fury", fury}};
+  const SkillCatalog skills = SkillCatalog::Build({{"freezing_crush", crush},
+                                         {"glacial_fury", fury}});
   ASSERT_TRUE(c.LearnSkill(crush, 1));
   ASSERT_TRUE(c.LearnSkill(fury, 1));
 
@@ -798,7 +799,7 @@ TEST_F(DerivedStatsTest, TheBasisGivesWhatDerivedStatsForGives) {
 TEST_F(DerivedStatsTest, TheCapBonusGrantsNothingWithoutACap) {
   CharacterInstance c = MakeCharacter(rng_, 15, 0);
   Skill fury = GlacialFury();
-  std::map<std::string, Skill> skills = {{"glacial_fury", fury}};
+  const SkillCatalog skills = SkillCatalog::Build({{"glacial_fury", fury}});
   ASSERT_TRUE(c.LearnSkill(fury, 1));
 
   const BuffUp up[] = {{&fury}};
@@ -823,8 +824,8 @@ TEST_F(DerivedStatsTest, TwoReductionsMultiplyRatherThanSum) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill magic_guard = MagicGuard();
   Skill iron_body = IronBody();
-  std::map<std::string, Skill> skills = {{"magic_guard", magic_guard},
-                                         {"iron_body", iron_body}};
+  const SkillCatalog skills = SkillCatalog::Build({{"magic_guard", magic_guard},
+                                         {"iron_body", iron_body}});
   ASSERT_TRUE(c.LearnSkill(magic_guard, 10));
   EXPECT_NEAR(DerivedStatsFor(c, skills).damage_taken_pct, 0.85, 1e-9);
 
@@ -848,7 +849,7 @@ Skill EvasionBoost() {
 TEST_F(DerivedStatsTest, DodgeClimbsWithItsLevelAndLeavesReductionAlone) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill boost = EvasionBoost();
-  std::map<std::string, Skill> skills = {{"evasion_boost", boost}};
+  const SkillCatalog skills = SkillCatalog::Build({{"evasion_boost", boost}});
   ASSERT_TRUE(c.LearnSkill(boost, 10));
 
   // Dodging isn't reduction: it cancels whole hits rather than part of each,
@@ -863,8 +864,8 @@ TEST_F(DerivedStatsTest, TwoDodgesLeaveTheProductStanding) {
   Skill first = EvasionBoost();
   Skill second = EvasionBoost();
   second.set_name("Nimble Feet");
-  std::map<std::string, Skill> skills = {{"evasion_boost", first},
-                                         {"nimble_feet", second}};
+  const SkillCatalog skills = SkillCatalog::Build({{"evasion_boost", first},
+                                         {"nimble_feet", second}});
   ASSERT_TRUE(c.LearnSkill(first, 10));
   ASSERT_TRUE(c.LearnSkill(second, 10));
 
@@ -900,9 +901,9 @@ TEST_F(DerivedStatsTest, EnemyAttackReductionSumsAndBossFlagOpensIt) {
   rush.clear_base();
   rush.clear_per_level();
   rush.mutable_base()->set_enemy_attack_reaches_boss(true);
-  std::map<std::string, Skill> skills = {{"frailty_curse", curse},
+  const SkillCatalog skills = SkillCatalog::Build({{"frailty_curse", curse},
                                          {"frailty_curse_enhance", enhance},
-                                         {"frailty_curse_boss_rush", rush}};
+                                         {"frailty_curse_boss_rush", rush}});
   ASSERT_TRUE(c.LearnSkill(curse, 20));
   ASSERT_TRUE(c.LearnSkill(enhance, 1));
 
@@ -922,9 +923,9 @@ TEST_F(DerivedStatsTest, PercentHpAppliesAfterEveryFlatSource) {
   Skill iron_body = IronBody();
   Skill mastery = WarriorMastery();
   Skill blessing = AdvancedBlessing();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
+  const SkillCatalog skills = SkillCatalog::Build({{"iron_body", iron_body},
                                          {"warrior_mastery", mastery},
-                                         {"advanced_blessing", blessing}};
+                                         {"advanced_blessing", blessing}});
   ASSERT_TRUE(c.LearnSkill(iron_body, 10));
   ASSERT_TRUE(c.LearnSkill(mastery, 1));
   ASSERT_TRUE(c.LearnSkill(blessing, 10));
@@ -941,7 +942,7 @@ TEST_F(DerivedStatsTest, PercentHpAppliesAfterEveryFlatSource) {
 TEST_F(DerivedStatsTest, PercentHpSurvivesItsOwnAccumulation) {
   CharacterInstance c = MakeCharacter(rng_, 15, 50);
   Skill iron_body = IronBody();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body}};
+  const SkillCatalog skills = SkillCatalog::Build({{"iron_body", iron_body}});
   ASSERT_TRUE(c.LearnSkill(iron_body, 16));
 
   // 16 levels of +1% sum to slightly under 0.16 in floating point. Flooring
@@ -959,8 +960,8 @@ TEST_F(DerivedStatsTest, StagesThatPassTheCapAreCountedApart) {
   infusion.set_name("Decent Speed Infusion");
   infusion.mutable_base()->clear_attack_speed();
   infusion.mutable_base()->set_uncapped_attack_speed(1);
-  std::map<std::string, Skill> skills = {{"archery_mastery", mastery},
-                                         {"infusion", infusion}};
+  const SkillCatalog skills = SkillCatalog::Build({{"archery_mastery", mastery},
+                                         {"infusion", infusion}});
   ASSERT_TRUE(c.LearnSkill(mastery, 15));
   ASSERT_TRUE(c.LearnSkill(infusion, 1));
 
@@ -978,7 +979,7 @@ TEST_F(DerivedStatsTest, StagesThatPassTheCapAreCountedApart) {
 TEST_F(DerivedStatsTest, SkillGrantedStrBuysBaseDefLikeAnyOtherStr) {
   CharacterInstance c = MakeCharacter(rng_, 40, 50);
   Skill training = PhysicalTraining();
-  std::map<std::string, Skill> skills = {{"physical_training", training}};
+  const SkillCatalog skills = SkillCatalog::Build({{"physical_training", training}});
   int bare = DerivedStatsFor(c, skills).def;
   ASSERT_TRUE(c.LearnSkill(training, 5));
 
@@ -991,8 +992,8 @@ TEST_F(DerivedStatsTest, MasteriesTakeTheBestRatherThanTheSum) {
   Skill mastery = WeaponMastery();
   Skill other = WeaponMastery();
   other.set_name("Other Mastery");
-  std::map<std::string, Skill> skills = {{"weapon_mastery", mastery},
-                                         {"other_mastery", other}};
+  const SkillCatalog skills = SkillCatalog::Build({{"weapon_mastery", mastery},
+                                         {"other_mastery", other}});
   ASSERT_TRUE(c.LearnSkill(mastery, 10));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).mastery, 0.50);
 
@@ -1010,7 +1011,7 @@ TEST_F(DerivedStatsTest, FinalAttackKeepsItsChanceAndItsDamageApart) {
 
   // A 40% chance of an extra hit worth 160%. It names no tag, so every swing
   // triggers it, which suits a Final Attack gated on the weapon in hand.
-  DerivedStats stats = DerivedStatsFor(c, skills);
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   ASSERT_EQ(stats.final_attacks.size(), 1u);
   EXPECT_NEAR(stats.final_attacks[0].chance, 0.40, 1e-9);
   EXPECT_NEAR(stats.final_attacks[0].damage_pct, 1.60, 1e-9);
@@ -1022,7 +1023,7 @@ TEST_F(DerivedStatsTest, FinalAttackKeepsItsChanceAndItsDamageApart) {
   // stays per hit; only the count changed.
   final_attack.mutable_base()->set_final_attack_lines(3);
   skills["final_attack"] = final_attack;
-  stats = DerivedStatsFor(c, skills);
+  stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   ASSERT_EQ(stats.final_attacks.size(), 1u);
   EXPECT_NEAR(stats.final_attacks[0].damage_pct, 1.60, 1e-9);
   EXPECT_EQ(stats.final_attacks[0].lines, 3);
@@ -1043,8 +1044,8 @@ TEST_F(DerivedStatsTest, ABoostReachesTheFinalAttackOfThePassiveItNames) {
   boost->set_skill_name("Final Attack");
   boost->mutable_effect()->set_final_attack_chance(0.15);
   boost->mutable_effect()->set_damage_pct(0.10);
-  std::map<std::string, Skill> skills = {{"final_attack", final_attack},
-                                         {"hyper", hyper}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_attack", final_attack},
+                                         {"hyper", hyper}});
   ASSERT_TRUE(c.LearnSkill(final_attack, 20));
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
 
@@ -1074,8 +1075,8 @@ TEST_F(DerivedStatsTest, ABuffsBoostReachesTheNamedSkillOnlyWhileItStands) {
   SkillBoost* boost = storm.mutable_buff()->add_boost();
   boost->set_skill_name("Final Attack");
   boost->set_final_attack_chance_mult(2.0);
-  std::map<std::string, Skill> skills = {{"final_attack", final_attack},
-                                         {"storm", storm}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_attack", final_attack},
+                                         {"storm", storm}});
   ASSERT_TRUE(c.LearnSkill(final_attack, 20));
   ASSERT_TRUE(c.LearnSkill(storm, 1));
 
@@ -1083,7 +1084,7 @@ TEST_F(DerivedStatsTest, ABuffsBoostReachesTheNamedSkillOnlyWhileItStands) {
   ASSERT_EQ(down.final_attacks.size(), 1u);
   EXPECT_NEAR(down.final_attacks[0].chance, 0.40, 1e-9);
 
-  const BuffUp up[] = {{&skills["storm"]}};
+  const BuffUp up[] = {{&skills.all().at("storm")}};
   DerivedStats standing = DerivedStatsFor(c, skills, up);
   ASSERT_EQ(standing.final_attacks.size(), 1u);
   EXPECT_NEAR(standing.final_attacks[0].chance, 0.80, 1e-9);
@@ -1112,10 +1113,10 @@ TEST_F(DerivedStatsTest, AGivenHitTakesTheGiversFinalDamage) {
   SkillBoost* boost = core.add_boost();
   boost->set_skill_name("Throwing Star Barrage");
   boost->mutable_effect()->set_final_dmg_pct(0.60);
-  std::map<std::string, Skill> skills = {{"barrage", barrage}, {"core", core}};
+  const SkillCatalog skills = SkillCatalog::Build({{"barrage", barrage}, {"core", core}});
   ASSERT_TRUE(c.LearnSkill(barrage, 1));
 
-  const BuffUp up[] = {{&skills["barrage"]}};
+  const BuffUp up[] = {{&skills.all().at("barrage")}};
   DerivedStats bare = DerivedStatsFor(c, skills, up);
   ASSERT_EQ(bare.skill_bonus.at("Quad Star").extra_hit.size(), 1u);
   EXPECT_DOUBLE_EQ(
@@ -1151,12 +1152,12 @@ TEST_F(DerivedStatsTest, ABoostCanLiftABuffsOwnEffect) {
   boost->set_skill_name("Benediction");
   boost->mutable_buff_effect()->set_final_dmg_pct(0.025);
   boost->mutable_buff_effect_per_level()->set_final_dmg_pct(0.005);
-  std::map<std::string, Skill> skills = {{"zone", zone}, {"core", core}};
+  const SkillCatalog skills = SkillCatalog::Build({{"zone", zone}, {"core", core}});
   ASSERT_TRUE(c.LearnSkill(zone, 1));
   ASSERT_TRUE(c.LearnSkill(core, 30));
 
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).final_dmg_pct, 0.0);
-  const BuffUp up[] = {{&skills["zone"]}};
+  const BuffUp up[] = {{&skills.all().at("zone")}};
   EXPECT_NEAR(DerivedStatsFor(c, skills, up).final_dmg_pct, 0.50, 1e-9);
 }
 
@@ -1179,7 +1180,7 @@ TEST_F(DerivedStatsTest, ABoostCanLiftAFinalAttacksOwnMultiplier) {
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
 
   // 160% becomes 260%, and every hit gets the full amount.
-  DerivedStats stats = DerivedStatsFor(c, skills);
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   ASSERT_EQ(stats.final_attacks.size(), 1u);
   EXPECT_NEAR(stats.final_attacks[0].damage_pct, 2.60, 1e-9);
   EXPECT_NEAR(stats.final_attacks[0].damage_bonus_pct, 0.0, 1e-9);
@@ -1190,7 +1191,7 @@ TEST_F(DerivedStatsTest, ABoostCanLiftAFinalAttacksOwnMultiplier) {
   swung.set_kind(SKILL_KIND_ATTACK);
   swung.mutable_base()->set_skill_pct(2.00);
   skills["final_attack"] = swung;
-  EXPECT_NEAR(DerivedStatsFor(c, skills).final_attacks[0].damage_pct, 1.60,
+  EXPECT_NEAR(DerivedStatsFor(c, SkillCatalog::Build(skills)).final_attacks[0].damage_pct, 1.60,
               1e-9);
 }
 
@@ -1208,7 +1209,7 @@ TEST_F(DerivedStatsTest, ABoostCanTakeALeverAway) {
   boost->set_skill_name("Hurricane");
   boost->set_lines(1);
   boost->mutable_effect()->set_final_dmg_pct(-0.25);
-  std::map<std::string, Skill> skills = {{"hyper", hyper}};
+  const SkillCatalog skills = SkillCatalog::Build({{"hyper", hyper}});
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -1239,7 +1240,7 @@ TEST_F(DerivedStatsTest, ABoostReachesTheHeirOfTheSkillItNames) {
   for (bool inherits : {true, false}) {
     SCOPED_TRACE(inherits);
     heir.set_inherits_boosts(inherits);
-    DerivedStats stats = DerivedStatsFor(c, {{"hyper", hyper}, {"heir", heir}});
+    DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build({{"hyper", hyper}, {"heir", heir}}));
     std::map<std::string, SkillBonus>::const_iterator bonus =
         stats.skill_bonus.find("HEXA Hurricane");
     if (inherits) {
@@ -1272,7 +1273,7 @@ TEST_F(DerivedStatsTest, ABoostThatSkipsHeirsStopsAtTheSkillItNames) {
   heir.set_inherits_boosts(true);
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
 
-  DerivedStats stats = DerivedStatsFor(c, {{"hyper", hyper}, {"heir", heir}});
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build({{"hyper", hyper}, {"heir", heir}}));
   EXPECT_EQ(stats.skill_bonus.find("HEXA Assassin's Mark"),
             stats.skill_bonus.end());
   EXPECT_NEAR(stats.skill_bonus.at("Night Lord's Mark").damage_pct, 0.20, 1e-9);
@@ -1291,8 +1292,8 @@ TEST_F(DerivedStatsTest, AFinalAttackKeepsItsOwnChanceWhenNobodyNamesIt) {
   SkillBoost* boost = hyper.add_boost();
   boost->set_skill_name("Some Other Skill");
   boost->mutable_effect()->set_final_attack_chance(0.15);
-  std::map<std::string, Skill> skills = {{"final_attack", final_attack},
-                                         {"hyper", hyper}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_attack", final_attack},
+                                         {"hyper", hyper}});
   ASSERT_TRUE(c.LearnSkill(final_attack, 20));
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
 
@@ -1316,8 +1317,8 @@ TEST_F(DerivedStatsTest, OnlyAPassivesBurnFollowsTheCharacter) {
   raid.set_name("Sudden Raid");
   raid.set_kind(SKILL_KIND_ATTACK);
   raid.set_base_delay_ms(900);
-  std::map<std::string, Skill> skills = {{"venom", venom},
-                                         {"sudden_raid", raid}};
+  const SkillCatalog skills = SkillCatalog::Build({{"venom", venom},
+                                         {"sudden_raid", raid}});
   ASSERT_TRUE(c.LearnSkill(venom, 7));
   ASSERT_TRUE(c.LearnSkill(raid, 3));
 
@@ -1338,8 +1339,8 @@ TEST_F(DerivedStatsTest, EveryFinalAttackKeepsItsOwnEntry) {
   Skill ignite = FinalAttack();
   ignite.set_name("Ignite");
   ignite.set_follows_skill_tag(SKILL_TAG_FIRE);
-  std::map<std::string, Skill> skills = {
-      {"first", first}, {"second", second}, {"ignite", ignite}};
+  const SkillCatalog skills = SkillCatalog::Build({
+      {"first", first}, {"second", second}, {"ignite", ignite}});
   ASSERT_TRUE(c.LearnSkill(first, 20));
   ASSERT_TRUE(c.LearnSkill(second, 20));
   ASSERT_TRUE(c.LearnSkill(ignite, 20));
@@ -1373,8 +1374,8 @@ TEST_F(DerivedStatsTest, AnAdvancedSkillStopsTheOneItSupersedes) {
   CharacterInstance c = MakeCharacter(rng_, 100, 50);
   Skill final_attack = FinalAttack();
   Skill advanced = AdvancedFinalAttack();
-  std::map<std::string, Skill> skills = {{"final_attack", final_attack},
-                                         {"advanced", advanced}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_attack", final_attack},
+                                         {"advanced", advanced}});
   ASSERT_TRUE(c.LearnSkill(final_attack, 20));
   ASSERT_TRUE(c.LearnSkill(advanced, 1));
 
@@ -1411,8 +1412,8 @@ TEST_F(DerivedStatsTest, ASkillGrantingNothingSupersedesNothing) {
       theirs.clear_placement();
       PlaceIn(theirs, JOB_ADVANCEMENT_FIGHTER);
     }
-    std::map<std::string, Skill> skills = {{"final_attack", final_attack},
-                                           {"advanced", theirs}};
+    const SkillCatalog skills = SkillCatalog::Build({{"final_attack", final_attack},
+                                           {"advanced", theirs}});
 
     // Summed rather than read from one source, so a failing case reports
     // instead of aborting the next two. It also distinguishes 3.70 (both
@@ -1471,19 +1472,19 @@ TEST_F(DerivedStatsTest, ExclusiveGroupPaysBestAndTiesOnce) {
   ASSERT_TRUE(c.LearnSkill(decent, 1));
   ASSERT_TRUE(c.LearnSkill(sharp, 3));
 
-  DerivedStats stats = DerivedStatsFor(c, skills);
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_NEAR(stats.crit_rate, 0.10, 1e-9);
   EXPECT_EQ(stats.skill_stats.luk(), 6);
 
   ASSERT_TRUE(c.LearnSkill(sharp, 17));
-  stats = DerivedStatsFor(c, skills);
+  stats = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_NEAR(stats.crit_rate, 0.20, 1e-9);
   EXPECT_EQ(stats.skill_stats.luk(), 6);
 
   // Tied group members count once; ungrouped skills still sum.
   skills["decent"].mutable_base()->set_crit_rate(0.20);
   ASSERT_TRUE(c.LearnSkill(loose, 1));
-  EXPECT_NEAR(DerivedStatsFor(c, skills).crit_rate, 0.25, 1e-9);
+  EXPECT_NEAR(DerivedStatsFor(c, SkillCatalog::Build(skills)).crit_rate, 0.25, 1e-9);
 }
 
 TEST_F(DerivedStatsTest, SkillStatsJoinWornStatsInTheTotal) {
@@ -1491,8 +1492,8 @@ TEST_F(DerivedStatsTest, SkillStatsJoinWornStatsInTheTotal) {
   EquipArmor(c, /*max_hp=*/0, /*def=*/7);
   Skill nimble = NimbleBody();
   Skill iron_body = IronBody();
-  std::map<std::string, Skill> skills = {{"nimble_body", nimble},
-                                         {"iron_body", iron_body}};
+  const SkillCatalog skills = SkillCatalog::Build({{"nimble_body", nimble},
+                                         {"iron_body", iron_body}});
   ASSERT_TRUE(c.LearnSkill(nimble, 5));
   ASSERT_TRUE(c.LearnSkill(iron_body, 1));
 
@@ -1530,7 +1531,7 @@ TEST_F(DerivedStatsTest, BaseDefFromStatsGearAndPassives) {
   // Passive stats contribute identically (20 LUK -> 8 DEF).
   CharacterInstance passive = MakeCharacter(rng_, 15, 50);
   Skill nimble = NimbleBody();
-  std::map<std::string, Skill> skills = {{"nimble_body", nimble}};
+  const SkillCatalog skills = SkillCatalog::Build({{"nimble_body", nimble}});
   ASSERT_TRUE(passive.LearnSkill(nimble, 20));
   EXPECT_EQ(DerivedStatsFor(passive, skills).def, 8);
 }
@@ -1542,7 +1543,7 @@ TEST_F(DerivedStatsTest, DefPercentMultipliesAndLeavesBaseAlone) {
   Skill mastery = IronBody();
   mastery.mutable_base()->set_def_pct(0.5);
   mastery.mutable_per_level()->set_def_pct(0.0);
-  std::map<std::string, Skill> skills = {{"iron_body", mastery}};
+  const SkillCatalog skills = SkillCatalog::Build({{"iron_body", mastery}});
   ASSERT_TRUE(c.LearnSkill(mastery, 1));
   DerivedStats boosted = DerivedStatsFor(c, skills);
   EXPECT_EQ(boosted.base_def, 150);
@@ -1562,8 +1563,8 @@ TEST_F(DerivedStatsTest, DefPercentMultipliesAndLeavesBaseAlone) {
   phoenix.set_max_level(1);
   phoenix.mutable_base()->set_def_pct(0.30);
   phoenix.mutable_per_level()->clear_def_pct();
-  std::map<std::string, Skill> mult_skills = {{"phoenix", phoenix},
-                                              {"reckless", reckless}};
+  const SkillCatalog mult_skills =
+      SkillCatalog::Build({{"phoenix", phoenix}, {"reckless", reckless}});
   ASSERT_TRUE(mult.LearnSkill(reckless, 10));
   DerivedStats cut = DerivedStatsFor(mult, mult_skills);
   EXPECT_EQ(cut.base_def, 150);
@@ -1590,7 +1591,7 @@ Skill CombatOrders() {
 TEST_F(DerivedStatsTest, BonusLevelsClimbInWholeStepsAndStopAtTwo) {
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
   Skill orders = CombatOrders();
-  std::map<std::string, Skill> skills = {{"combat_orders", orders}};
+  const SkillCatalog skills = SkillCatalog::Build({{"combat_orders", orders}});
 
   EXPECT_EQ(BonusSkillLevels(c, skills), 0);
   ASSERT_TRUE(c.LearnSkill(orders, 1));
@@ -1615,27 +1616,27 @@ TEST_F(DerivedStatsTest, BonusSkillLevelsApplyCapAndGroupRules) {
       {"iron_body", iron_body}, {"combat_orders", orders}, {"decent", decent}};
 
   ASSERT_TRUE(c.LearnSkill(decent, 30));
-  EXPECT_EQ(BonusSkillLevels(c, skills), 1);
+  EXPECT_EQ(BonusSkillLevels(c, SkillCatalog::Build(skills)), 1);
   // Unlearned skill stays unlearned.
   EXPECT_EQ(EffectiveSkillLevel(c, iron_body, 1), 0);
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 0);
+  EXPECT_EQ(DerivedStatsFor(c, SkillCatalog::Build(skills)).def, 0);
 
   // Exclusive group pays best (2), not sum (3); granting skill skips itself.
   ASSERT_TRUE(c.LearnSkill(orders, 10));
-  int bonus = BonusSkillLevels(c, skills);
+  int bonus = BonusSkillLevels(c, SkillCatalog::Build(skills));
   ASSERT_EQ(bonus, 2);
   EXPECT_EQ(EffectiveSkillLevel(c, orders, bonus), 10);
 
   // Raises learned passive, stops at master level unless marked.
   ASSERT_TRUE(c.LearnSkill(iron_body, 18));
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 200);
+  EXPECT_EQ(DerivedStatsFor(c, SkillCatalog::Build(skills)).def, 200);
   ASSERT_TRUE(c.LearnSkill(iron_body, 2));
   EXPECT_EQ(EffectiveSkillLevel(c, iron_body, bonus), 20);
 
   skills["iron_body"].set_exceeds_master_level(true);
   EXPECT_EQ(EffectiveSkillLevel(c, skills["iron_body"], bonus), 22);
   EXPECT_EQ(EffectiveSkillLevel(c, skills["iron_body"], 5), 22);
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 220);
+  EXPECT_EQ(DerivedStatsFor(c, SkillCatalog::Build(skills)).def, 220);
 }
 
 TEST_F(DerivedStatsTest, LevelWithBonusRules) {
@@ -1682,7 +1683,7 @@ TEST_F(DerivedStatsTest, ASkillNobodyBuysStillPays) {
   fairy.set_account_levels_per_level(10);
   fairy.mutable_base()->set_attack(1);
   fairy.mutable_per_level()->set_attack(1);
-  std::map<std::string, Skill> skills = {{"blessing_of_the_fairy", fairy}};
+  const SkillCatalog skills = SkillCatalog::Build({{"blessing_of_the_fairy", fairy}});
 
   CharacterInstance c = MakeCharacter(rng_, 137, 0);
   EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.attack(), 13);
@@ -1706,8 +1707,8 @@ TEST_F(DerivedStatsTest, GuildPassivesArriveWithTheAccount) {
   power.set_name("Special Power");
   power.clear_base();
   power.mutable_base()->set_arcane_force(30);
-  std::map<std::string, Skill> skills = {{"guild_expertise", expertise},
-                                         {"special_power", power}};
+  const SkillCatalog skills = SkillCatalog::Build({{"guild_expertise", expertise},
+                                         {"special_power", power}});
 
   CharacterInstance alt = MakeCharacter(rng_, kGuildSkillsLevel - 10, 0);
   alt.set_account_max_level(kGuildSkillsLevel - 1);
@@ -1808,26 +1809,26 @@ TEST_F(DerivedStatsTest, FamiliarBondClimbsWithTheFamiliars) {
   const Skill& bond = skills.at("familiar_bond");
   CharacterInstance c = StrongCharacter(rng_);
   EXPECT_EQ(c.skill_level(bond), 0);
-  const DerivedStats none = DerivedStatsFor(c, skills);
+  const DerivedStats none = DerivedStatsFor(c, SkillCatalog::Build(skills));
 
   FamiliarBook book;
   *book.add_familiars() = FamiliarWith("Snail", 2, {});
   c.set_familiars(book);
   EXPECT_EQ(c.skill_level(bond), 1);
-  const DerivedStats one = DerivedStatsFor(c, skills);
+  const DerivedStats one = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_EQ(one.skill_stats.str() - none.skill_stats.str(), 4);
 
   *book.add_familiars() = FamiliarWith("Slime", 1, {});
   c.set_familiars(book);
   EXPECT_EQ(c.skill_level(bond), 2);
-  const DerivedStats two = DerivedStatsFor(c, skills);
+  const DerivedStats two = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_NEAR(two.attack_pct - one.attack_pct, 0.03, 1e-9);
 
   *book.add_familiars() = FamiliarWith("Yeti", 4, {});
   *book.add_familiars() = FamiliarWith("Rash", 1, {});
   c.set_familiars(book);
   EXPECT_EQ(c.skill_level(bond), 3);
-  const DerivedStats three = DerivedStatsFor(c, skills);
+  const DerivedStats three = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_EQ(three.skill_stats.str() - two.skill_stats.str(), 10)
       << "1% of the 1004 STR pile";
 
@@ -1837,7 +1838,7 @@ TEST_F(DerivedStatsTest, FamiliarBondClimbsWithTheFamiliars) {
   }
   c.set_familiars(book);
   EXPECT_EQ(c.skill_level(bond), 6);
-  const DerivedStats six = DerivedStatsFor(c, skills);
+  const DerivedStats six = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_NEAR(six.ied, CombineIgnoredDefense(none.ied, 0.15), 1e-9);
   EXPECT_NEAR(six.crit_rate - none.crit_rate, 0.03, 1e-9);
   EXPECT_NEAR(six.damage_pct - none.damage_pct, 0.03, 1e-9);
@@ -1859,8 +1860,8 @@ TEST_F(DerivedStatsTest, BonusLevelsComeOnlyFromTheCharactersOwnBook) {
   skills["combat_orders"].mutable_placement(0)->set_job_advancement(
       JOB_ADVANCEMENT_MAGICIAN);
 
-  EXPECT_EQ(BonusSkillLevels(c, skills), 0);
-  EXPECT_EQ(DerivedStatsFor(c, skills).def, 180);
+  EXPECT_EQ(BonusSkillLevels(c, SkillCatalog::Build(skills)), 0);
+  EXPECT_EQ(DerivedStatsFor(c, SkillCatalog::Build(skills)).def, 180);
 }
 
 // GMS puts permanent grants on active skills and marks them "[Passive Effects:
@@ -1876,7 +1877,7 @@ TEST_F(DerivedStatsTest, AnAttackSkillsPermanentGrantsStillLand) {
   phoenix.mutable_base()->set_skill_pct(2.28);  // what it hits for
   phoenix.mutable_base()->set_def(30);          // and what it grants for good
   phoenix.mutable_base()->set_max_hp_pct(0.10);
-  std::map<std::string, Skill> skills = {{"phoenix", phoenix}};
+  const SkillCatalog skills = SkillCatalog::Build({{"phoenix", phoenix}});
   ASSERT_TRUE(c.LearnSkill(phoenix, 1));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -1904,8 +1905,8 @@ TEST_F(DerivedStatsTest, AnotherBranchsCopyOfASharedNameIsIgnored) {
   Skill theirs = mine;
   theirs.clear_placement();
   PlaceIn(theirs, JOB_ADVANCEMENT_FIGHTER);
-  std::map<std::string, Skill> skills = {{"spearman_physical_training", mine},
-                                         {"fighter_physical_training", theirs}};
+  const SkillCatalog skills = SkillCatalog::Build({{"spearman_physical_training", mine},
+                                         {"fighter_physical_training", theirs}});
 
   // 30 STR, not 60: the Fighter's entry is another job's book.
   EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.str(), 30);
@@ -1954,11 +1955,11 @@ TEST_F(DerivedStatsTest, ComboOrbsPriceMaxRingAndGain) {
   instinct.set_max_level(1);
   instinct.mutable_base()->set_combo_orb_gain_pct(0.13);
 
-  std::map<std::string, Skill> skills = {{"combo_attack", combo},
+  const SkillCatalog skills = SkillCatalog::Build({{"combo_attack", combo},
                                          {"combo_synergy", synergy},
                                          {"advanced_combo", advanced},
                                          {"boss_rush", rush},
-                                         {"instinctual_combo", instinct}};
+                                         {"instinctual_combo", instinct}});
   ASSERT_TRUE(c.LearnSkill(combo, 1));
   ASSERT_TRUE(c.LearnSkill(synergy, 20));
   ASSERT_TRUE(c.LearnSkill(rush, 1));
@@ -2011,7 +2012,7 @@ TEST_F(DerivedStatsTest, LitOrbsPayFinalDamageAndNothingElse) {
   ASSERT_TRUE(c.LearnSkill(illusion, 1));
 
   // Sixteen orbs of final damage, and ten orbs of everything else.
-  DerivedStats lit = DerivedStatsFor(c, skills);
+  DerivedStats lit = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_NEAR(lit.final_dmg_pct, 1.60, 1e-9);
   EXPECT_EQ(lit.skill_stats.attack(), 20);
   EXPECT_NEAR(lit.boss_pct, 0.20, 1e-9);
@@ -2025,7 +2026,7 @@ TEST_F(DerivedStatsTest, LitOrbsPayFinalDamageAndNothingElse) {
   instinct.mutable_base()->set_combo_orb_gain_pct(0.13);
   skills.insert({"instinctual_combo", instinct});
   ASSERT_TRUE(c.LearnSkill(instinct, 1));
-  EXPECT_NEAR(DerivedStatsFor(c, skills).final_dmg_pct, 1.808, 1e-9);
+  EXPECT_NEAR(DerivedStatsFor(c, SkillCatalog::Build(skills)).final_dmg_pct, 1.808, 1e-9);
 }
 
 // The two damage levers only differ once there is a second source: % damage
@@ -2114,8 +2115,8 @@ TEST_F(DerivedStatsTest, AttackPercentScalesWornAndGrantedAlike) {
   PlaceIn(grant, JOB_ADVANCEMENT_SWORDMAN);
   grant.set_max_level(1);
   grant.mutable_base()->set_attack(20);
-  std::map<std::string, Skill> skills = {{"marksmanship", marks},
-                                         {"soul_arrow", grant}};
+  const SkillCatalog skills = SkillCatalog::Build({{"marksmanship", marks},
+                                         {"soul_arrow", grant}});
   ASSERT_TRUE(c.LearnSkill(marks, 20));
   ASSERT_TRUE(c.LearnSkill(grant, 1));
 
@@ -2151,7 +2152,7 @@ Skill SpeedMirage() {
 TEST_F(DerivedStatsTest, ABoostReachesOnlyTheSkillItNames) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill mirage = SpeedMirage();
-  std::map<std::string, Skill> skills = {{"speed_mirage", mirage}};
+  const SkillCatalog skills = SkillCatalog::Build({{"speed_mirage", mirage}});
   ASSERT_TRUE(c.LearnSkill(mirage, 20));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -2173,7 +2174,7 @@ TEST_F(DerivedStatsTest, ABoostsPlainDamageStaysWithItsSkill) {
   boost->clear_effect_per_level();
   boost->mutable_effect()->clear_skill_pct();
   boost->mutable_effect()->set_damage_pct(1.50);
-  std::map<std::string, Skill> skills = {{"reinforce", reinforce}};
+  const SkillCatalog skills = SkillCatalog::Build({{"reinforce", reinforce}});
   ASSERT_TRUE(c.LearnSkill(reinforce, 1));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -2191,7 +2192,7 @@ TEST_F(DerivedStatsTest, AGatedBoostPaysNothingBelowItsLevel) {
   gated->set_skill_name("Wind Arrow");
   gated->set_min_level(20);
   gated->mutable_effect()->set_ied_pct(0.20);
-  std::map<std::string, Skill> skills = {{"speed_mirage", node}};
+  const SkillCatalog skills = SkillCatalog::Build({{"speed_mirage", node}});
   ASSERT_TRUE(c.LearnSkill(node, 19));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).skill_bonus.at("Wind Arrow").ied,
                    0.0);
@@ -2218,7 +2219,7 @@ TEST_F(DerivedStatsTest, ABoostsStepsAddToItsLadder) {
     step->set_from_level(from);
     step->mutable_effect()->set_final_dmg_pct(jump);
   }
-  std::map<std::string, Skill> skills = {{"core", core}};
+  const SkillCatalog skills = SkillCatalog::Build({{"core", core}});
   int learned = 0;
   for (const auto& [level, want] :
        std::vector<std::pair<int, double>>{{1, 0.11},
@@ -2255,8 +2256,8 @@ TEST_F(DerivedStatsTest, ABoostReachesTheFinalAttackItNames) {
   boost->mutable_effect()->set_crit_rate(0.05);
   boost->mutable_effect()->set_ied_pct(0.20);
   boost->mutable_effect()->set_final_dmg_pct(1.20);
-  std::map<std::string, Skill> skills = {{"final_attack", strike},
-                                         {"speed_mirage", node}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_attack", strike},
+                                         {"speed_mirage", node}});
   ASSERT_TRUE(c.LearnSkill(strike, 20));
   ASSERT_TRUE(c.LearnSkill(node, 20));
 
@@ -2283,8 +2284,8 @@ TEST_F(DerivedStatsTest, TwoBoostsOnOneSkillSum) {
     skill->mutable_boost(0)->set_dot_duration_seconds(2.0);
     skill->mutable_boost(0)->mutable_effect()->set_normal_pct(0.10);
   }
-  std::map<std::string, Skill> skills = {{"speed_mirage", first},
-                                         {"silhouette", second}};
+  const SkillCatalog skills = SkillCatalog::Build({{"speed_mirage", first},
+                                         {"silhouette", second}});
   ASSERT_TRUE(c.LearnSkill(first, 20));
   ASSERT_TRUE(c.LearnSkill(second, 20));
 
@@ -2307,8 +2308,8 @@ TEST_F(DerivedStatsTest, TwoFinalDamageBoostsOnOneSkillMultiply) {
     skill->mutable_boost(0)->clear_effect_per_level();
     skill->mutable_boost(0)->mutable_effect()->set_final_dmg_pct(0.50);
   }
-  std::map<std::string, Skill> skills = {{"speed_mirage", first},
-                                         {"silhouette", second}};
+  const SkillCatalog skills = SkillCatalog::Build({{"speed_mirage", first},
+                                         {"silhouette", second}});
   ASSERT_TRUE(c.LearnSkill(first, 1));
   ASSERT_TRUE(c.LearnSkill(second, 1));
 
@@ -2323,8 +2324,8 @@ TEST_F(DerivedStatsTest, TwoSourcesOfIgnoredDefenceCombineInReverse) {
   second.set_name("Sharp Eyes");
   second.mutable_base()->set_ied_pct(0.40);
   second.clear_per_level();
-  std::map<std::string, Skill> skills = {{"marksmanship", first},
-                                         {"sharp_eyes", second}};
+  const SkillCatalog skills = SkillCatalog::Build({{"marksmanship", first},
+                                         {"sharp_eyes", second}});
   ASSERT_TRUE(c.LearnSkill(first, 20));
   ASSERT_TRUE(c.LearnSkill(second, 1));
 
@@ -2344,8 +2345,8 @@ TEST_F(DerivedStatsTest, TwoSourcesOfIgnoredElementalResistanceSum) {
   decrease.mutable_base()->set_ier_pct(0.10);
   Skill indignant = decrease;
   indignant.set_name("Righteously Indignant");
-  std::map<std::string, Skill> skills = {{"elemental_decrease", decrease},
-                                         {"righteously_indignant", indignant}};
+  const SkillCatalog skills = SkillCatalog::Build({{"elemental_decrease", decrease},
+                                         {"righteously_indignant", indignant}});
   ASSERT_TRUE(c.LearnSkill(decrease, 1));
   ASSERT_TRUE(c.LearnSkill(indignant, 1));
 
@@ -2363,7 +2364,7 @@ TEST_F(DerivedStatsTest, AnAttacksOwnSwingLeversStayOffTheStatLine) {
   gungnir.mutable_base()->set_boss_pct(0.30);
   gungnir.mutable_base()->set_normal_pct(0.20);
   gungnir.mutable_base()->set_final_dmg_pct(0.20);
-  std::map<std::string, Skill> skills = {{"gungnirs_descent", gungnir}};
+  const SkillCatalog skills = SkillCatalog::Build({{"gungnirs_descent", gungnir}});
   ASSERT_TRUE(c.LearnSkill(gungnir, 20));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -2377,7 +2378,7 @@ TEST_F(DerivedStatsTest, AnAttacksOwnSwingLeversStayOffTheStatLine) {
   Skill clock = gungnir;
   clock.set_kind(SKILL_KIND_AUTO_ATTACK);
   clock.set_cast_interval_seconds(20.0);
-  DerivedStats ticking = DerivedStatsFor(c, {{"gungnirs_descent", clock}});
+  DerivedStats ticking = DerivedStatsFor(c, SkillCatalog::Build({{"gungnirs_descent", clock}}));
   EXPECT_DOUBLE_EQ(ticking.ied, 0.0);
   EXPECT_DOUBLE_EQ(ticking.boss_pct, 0.0);
   EXPECT_DOUBLE_EQ(ticking.normal_pct, 0.0);
@@ -2386,7 +2387,7 @@ TEST_F(DerivedStatsTest, AnAttacksOwnSwingLeversStayOffTheStatLine) {
   // The same levers on a passive are added as usual.
   Skill passive = gungnir;
   passive.set_kind(SKILL_KIND_PASSIVE);
-  DerivedStats folded = DerivedStatsFor(c, {{"gungnirs_descent", passive}});
+  DerivedStats folded = DerivedStatsFor(c, SkillCatalog::Build({{"gungnirs_descent", passive}}));
   EXPECT_NEAR(folded.ied, 0.25, 1e-9);
   EXPECT_NEAR(folded.boss_pct, 0.30, 1e-9);
   EXPECT_NEAR(folded.normal_pct, 0.20, 1e-9);
@@ -2405,7 +2406,7 @@ TEST_F(DerivedStatsTest, CriticalDamagePerCriticalRateSpendsTheUncappedRate) {
   shot.mutable_base()->set_crit_dmg_per_crit_rate(0.50);
   ASSERT_TRUE(c.LearnSkill(shot, 20));
 
-  DerivedStats stats = DerivedStatsFor(c, {{"vicious_shot", shot}});
+  DerivedStats stats = DerivedStatsFor(c, SkillCatalog::Build({{"vicious_shot", shot}}));
   EXPECT_NEAR(stats.crit_rate, 0.60, 1e-9);
   EXPECT_NEAR(stats.crit_dmg, 0.50 * 0.65, 1e-9);
 
@@ -2414,7 +2415,7 @@ TEST_F(DerivedStatsTest, CriticalDamagePerCriticalRateSpendsTheUncappedRate) {
   Skill over = shot;
   over.mutable_base()->set_crit_rate(1.20);
   ASSERT_TRUE(rich.LearnSkill(over, 20));
-  DerivedStats spent = DerivedStatsFor(rich, {{"vicious_shot", over}});
+  DerivedStats spent = DerivedStatsFor(rich, SkillCatalog::Build({{"vicious_shot", over}}));
   EXPECT_NEAR(spent.crit_dmg, 0.50 * 1.25, 1e-9);
 }
 
@@ -2429,7 +2430,7 @@ TEST_F(DerivedStatsTest, AnAttacksKeptHalfReachesTheStatLine) {
   stab.mutable_base()->set_final_dmg_pct(0.50);
   stab.mutable_passive()->set_final_dmg_pct(0.05);
   stab.mutable_passive_per_level()->set_final_dmg_pct(0.01);
-  std::map<std::string, Skill> skills = {{"cruel_stab", stab}};
+  const SkillCatalog skills = SkillCatalog::Build({{"cruel_stab", stab}});
   ASSERT_TRUE(c.LearnSkill(stab, 20));
 
   DerivedStats stats = DerivedStatsFor(c, skills);
@@ -2447,7 +2448,7 @@ TEST_F(DerivedStatsTest, AStepsKeptShareArrivesAtItsLevel) {
   SkillStep* step = dawn.add_step();
   step->set_from_level(30);
   step->mutable_passive()->set_normal_pct(0.30);
-  std::map<std::string, Skill> skills = {{"sol_janus_dawn", dawn}};
+  const SkillCatalog skills = SkillCatalog::Build({{"sol_janus_dawn", dawn}});
   ASSERT_TRUE(c.LearnSkill(dawn, 29));
   EXPECT_NEAR(DerivedStatsFor(c, skills).normal_pct, 0.0, 1e-9);
 
@@ -2527,7 +2528,7 @@ TEST_F(DerivedStatsTest, MesoExplosionPairsWithPickPocket) {
   mastery.mutable_per_level()->set_meso_pct(0.02);
 
   // The explosion alone is worth nothing: there is no meso to throw.
-  std::map<std::string, Skill> lonely = {{"explosion", explosion}};
+  const SkillCatalog lonely = SkillCatalog::Build({{"explosion", explosion}});
   ASSERT_TRUE(c.LearnSkill(explosion, 20));
   EXPECT_TRUE(DerivedStatsFor(c, lonely).final_attacks.empty());
 
@@ -2535,7 +2536,7 @@ TEST_F(DerivedStatsTest, MesoExplosionPairsWithPickPocket) {
       {"pocket", pocket}, {"explosion", explosion}, {"mastery", mastery}};
   ASSERT_TRUE(c.LearnSkill(pocket, 10));
   ASSERT_TRUE(c.LearnSkill(mastery, 10));
-  DerivedStats derived = DerivedStatsFor(c, skills);
+  DerivedStats derived = DerivedStatsFor(c, SkillCatalog::Build(skills));
 
   ASSERT_EQ(derived.final_attacks.size(), 1u);
   // A 30% chance per line to drop a meso, and each throw is two lines of 100%
@@ -2567,7 +2568,7 @@ TEST_F(DerivedStatsTest, MesoExplosionPairsWithPickPocket) {
   money_boost->mutable_effect_per_level()->set_boss_pct(0.01);
   skills["money"] = money;
   ASSERT_TRUE(c.LearnSkill(money, 20));
-  DerivedStats branded = DerivedStatsFor(c, skills);
+  DerivedStats branded = DerivedStatsFor(c, SkillCatalog::Build(skills));
 
   ASSERT_EQ(branded.final_attacks.size(), 1u);
   EXPECT_NEAR(branded.final_attacks[0].boss_pct, 0.30, 1e-9);
@@ -2590,7 +2591,7 @@ TEST_F(DerivedStatsTest, MesoExplosionPairsWithPickPocket) {
   node_crit->mutable_effect()->set_crit_rate(0.05);
   skills["node"] = node;
   ASSERT_TRUE(c.LearnSkill(node, 3));
-  DerivedStats boosted = DerivedStatsFor(c, skills);
+  DerivedStats boosted = DerivedStatsFor(c, SkillCatalog::Build(skills));
 
   ASSERT_EQ(boosted.final_attacks.size(), 1u);
   EXPECT_NEAR(boosted.final_attacks[0].final_dmg_pct, 1.80, 1e-9);
@@ -2614,7 +2615,7 @@ TEST_F(DerivedStatsTest, AFountainKeepsItsPulseAndItsInterval) {
   fountain.mutable_per_level()->set_regen_pct(0.03);
   fountain.mutable_base()->set_regen_interval_seconds(7.5);
   fountain.mutable_per_level()->set_regen_interval_seconds(-0.5);
-  std::map<std::string, Skill> skills = {{"holy_fountain", fountain}};
+  const SkillCatalog skills = SkillCatalog::Build({{"holy_fountain", fountain}});
 
   ASSERT_TRUE(c.LearnSkill(fountain, 1));
   std::vector<RegenPulse> pulses = DerivedStatsFor(c, skills).regen_pulses;
@@ -2648,8 +2649,8 @@ TEST_F(DerivedStatsTest, AFountainCanPourHarderForACleverCharacter) {
   PlaceIn(wisdom, JOB_ADVANCEMENT_SWORDMAN);
   wisdom.set_max_level(10);
   wisdom.mutable_base()->set_int_(1000);
-  std::map<std::string, Skill> skills = {{"holy_water", water},
-                                         {"high_wisdom", wisdom}};
+  const SkillCatalog skills = SkillCatalog::Build({{"holy_water", water},
+                                         {"high_wisdom", wisdom}});
 
   CharacterInstance dim = MakeStatCharacter(rng_, 0, 0, 2499, 0);
   ASSERT_TRUE(dim.LearnSkill(water, 10));
@@ -2694,8 +2695,8 @@ TEST_F(DerivedStatsTest, TwoFountainsKeepTheirOwnClocks) {
   infinity.set_max_level(10);
   infinity.mutable_base()->set_regen_pct(0.10);
   infinity.mutable_base()->set_regen_interval_seconds(5.0);
-  std::map<std::string, Skill> skills = {{"holy_fountain", fountain},
-                                         {"infinity", infinity}};
+  const SkillCatalog skills = SkillCatalog::Build({{"holy_fountain", fountain},
+                                         {"infinity", infinity}});
 
   ASSERT_TRUE(c.LearnSkill(fountain, 1));
   ASSERT_TRUE(c.LearnSkill(infinity, 1));
@@ -2721,7 +2722,7 @@ TEST_F(DerivedStatsTest, AWeaponBonusLandsOnlyForItsOwnWeapons) {
   bonus->add_required_equip_type(EQUIP_TYPE_SPEAR);
   bonus->mutable_effect()->set_attack_speed(1);
   bonus->mutable_effect()->set_damage_pct(0.05);
-  std::map<std::string, Skill> skills = {{"weapon_mastery", mastery}};
+  const SkillCatalog skills = SkillCatalog::Build({{"weapon_mastery", mastery}});
   ASSERT_TRUE(c.LearnSkill(mastery, 1));
 
   EquipWeapon(c, EQUIP_TYPE_POLEARM);
@@ -2751,7 +2752,7 @@ TEST_F(DerivedStatsTest, AWeaponBonusDoesNotGrowWithTheSkill) {
   WeaponBonus* bonus = mastery.add_weapon_bonus();
   bonus->add_required_equip_type(EQUIP_TYPE_SPEAR);
   bonus->mutable_effect()->set_damage_pct(0.05);
-  std::map<std::string, Skill> skills = {{"weapon_mastery", mastery}};
+  const SkillCatalog skills = SkillCatalog::Build({{"weapon_mastery", mastery}});
   ASSERT_TRUE(c.LearnSkill(mastery, 10));
   EquipWeapon(c, EQUIP_TYPE_SPEAR);
 
@@ -2766,7 +2767,7 @@ TEST_F(DerivedStatsTest, APassiveLapsesWithoutTheWeaponItNames) {
   CharacterInstance c = MakeCharacter(rng_, 60, 0);
   Skill training = PhysicalTraining();
   training.add_required_equip_type(EQUIP_TYPE_TWO_HANDED_AXE);
-  std::map<std::string, Skill> skills = {{"physical_training", training}};
+  const SkillCatalog skills = SkillCatalog::Build({{"physical_training", training}});
   ASSERT_TRUE(c.LearnSkill(training, 5));
   EquipWeapon(c, EQUIP_TYPE_ONE_HANDED_SWORD);
 
@@ -2798,7 +2799,7 @@ TEST_F(DerivedStatsTest, ABanditsShieldMasteryWaitsForTheScabbard) {
   // The attack that is there comes from Blessing of the Fairy, which every
   // character has: six points at level 60.
   const int kFairyAttack = 6;
-  DerivedStats bare = DerivedStatsFor(c, skills);
+  DerivedStats bare = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_EQ(bare.skill_stats.attack(), kFairyAttack);
   EXPECT_DOUBLE_EQ(bare.damage_taken_pct, 0.0);
   EXPECT_EQ(bare.def, bare.base_def);
@@ -2808,7 +2809,7 @@ TEST_F(DerivedStatsTest, ABanditsShieldMasteryWaitsForTheScabbard) {
   ASSERT_TRUE(c.has_secondary());
 
   // GMS's own numbers at level 10: +20 attack and 60% of damage blocked.
-  DerivedStats armed = DerivedStatsFor(c, skills);
+  DerivedStats armed = DerivedStatsFor(c, SkillCatalog::Build(skills));
   EXPECT_EQ(armed.skill_stats.attack(), kFairyAttack + 20);
   EXPECT_DOUBLE_EQ(armed.damage_taken_pct, 0.6);
 
@@ -2817,7 +2818,7 @@ TEST_F(DerivedStatsTest, ABanditsShieldMasteryWaitsForTheScabbard) {
   std::map<std::string, Skill> without = skills;
   without.at("bandit_shield_mastery").mutable_base()->clear_def_pct();
   without.at("bandit_shield_mastery").mutable_per_level()->clear_def_pct();
-  EXPECT_EQ(armed.def, static_cast<int>(DerivedStatsFor(c, without).def * 2.1));
+  EXPECT_EQ(armed.def, static_cast<int>(DerivedStatsFor(c, SkillCatalog::Build(without)).def * 2.1));
 }
 
 // Shield Mastery needs a secondary rather than a weapon type. The synthetic
@@ -2826,7 +2827,7 @@ TEST_F(DerivedStatsTest, APassiveLapsesWithoutTheSecondaryItNames) {
   CharacterInstance c = MakeCharacter(rng_, 60, 0);
   Skill training = PhysicalTraining();
   training.set_requires_secondary(true);
-  std::map<std::string, Skill> skills = {{"physical_training", training}};
+  const SkillCatalog skills = SkillCatalog::Build({{"physical_training", training}});
   ASSERT_TRUE(c.LearnSkill(training, 5));
   EquipWeapon(c, EQUIP_TYPE_DAGGER);
 
@@ -2874,7 +2875,7 @@ CharacterInstance MapleWarriorCharacter(std::mt19937& rng) {
 TEST_F(DerivedStatsTest, MapleWarriorGrantsAShareOfWhatApBought) {
   CharacterInstance c = MapleWarriorCharacter(rng_);
   Skill mw = MapleWarrior();
-  std::map<std::string, Skill> skills = {{"maple_warrior", mw}};
+  const SkillCatalog skills = SkillCatalog::Build({{"maple_warrior", mw}});
   ASSERT_TRUE(c.LearnSkill(mw, 30));
 
   // The ring's 500 STR wasn't bought with AP, so 15% is 150 and not 225. What
@@ -2912,8 +2913,8 @@ TEST_F(DerivedStatsTest, GoddessBlessingMultipliesMapleWarriorsShare) {
   CharacterInstance c = MapleWarriorCharacter(rng_);
   Skill mw = MapleWarrior();
   Skill blessing = GoddessBlessing();
-  std::map<std::string, Skill> skills = {{"maple_warrior", mw},
-                                         {"blessing", blessing}};
+  const SkillCatalog skills = SkillCatalog::Build({{"maple_warrior", mw},
+                                         {"blessing", blessing}});
   ASSERT_TRUE(c.LearnSkill(mw, 30));
   ASSERT_TRUE(c.LearnSkill(blessing, 30));
 
@@ -2934,7 +2935,7 @@ TEST_F(DerivedStatsTest, GoddessBlessingMultipliesMapleWarriorsShare) {
 TEST_F(DerivedStatsTest, GoddessBlessingGrantsNothingWithoutMapleWarrior) {
   CharacterInstance c = MapleWarriorCharacter(rng_);
   Skill blessing = GoddessBlessing();
-  std::map<std::string, Skill> skills = {{"blessing", blessing}};
+  const SkillCatalog skills = SkillCatalog::Build({{"blessing", blessing}});
   ASSERT_TRUE(c.LearnSkill(blessing, 30));
 
   const BuffUp up[] = {{&blessing}};
@@ -2996,7 +2997,7 @@ TEST_F(DerivedStatsTest, HyperDamageLeversSplitBossFromNormal) {
 TEST_F(DerivedStatsTest, MapleWarriorLeavesFinalStatsAlone) {
   CharacterInstance c = HyperStatCharacter(rng_);
   Skill mw = MapleWarrior();
-  std::map<std::string, Skill> skills = {{"maple_warrior", mw}};
+  const SkillCatalog skills = SkillCatalog::Build({{"maple_warrior", mw}});
   ASSERT_TRUE(c.LearnSkill(mw, 30));
   ASSERT_TRUE(
       c.AllocateHyperStat(HYPER_STAT_FIELD_STR, StatPreset::kFirst, 10));
@@ -3230,8 +3231,8 @@ TEST_F(DerivedStatsTest, TwoPactsLeaveTheShorterWaitStanding) {
   lesser.set_name("Lesser Pact");
   lesser.mutable_base()->set_revive_cooldown_seconds(300);
   lesser.clear_per_level();
-  std::map<std::string, Skill> skills = {{"final_pact", pact},
-                                         {"lesser_pact", lesser}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_pact", pact},
+                                         {"lesser_pact", lesser}});
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 0.0);
   ASSERT_TRUE(c.LearnSkill(pact, 30));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 900.0);
@@ -3251,8 +3252,8 @@ TEST_F(DerivedStatsTest, TheReviveCutComesOffTheShortestPact) {
   hyper.clear_base();
   hyper.clear_per_level();
   hyper.mutable_base()->set_revive_cooldown_cut_seconds(150);
-  std::map<std::string, Skill> skills = {{"final_pact", pact},
-                                         {"reduce", hyper}};
+  const SkillCatalog skills = SkillCatalog::Build({{"final_pact", pact},
+                                         {"reduce", hyper}});
   ASSERT_TRUE(c.LearnSkill(hyper, 1));
   EXPECT_DOUBLE_EQ(DerivedStatsFor(c, skills).revive_cooldown_seconds, 0.0);
 
@@ -3288,11 +3289,11 @@ Skill DarkResonance() {
 TEST_F(DerivedStatsTest, ABuffCombinesWithThePermanentHalf) {
   CharacterInstance c = MakeCharacter(rng_, 100, 100);
   Skill resonance = DarkResonance();
-  std::map<std::string, Skill> skills = {{"dark_resonance", resonance}};
+  const SkillCatalog skills = SkillCatalog::Build({{"dark_resonance", resonance}});
   ASSERT_TRUE(c.LearnSkill(resonance, 30));
 
   EXPECT_NEAR(DerivedStatsFor(c, skills).ied, 0.30, 1e-9);
-  const BuffUp up[] = {{&skills.at("dark_resonance")}};
+  const BuffUp up[] = {{&skills.all().at("dark_resonance")}};
   DerivedStats buffed = DerivedStatsFor(c, skills, absl::MakeConstSpan(up));
   // 30% and 10%, which together leave 63% of the monster's DEF.
   EXPECT_NEAR(buffed.ied, 0.37, 1e-9);
@@ -3308,9 +3309,9 @@ TEST_F(DerivedStatsTest, BuffSkillsForReturnsLearnedBookAndNodeBuffs) {
   PlaceIn(node, JOB_ADVANCEMENT_COMMON);
   node.set_v_node(V_NODE_KIND_COMMON);
   node.set_max_level(MaxVNodeLevel(V_NODE_KIND_COMMON));
-  std::map<std::string, Skill> skills = {{"dark_resonance", resonance},
+  const SkillCatalog skills = SkillCatalog::Build({{"dark_resonance", resonance},
                                          {"physical_training", plain},
-                                         {"decent_advanced_blessing", node}};
+                                         {"decent_advanced_blessing", node}});
   ASSERT_TRUE(c.LearnSkill(plain, 5));
   EXPECT_TRUE(BuffSkillsFor(c, skills).empty());
 
@@ -3349,7 +3350,7 @@ TEST_F(DerivedStatsTest, DropRateSumsWornAndGranted) {
   greed.set_max_level(10);
   greed.mutable_base()->set_item_drop_pct(0.01);
   greed.mutable_per_level()->set_item_drop_pct(0.01);
-  std::map<std::string, Skill> skills = {{"greed", greed}};
+  const SkillCatalog skills = SkillCatalog::Build({{"greed", greed}});
   ASSERT_TRUE(c.LearnSkill(greed, 10));
   EXPECT_NEAR(DerivedStatsFor(c, skills).item_drop_pct, 0.30, 1e-9);
 }
@@ -3379,7 +3380,7 @@ TEST_F(DerivedStatsTest, MesoCapsWhatIsWornAndThenTheWholeSum) {
   greed.set_max_level(10);
   greed.mutable_base()->set_meso_pct(0.05);
   greed.mutable_per_level()->set_meso_pct(0.05);
-  std::map<std::string, Skill> skills = {{"greed", greed}};
+  const SkillCatalog skills = SkillCatalog::Build({{"greed", greed}});
   ASSERT_TRUE(c.LearnSkill(greed, 10));
   EXPECT_NEAR(MesoBonus(DerivedStatsFor(c, skills)), 1.50, 1e-9);
 
@@ -3452,7 +3453,7 @@ TEST_F(DerivedStatsTest,
   PlaceIn(pct, JOB_ADVANCEMENT_BEGINNER);
   pct.set_guild(GUILD_SKILL_PASSIVE);
   pct.mutable_base()->set_stat_pct(1.0);
-  const std::map<std::string, Skill> skills = {{"double_stat", pct}};
+  const SkillCatalog skills = SkillCatalog::Build({{"double_stat", pct}});
   CharacterInstance c(rng, std::move(proto));
   c.set_account_max_level(230);
   const DerivedStats farm_before = DerivedStatsFor(c, skills);
@@ -3521,7 +3522,7 @@ std::vector<CharacterInstance> PartyOf(CharacterInstance ally) {
 
 TEST_F(DerivedStatsTest, AllyGrantReachesOnlyWhoeverLacksTheSkill) {
   Skill bless = Bless();
-  std::map<std::string, Skill> skills = {{"bless", bless}};
+  const SkillCatalog skills = SkillCatalog::Build({{"bless", bless}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(bless, 10));
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
@@ -3557,7 +3558,7 @@ Skill Smokescreen() {
 
 TEST_F(DerivedStatsTest, ABuffsPartyHalfIsAWindowRatherThanAPassive) {
   Skill smoke = Smokescreen();
-  std::map<std::string, Skill> skills = {{"smokescreen", smoke}};
+  const SkillCatalog skills = SkillCatalog::Build({{"smokescreen", smoke}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(smoke, 10));
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
@@ -3583,7 +3584,7 @@ TEST_F(DerivedStatsTest, APartyBuffGrantsWhateverABuffGrants) {
   blessing.mutable_buff()->mutable_base()->set_final_dmg_pct(0.33);
   blessing.mutable_buff()->mutable_ally_base()->set_final_dmg_pct(0.05);
   blessing.mutable_buff()->mutable_ally_per_level()->set_final_dmg_pct(0.01);
-  std::map<std::string, Skill> skills = {{"benediction", blessing}};
+  const SkillCatalog skills = SkillCatalog::Build({{"benediction", blessing}});
   CharacterInstance caster = MakeCharacter(rng_, 200, 0);
   ASSERT_TRUE(caster.LearnSkill(blessing, 6));
   CharacterInstance plain = MakeCharacter(rng_, 200, 0);
@@ -3615,7 +3616,7 @@ TEST_F(DerivedStatsTest, APartyBuffGrowsOnTheCastersIntAndSplitsBetweenThem) {
   lever->set_int_step(3000);
   lever->mutable_effect()->set_final_dmg_pct(0.01);
   lever->set_cap_is_party_share(true);
-  std::map<std::string, Skill> skills = {{"benediction", blessing}};
+  const SkillCatalog skills = SkillCatalog::Build({{"benediction", blessing}});
 
   CharacterInstance caster = MakeCharacter(rng_, 200, 0);
   ASSERT_TRUE(caster.LearnSkill(blessing, 30));
@@ -3624,22 +3625,22 @@ TEST_F(DerivedStatsTest, APartyBuffGrowsOnTheCastersIntAndSplitsBetweenThem) {
 
   // 24,000 INT is eight steps over the 6% base, which a party of two gets in
   // full. The cap there is half the caster's own 33%, rounded up to 17%.
-  const BuffUp pair[] = {{&skills["benediction"], &party[0], 30, 24000, 2}};
+  const BuffUp pair[] = {{&skills.all().at("benediction"), &party[0], 30, 24000, 2}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, pair, party).final_dmg_pct, 0.14,
               1e-9);
 
   // With three in range, the same INT is capped at a third: 33/3 = 11%.
-  const BuffUp trio[] = {{&skills["benediction"], &party[0], 30, 24000, 3}};
+  const BuffUp trio[] = {{&skills.all().at("benediction"), &party[0], 30, 24000, 3}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, trio, party).final_dmg_pct, 0.11,
               1e-9);
 
   // The steps count whole thousands: 26,999 is still short of the ninth step.
-  const BuffUp under[] = {{&skills["benediction"], &party[0], 30, 26999, 2}};
+  const BuffUp under[] = {{&skills.all().at("benediction"), &party[0], 30, 26999, 2}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, under, party).final_dmg_pct, 0.14,
               1e-9);
 
   // A Bishop with no INT still gives the base their level sets.
-  const BuffUp poor[] = {{&skills["benediction"], &party[0], 30, 0, 2}};
+  const BuffUp poor[] = {{&skills.all().at("benediction"), &party[0], 30, 0, 2}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, poor, party).final_dmg_pct, 0.06,
               1e-9);
 
@@ -3664,7 +3665,7 @@ TEST_F(DerivedStatsTest, ACappedIntLeverStopsAtItsOwnCeiling) {
   lever->set_int_step(2000);
   lever->mutable_effect()->set_crit_rate(0.01);
   lever->mutable_cap()->set_crit_rate(0.10);
-  std::map<std::string, Skill> skills = {{"benediction", blessing}};
+  const SkillCatalog skills = SkillCatalog::Build({{"benediction", blessing}});
 
   CharacterInstance caster = MakeCharacter(rng_, 200, 0);
   ASSERT_TRUE(caster.LearnSkill(blessing, 30));
@@ -3672,10 +3673,10 @@ TEST_F(DerivedStatsTest, ACappedIntLeverStopsAtItsOwnCeiling) {
   std::vector<CharacterInstance> party = PartyOf(std::move(caster));
 
   // Four whole steps over the 1% base, and still well under the cap.
-  const BuffUp mid[] = {{&skills["benediction"], &party[0], 30, 8999, 2}};
+  const BuffUp mid[] = {{&skills.all().at("benediction"), &party[0], 30, 8999, 2}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, mid, party).crit_rate, 0.05, 1e-9);
   // Past the cap, it stays at the cap however much INT there is.
-  const BuffUp rich[] = {{&skills["benediction"], &party[0], 30, 900000, 2}};
+  const BuffUp rich[] = {{&skills.all().at("benediction"), &party[0], 30, 900000, 2}};
   EXPECT_NEAR(DerivedStatsFor(plain, skills, rich, party).crit_rate, 0.10,
               1e-9);
 }
@@ -3685,7 +3686,7 @@ TEST_F(DerivedStatsTest, ACappedIntLeverStopsAtItsOwnCeiling) {
 // from an ally who never learned it.
 TEST_F(DerivedStatsTest, APartyBuffReachesOnlyWhoeverLacksTheSkill) {
   Skill smoke = Smokescreen();
-  std::map<std::string, Skill> skills = {{"smokescreen", smoke}};
+  const SkillCatalog skills = SkillCatalog::Build({{"smokescreen", smoke}});
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
   CharacterInstance holder = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(holder.LearnSkill(smoke, 10));
@@ -3711,7 +3712,7 @@ TEST_F(DerivedStatsTest, AnAttacksAllyHalfPaysAsAPassive) {
   ray.mutable_ally_base()->set_hp_recover_pct(0.08);
   ray.clear_per_level();
   ray.clear_ally_per_level();
-  std::map<std::string, Skill> skills = {{"ray", ray}};
+  const SkillCatalog skills = SkillCatalog::Build({{"ray", ray}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(ray, 10));
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
@@ -3728,7 +3729,7 @@ TEST_F(DerivedStatsTest, AllyHalfNeedNotMatchTheCastersOwn) {
   hex.set_name("Hex of the Evil Eye");
   hex.mutable_ally_base()->set_attack(3);
   hex.mutable_ally_per_level()->set_attack(0);
-  std::map<std::string, Skill> skills = {{"hex", hex}};
+  const SkillCatalog skills = SkillCatalog::Build({{"hex", hex}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(hex, 10));
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
@@ -3748,7 +3749,7 @@ TEST_F(DerivedStatsTest, AllyHalfCarriesTheEnemysCondition) {
   puncture.mutable_ally_base()->set_final_dmg_pct_when_afflicted(0.10);
   puncture.clear_per_level();
   puncture.clear_ally_per_level();
-  std::map<std::string, Skill> skills = {{"puncture", puncture}};
+  const SkillCatalog skills = SkillCatalog::Build({{"puncture", puncture}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(puncture, 10));
   CharacterInstance plain = MakeCharacter(rng_, 100, 0);
@@ -3768,7 +3769,7 @@ TEST_F(DerivedStatsTest, RequiresPartyGrantsNothingAlone) {
   Skill guard = Bless();
   guard.set_name("Parashock Guard");
   guard.set_requires_party(true);
-  std::map<std::string, Skill> skills = {{"guard", guard}};
+  const SkillCatalog skills = SkillCatalog::Build({{"guard", guard}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(guard, 10));
 
@@ -3787,7 +3788,7 @@ TEST_F(DerivedStatsTest, ABuffsPartyShareWaitsForCompany) {
   echo.mutable_buff()->set_duration_seconds(30.0);
   echo.mutable_buff()->mutable_base()->set_final_dmg_pct(1.45);
   echo.mutable_buff()->mutable_with_party_base()->set_final_dmg_pct(0.15);
-  std::map<std::string, Skill> skills = {{"echo", echo}};
+  const SkillCatalog skills = SkillCatalog::Build({{"echo", echo}});
   CharacterInstance caster = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(caster.LearnSkill(echo, 10));
   const BuffUp up[] = {{&echo}};
@@ -3809,7 +3810,7 @@ TEST_F(DerivedStatsTest, AGrantReachingOneMemberLandsOnOneName) {
   Skill echo = Bless();
   echo.set_name("Divine Echo");
   echo.set_ally_grant_reaches_one(true);
-  std::map<std::string, Skill> skills = {{"echo", echo}};
+  const SkillCatalog skills = SkillCatalog::Build({{"echo", echo}});
   auto member = [&](const char* name, bool casts) {
     CharacterInstance member = MakeCharacter(rng_, 100, 0);
     member.SetUsername(name);
@@ -3852,8 +3853,8 @@ TEST_F(DerivedStatsTest, AnAllysSupersessionReachesTheWholeParty) {
   advanced.set_supersedes_skill_name("Bless");
   advanced.mutable_base()->set_attack(21);
   advanced.mutable_ally_base()->set_attack(21);
-  std::map<std::string, Skill> skills = {{"bless", bless},
-                                         {"advanced", advanced}};
+  const SkillCatalog skills = SkillCatalog::Build({{"bless", bless},
+                                         {"advanced", advanced}});
   CharacterInstance cleric = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(cleric.LearnSkill(bless, 10));
   CharacterInstance bishop = MakeCharacter(rng_, 100, 0);
@@ -3873,8 +3874,8 @@ TEST_F(DerivedStatsTest, AnAllysSupersessionReachesTheWholeParty) {
 TEST_F(DerivedStatsTest, AnAllysGrantJoinsTheGroupRatherThanAddingToIt) {
   Skill sharp = SharpEyes();
   Skill decent = DecentSharpEyes();
-  std::map<std::string, Skill> skills = {{"sharp_eyes", sharp},
-                                         {"decent", decent}};
+  const SkillCatalog skills = SkillCatalog::Build({{"sharp_eyes", sharp},
+                                         {"decent", decent}});
   CharacterInstance archer = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(archer.LearnSkill(sharp, 20));
   std::vector<CharacterInstance> party = PartyOf(std::move(archer));
@@ -3916,8 +3917,8 @@ Skill VengeanceForm() {
 class ToggleTest : public DerivedStatsTest {};
 
 TEST_F(ToggleTest, TheSwitchDecidesWhichFormPays) {
-  std::map<std::string, Skill> skills = {
-      {"bless", Bless()}, {"toggle", Toggle()}, {"form", VengeanceForm()}};
+  const SkillCatalog skills = SkillCatalog::Build({
+      {"bless", Bless()}, {"toggle", Toggle()}, {"form", VengeanceForm()}});
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(c.LearnSkill(Bless(), 10));
   // Without the toggle learned, the form sleeps and Bless stands.
@@ -3932,7 +3933,7 @@ TEST_F(ToggleTest, TheSwitchDecidesWhichFormPays) {
 // The toggle's own grant doesn't depend on it being on: GMS marks such a grant
 // "[Passive Effects]", which is permanent once learned.
 TEST_F(ToggleTest, WhatTheSwitchItselfGrantsIsPermanent) {
-  std::map<std::string, Skill> skills = {{"toggle", Toggle()}};
+  const SkillCatalog skills = SkillCatalog::Build({{"toggle", Toggle()}});
   CharacterInstance c = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(c.LearnSkill(Toggle()));
   EXPECT_EQ(DerivedStatsFor(c, skills).skill_stats.magic_attack(), 50);
@@ -3953,8 +3954,8 @@ TEST_F(DerivedStatsTest, AStackingGrantIsNotThinnedBySupersession) {
   Skill harmony = ensemble;
   harmony.set_name("Blessed Harmony");
   harmony.set_supersedes_skill_name("Blessed Ensemble");
-  std::map<std::string, Skill> skills = {{"ensemble", ensemble},
-                                         {"harmony", harmony}};
+  const SkillCatalog skills = SkillCatalog::Build({{"ensemble", ensemble},
+                                         {"harmony", harmony}});
 
   CharacterInstance bishop = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(bishop.LearnSkill(ensemble, 1));
@@ -3973,7 +3974,7 @@ TEST_F(DerivedStatsTest, AStackingGrantIsNotThinnedBySupersession) {
 // Two allies with the same buff count as one buff, at the better level.
 TEST_F(DerivedStatsTest, TheBetterOfTwoAlliesGrantsStands) {
   Skill bless = Bless();
-  std::map<std::string, Skill> skills = {{"bless", bless}};
+  const SkillCatalog skills = SkillCatalog::Build({{"bless", bless}});
   std::vector<CharacterInstance> party;
   for (int level : {4, 10}) {
     CharacterInstance cleric = MakeCharacter(rng_, 100, 0);
@@ -3991,8 +3992,8 @@ TEST_F(DerivedStatsTest, AnAllysCombatOrdersRaisesTheSkillsItReaches) {
   Skill orders = CombatOrders();
   *orders.mutable_ally_base() = orders.base();
   *orders.mutable_ally_per_level() = orders.per_level();
-  std::map<std::string, Skill> skills = {{"iron_body", iron_body},
-                                         {"combat_orders", orders}};
+  const SkillCatalog skills = SkillCatalog::Build({{"iron_body", iron_body},
+                                         {"combat_orders", orders}});
   CharacterInstance knight = MakeCharacter(rng_, 100, 0);
   ASSERT_TRUE(knight.LearnSkill(orders, 10));
   std::vector<CharacterInstance> party = PartyOf(std::move(knight));
@@ -4051,7 +4052,7 @@ TEST(PotentialStatsTest, FlatAndPercentLinesScaleApAndGear) {
 TEST_F(DerivedStatsTest, PercentStatMultipliesMapleWarriorsGrant) {
   CharacterInstance c = MapleWarriorCharacter(rng_);
   Skill mw = MapleWarrior();
-  std::map<std::string, Skill> skills = {{"maple_warrior", mw}};
+  const SkillCatalog skills = SkillCatalog::Build({{"maple_warrior", mw}});
   ASSERT_TRUE(c.LearnSkill(mw, 30));
   EquipPotentialRing(c, 100, POTENTIAL_RANK_LEGENDARY,
                      {POTENTIAL_LINE_TYPE_STR_PCT});
@@ -4289,9 +4290,9 @@ TEST(GmsCharacterOffenseTest, CountsOnlyBlessingOfTheFairy) {
   fairy.set_account_levels_per_level(10);
   fairy.mutable_base()->set_attack(1);
   fairy.mutable_per_level()->set_attack(1);
-  const std::map<std::string, Skill> skills = {
+  const SkillCatalog skills = SkillCatalog::Build({
       {"blessing_of_the_fairy", fairy},
-      {"physical_training", PhysicalTraining()}};
+      {"physical_training", PhysicalTraining()}});
 
   const OffenseStats ours = CharacterOffense(c, skills);
   const OffenseStats gms = GmsCharacterOffense(c, skills);
@@ -4413,7 +4414,7 @@ TEST(GmsCharacterOffenseTest, ScalesByTheBestWeaponTheMasteryNames) {
   PlaceIn(mastery, JOB_ADVANCEMENT_FIGHTER);
   mastery.add_required_equip_type(EQUIP_TYPE_ONE_HANDED_SWORD);
   mastery.add_required_equip_type(EQUIP_TYPE_TWO_HANDED_SWORD);
-  const std::map<std::string, Skill> skills = {{"weapon_mastery", mastery}};
+  const SkillCatalog skills = SkillCatalog::Build({{"weapon_mastery", mastery}});
   auto wearing = [&](EquipType type) {
     Character proto;
     proto.set_level(200);
@@ -4601,7 +4602,7 @@ TEST(OffenseBasisTest, MatchesCharacterOffenseAcrossMutations) {
   passive.mutable_base()->set_crit_dmg_per_crit_rate(0.10);
   passive.set_combo_orbs(5);
   passive.mutable_base()->set_attack_per_combo_orb(2);
-  std::map<std::string, Skill> skills{{"passive", passive}};
+  const SkillCatalog skills = SkillCatalog::Build({{"passive", passive}});
   ASSERT_TRUE(c.LearnSkill(passive, 10));
 
   auto expect_same = [&](const OffenseBasis& basis) {
