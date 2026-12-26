@@ -276,5 +276,42 @@ TEST(MeasureFightTest, AscentsArePricedApartAndSpentAgainstTheBody) {
               WithAscents(100.0, 100000.0, ascents), 1e-9);
 }
 
+// Combining the two runs matches MeasureFight + MeasureAscents bit-for-bit,
+// including when a burst buff holds back the first two Ascent releases and
+// swing boundaries do not divide the quarter-horizon evenly.
+TEST(MeasureFightTest, CombinedMeasurementMatchesSeparateRunsBitForBit) {
+  Mob mob = MakeMob("Zakum", 1000000);
+  CombatParams params = MakeParams(&mob, 0.72, 100.0);
+  AttackOption ascent;
+  ascent.name = "Ascent";
+  ascent.max_enemies = 1;
+  ascent.swing_seconds = 1.9;
+  ascent.damage_per_hit = {15000.0};
+  ascent.held = true;
+  params.attacks.push_back(ascent);
+
+  BuffOption burst;
+  burst.name = "Burst";
+  burst.duration_seconds = 20.0;
+  burst.cooldown_seconds = 120.0;
+  params.buffs.push_back(burst);
+  AttackSet buffed;
+  buffed.attacks = params.attacks;
+  buffed.attacks[0].damage_per_hit[0] = 250.0;
+  params.buffed[1] = buffed;
+
+  for (double horizon : {100.0, 360.0, 1200.0}) {
+    Sequence separate = MeasureFight(params, horizon);
+    const double separate_ascents =
+        MeasureAscents(params, horizon, separate.damage);
+    double combined_ascents = -1.0;
+    Sequence combined =
+        MeasureFightWithAscents(params, horizon, &combined_ascents);
+    EXPECT_EQ(combined.damage, separate.damage);
+    EXPECT_EQ(combined.seconds, separate.seconds);
+    EXPECT_EQ(combined_ascents, separate_ascents);
+  }
+}
+
 }  // namespace
 }  // namespace ms

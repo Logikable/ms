@@ -147,13 +147,16 @@ double BossRateOver(const GameState& state, const DropBasis& basis,
   if (!params.active) {
     return 0.0;
   }
-  const double window = WindowFor(state, seconds);
-  Sequence played = MeasureFight(params, window);
-  int64_t body = BossTotalHp(state.mobs, difficulty);
-  if (played.seconds <= 0.0 || body <= 0) {
+  const int64_t body = BossTotalHp(state.mobs, difficulty);
+  if (body <= 0) {
     return 0.0;
   }
-  const double ascents = MeasureAscents(params, window, played.damage);
+  const double window = WindowFor(state, seconds);
+  double ascents = 0.0;
+  Sequence played = MeasureFightWithAscents(params, window, &ascents);
+  if (played.seconds <= 0.0) {
+    return 0.0;
+  }
   if (!Exact()) {
     ToCycleShare(params, &played);
   }
