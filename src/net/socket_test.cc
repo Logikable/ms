@@ -120,7 +120,7 @@ TEST(SocketTest, OneListenerTakesIpv4AndIpv6) {
   ASSERT_TRUE(listener.has_value());
   int port = LocalPort(*listener);
 
-  for (const char* host : {"127.0.0.1", "::1"}) {
+  for (const char* host : {"127.0.0.1", "::1", "localhost"}) {
     std::optional<Socket> client = Connect(host, port, kWait);
     ASSERT_TRUE(client.has_value()) << host;
     ASSERT_TRUE(WaitReadable(*listener)) << host;

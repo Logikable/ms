@@ -12,7 +12,6 @@
 #include <string>
 #include <utility>
 
-#include "src/build_config.h"
 #include "src/net/frame.h"
 
 namespace ms {
@@ -24,13 +23,11 @@ namespace ms {
 // local game plays only with a local server.
 extern const int kMultiplayerVersion;
 
-// The server's address. The client's --server flag overrides both.
-inline constexpr char kServerHost[] = "38.81.229.97";
+// The server's address. The client's --server flag overrides both. Both native
+// and browser builds connect by name (tracks IP changes via server/ddns, and
+// matches Caddy's TLS certificate in server/caddy).
+inline constexpr char kServerHost[] = "play.logikable.com";
 inline constexpr int kServerPort = 21711;
-
-// The browser game connects by name: its secure WebSocket needs the
-// certificate Caddy holds for it on the box (server/caddy).
-inline constexpr char kWebServerHost[] = "play.logikable.com";
 
 // "host:port", with an IPv6 host in brackets: "[::1]:21711".
 inline std::string JoinServerAddress(const std::string& host, int port) {
@@ -59,9 +56,6 @@ inline std::optional<std::pair<std::string, int>> SplitServerAddress(
 
 // Both, in the --server flag's format.
 inline std::string DefaultServerAddress() {
-  if (kWebBuild) {
-    return JoinServerAddress(kWebServerHost, kServerPort);
-  }
   return JoinServerAddress(kServerHost, kServerPort);
 }
 

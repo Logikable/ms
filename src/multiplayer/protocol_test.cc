@@ -51,6 +51,7 @@ TEST(ProtocolTest, RefusesAnAddressWithoutAHostOrPort) {
 }
 
 TEST(ProtocolTest, JoinedAddressesSplitBack) {
+  EXPECT_EQ(DefaultServerAddress(), "play.logikable.com:21711");
   EXPECT_EQ(JoinServerAddress("1.2.3.4", 21711), "1.2.3.4:21711");
   EXPECT_EQ(JoinServerAddress("2606:8ac0::23c3", 21711),
             "[2606:8ac0::23c3]:21711");

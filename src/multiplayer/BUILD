@@ -21,7 +21,6 @@ cc_library(
     srcs = [":version_cc"],
     hdrs = ["protocol.h"],
     deps = [
-        "//src:build_config",
         "//src/net:frame",
     ],
 )
