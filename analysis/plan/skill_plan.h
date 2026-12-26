@@ -24,12 +24,17 @@ namespace ms {
 // must read the state passed in, not any state it captured.
 using SkillRate = std::function<double(GameState&)>;
 
+// Thread-safe rate reading an isolated CharacterInstance snapshot so candidate
+// rungs and cold sweeps can be priced in parallel.
+using CharacterSkillRate = std::function<double(const CharacterInstance&)>;
+
 // Spends the pool one point at a time where it measures best, stopping when
 // nothing raises the rate. Points the book can't use are left unspent.
 //
 // The search is lazy; see SpendGreedily. This covers the SP book only: a V
 // node's ladder costs 1 to 9 points a level. See SpendVMatrix.
 void SpendBook(GameState& state, const SkillRate& rate);
+void SpendBook(GameState& state, const CharacterSkillRate& rate);
 
 // The toggles a character settled on, and the roster of toggles at the time.
 // Kept by callers that ask more than once, since SpendBookWithToggles costs
@@ -45,6 +50,8 @@ struct ToggleChoice {
 // Pass `choice` to remember the result: while the roster of toggles is
 // unchanged, the current setting is kept. Pass null to decide from scratch.
 void SpendBookWithToggles(GameState& state, const SkillRate& rate,
+                          ToggleChoice* choice = nullptr);
+void SpendBookWithToggles(GameState& state, const CharacterSkillRate& rate,
                           ToggleChoice* choice = nullptr);
 
 // Spends the V Point pool on the matrix, best value per point first, stopping
@@ -69,6 +76,8 @@ struct MatrixMemo {
 };
 void SpendVMatrix(GameState& state, const SkillRate& rate, bool replan = true,
                   MatrixMemo* memo = nullptr);
+void SpendVMatrix(GameState& state, const CharacterSkillRate& rate,
+                  bool replan = true, MatrixMemo* memo = nullptr);
 
 // Spends Sol Erda and Fragments on the HEXA Matrix: the node level that
 // measures the most per cost, cost being Fragments plus Sol Erda at the
@@ -91,6 +100,10 @@ struct HexaPurchase {
 void SpendHexaMatrix(GameState& state, const SkillRate& rate,
                      MatrixMemo* memo = nullptr,
                      const SkillRate* stat_rate = nullptr,
+                     std::vector<HexaPurchase>* bought = nullptr);
+void SpendHexaMatrix(GameState& state, const CharacterSkillRate& rate,
+                     MatrixMemo* memo = nullptr,
+                     const CharacterSkillRate* stat_rate = nullptr,
                      std::vector<HexaPurchase>* bought = nullptr);
 
 }  // namespace ms

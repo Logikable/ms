@@ -26,9 +26,9 @@ namespace {
 // lock buys nothing while what they are short of is a rank.
 constexpr AbilityRank kAbilityRankWanted = ABILITY_RANK_LEGENDARY;
 
-template <typename T, typename Measure>
-bool RefreshWorth(Session& run, WorthCache<T>& cache, bool force,
-                  Measure measure) {
+template <typename T, typename MeasurePair>
+bool RefreshWorthPair(Session& run, WorthCache<T>& cache, bool force,
+                      MeasurePair measure) {
   const int64_t power = PowerNow(run.state);
   std::pair<std::string, int> aim;
   AimedFight(run.state, &aim);
@@ -40,14 +40,16 @@ bool RefreshWorth(Session& run, WorthCache<T>& cache, bool force,
   // kill drops.
   const DropBasis basis = DropBasisFor(run.state, run.shopper.power_per_meso(),
                                        run.shopper.yardstick());
-  cache.farming =
-      measure(run.state, StatPreset::kFirst, [&basis](GameState& state) {
-        return CrowdRateOver(state, basis, kBookSeconds);
-      });
-  cache.bossing =
-      measure(run.state, StatPreset::kSecond, [&basis](GameState& state) {
-        return BossRateOver(state, basis, kBookSeconds);
-      });
+  const GameState& world = run.state;
+  measure(
+      world,
+      [&world, &basis](const CharacterInstance& trial) {
+        return CrowdRateOver(world, trial, basis, kBookSeconds);
+      },
+      [&world, &basis](const CharacterInstance& trial) {
+        return BossRateOver(world, trial, basis, kBookSeconds);
+      },
+      &cache.farming, &cache.bossing);
   cache.measured = true;
   cache.power = power;
   cache.aim = std::move(aim);
@@ -60,11 +62,13 @@ void SpendHyperPoints(Session& run) {
   if (run.state.character.proto().level() < kHyperStatUnlockLevel) {
     return;
   }
-  RefreshWorth(
-      run, run.hyper, /*force=*/false,
-      [](GameState& state, StatPreset preset, const MeasuredHyperRate& rate) {
-        return MeasureHyperWorth(state, preset, rate);
-      });
+  RefreshWorthPair(run, run.hyper, /*force=*/false,
+                   [](const GameState& world, const CharacterHyperRate& farming,
+                      const CharacterHyperRate& bossing, HyperWorth* farm_out,
+                      HyperWorth* boss_out) {
+                     MeasureHyperWorthPair(world.character, farming, bossing,
+                                           farm_out, boss_out);
+                   });
   // Redone every look, not only when the table is re-measured: the pool grows a
   // level at a time, and a new point can make it worth moving an old one.
   SpendHyperStats(run.state, StatPreset::kFirst, run.hyper.farming);
@@ -78,7 +82,7 @@ void SpendLegionPlan(Session& run) {
   const LegionSummary summary = run.state.character.legion_summary();
   const bool stale =
       summary.points != run.legion_points || summary.rank != run.legion_rank;
-  if (RefreshWorth(run, run.legion, stale, MeasureLegionWorth)) {
+  if (RefreshWorthPair(run, run.legion, stale, MeasureLegionWorthPair)) {
     run.legion_points = summary.points;
     run.legion_rank = summary.rank;
   }
@@ -104,7 +108,14 @@ void SpendHonor(Session& run) {
   if (!run.state.character.inner_ability_unlocked()) {
     return;
   }
-  if (RefreshWorth(run, run.ability, /*force=*/false, MeasureAbilityWorth)) {
+  if (RefreshWorthPair(
+          run, run.ability, /*force=*/false,
+          [](const GameState& world, const CharacterAbilityRate& farming,
+             const CharacterAbilityRate& bossing, AbilityWorth* farm_out,
+             AbilityWorth* boss_out) {
+            MeasureAbilityWorthPair(world.character, farming, bossing, farm_out,
+                                    boss_out);
+          })) {
     run.climb.farming_worth = run.ability.farming;
     run.climb.bossing_worth = run.ability.bossing;
   }

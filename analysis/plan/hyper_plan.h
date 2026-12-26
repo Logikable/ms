@@ -22,11 +22,22 @@ namespace ms {
 // not any state it captured.
 using MeasuredHyperRate = std::function<double(GameState&)>;
 
+// Thread-safe rate reading an isolated CharacterInstance snapshot.
+using CharacterHyperRate = std::function<double(const CharacterInstance&)>;
+
 // Measures every stat at every level it could be raised to. Each is tried in
 // `preset`, and the character is restored before returning. So `rate` must read
 // that preset, and may leave the rest of the state however it likes.
 HyperWorth MeasureHyperWorth(GameState& state, StatPreset preset,
                              const MeasuredHyperRate& rate);
+
+// Measures farming (kFirst) and bossing (kSecond) Hyper Stat worths together in
+// parallel using isolated snapshots of `base`. Output is bit-identical to
+// calling MeasureHyperWorth serially on each preset.
+void MeasureHyperWorthPair(const CharacterInstance& base,
+                           const CharacterHyperRate& farming_rate,
+                           const CharacterHyperRate& bossing_rate,
+                           HyperWorth* farming, HyperWorth* bossing);
 
 // Spends the whole pool on `preset`, best value per point first, discarding the
 // previous allocation. Returns the points spent.

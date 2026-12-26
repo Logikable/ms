@@ -26,6 +26,7 @@
 #include <functional>
 #include <vector>
 
+#include "analysis/yardstick.h"
 #include "src/game_state.h"
 
 namespace ms {
@@ -57,6 +58,11 @@ double FamiliarReserve(const std::vector<double>& values,
 // `power` is the character's damage as the shelf measures it.
 FamiliarSpend SpendFamiliars(GameState& state,
                              const std::function<double(GameState&)>& power,
+                             const FamiliarPrices& prices);
+
+// Same policy scored against `yard` (matching GearShopper::Power), caching the
+// bossing yardstick and reusing DerivedBasis per Familiar Bond level.
+FamiliarSpend SpendFamiliars(GameState& state, HeldYardstick& yard,
                              const FamiliarPrices& prices);
 
 }  // namespace ms

@@ -34,6 +34,8 @@ inline constexpr double kDaySeconds = 24.0 * 60.0 * 60.0;
 // played fight.
 double CrowdRateOver(const GameState& state, const DropBasis& basis,
                      double seconds);
+double CrowdRateOver(const GameState& state, const CharacterInstance& character,
+                     const DropBasis& basis, double seconds);
 
 // What one clear of `difficulty` pays: flat meso, unaffected by %meso, plus
 // drops at the drop rate, valued via //analysis:drop_value.
@@ -44,14 +46,20 @@ double BossPayout(const GameState& state, const DropBasis& basis,
 // takes. In meso, like the crowd rate, so the book can weigh the two.
 double BossRateOver(const GameState& state, const DropBasis& basis,
                     double seconds);
+double BossRateOver(const GameState& state, const CharacterInstance& character,
+                    const DropBasis& basis, double seconds);
 
 double BossRate(const GameState& state, const DropBasis& basis);
+double BossRate(const GameState& state, const CharacterInstance& character,
+                const DropBasis& basis);
 
 // Ranks the book on both rates at once: ranked on the map alone, the Hero
 // reaches Hilla with nothing that kills her. The geometric mean, not a sum, so
 // a build that can't hurt a boss can't score on the map alone. If one rate has
 // nothing to measure, the other is used alone.
 double BookRate(const GameState& state, const DropBasis& basis);
+double BookRate(const GameState& state, const CharacterInstance& character,
+                const DropBasis& basis);
 
 // What the current encounter pays per second, and what it kills.
 struct Yield {

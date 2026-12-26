@@ -7,6 +7,7 @@ cc_library(
     srcs = ["ability_plan.cc"],
     hdrs = ["ability_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:inner_ability",
@@ -19,10 +20,12 @@ cc_library(
     srcs = ["hyper_plan.cc"],
     hdrs = ["hyper_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:stat_preset",
         "//src/character/matrix:hyper_plan",
+        "//src/character/matrix:hyper_stats",
         "//src/protos:character_proto_cc",
     ],
 )
@@ -32,6 +35,7 @@ cc_library(
     srcs = ["legion_plan.cc"],
     hdrs = ["legion_plan.h"],
     deps = [
+        "//analysis:parallel",
         "//src:game_state",
         "//src/character",
         "//src/character:character_stats",
@@ -212,7 +216,9 @@ cc_library(
     hdrs = ["skill_plan.h"],
     deps = [
         "//analysis:exact",
+        "//analysis:parallel",
         "//src:game_state",
+        "//src/character",
         "//src/character/matrix:hexa_matrix",
         "//src/character/matrix:hexa_stat",
         "//src/character/matrix:sol_erda",
@@ -254,11 +260,14 @@ cc_library(
     srcs = ["familiar_plan.cc"],
     hdrs = ["familiar_plan.h"],
     deps = [
+        "//analysis:yardstick",
         "//src:game_state",
+        "//src/character:character_stats",
         "//src/character:stat_preset",
         "//src/character/account:familiar",
         "//src/protos:equip_proto_cc",
         "//src/protos:familiar_proto_cc",
+        "@abseil-cpp//absl/types:span",
     ],
 )
 
@@ -268,13 +277,16 @@ cc_test(
     srcs = ["familiar_plan_test.cc"],
     deps = [
         ":familiar_plan",
+        "//analysis:yardstick",
         "//src:game_state",
         "//src/character:character_stats",
         "//src/character:skill_placement",
         "//src/character/account:familiar",
+        "//src/item:equip_instance",
         "//src/protos:character_proto_cc",
         "//src/protos:familiar_proto_cc",
         "//src/protos:skill_proto_cc",
+        "//src/testing:prototypes",
         "@googletest//:gtest_main",
     ],
 )
