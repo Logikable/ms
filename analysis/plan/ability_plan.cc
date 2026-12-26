@@ -157,9 +157,9 @@ void MeasureAbilityPresets(const CharacterInstance& base,
     const int slot = task % stride;
     CharacterInstance trial = base.Snapshot();
     if (slot == 0) {
-      // Baseline uses DefaultAbilityPreset() (+30 All Stat), matching a freshly
-      // unlocked preset.
-      trial.SetAbility(DefaultAbilityPreset(), tasks[p].preset);
+      // Measure against an empty preset rather than the starter +30 All Stat
+      // preset, so each line's worth reflects its full contribution.
+      trial.SetAbility(AbilityPreset{}, tasks[p].preset);
     } else {
       const std::pair<AbilityLineType, AbilityRank>& combo = combos[slot - 1];
       AbilityPreset setup;
