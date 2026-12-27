@@ -38,6 +38,12 @@ std::unique_ptr<GameState> MakeState() {
   magical.set_name("Magical Scroll for Weapon");
   Scroll magical_att;
   magical_att.set_paid_with("Magical Scroll for Weapon");
+  // An item of no special kind, like a hammer or a grindstone.
+  ItemPrototype hammer;
+  hammer.set_name("Exceptional Hammer (Belt)");
+  ItemPrototype trace;
+  trace.set_name("Spell Trace");
+  trace.set_kind(ITEM_KIND_SPELL_TRACE);
   return std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{{"ring", ring}},
       std::map<std::string, Scroll>{{"scroll", premium},
@@ -46,7 +52,9 @@ std::unique_ptr<GameState> MakeState() {
                                            {"token", token},
                                            {"box", box},
                                            {"scroll", scroll},
-                                           {"magical", magical}},
+                                           {"magical", magical},
+                                           {"hammer", hammer},
+                                           {"trace", trace}},
       std::map<std::string, Mob>{}, std::map<std::string, MapData>{});
 }
 
@@ -70,16 +78,16 @@ TEST(DropNameTest, ReadsWhicheverCatalogHoldsIt) {
   EXPECT_EQ(DropName(*state, Item("nothing")), "");
 }
 
-// Gear, tokens, boxes and scrolls count as the prize. The shard is ordinary
-// clear loot.
-TEST(DropIsPrizeTest, GearTokensBoxesAndScrollsAreThePrize) {
+TEST(DropIsPrizeTest, EverythingButShardsAndTracesIsThePrize) {
   std::unique_ptr<GameState> state = MakeState();
   EXPECT_TRUE(DropIsPrize(*state, Equip("ring")));
   EXPECT_TRUE(DropIsPrize(*state, Item("token")));
   EXPECT_TRUE(DropIsPrize(*state, Item("box")));
   EXPECT_TRUE(DropIsPrize(*state, Item("scroll")));
   EXPECT_TRUE(DropIsPrize(*state, Item("magical")));
+  EXPECT_TRUE(DropIsPrize(*state, Item("hammer")));
   EXPECT_FALSE(DropIsPrize(*state, Item("shard")));
+  EXPECT_FALSE(DropIsPrize(*state, Item("trace")));
   EXPECT_FALSE(DropIsPrize(*state, Item("nothing")));
 }
 

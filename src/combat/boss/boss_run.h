@@ -42,8 +42,8 @@ class BossArena;
 struct BossRewardItem {
   std::string name;
   int64_t count = 0;
-  // From DropIsPrize: gear, a token, a box or a scroll. The reward card lists
-  // these separately from the regular clear rewards.
+  // From DropIsPrize. The reward card lists these separately from the regular
+  // clear rewards.
   bool prize = false;
   // The table's drop rate for it, before any drop rate bonus. The card sorts by
   // this, so the rarest drop is listed first in its group.
