@@ -4218,6 +4218,12 @@ TEST(PotentialStatsTest, PerLevelLinesCountTheWearersLevel) {
   EquipPotentialRing(at_8, 150, POTENTIAL_RANK_LEGENDARY,
                      {POTENTIAL_LINE_TYPE_STR_PER_9_LEVELS});
   EXPECT_EQ(DerivedStatsFor(at_8, {}).potential_stats.str(), 0);
+
+  // The 33 steps of level 300 are the last, though levels go on to 350.
+  CharacterInstance at_350 = MakeCharacter(rng, 350, 0);
+  EquipPotentialRing(at_350, 150, POTENTIAL_RANK_LEGENDARY,
+                     {POTENTIAL_LINE_TYPE_STR_PER_9_LEVELS});
+  EXPECT_EQ(DerivedStatsFor(at_350, {}).potential_stats.str(), 33 * 2);
 }
 
 TEST(PotentialStatsTest, ACooldownLineReachesTheCharacter) {

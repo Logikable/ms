@@ -75,6 +75,7 @@ cc_library(
     srcs = ["hyper_stats.cc"],
     hdrs = ["hyper_stats.h"],
     deps = [
+        "//src/character:exp_table",
         "//src/character:stat_preset",
         "//src/protos:character_proto_cc",
     ],

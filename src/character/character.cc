@@ -451,7 +451,7 @@ std::vector<Job> JobChoicesForStage(Job job, int stage) {
 
 int SkillMaxLevel(const Skill& skill) {
   if (skill.account_levels_per_level() > 0) {
-    return kMaxLevel / skill.account_levels_per_level();
+    return kLevelScalingCap / skill.account_levels_per_level();
   }
   return skill.max_level();
 }

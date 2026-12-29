@@ -16,6 +16,7 @@
 #include "src/character/account/familiar.h"
 #include "src/character/account/legion.h"
 #include "src/character/consumables.h"
+#include "src/character/exp_table.h"
 #include "src/character/force/symbol.h"
 #include "src/character/inner_ability.h"
 #include "src/character/matrix/hexa_stat.h"
@@ -1100,7 +1101,7 @@ EquipStats PotentialFlatGrant(const int pile[4], int level,
                               std::array<int, 4>* granted_out = nullptr) {
   EquipStats flat = potential.flat;
   const EquipStats& per_step = potential.per_9_levels;
-  const int steps = level / 9;
+  const int steps = std::min(level, kLevelScalingCap) / 9;
   flat.set_str(flat.str() + per_step.str() * steps);
   flat.set_dex(flat.dex() + per_step.dex() * steps);
   flat.set_int_(flat.int_() + per_step.int_() * steps);

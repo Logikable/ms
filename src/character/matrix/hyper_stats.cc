@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <utility>
 
+#include "src/character/exp_table.h"
 #include "src/protos/character.pb.h"
 
 namespace ms {
@@ -56,7 +57,8 @@ HyperStatPreset& PresetOf(HyperStats& stats, StatPreset slot) {
 
 int TotalHyperStatPoints(int level) {
   int total = 0;
-  for (int at = kHyperStatUnlockLevel; at <= level; ++at) {
+  const int top = std::min(level, kLevelScalingCap);
+  for (int at = kHyperStatUnlockLevel; at <= top; ++at) {
     total += HyperStatPointsAtLevel(at);
   }
   return total;

@@ -63,7 +63,8 @@ inline constexpr int kLastSpJobStage = 4;
 // Stage is 1-based; UNSPECIFIED if undefined (Beginner has no stage).
 JobAdvancement AdvancementForJobStage(Job job, int stage);
 
-// Follows kMaxLevel for account-scaled skills; always use over skill.max_level.
+// Follows kLevelScalingCap for account-scaled skills; always use over
+// skill.max_level.
 int SkillMaxLevel(const Skill& skill);
 
 // Damage-table slots `buff` needs; see kMaxBuffWindows in combat/constants.h.

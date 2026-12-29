@@ -1397,8 +1397,19 @@ Skill FairyBlessing() {
   return skill;
 }
 
-TEST_F(CharacterTest, ADerivedSkillCapsWhereTheLevelCapDoes) {
-  EXPECT_EQ(SkillMaxLevel(FairyBlessing()), kMaxLevel / 10);
+// Past 300 a level still costs EXP but pays no Hyper Stat points.
+TEST_F(CharacterTest, LevelsPast300PayNoHyperStatPoints) {
+  EXPECT_EQ(MakeCharacter(rng_, kMaxLevel).hyper_stat_points(),
+            MakeCharacter(rng_, 300).hyper_stat_points());
+  EXPECT_GT(MakeCharacter(rng_, 300).hyper_stat_points(),
+            MakeCharacter(rng_, 299).hyper_stat_points());
+  for (int level = 299; level < kMaxLevel - 1; ++level) {
+    EXPECT_LT(ExpToNextLevel(level), ExpToNextLevel(level + 1)) << level;
+  }
+}
+
+TEST_F(CharacterTest, ADerivedSkillCapsWhereLevelScalingStops) {
+  EXPECT_EQ(SkillMaxLevel(FairyBlessing()), 30);
   EXPECT_EQ(SkillMaxLevel(SlashBlast()), SlashBlast().max_level())
       << "every other skill keeps the maximum its data states";
 }

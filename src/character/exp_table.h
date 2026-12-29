@@ -7,7 +7,12 @@
 
 namespace ms {
 
-constexpr int kMaxLevel = 300;
+constexpr int kMaxLevel = 350;
+
+// Where effects that grow with the character's level stop, as in KMS 1.2.422:
+// no Hyper Stat points or stat-per-9-levels potential past it, and
+// account-level skills keep the max level they had when it was the cap.
+constexpr int kLevelScalingCap = 300;
 
 // Where the 6th advancement opens and the 5th job's band ends. Every job levels
 // on past it to kMaxLevel, with or without a 6th job; the sims' standard climb

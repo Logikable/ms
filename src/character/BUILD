@@ -263,6 +263,7 @@ cc_library(
     deps = [
         ":character",
         ":consumables",
+        ":exp_table",
         ":inner_ability",
         ":skill_placement",
         "//src:skill_catalog",
