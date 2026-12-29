@@ -1225,6 +1225,23 @@ TEST_F(CharacterTest, ALineHeldSkillFollowsTheLine) {
   EXPECT_FALSE(c.LearnSkill(skill));
 }
 
+// A skill with character_levels gains one level at each of them, and points
+// can't buy it.
+TEST_F(CharacterTest, ACharacterLevelSkillFollowsTheCharactersLevel) {
+  Skill skill;
+  skill.set_name("Blessing");
+  skill.set_max_level(2);
+  skill.add_character_levels(200);
+  skill.add_character_levels(260);
+  PlaceIn(skill, JOB_ADVANCEMENT_BEGINNER);
+  EXPECT_EQ(MakeCharacter(rng_, 199).skill_level(skill), 0);
+  EXPECT_EQ(MakeCharacter(rng_, 200).skill_level(skill), 1);
+  EXPECT_EQ(MakeCharacter(rng_, 259).skill_level(skill), 1);
+  EXPECT_EQ(MakeCharacter(rng_, 300).skill_level(skill), 2);
+  CharacterInstance c = MakeCharacter(rng_, 200);
+  EXPECT_FALSE(c.LearnSkill(skill));
+}
+
 // --- ResetStatsForJob ---
 
 // A level-10 Beginner's stats, straight from the starting proto.

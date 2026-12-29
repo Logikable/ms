@@ -405,6 +405,7 @@ TEST(SkillDataTest, EveryBookCostsExactlyWhatItsLevelsPayOut) {
         entry.second.v_node() != V_NODE_KIND_UNSPECIFIED ||
         entry.second.account_levels_per_level() > 0 ||
         entry.second.familiar_levels() || entry.second.line_held() ||
+        entry.second.character_levels_size() > 0 ||
         entry.second.link_line() != JOB_UNSPECIFIED ||
         entry.second.guild() != GUILD_SKILL_UNSPECIFIED ||
         !entry.second.replaces_skill_name().empty()) {
@@ -2412,6 +2413,20 @@ TEST(SkillDataTest, ASupersedingSkillIsNeverWorseAtLevelOne) {
     }
   }
   EXPECT_GT(checked, 0) << "no skill in the catalog supersedes another";
+}
+
+// The user's ladder: 100% at 200, then 300% at 260 and 100% more at every ten
+// levels after.
+TEST(SkillDataTest, LulusBlessingPaysTheUsersLadder) {
+  const Skill& skill = LoadSkills().at("lulus_blessing");
+  ASSERT_EQ(skill.character_levels_size(), skill.max_level());
+  const std::vector<std::pair<int, double>> ladder = {
+      {200, 1.0}, {260, 3.0}, {270, 4.0}, {280, 5.0}, {290, 6.0}, {300, 7.0}};
+  ASSERT_EQ(skill.max_level(), static_cast<int>(ladder.size()));
+  for (int i = 0; i < skill.max_level(); ++i) {
+    EXPECT_EQ(skill.character_levels(i), ladder[i].first);
+    EXPECT_DOUBLE_EQ(SkillEffectAt(skill, i + 1).exp_pct(), ladder[i].second);
+  }
 }
 
 // The catalog is keyed by file stem but learned levels by display name, so a

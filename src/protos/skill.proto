@@ -769,6 +769,9 @@ message Skill {
   bool familiar_levels = 107;
   // The Beginner/Familiar skill's. Stepwise additions from from_level up.
   repeated SkillStep step = 108;
+  // Lulu's Blessing's. Ascending character levels that each give one skill
+  // level; costs no SP and takes no granted levels.
+  repeated int32 character_levels = 113;
   // Named required_skill because C++20 reserves `requires`.
   SkillRequirement required_skill = 8;
   // Empty accepts any weapon.

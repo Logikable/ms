@@ -463,6 +463,9 @@ class CharacterInstance {
     if (skill.account_levels_per_level() > 0) {
       return DerivedSkillLevel(skill);
     }
+    if (skill.character_levels_size() > 0) {
+      return CharacterLevelSkillLevel(skill);
+    }
     if (skill.familiar_levels()) {
       return std::min(skill.max_level(),
                       FamiliarSkillLevel(TotalFamiliarLevels(familiars())));
@@ -631,6 +634,7 @@ class CharacterInstance {
                     account_max_level() / skill.account_levels_per_level());
   }
   int LineSkillLevel(const Skill& skill) const;
+  int CharacterLevelSkillLevel(const Skill& skill) const;
   std::string WornOfMember(const EquipSetMember& member,
                            StatPreset preset) const;
 

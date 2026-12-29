@@ -1125,15 +1125,15 @@ std::vector<const Skill*> CharacterPanel::SkillsForPage(int page) const {
   // Locked guild skills are hidden, as every locked feature is, and a ring's
   // skill shows only while the ring is worn, a line-held one only where
   // its line holds it.
-  listed.erase(
-      std::remove_if(
-          listed.begin(), listed.end(),
-          [this](const Skill* skill) {
-            return GuildSkillHidden(*skill) ||
-                   ((skill->granted_by_equip() || skill->line_held()) &&
-                    character_.ListedSkillLevel(*skill) == 0);
-          }),
-      listed.end());
+  listed.erase(std::remove_if(
+                   listed.begin(), listed.end(),
+                   [this](const Skill* skill) {
+                     return GuildSkillHidden(*skill) ||
+                            ((skill->granted_by_equip() || skill->line_held() ||
+                              skill->character_levels_size() > 0) &&
+                             character_.ListedSkillLevel(*skill) == 0);
+                   }),
+               listed.end());
   return listed;
 }
 

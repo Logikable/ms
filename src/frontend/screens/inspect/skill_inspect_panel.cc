@@ -2135,6 +2135,10 @@ SkillRows CardRowsFor(const Skill& skill, int level, int bonus,
       price = std::to_string(FamiliarLevelsForSkill(level + 1)) +
               " total familiar levels";
     } else if (levels == SkillInspectPanel::kLearned &&
+               level < skill.character_levels_size()) {
+      price =
+          "character level " + std::to_string(skill.character_levels(level));
+    } else if (levels == SkillInspectPanel::kLearned &&
                VNodeStepCost(skill.v_node(), level + 1) > 0) {
       price = std::to_string(VNodeStepCost(skill.v_node(), level + 1)) + " VP";
     }

@@ -714,7 +714,7 @@ std::vector<const Skill*> TakersIn(const CharacterInstance& character,
     // Skill.account_levels_per_level.
     if (!ListedIn(skill, book) || skill.hyper() != hyper ||
         skill.account_levels_per_level() > 0 || skill.familiar_levels() ||
-        skill.line_held() ||
+        skill.line_held() || skill.character_levels_size() > 0 ||
         character.skill_level(skill) >= SkillMaxLevel(skill) ||
         character.proto().level() < skill.required_level() ||
         !character.MeetsSkillRequirement(skill)) {
@@ -1229,7 +1229,8 @@ bool CharacterInstance::LearnSkill(const Skill& skill, int amount) {
     return false;
   }
   // The familiar skill's level is the account's familiars'; nothing buys it.
-  if (skill.familiar_levels() || skill.line_held() || !HasBookFor(skill)) {
+  if (skill.familiar_levels() || skill.line_held() ||
+      skill.character_levels_size() > 0 || !HasBookFor(skill)) {
     return false;
   }
   if (!MeetsSkillRequirement(skill)) {
@@ -1288,6 +1289,12 @@ bool CharacterInstance::HoldsSkillFrom(const Skill& skill,
     return skill_level(skill, activity) > 0;
   }
   return HasBookFor(skill);
+}
+
+int CharacterInstance::CharacterLevelSkillLevel(const Skill& skill) const {
+  return static_cast<int>(std::count_if(
+      skill.character_levels().begin(), skill.character_levels().end(),
+      [this](int level) { return character_.level() >= level; }));
 }
 
 int CharacterInstance::LineSkillLevel(const Skill& skill) const {

@@ -1,0 +1,12 @@
+# Not a GMS skill. It stands in for the coupons, potions, links and runes GMS
+# players train with, which this game doesn't have.
+name: "Lulu's Blessing"
+description: "Permanently increases EXP obtained, based on your level."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_BEGINNER skill_order: 4 }
+max_level: 6
+character_levels: [ 200, 260, 270, 280, 290, 300 ]
+base { exp_pct: 1.0 }
+per_level { exp_pct: 1.0 }
+# 260 jumps by 200%, so the ladder is 100, then 300 to 700.
+step { from_level: 2 base { exp_pct: 1.0 } }
