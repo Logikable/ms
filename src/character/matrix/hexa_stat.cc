@@ -89,7 +89,8 @@ void Add(HexaStat stat, int level, bool primary, HexaStatTotals& totals) {
 constexpr HexaStatPrice kOpenPrices[kHexaStatNodes] = {
     {5 * kEnergyPerSolErda, 10},
     {10 * kEnergyPerSolErda, 200},
-    {15 * kEnergyPerSolErda, 350}};
+    {15 * kEnergyPerSolErda, 350},
+    {20 * kEnergyPerSolErda, 550}};
 
 // Indexed by the primary's level, 0 to 10.
 constexpr int64_t kEnhancePrices[kHexaStatMaxLevel + 1] = {

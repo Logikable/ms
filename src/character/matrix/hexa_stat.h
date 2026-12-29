@@ -1,6 +1,7 @@
-/* HEXA Stats: three nodes of three distinct stats opened at 260/265/270 after
- * 6th job (each once the prior node has 20 levels). No primary repeats across
- * nodes; an additional stat appears at most twice. Reset and reselect are free.
+/* HEXA Stats: four nodes of three distinct stats opened at 260/265/270/275
+ * after 6th job (each once the prior node has 20 levels). No primary repeats
+ * across nodes; an additional stat appears at most twice. Reset and reselect
+ * are free.
  */
 #ifndef MS_SRC_CHARACTER_HEXA_STAT_H_
 #define MS_SRC_CHARACTER_HEXA_STAT_H_
@@ -12,12 +13,12 @@
 
 namespace ms {
 
-inline constexpr int kHexaStatNodes = 3;
+inline constexpr int kHexaStatNodes = 4;
 inline constexpr int kHexaStatMaxLevel = 10;
 inline constexpr int kHexaStatNodeLevels = 20;
 
-inline constexpr int kHexaStatNodeUnlockLevels[kHexaStatNodes] = {260, 265,
-                                                                  270};
+inline constexpr int kHexaStatNodeUnlockLevels[kHexaStatNodes] = {260, 265, 270,
+                                                                  275};
 inline constexpr int kHexaStatResetLevel = 10;
 
 int HexaStatNodesOpen(int level);

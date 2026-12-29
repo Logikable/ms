@@ -2416,7 +2416,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -2447,7 +2447,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -2498,7 +2498,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING
-    item: "endless_terror"
+    item: "guardian_angel_ring"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -2741,7 +2741,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_2
-    item: "guardian_angel_ring"
+    item: "endless_terror"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -3006,7 +3006,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -3067,7 +3067,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -3165,7 +3165,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
+        type: POTENTIAL_LINE_TYPE_MAGIC_ATTACK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -3501,7 +3501,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -3552,7 +3552,38 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING
-    item: "ring_of_restraint_6"
+    item: "endless_terror"
+    scroll: "premium_scroll_for_accessory"
+    main_potential {
+      rank: POTENTIAL_RANK_LEGENDARY
+      lines {
+        type: POTENTIAL_LINE_TYPE_INT_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_INT_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_INT_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+    }
+    bonus_potential {
+      rank: POTENTIAL_RANK_LEGENDARY
+      lines {
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+      lines {
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        rank: POTENTIAL_RANK_LEGENDARY
+      }
+    }
   }
   pieces {
     slot: EQUIP_SLOT_PENDANT
@@ -3584,7 +3615,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -3764,38 +3795,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_RING_2
-    item: "endless_terror"
-    scroll: "premium_scroll_for_accessory"
-    main_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
-    bonus_potential {
-      rank: POTENTIAL_RANK_LEGENDARY
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-      lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
-        rank: POTENTIAL_RANK_LEGENDARY
-      }
-    }
+    item: "ring_of_restraint_6"
   }
   pieces {
     slot: EQUIP_SLOT_RING_3
@@ -4060,7 +4060,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -4121,7 +4121,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -4219,7 +4219,7 @@ builds {
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BOSS_DAMAGE_40
+        type: POTENTIAL_LINE_TYPE_MAGIC_ATTACK_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -4555,7 +4555,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -4575,15 +4575,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -4661,11 +4661,11 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -5114,7 +5114,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -5175,7 +5175,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -5609,7 +5609,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -5629,15 +5629,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -5715,15 +5715,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -6168,7 +6168,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -6229,7 +6229,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -6663,7 +6663,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -6683,15 +6683,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -6777,7 +6777,7 @@ builds {
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -6820,7 +6820,7 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
@@ -7222,7 +7222,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -7283,7 +7283,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }
@@ -7717,7 +7717,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_EYE_ACCESSORY
-    item: "magic_eyepatch"
+    item: "sanguinary_spirit"
     scroll: "premium_scroll_for_accessory"
     main_potential {
       rank: POTENTIAL_RANK_LEGENDARY
@@ -7737,15 +7737,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
+        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -7874,15 +7874,15 @@ builds {
     bonus_potential {
       rank: POTENTIAL_RANK_LEGENDARY
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
       lines {
-        type: POTENTIAL_LINE_TYPE_BONUS_INT_PCT
+        type: POTENTIAL_LINE_TYPE_INT_PER_9_LEVELS
         rank: POTENTIAL_RANK_LEGENDARY
       }
     }
@@ -8276,7 +8276,7 @@ builds {
   }
   pieces {
     slot: EQUIP_SLOT_MEDAL
-    item: "master_adventurer"
+    item: "immortal_legacy"
   }
   pieces {
     slot: EQUIP_SLOT_HEART
@@ -8337,7 +8337,7 @@ builds {
       rank: POTENTIAL_RANK_LEGENDARY
     }
     lines {
-      type: FAMILIAR_LINE_TYPE_IGNORE_DEFENSE_40
+      type: FAMILIAR_LINE_TYPE_ATTACK_PCT
       rank: POTENTIAL_RANK_LEGENDARY
     }
   }

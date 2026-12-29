@@ -221,11 +221,12 @@ constexpr HexaStat kHexaStats[] = {
 };
 
 HexaStats DefaultHexaStats(int level) {
-  // Three primaries, and each additional stat on two nodes: GMS's limit.
+  // Four primaries, and each additional stat on two nodes: GMS's limit.
   const HexaStat picks[kHexaStatNodes][3] = {
       {HEXA_STAT_BOSS_DAMAGE, HEXA_STAT_ATTACK, HEXA_STAT_MAIN_STAT},
       {HEXA_STAT_IGNORE_DEFENSE, HEXA_STAT_ATTACK, HEXA_STAT_DAMAGE},
       {HEXA_STAT_CRIT_DAMAGE, HEXA_STAT_MAIN_STAT, HEXA_STAT_DAMAGE},
+      {HEXA_STAT_MAIN_STAT, HEXA_STAT_CRIT_DAMAGE, HEXA_STAT_BOSS_DAMAGE},
   };
   HexaStats stats;
   for (int i = 0; i < HexaStatNodesOpen(level); ++i) {

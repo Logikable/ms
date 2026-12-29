@@ -127,8 +127,10 @@ TEST(HexaStatTest, EachNodeOpensAtItsLevelOnceTheOneBeforeIsFull) {
   EXPECT_TRUE(HexaStatNextNodeOpens(stats, 265, kSixthJobStage));
   *stats.add_nodes() = stats.nodes(0);
   *stats.add_nodes() = stats.nodes(0);
-  EXPECT_FALSE(HexaStatNextNodeOpens(stats, 300, kSixthJobStage))
-      << "all three";
+  EXPECT_FALSE(HexaStatNextNodeOpens(stats, 274, kSixthJobStage));
+  EXPECT_TRUE(HexaStatNextNodeOpens(stats, 275, kSixthJobStage));
+  *stats.add_nodes() = stats.nodes(0);
+  EXPECT_FALSE(HexaStatNextNodeOpens(stats, 300, kSixthJobStage)) << "all four";
 }
 
 TEST(HexaStatTest, TheTabListsTheNodesOpenedAndTheNextOneThatMayOpen) {

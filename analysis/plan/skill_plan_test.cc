@@ -86,7 +86,7 @@ Skill MasteryNode(const std::string& name) {
 
 // A whole Mastery costs 83 Sol Erda and 2,252 Fragments. The spender maxes
 // the node that measures, leaves the one that doesn't, and opens and rolls
-// all three HEXA Stat nodes, each on a primary of its own.
+// all four HEXA Stat nodes, each on a primary of its own.
 TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
   auto state = std::make_unique<GameState>(
       std::map<std::string, EquipPrototype>{}, std::map<std::string, Scroll>{},
@@ -95,7 +95,7 @@ TEST(SpendHexaMatrixTest, BuysWhatMeasuresAndNothingThatDoesnt) {
       std::map<std::string, Skill>{{"good", MasteryNode("Good")},
                                    {"idle", MasteryNode("Idle")}});
   Character proto;
-  proto.set_level(270);
+  proto.set_level(275);
   proto.set_job(JOB_DARK_KNIGHT);
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
@@ -198,7 +198,7 @@ TEST(SpendHexaMatrixTest, ReselectsEachNodeOntoItsBestSlots) {
       std::map<std::string, ItemPrototype>{}, std::map<std::string, Mob>{},
       std::map<std::string, MapData>{}, std::map<std::string, Skill>{});
   Character proto;
-  proto.set_level(270);
+  proto.set_level(275);
   proto.set_job(JOB_DARK_KNIGHT);
   proto.set_job_stage(6);
   proto.set_sol_erda_energy(200 * kEnergyPerSolErda);
