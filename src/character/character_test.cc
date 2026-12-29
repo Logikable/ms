@@ -3754,7 +3754,7 @@ TEST_F(SymbolTest, LevellingChargesTheMesoAndMovesTheForce) {
   ASSERT_EQ(c_.base_arcane_force(), 30);
 
   ASSERT_TRUE(c_.LevelUpSymbol(EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY));
-  EXPECT_EQ(c_.proto().meso(), 10'000'000 - 970'000);
+  EXPECT_EQ(c_.proto().meso(), 10'000'000 - 679'000);
   EXPECT_EQ(c_.base_arcane_force(), 40);
   EXPECT_EQ(c_.equip_stats().str(), 400);
   const Equip& after =

@@ -130,7 +130,8 @@ int64_t SymbolLevelUpCost(const EquipPrototype& proto, int level) {
     return 100000LL * (tenths * duplicates / 10);
   }
   int64_t tenths = 10LL * proto.arcane_symbol().meso_cost_base() + level;
-  return 10000LL * (tenths * duplicates / 10);
+  // KMS 1.2.419 cut every Arcane Symbol by 30%.
+  return 7000LL * (tenths * duplicates / 10);
 }
 
 int SymbolForce(const EquipPrototype& proto, int level) {

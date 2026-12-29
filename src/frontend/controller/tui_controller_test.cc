@@ -5385,8 +5385,8 @@ TEST_F(TuiControllerTest, LevelUpPaysForTheWornSymbol) {
       StatPreset::kFirst, EQUIP_SLOT_SYMBOL_VANISHING_JOURNEY);
   ASSERT_NE(worn, nullptr);
   EXPECT_EQ(worn->equip_state().symbol_level(), 2);
-  // Twelve duplicates at 8.1 each, floored, in units of ten thousand.
-  EXPECT_EQ(state_->character.meso(), meso - 970000);
+  // Twelve duplicates at 8.1 each, floored, in units of seven thousand.
+  EXPECT_EQ(state_->character.meso(), meso - 679000);
 }
 
 // Combine on a spare feeds all spares into the worn symbol by default; Escape
