@@ -808,8 +808,9 @@ TEST(EquipDataTest, EveryStackableDescribesItself) {
   EXPECT_GT(checked, 0) << "no stackables in the catalog to check";
 }
 
-// The user's counts: a day's claim gives 30 Cernium and 15 of each other
-// Sacred Symbol, Grand ones included. A missing count would pay nothing.
+// KMS 1.2.422's counts: a day's claim gives 30 of each Sacred Symbol up to
+// Shangri-La and 15 of the rest, Grand ones included. A missing count would
+// pay nothing.
 TEST(EquipDataTest, EverySacredSymbolHasItsDailyCount) {
   int sacred = 0;
   for (const auto& [key, proto] : LoadEquips()) {
@@ -818,7 +819,7 @@ TEST(EquipDataTest, EverySacredSymbolHasItsDailyCount) {
     }
     ++sacred;
     EXPECT_EQ(proto.sacred_symbol().daily_copies(),
-              proto.equip_slot() == EQUIP_SLOT_SYMBOL_CERNIUM ? 30 : 15)
+              proto.sacred_symbol().area_level() <= 275 ? 30 : 15)
         << key;
   }
   EXPECT_EQ(sacred, 8);
