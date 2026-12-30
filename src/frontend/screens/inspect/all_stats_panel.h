@@ -39,8 +39,9 @@ class AllStatsPanel {
  public:
   // Two stat columns side by side, each a label and a right-aligned value. The
   // value column is wider than the Character panel's because an AP stat here
-  // shows its breakdown before its total.
-  static constexpr int kColumnWidth = 30;
+  // shows its breakdown before its total. Fits "Magic Attack" beside
+  // "(12345+12345) 12345".
+  static constexpr int kColumnWidth = 36;
   static constexpr int kContentWidth = 2 * kColumnWidth;
   static constexpr int kTotalWidth = kContentWidth + 2;
 

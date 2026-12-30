@@ -117,15 +117,15 @@ TEST_F(AllStatsPanelTest, ALongValueKeepsTheColumn) {
   EquipPrototype wand;
   wand.set_name("Wand");
   wand.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
-  // Chosen to show "(800+200) 1000", which fills the column to its edge.
-  wand.mutable_base_stats()->set_magic_attack(800);
+  // Chosen to show a five-digit total, the longest value players reach.
+  wand.mutable_base_stats()->set_magic_attack(8000);
   c.PickUp(std::make_unique<EquipInstance>(wand));
   c.Equip(0);
 
   AllStatsPanel panel(c, &account_, account_, skills);
   std::string magic = RowWith(panel.Render(), "Magic Attack");
   ASSERT_FALSE(magic.empty());
-  ASSERT_NE(magic.find("(800+200) 1000"), std::string::npos)
+  ASSERT_NE(magic.find(" (8000+2000) 10000 "), std::string::npos)
       << "the value the case is built on changed: " << magic;
 
   // The long value stays in the left column and stops at its edge: the stat
