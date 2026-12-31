@@ -235,7 +235,6 @@ LoadResult LoadGameFromBytes(GameState& state, const std::string& bytes,
   if (save.characters().empty()) {
     return {LoadStatus::kUnreadable, "The save file holds no characters"};
   }
-  ReplaceLostEarring(save);
 
   LoadAccount(save, state);
   bool resumed = LoadCharacters(save, note, state);

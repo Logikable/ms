@@ -30,11 +30,6 @@ bool UpgradeSave(int version, const std::string& bytes,
                  const std::map<std::string, EquipPrototype>& equips,
                  SaveGame& save);
 
-// Gives one account, once, a copy of the earring it lost when Will o' the Wisps
-// was removed: worn in the first preset, or in the bag if that slot is taken.
-// Can go once that account's save has the key it marks.
-void ReplaceLostEarring(SaveGame& save);
-
 }  // namespace ms
 
 #endif  // MS_SRC_SAVE_MIGRATION_H_

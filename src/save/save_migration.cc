@@ -6,12 +6,10 @@
 #include <vector>
 
 #include "google/protobuf/descriptor.h"
-#include "google/protobuf/map.h"
 #include "google/protobuf/message.h"
 #include "google/protobuf/unknown_field_set.h"
 #include "src/item/currency.h"
 #include "src/item/item.h"
-#include "src/protos/account.pb.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
 #include "src/protos/item.pb.h"
@@ -142,71 +140,7 @@ void UpgradeFromV4(SaveGame& save) {
   save.mutable_account()->set_created_unix_seconds(oldest);
 }
 
-// Marks the replacement below as given, among the account's seen keys.
-constexpr char kEarringReplacedKey[] = "gift:wisps_replacement";
-// The one account it is for, by when it was created.
-constexpr int64_t kEarringReplacedAccount = 1'786'312'597;
-
-void AddLine(PotentialLineType type, PotentialRank rank, Potential& potential) {
-  PotentialLine* line = potential.add_lines();
-  line->set_type(type);
-  line->set_rank(rank);
-}
-
-void AddFlame(FlameStat stat, int tier, Equip& equip) {
-  FlameLine* line = equip.add_flame();
-  line->set_stat(stat);
-  line->set_tier(tier);
-}
-
-// The Will o' the Wisps that account wore when the item was removed, as a Dea
-// Sidus Earring. Its one more upgrade slot is left open.
-Equip ReplacementEarring() {
-  Equip earring;
-  earring.set_equip_name("Dea Sidus Earring");
-  earring.set_remaining_upgrade_slots(1);
-  earring.set_scroll_successes(7);
-  earring.mutable_scroll_stats()->set_dex(35);
-  earring.set_stars(12);
-  Potential& potential = *earring.mutable_main_potential();
-  potential.set_rank(POTENTIAL_RANK_LEGENDARY);
-  AddLine(POTENTIAL_LINE_TYPE_MESO_RATE, POTENTIAL_RANK_LEGENDARY, potential);
-  AddLine(POTENTIAL_LINE_TYPE_ALL_STATS_PCT, POTENTIAL_RANK_UNIQUE, potential);
-  AddLine(POTENTIAL_LINE_TYPE_INT_PCT, POTENTIAL_RANK_UNIQUE, potential);
-  AddFlame(FLAME_STAT_ALL_STAT, 6, earring);
-  AddFlame(FLAME_STAT_MAX_HP, 5, earring);
-  AddFlame(FLAME_STAT_STR_DEX, 5, earring);
-  AddFlame(FLAME_STAT_DEX, 7, earring);
-  return earring;
-}
-
 }  // namespace
-
-void ReplaceLostEarring(SaveGame& save) {
-  Account& account = *save.mutable_account();
-  if (account.created_unix_seconds() != kEarringReplacedAccount ||
-      save.characters().empty()) {
-    return;
-  }
-  for (const std::string& key : account.seen_keys()) {
-    if (key == kEarringReplacedKey) {
-      return;
-    }
-  }
-  account.add_seen_keys(kEarringReplacedKey);
-  Character& character = *save.mutable_characters(0)->mutable_character();
-  EquipPresets& presets = *character.mutable_equip_presets();
-  if (presets.presets().empty()) {
-    presets.add_presets();
-  }
-  google::protobuf::Map<int32_t, Equip>& worn =
-      *presets.mutable_presets(0)->mutable_equipped();
-  if (worn.contains(EQUIP_SLOT_EARRINGS)) {
-    *character.mutable_inventory()->add_equip_tab() = ReplacementEarring();
-  } else {
-    worn[EQUIP_SLOT_EARRINGS] = ReplacementEarring();
-  }
-}
 
 bool UpgradeSave(int version, const std::string& bytes,
                  const std::map<std::string, ItemPrototype>& items,
