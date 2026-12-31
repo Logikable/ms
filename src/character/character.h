@@ -247,6 +247,7 @@ class CharacterInstance {
                const ItemPrototype& item);
   bool Buy(const ItemPrototype& proto, int count);
   // Equips bag item into `slot` (or SlotToFill); replaced item returns to bag.
+  // A symbol always goes to the first preset, which the others inherit.
   bool Equip(int inventory_index, StatPreset preset = StatPreset::kFirst,
              std::optional<EquipSlot> slot = std::nullopt);
   // Slot where a copy is already worn, else first free slot in family, else
@@ -643,6 +644,13 @@ class CharacterInstance {
   void EnsureInnerAbility();
   bool PayForStarForce(const EquipInstance& item);
   bool PayForCube(const EquipInstance& item, CubeType cube);
+  // The preset an item equipped while `preset` shows lands in: symbols are
+  // shared, since the Symbols tab has no presets.
+  static StatPreset PresetToFill(const EquipPrototype& proto,
+                                 StatPreset preset);
+  // Moves symbols older versions equipped in a later preset to the first. The
+  // lesser of two for one area goes to the bag.
+  void ShareSymbols();
   // Caller recomputes totals on success.
   bool SpendOnSoul(EquipInstance* item, const ItemPrototype& shard);
   RollOutcome EnhanceFound(EquipInstance* item, int hammers);

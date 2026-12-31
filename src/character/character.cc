@@ -1651,6 +1651,7 @@ void CharacterInstance::RestoreFrom(
                    EquipInstance(*proto->second, worn.second));
     }
   }
+  ShareSymbols();
   character_.mutable_equip_presets()->clear_presets();
 
   currencies_.RestoreFrom(saved.currencies(), items_by_name);

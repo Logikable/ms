@@ -3447,6 +3447,65 @@ TEST_F(SaveRoundTripTest, DropsItemsTheCatalogsNoLongerName) {
   EXPECT_EQ(loaded.meso(), 99) << "the character survives its lost items";
 }
 
+EquipPrototype CerniumSymbol() {
+  EquipPrototype symbol;
+  symbol.set_name("Cernium");
+  symbol.set_equip_slot(EQUIP_SLOT_SYMBOL_CERNIUM);
+  symbol.mutable_sacred_symbol()->set_boss("seren");
+  return symbol;
+}
+
+// The Symbols tab has no presets, so a symbol equipped while Boss gear shows
+// must still land where every preset sees it.
+TEST_F(EquipTest, ASymbolIsSharedByEveryPreset) {
+  CharacterInstance c = MakeCharacter(rng_, /*level=*/260);
+  c.PickUp(std::make_unique<EquipInstance>(CerniumSymbol()));
+  ASSERT_TRUE(c.Equip(0, StatPreset::kSecond));
+  for (int i = 0; i < kNumStatPresets; ++i) {
+    EXPECT_NE(c.WornAt(StatPresetAt(i), EQUIP_SLOT_SYMBOL_CERNIUM), nullptr);
+  }
+  EXPECT_TRUE(c.Unequip(EQUIP_SLOT_SYMBOL_CERNIUM));
+}
+
+// Older versions could wear a symbol in the Boss or Drop preset alone.
+TEST_F(SaveRoundTripTest, SharesASymbolSavedInALaterPreset) {
+  equips_["symbol_cernium"] = CerniumSymbol();
+  // The first preset's level, 0 for none; the second's; which stays worn.
+  struct Case {
+    int first;
+    int second;
+    int worn;
+    int spares;
+  };
+  for (const Case& test :
+       {Case{0, 1, 1, 0}, Case{3, 1, 3, 1}, Case{1, 3, 3, 1}}) {
+    SCOPED_TRACE(test.first);
+    Character saved;
+    saved.set_level(260);
+    EquipPresets& presets = *saved.mutable_equip_presets();
+    presets.add_presets();
+    presets.add_presets();
+    const int levels[] = {test.first, test.second};
+    for (int i = 0; i < 2; ++i) {
+      if (levels[i] > 0) {
+        Equip& symbol = (*presets.mutable_presets(i)
+                              ->mutable_equipped())[EQUIP_SLOT_SYMBOL_CERNIUM];
+        symbol.set_equip_name("Cernium");
+        symbol.set_symbol_level(levels[i]);
+      }
+    }
+    CharacterInstance loaded = Reload(saved);
+    for (int i = 0; i < kNumStatPresets; ++i) {
+      const EquipInstance* worn =
+          loaded.WornAt(StatPresetAt(i), EQUIP_SLOT_SYMBOL_CERNIUM);
+      ASSERT_NE(worn, nullptr);
+      EXPECT_EQ(SymbolLevel(worn->equip_state()), test.worn);
+    }
+    EXPECT_EQ(loaded.SpareSymbols(EQUIP_SLOT_SYMBOL_CERNIUM), test.spares);
+    EXPECT_EQ(WornInSave(loaded.ToProto()), 1);
+  }
+}
+
 // Restoring replaces rather than merges: loading over a character mid-session
 // must not leave that character's items in the bag.
 TEST_F(SaveRoundTripTest, ReplacesWhateverWasThereBefore) {

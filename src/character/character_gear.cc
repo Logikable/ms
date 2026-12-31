@@ -309,6 +309,37 @@ bool OwnCopyElsewhere(const std::map<EquipSlot, EquipInstance>& own,
 
 }  // namespace
 
+void CharacterInstance::ShareSymbols() {
+  std::map<EquipSlot, EquipInstance>& base = worn_[IndexOf(StatPreset::kFirst)];
+  for (int i = 0; i < kNumStatPresets; ++i) {
+    if (i == IndexOf(StatPreset::kFirst)) {
+      continue;
+    }
+    std::map<EquipSlot, EquipInstance>& own = worn_[i];
+    for (std::map<EquipSlot, EquipInstance>::iterator it = own.begin();
+         it != own.end();) {
+      if (!IsSymbol(it->second.prototype())) {
+        ++it;
+        continue;
+      }
+      EquipInstance symbol = std::move(it->second);
+      const EquipSlot slot = it->first;
+      it = own.erase(it);
+      std::map<EquipSlot, EquipInstance>::iterator shared = base.find(slot);
+      if (shared == base.end()) {
+        base.emplace(slot, std::move(symbol));
+        continue;
+      }
+      if (SymbolWorth(symbol.prototype(), symbol.equip_state()) >
+          SymbolWorth(shared->second.prototype(),
+                      shared->second.equip_state())) {
+        std::swap(shared->second, symbol);
+      }
+      inventory_.add(std::make_unique<EquipInstance>(std::move(symbol)));
+    }
+  }
+}
+
 void CharacterInstance::RebindResolved() {
   const std::map<EquipSlot, EquipInstance>& base =
       worn_[IndexOf(StatPreset::kFirst)];
@@ -690,6 +721,11 @@ RollOutcome CharacterInstance::PolishInventoryRing(
   return PolishFound(inventory_.equip_instance(index), stone, stones, equips);
 }
 
+StatPreset CharacterInstance::PresetToFill(const EquipPrototype& proto,
+                                           StatPreset preset) {
+  return IsSymbol(proto) ? StatPreset::kFirst : preset;
+}
+
 EquipSlot CharacterInstance::SlotToFill(const EquipPrototype& proto,
                                         StatPreset preset) const {
   if (proto.equip_slot() == EQUIP_SLOT_UNSPECIFIED) {
@@ -727,6 +763,7 @@ bool CharacterInstance::Equip(int inventory_index, StatPreset preset,
   if (raw == nullptr) {
     return false;
   }
+  preset = PresetToFill(raw->prototype(), preset);
   EquipSlot slot = SlotToFill(raw->prototype(), preset);
   if (slot_override.has_value()) {
     std::vector<EquipSlot> family = SlotFamily(raw->prototype().equip_slot());
@@ -827,6 +864,7 @@ void CharacterInstance::SwapWornGear(PresetGear& gear) {
 CharacterInstance CharacterInstance::Wearing(
     const EquipTabItem& item, StatPreset preset,
     std::optional<EquipSlot> slot_override) const {
+  preset = PresetToFill(item.prototype(), preset);
   EquipSlot slot = slot_override.value_or(SlotToFill(item.prototype(), preset));
   if (slot == EQUIP_SLOT_UNSPECIFIED) {
     return Snapshot();
