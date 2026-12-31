@@ -73,7 +73,8 @@ std::string ItemStatsCell(Job job, const EquipStats& stats) {
     atk_str = "+" + std::to_string(stats.attack()) + " ATT";
   }
   // Attack comes first because it decides a weapon. The main stat comes second.
-  return PadRight(atk_str, 10) + PadRight(main_str, 10);
+  // "+1234 MATT" and a blank, then "+1234 INT".
+  return PadRight(atk_str, 11) + PadRight(main_str, 9);
 }
 
 ItemCells EquipUpgradeCells(const EquipPrototype& proto, const Equip& state,

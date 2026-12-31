@@ -75,6 +75,19 @@ TEST_F(EquippedListTest, ShowsTheAttackTheJobSwingsWith) {
   EXPECT_FALSE(mage[0].inactive);
 }
 
+// A four-digit MATT fills its half of the column without touching the INT.
+TEST_F(EquippedListTest, FourDigitStatsStayApart) {
+  EquipPrototype staff = Weapon(EQUIP_TYPE_STAFF);
+  staff.mutable_base_stats()->set_magic_attack(1234);
+  staff.mutable_base_stats()->set_int_(1567);
+
+  std::vector<EquippedRow> mage =
+      RowsWearing(JOB_ICE_LIGHTNING_WIZARD, staff, /*width=*/120);
+  ASSERT_EQ(mage.size(), 1u);
+  EXPECT_NE(mage[0].text.text.find("+1234 MATT +1567 INT"), std::string::npos)
+      << mage[0].text.text;
+}
+
 // Arrows without a bow are worn but do nothing, so the list shows them dimmed.
 // The row still says what the item is.
 TEST_F(EquippedListTest, MarksAmmunitionWithNothingToDrawIt) {
