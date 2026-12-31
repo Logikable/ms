@@ -9,7 +9,9 @@ cc_library(
     deps = [
         "//src/item",
         "//src/item:currency",
+        "//src/protos:account_proto_cc",
         "//src/protos:character_proto_cc",
+        "//src/protos:equip_proto_cc",
         "//src/protos:item_proto_cc",
         "//src/protos:save_proto_cc",
         "@protobuf",
@@ -40,6 +42,7 @@ cc_test(
     srcs = ["save_test.cc"],
     deps = [
         ":save",
+        ":save_migration",
         "//src:game_state",
         "//src:roster",
         "//src/character",

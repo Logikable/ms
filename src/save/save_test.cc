@@ -26,6 +26,7 @@
 #include "src/protos/save.pb.h"
 #include "src/protos/skill.pb.h"
 #include "src/roster.h"
+#include "src/save/save_migration.h"
 
 namespace ms {
 namespace {
@@ -812,6 +813,43 @@ TEST_F(SaveTest, AVersion4SaveWithNoCreationTimesIsCreatedNow) {
   ASSERT_NE(started, 0);
   ASSERT_EQ(LoadGameFromFile(*loaded, path_).status, LoadStatus::kLoaded);
   EXPECT_EQ(loaded->account.created_unix_seconds(), started);
+}
+
+TEST_F(SaveTest, TheLostEarringIsReplacedOnceForItsAccount) {
+  SaveGame save;
+  save.mutable_account()->set_created_unix_seconds(1'786'312'597);
+  save.add_characters();
+  SaveGame other = save;
+  other.mutable_account()->set_created_unix_seconds(1'786'312'598);
+  SaveGame wearing = save;
+  (*wearing.mutable_characters(0)
+        ->mutable_character()
+        ->mutable_equip_presets()
+        ->add_presets()
+        ->mutable_equipped())[EQUIP_SLOT_EARRINGS]
+      .set_equip_name("Other");
+
+  ReplaceLostEarring(save);
+  Character& given = *save.mutable_characters(0)->mutable_character();
+  google::protobuf::Map<int32_t, Equip>& worn =
+      *given.mutable_equip_presets()->mutable_presets(0)->mutable_equipped();
+  EXPECT_EQ(worn.at(EQUIP_SLOT_EARRINGS).stars(), 12);
+  worn.erase(EQUIP_SLOT_EARRINGS);
+  ReplaceLostEarring(save);
+  EXPECT_TRUE(worn.empty()) << "given once, whatever became of it";
+
+  ReplaceLostEarring(other);
+  EXPECT_FALSE(other.characters(0).character().has_equip_presets());
+
+  ReplaceLostEarring(wearing);
+  const Character& kept = wearing.characters(0).character();
+  EXPECT_EQ(kept.equip_presets()
+                .presets(0)
+                .equipped()
+                .at(EQUIP_SLOT_EARRINGS)
+                .equip_name(),
+            "Other");
+  EXPECT_EQ(kept.inventory().equip_tab_size(), 1);
 }
 
 TEST_F(SaveTest, WritesAndReadsBackAchievementsAndTheAccountsCreation) {
