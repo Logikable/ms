@@ -207,6 +207,40 @@ TEST(EquipDataTest, EveryJobOnOfferNamesWeaponsOfItsOwnBranch) {
   }
 }
 
+// One-handed axes belong to Demons, who hold nothing else, and every starter is
+// wearable by whoever is given it.
+TEST(EquipDataTest, OneHandedAxesAreTheDemonsAlone) {
+  const std::map<std::string, EquipPrototype>& equips = LoadEquips();
+  std::mt19937 rng(0);
+  Character proto;
+  proto.set_level(200);
+  proto.set_job(JOB_DEMON);
+  CharacterInstance demon(rng, proto);
+  proto.set_job(JOB_BEGINNER);
+  CharacterInstance beginner(rng, proto);
+  proto.set_job(JOB_HERO);
+  CharacterInstance hero(rng, proto);
+  int axes = 0;
+  for (const std::pair<const std::string, EquipPrototype>& entry : equips) {
+    const EquipPrototype& p = entry.second;
+    if (p.equip_slot() != EQUIP_SLOT_PRIMARY_WEAPON) {
+      continue;
+    }
+    if (p.equip_type() == EQUIP_TYPE_ONE_HANDED_AXE) {
+      ++axes;
+      EXPECT_FALSE(hero.MeetsJob(p)) << entry.first;
+      EXPECT_FALSE(hero.CanEquip(p)) << entry.first;
+      EXPECT_FALSE(beginner.CanEquip(p)) << entry.first;
+    } else {
+      EXPECT_FALSE(demon.MeetsJob(p)) << entry.first;
+      EXPECT_FALSE(demon.CanEquip(p)) << entry.first;
+    }
+  }
+  EXPECT_GT(axes, 0);
+  EXPECT_TRUE(demon.CanEquip(equips.at("hand_axe")));
+  EXPECT_TRUE(beginner.CanEquip(equips.at("sword")));
+}
+
 // Each weapon type has one attack speed. GMS's low-level items disagree, but by
 // the level 150 tier each type had settled on one value, which the catalog uses
 // at every level.
@@ -477,8 +511,8 @@ TEST(EquipDataTest, EveryTokenBuysSomething) {
 }
 
 // GMS's Combat Power prices a weapon as the bow of its level, so every weapon
-// needs one. The starting Sword is level 1, below the first bow, and keeps its
-// own attack.
+// needs one. The starting weapons are level 1, below the first bow, and keep
+// their own attack.
 TEST(EquipDataTest, EveryWeaponHasABowOfItsLevel) {
   std::map<std::string, EquipPrototype> equips = LoadEquips();
   FillBowAttack(equips);
@@ -486,7 +520,7 @@ TEST(EquipDataTest, EveryWeaponHasABowOfItsLevel) {
   for (const std::pair<const std::string, EquipPrototype>& entry : equips) {
     const EquipPrototype& weapon = entry.second;
     if (weapon.equip_slot() != EQUIP_SLOT_PRIMARY_WEAPON ||
-        weapon.name() == "Sword") {
+        weapon.required_level() <= 1) {
       continue;
     }
     ++weapons;

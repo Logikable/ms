@@ -44,6 +44,8 @@ enum Job {
   JOB_BISHOP = 33;
   JOB_NIGHT_LORD = 34;
   JOB_SHADOWER = 35;
+  // The Demons' beginner, shared by both of their lines.
+  JOB_DEMON = 36;
 }
 
 // Skill-book stage identifier (includes V, VI, Common, Beginner, and Link

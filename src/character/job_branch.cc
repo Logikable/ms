@@ -15,6 +15,7 @@ struct JobEntry {
 constexpr std::array<JobEntry, Job_ARRAYSIZE> BuildJobTable() {
   std::array<JobEntry, Job_ARRAYSIZE> table{};
   table[JOB_BEGINNER].branch = JobBranch::kBeginner;
+  table[JOB_DEMON].branch = JobBranch::kBeginner;
   for (const FirstJob& first : kFirstJobs) {
     table[first.job].branch = first.branch;
   }
@@ -60,6 +61,18 @@ JobBranch BranchOf(Job job) {
     return JobBranch::kNone;
   }
   return kJobTable[index].branch;
+}
+
+JobOrigin OriginOf(Job job) {
+  return job == JOB_DEMON ? JobOrigin::kDemon : JobOrigin::kExplorer;
+}
+
+Job BeginnerOf(JobOrigin origin) {
+  return origin == JobOrigin::kDemon ? JOB_DEMON : JOB_BEGINNER;
+}
+
+bool IsBeginner(Job job) {
+  return BranchOf(job) == JobBranch::kBeginner;
 }
 
 Job LineOf(Job job) {

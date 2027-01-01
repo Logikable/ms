@@ -33,7 +33,7 @@ constexpr int kContentWidth = kJobInspectBookWidth - 2;
 
 // Fits " Weapon" with a gap after it. It is the only labelled row on the panel,
 // so the label column exists just for it.
-constexpr int kLabelWidth = 9;
+constexpr int kLabelWidth = 8;
 
 // " Max 20 ": the widest a level gets, with a gutter on each side.
 constexpr int kMaxLevelWidth = 8;

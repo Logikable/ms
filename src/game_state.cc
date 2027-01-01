@@ -150,8 +150,8 @@ void GameState::UpdateBosses(std::map<std::string, Boss> bosses) {
   catalogs = catalogs.WithBosses(std::move(bosses));
 }
 
-void SeedNewCharacter(GameState& state) {
-  ResetToBeginner(state);
+void SeedNewCharacter(GameState& state, JobOrigin origin) {
+  ResetToBeginner(state, origin);
   SeedPlay(state);
 }
 

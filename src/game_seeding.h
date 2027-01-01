@@ -27,8 +27,9 @@ inline constexpr int kBellonaLevel = 280;
 inline constexpr int kArcaneRiverLevel = 200;
 inline constexpr char kStarterSymbol[] = "symbol_vanishing_journey";
 
-Character MakeBaseBeginnerProto();
-void ResetToBeginner(GameState& state);
+// The level-1 beginner every character of `origin` starts as.
+Character MakeBaseBeginnerProto(JobOrigin origin = JobOrigin::kExplorer);
+void ResetToBeginner(GameState& state, JobOrigin origin = JobOrigin::kExplorer);
 void SeedPlay(GameState& state);
 void SeedTest(GameState& state, const TestOptions& test);
 void SeedMax(GameState& state, const TestOptions& options);

@@ -342,6 +342,8 @@ std::vector<std::string> StarterEquipsFor(Job job) {
 
 std::vector<EquipType> ExpectedWeapons(Job job) {
   switch (job) {
+    case JOB_DEMON:
+      return {EQUIP_TYPE_ONE_HANDED_AXE};
     case JOB_SWORDMAN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD};
     case JOB_MAGICIAN:
@@ -355,9 +357,9 @@ std::vector<EquipType> ExpectedWeapons(Job job) {
   }
   switch (LineOf(job)) {
     case JOB_FIGHTER:
-      // Includes 1H axes (none in data yet) to match skill books.
+      // Not the 1H axe GMS also gives them: see CanHoldWeapon.
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
-              EQUIP_TYPE_ONE_HANDED_AXE, EQUIP_TYPE_TWO_HANDED_AXE};
+              EQUIP_TYPE_TWO_HANDED_AXE};
     case JOB_PAGE:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
               EQUIP_TYPE_ONE_HANDED_BLUNT, EQUIP_TYPE_TWO_HANDED_BLUNT};
@@ -418,6 +420,10 @@ StatField SecondaryStatField(Job job) {
 std::vector<Job> JobChoicesForStage(Job job, int stage) {
   if (stage == 1) {
     std::vector<Job> choices;
+    // No Demon 1st job exists yet, so a Demon is offered none.
+    if (OriginOf(job) != JobOrigin::kExplorer) {
+      return choices;
+    }
     for (const FirstJob& first : kFirstJobs) {
       choices.push_back(first.job);
     }

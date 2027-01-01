@@ -177,7 +177,7 @@ TEST(ShopTest, TheTokenShelvesHoldWhatATokenBuys) {
   std::map<std::string, EquipPrototype> equips = LoadEquips();
   std::vector<std::string> weapons = ShopWeaponStock(equips, kPaidInTokens);
   std::vector<std::string> worn = ShopEquipStock(equips, kPaidInTokens);
-  EXPECT_EQ(weapons.size(), 40u) << "a weapon per type at each of the four "
+  EXPECT_EQ(weapons.size(), 44u) << "a weapon per type at each of the four "
                                     "token tiers";
   EXPECT_EQ(worn.size(), 120u)
       << "ten Frozen and ten Princess No off-hands, four Cygnus shoulders, "
@@ -325,17 +325,17 @@ TEST(BoxStockTest, APickBoxHoldsWhatItNames) {
   EXPECT_FALSE(BoxHolds(box, equips.at("hat")));
 }
 
-// A weapon for each of the ten branches, and seven pieces for each of the four
+// A weapon for each of the eleven types, and seven pieces for each of the four
 // lines.
 TEST(BoxStockTest, TheAbsoLabBoxesAreStocked) {
   std::map<std::string, EquipPrototype> equips = LoadEquips();
   std::map<std::string, ItemPrototype> items =
       LoadTestData<ItemPrototype>("items");
-  EXPECT_EQ(BoxStock(items.at("absolab_weapon_box"), equips).size(), 10u);
+  EXPECT_EQ(BoxStock(items.at("absolab_weapon_box"), equips).size(), 11u);
   EXPECT_EQ(BoxStock(items.at("absolab_armor_box"), equips).size(), 28u);
-  // Arcane Umbra: one weapon per branch even though both coins buy it, and
+  // Arcane Umbra: one weapon per type even though both coins buy it, and
   // seven armour pieces per line.
-  EXPECT_EQ(BoxStock(items.at("arcane_umbra_weapon_box"), equips).size(), 10u);
+  EXPECT_EQ(BoxStock(items.at("arcane_umbra_weapon_box"), equips).size(), 11u);
   EXPECT_EQ(BoxStock(items.at("arcane_umbra_armor_box"), equips).size(), 28u);
   EXPECT_EQ(
       BoxStock(items.at("wills_cursed_spellbook_selection_box"), equips).size(),

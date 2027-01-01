@@ -1,0 +1,11 @@
+name: "Vifennis"
+required_level: 90
+base_stats {
+  attack: 93
+}
+attack_speed: ATTACK_SPEED_FAST_1
+equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+upgrade_slots: 7
+equip_job_categories: EQUIP_JOB_CATEGORY_WARRIOR
+equip_slot: EQUIP_SLOT_PRIMARY_WEAPON
+shop_price: 1250000

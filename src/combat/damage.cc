@@ -66,9 +66,10 @@ struct JobWeaponConstantRow {
   double constant;
 };
 
-// Overrides where a job line's constant differs from the weapon's default. Only
-// the Hero line does, hitting harder with swords than Paladin. Every job in the
-// line needs its own row, or a Crusader would hit weaker than a Fighter.
+// Overrides where a job line's constant differs from the weapon's default: the
+// Hero line hits harder with swords than Paladin, and Demons softer with axes
+// than Hero (StrategyWiki, Namuwiki). Every job in the line needs its own row,
+// or a Crusader would hit weaker than a Fighter.
 const JobWeaponConstantRow kJobWeaponConstants[] = {
     {JOB_FIGHTER, EQUIP_TYPE_ONE_HANDED_SWORD, 1.34},
     {JOB_FIGHTER, EQUIP_TYPE_TWO_HANDED_SWORD, 1.44},
@@ -76,6 +77,7 @@ const JobWeaponConstantRow kJobWeaponConstants[] = {
     {JOB_CRUSADER, EQUIP_TYPE_TWO_HANDED_SWORD, 1.44},
     {JOB_HERO, EQUIP_TYPE_ONE_HANDED_SWORD, 1.34},
     {JOB_HERO, EQUIP_TYPE_TWO_HANDED_SWORD, 1.44},
+    {JOB_DEMON, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
 };
 
 // Level multiplier: 1.1 at equal level, +0.02 per level above, up to +5.

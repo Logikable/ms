@@ -33,7 +33,7 @@ Progress ProgressWatcher::Notice(const Character& character) {
     progress.from_level = last_level_;
     progress.to_level = character.level();
     progress.ap = gains.ap;
-    progress.sp = character.job() == JOB_BEGINNER ? 0 : gains.sp;
+    progress.sp = IsBeginner(character.job()) ? 0 : gains.sp;
     progress.hyper_sp = gains.hyper_sp;
   }
   // Assigned, not just raised, so if the level ever went down the next real

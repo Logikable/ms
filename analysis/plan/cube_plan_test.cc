@@ -128,14 +128,14 @@ TEST(ReplaceableTest, HigherLevelWithinReach) {
 // doesn't replace a Lv120 axe.
 TEST(ReplaceableTest, OnlyALongerLadderOfTheSameWeaponType) {
   std::unique_ptr<GameState> state =
-      Shopper({{"axe", Weapon("Axe", 30, EQUIP_TYPE_ONE_HANDED_AXE)},
-               {"sword", Weapon("Sword", 60, EQUIP_TYPE_ONE_HANDED_SWORD)}});
+      Shopper({{"axe", Weapon("Axe", 30, EQUIP_TYPE_TWO_HANDED_AXE)},
+               {"sword", Weapon("Sword", 60, EQUIP_TYPE_TWO_HANDED_SWORD)}});
   LevelTo(*state, 70);
-  WearNew(*state, Weapon("Axe", 30, EQUIP_TYPE_ONE_HANDED_AXE));
+  WearNew(*state, Weapon("Axe", 30, EQUIP_TYPE_TWO_HANDED_AXE));
   EXPECT_FALSE(Replaceable(*state, EQUIP_SLOT_PRIMARY_WEAPON));
 
   state->MutateEquips([](auto& equips) {
-    equips["big_axe"] = Weapon("Big Axe", 60, EQUIP_TYPE_ONE_HANDED_AXE);
+    equips["big_axe"] = Weapon("Big Axe", 60, EQUIP_TYPE_TWO_HANDED_AXE);
   });
   EXPECT_TRUE(Replaceable(*state, EQUIP_SLOT_PRIMARY_WEAPON));
 }

@@ -37,8 +37,9 @@ void PutIntoPlay(GameState& state, const std::vector<CharacterSave>& all,
 // already active or out of range.
 bool PlayCharacter(GameState& state, int slot);
 
-// Adds a level-1 Beginner and puts them in play without moving offline_slot.
-void CreateCharacter(GameState& state);
+// Adds a level-1 beginner of `origin` and puts them in play without moving
+// offline_slot.
+void CreateCharacter(GameState& state, JobOrigin origin = JobOrigin::kExplorer);
 
 // Removes `slot`; refuses to delete the last character. Swaps another character
 // in if deleting the played slot, and moves offline_slot to them if needed.

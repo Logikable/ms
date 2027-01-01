@@ -22,6 +22,10 @@ namespace ms {
 // and wear gear only a beginner can.
 enum class JobBranch { kNone, kBeginner, kWarrior, kMagician, kArcher, kRogue };
 
+// The family a character is created into, which decides the 1st jobs they can
+// take and never changes.
+enum class JobOrigin { kExplorer, kDemon };
+
 struct FirstJob {
   JobBranch branch;
   Job job;
@@ -94,12 +98,20 @@ inline constexpr std::array<JobLine, 10> kJobLines = {{
      JOB_ADVANCEMENT_SHADOWER_VI},
 }};
 
-static_assert(Job_ARRAYSIZE == 36, "a new job needs an entry in kJobLines");
+static_assert(Job_ARRAYSIZE == 37, "a new job needs an entry in kJobLines");
 static_assert(JobAdvancement_ARRAYSIZE == 58,
               "a new advancement needs an entry in kJobLines");
 
 // The branch `job` belongs to, at any stage of its line.
 JobBranch BranchOf(Job job);
+
+JobOrigin OriginOf(Job job);
+
+// The job a character of `origin` starts as.
+Job BeginnerOf(JobOrigin origin);
+
+// Whether `job` has not taken a 1st job yet, whatever its origin.
+bool IsBeginner(Job job);
 
 // The line within that branch, named by its 2nd job: JOB_FIGHTER for a Fighter,
 // a Crusader and a Hero alike. The 3rd and 4th advancements continue a line

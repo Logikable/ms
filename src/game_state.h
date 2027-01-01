@@ -212,9 +212,10 @@ struct GameState {
   std::vector<CharacterInstance> party;
 };
 
-// Resets `state.character` to a level-1 Beginner on Maple Island; overwrites
-// the active character in place.
-void SeedNewCharacter(GameState& state);
+// Resets `state.character` to a level-1 beginner of `origin` on Maple Island;
+// overwrites the active character in place.
+void SeedNewCharacter(GameState& state,
+                      JobOrigin origin = JobOrigin::kExplorer);
 
 // Grants combat EXP, Burning levels, and level rewards.
 void AwardExp(GameState& state, int64_t amount);

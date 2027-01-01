@@ -61,7 +61,7 @@ namespace {
 // missing job, since Clang can't check the switch (-Wswitch over a proto enum
 // also demands the two DO_NOT_USE sentinels).
 std::vector<std::string> WorkbenchGearFor(Job job) {
-  static_assert(Job_ARRAYSIZE == 36, "a new job needs a row in this table");
+  static_assert(Job_ARRAYSIZE == 37, "a new job needs a row in this table");
   switch (job) {
     // The 1st jobs, at level 30.
     case JOB_SWORDMAN:
@@ -1448,12 +1448,11 @@ void AddBisLegionMembers(GameState& state, std::vector<MaxMember>& account) {
 
 }  // namespace
 
-// The level-1 Beginner every character starts as.
-Character MakeBaseBeginnerProto() {
+Character MakeBaseBeginnerProto(JobOrigin origin) {
   Character proto;
   proto.set_name(kDefaultUsername);
   proto.set_level(1);
-  proto.set_job(JOB_BEGINNER);
+  proto.set_job(BeginnerOf(origin));
   proto.set_ap(0);
   proto.mutable_allocated_stats()->set_str(kBeginnerStr);
   proto.mutable_allocated_stats()->set_dex(kBaseStat);
@@ -1467,16 +1466,18 @@ Character MakeBaseBeginnerProto() {
 // Resets to the level-1 Beginner every mode starts from. The CharacterInstance
 // holds a reference to the state's RNG, so it can't be replaced outright; kMax
 // builds a whole account through this function.
-void ResetToBeginner(GameState& state) {
-  state.character.RestoreFrom(MakeBaseBeginnerProto(),
+void ResetToBeginner(GameState& state, JobOrigin origin) {
+  state.character.RestoreFrom(MakeBaseBeginnerProto(origin),
                               state.catalogs.equips_by_name(),
                               state.catalogs.items_by_name());
 }
 
-// A new player starts with a weapon and nothing else: the Sword is worn, so the
-// bag is empty.
+// A new player starts with a weapon and nothing else, already worn, so the bag
+// is empty.
 void SeedPlay(GameState& state) {
-  GiveEquip(state, "sword");
+  const bool demon =
+      OriginOf(state.character.proto().job()) == JobOrigin::kDemon;
+  GiveEquip(state, demon ? "hand_axe" : "sword");
   if (!state.character.inventory().empty()) {
     state.character.Equip(0);
   }

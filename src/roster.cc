@@ -145,14 +145,14 @@ bool PlayCharacter(GameState& state, int slot) {
   return true;
 }
 
-void CreateCharacter(GameState& state) {
+void CreateCharacter(GameState& state, JobOrigin origin) {
   std::vector<CharacterSave> all = AllCharacters(state);
   // An empty slot at the end, which PutIntoPlay unpacks into a blank character
   // before seeding dresses them.
   all.push_back(CharacterSave());
   PutIntoPlay(state, all, static_cast<int>(all.size()) - 1);
   state.created_unix_seconds = Now();
-  SeedNewCharacter(state);
+  SeedNewCharacter(state, origin);
 }
 
 bool DeleteCharacter(GameState& state, int slot) {

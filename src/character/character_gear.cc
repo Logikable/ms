@@ -31,6 +31,16 @@
 namespace ms {
 namespace {
 
+// One-handed axes are the Demons' alone, and the only weapon they hold. GMS
+// shares them with Hero; keeping them apart is the user's call.
+bool CanHoldWeapon(Job job, const EquipPrototype& proto) {
+  if (proto.equip_slot() != EQUIP_SLOT_PRIMARY_WEAPON) {
+    return true;
+  }
+  return (proto.equip_type() == EQUIP_TYPE_ONE_HANDED_AXE) ==
+         (OriginOf(job) == JobOrigin::kDemon);
+}
+
 EquipJobCategory JobToCategory(Job job) {
   switch (BranchOf(job)) {
     case JobBranch::kBeginner:
@@ -1006,6 +1016,9 @@ void CharacterInstance::SortStackTab() {
 }
 
 bool CharacterInstance::CanEquip(const EquipPrototype& proto) const {
+  if (!CanHoldWeapon(character_.job(), proto)) {
+    return false;
+  }
   if (proto.required_level() > 0 &&
       character_.level() < proto.required_level()) {
     return false;
@@ -1028,6 +1041,9 @@ bool CharacterInstance::MeetsLevel(const EquipPrototype& proto) const {
 }
 
 bool CharacterInstance::MeetsJob(const EquipPrototype& proto) const {
+  if (!CanHoldWeapon(character_.job(), proto)) {
+    return false;
+  }
   // A secondary belongs to one branch of one job category, so that is checked
   // first. The category check alone would let every warrior use every warrior
   // secondary, and the three aren't interchangeable.

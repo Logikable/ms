@@ -25,7 +25,11 @@ class RosterTest : public testing::Test {
   }
 
   std::unique_ptr<GameState> MakeState() {
-    std::map<std::string, EquipPrototype> equips{{"sword", sword_}};
+    EquipPrototype axe = sword_;
+    axe.set_name("Hand Axe");
+    axe.set_equip_type(EQUIP_TYPE_ONE_HANDED_AXE);
+    std::map<std::string, EquipPrototype> equips{{"sword", sword_},
+                                                 {"hand_axe", axe}};
     return std::make_unique<GameState>(equips, std::map<std::string, Scroll>{},
                                        std::map<std::string, ItemPrototype>{},
                                        std::map<std::string, Mob>{},
@@ -122,6 +126,16 @@ TEST_F(RosterTest, CreateMakesAnArmedBeginnerAndPlaysThem) {
   EXPECT_EQ(state_->offline_slot, 0) << "the check does not follow a new one";
   ASSERT_EQ(state_->inactive_characters.size(), 1u);
   EXPECT_EQ(state_->inactive_characters[0].character().name(), "First");
+}
+
+TEST_F(RosterTest, ADemonStartsAsADemonWithNoFirstJobToTake) {
+  CreateCharacter(*state_, JobOrigin::kDemon);
+  EXPECT_EQ(state_->character.proto().job(), JOB_DEMON);
+  EXPECT_EQ(state_->played_slot, 1);
+  while (state_->character.proto().level() < 30) {
+    state_->character.LevelUp();
+  }
+  EXPECT_FALSE(state_->character.CanAdvanceJob());
 }
 
 // New characters' unlocks are checked against the account, and only a switch
