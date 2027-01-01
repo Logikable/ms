@@ -95,6 +95,18 @@ TEST_F(SkillInspectPanelTest, KeepsWhatTheWeaponMovesOffThePage) {
             std::string::npos);
 }
 
+// The press's own delay would read as the pace of a hold that pulses faster.
+TEST_F(SkillInspectPanelTest, AFuryHoldStatesItsPulseAndNotItsPress) {
+  Skill skill = MakeLuckySeven();
+  skill.set_base_delay_ms(1110);
+  skill.set_fixed_delay(true);
+  skill.mutable_channel()->set_pulse_interval_ms(360);
+  skill.mutable_fury()->set_cost(2);
+  std::string rendered = RenderAt(skill, 1);
+  EXPECT_EQ(rendered.find("1.11"), std::string::npos);
+  EXPECT_NE(rendered.find("0.36"), std::string::npos);
+}
+
 // A non-damage grant to another skill uses the damage boost's sentence, one row
 // per named skill. Several get a heading instead of repeating "Boosts".
 TEST_F(SkillInspectPanelTest, StatesTheStrikesAndReachItHandsAnotherSkill) {

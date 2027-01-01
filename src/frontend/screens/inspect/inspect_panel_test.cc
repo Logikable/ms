@@ -233,6 +233,26 @@ Potential WeaponPotential() {
   return potential;
 }
 
+// A Demon Avenger wears the same shields without the gauge.
+TEST_F(InspectPanelTest, OnlyADemonSlayerReadsAShieldsFury) {
+  EquipPrototype shield;
+  shield.set_name("Shield");
+  shield.set_equip_slot(EQUIP_SLOT_SECONDARY);
+  shield.mutable_base_stats()->set_max_fury(20);
+  EquipInstance item(shield);
+  for (const Job job : {JOB_DEMON_SLAYER, JOB_DEMON, JOB_HERO}) {
+    Character proto = c_.proto();
+    proto.set_job(job);
+    c_.RestoreFrom(proto, {}, {});
+    InspectPanel panel;
+    panel.UseCharacter(c_);
+    panel.SetItem(&item);
+    EXPECT_EQ(RenderWide(panel).find("Max DF") != std::string::npos,
+              job == JOB_DEMON_SLAYER)
+        << Job_Name(job);
+  }
+}
+
 TEST_F(InspectPanelTest, ShowsPotentialUnderTheScrollCount) {
   sword_.set_required_level(100);
   sword_.set_upgrade_slots(7);
