@@ -11,11 +11,11 @@ base {
   emergency_heal_pct: 0.20
   emergency_heal_seconds: 3.0
   emergency_heal_hp_threshold: 0.15
-  emergency_heal_cooldown_seconds: 410.0
+  emergency_heal_cooldown_seconds: 310.0
 }
 per_level {
   emergency_heal_pct: 0.03
-  emergency_heal_cooldown_seconds: -40.0
+  emergency_heal_cooldown_seconds: -20.0
 }
 line_overrides {
   line: JOB_FIGHTER
