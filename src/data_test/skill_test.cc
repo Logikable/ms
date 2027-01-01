@@ -2549,5 +2549,21 @@ TEST(SkillDataTest, ASkillNeedingAPartyAlsoGivesItSomething) {
   EXPECT_EQ(checked, 1) << "Parashock Guard, and nothing else so far";
 }
 
+// GMS v269's bonus: the top link levels also raise the branch's own Damage.
+TEST(SkillDataTest, TheTopLinkLevelsGiveTheirOwnJobsDamage) {
+  const std::map<std::string, Skill> skills = LoadSkills();
+  const Skill& belief = skills.at("invincible_belief");
+  Skill own;
+  Skill other;
+  const Skill& mine = ForJob(belief, JOB_DARK_KNIGHT, own);
+  const Skill& theirs = ForJob(belief, JOB_BISHOP, other);
+  EXPECT_DOUBLE_EQ(SkillEffectAt(mine, 6).damage_pct(), 0.0);
+  EXPECT_NEAR(SkillEffectAt(mine, 7).damage_pct(), 0.02, 1e-9);
+  EXPECT_NEAR(SkillEffectAt(mine, 9).damage_pct(), 0.06, 1e-9);
+  EXPECT_DOUBLE_EQ(SkillEffectAt(theirs, 9).damage_pct(), 0.0);
+  EXPECT_DOUBLE_EQ(SkillEffectAt(mine, 9).emergency_heal_pct(),
+                   SkillEffectAt(theirs, 9).emergency_heal_pct());
+}
+
 }  // namespace
 }  // namespace ms

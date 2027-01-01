@@ -1,3 +1,5 @@
+# Since GMS v269 the top three levels also give the branch's own jobs Damage.
+#
 # GMS pairs the critical rate with a Monster Collection chance; there is no
 # collection here. GMS's 3, 4, 6, 7, 9 ... is written as 1.5 a level.
 name: "Adventurer's Curiosity"
@@ -8,3 +10,19 @@ link_line: JOB_ARCHER
 max_level: 9
 base { crit_rate: 0.03 }
 per_level { crit_rate: 0.015 }
+line_overrides {
+  line: JOB_HUNTER
+  skill {
+    step { from_level: 7 base { damage_pct: 0.02 } }
+    step { from_level: 8 base { damage_pct: 0.02 } }
+    step { from_level: 9 base { damage_pct: 0.02 } }
+  }
+}
+line_overrides {
+  line: JOB_CROSSBOWMAN
+  skill {
+    step { from_level: 7 base { damage_pct: 0.02 } }
+    step { from_level: 8 base { damage_pct: 0.02 } }
+    step { from_level: 9 base { damage_pct: 0.02 } }
+  }
+}

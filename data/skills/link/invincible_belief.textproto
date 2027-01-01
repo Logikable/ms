@@ -1,3 +1,4 @@
+# Since GMS v269 the top three levels also give the branch's own jobs Damage.
 name: "Invincible Belief"
 description:
   "When your HP falls below 15%, recovers a portion of your Max HP every "
@@ -15,4 +16,28 @@ base {
 per_level {
   emergency_heal_pct: 0.03
   emergency_heal_cooldown_seconds: -40.0
+}
+line_overrides {
+  line: JOB_FIGHTER
+  skill {
+    step { from_level: 7 base { damage_pct: 0.02 } }
+    step { from_level: 8 base { damage_pct: 0.02 } }
+    step { from_level: 9 base { damage_pct: 0.02 } }
+  }
+}
+line_overrides {
+  line: JOB_PAGE
+  skill {
+    step { from_level: 7 base { damage_pct: 0.02 } }
+    step { from_level: 8 base { damage_pct: 0.02 } }
+    step { from_level: 9 base { damage_pct: 0.02 } }
+  }
+}
+line_overrides {
+  line: JOB_SPEARMAN
+  skill {
+    step { from_level: 7 base { damage_pct: 0.02 } }
+    step { from_level: 8 base { damage_pct: 0.02 } }
+    step { from_level: 9 base { damage_pct: 0.02 } }
+  }
 }
