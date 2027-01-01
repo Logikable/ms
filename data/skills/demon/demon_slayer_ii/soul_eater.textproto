@@ -1,0 +1,21 @@
+# Reach cut from GMS's 8 to 7 by its hitbox. 1410ms is 690 of starting the hold
+# and 720 of ending it, from the client; base_delay_ms is those and one pulse.
+name: "Soul Eater"
+description:
+  "Snares and pulls multiple enemies towards you, where they suffer the full "
+  "force of your might."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_II skill_order: 2 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 2130
+fixed_delay: true
+max_enemies: 7
+lines: 5
+base { skill_pct: 0.82 }
+per_level { skill_pct: 0.02 }
+channel {
+  pulse_interval_ms: 720
+  finish_delay_ms: 1410
+}
+fury { cost: 3 }

@@ -61,6 +61,7 @@ DEPARTURES = {
     ('Frozen Orb', 'lines'): 'the orb pulses 19 times in one throw',
     ('Jupiter Thunder', 'lines'): 'the current arcing off each shock is priced apart',
     ('Grim Scythe', 'max_enemies'): 'reach rule: 4 off its hitbox',
+    ('Soul Eater', 'max_enemies'): 'reach rule: 7 off its hitbox',
     ('La Mancha Spear', 'max_enemies'): 'reach rule: 5 off its hitbox',
     ('Last Resort', 'duration_seconds'): 'only GMS\'s second stage is built',
     ('Lightning Orb', 'max_enemies'): 'reach rule: 14 off a 500x400 sphere',

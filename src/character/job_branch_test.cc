@@ -43,6 +43,17 @@ TEST(JobBranchTest, ADemonSlayersLineStartsAtTheFirstJob) {
   EXPECT_EQ(OriginOf(JOB_HERO), JobOrigin::kExplorer);
   EXPECT_EQ(FirstJobOf(JOB_HERO), JOB_SWORDMAN);
   EXPECT_EQ(FirstJobOf(JOB_DEMON), JOB_UNSPECIFIED);
+  EXPECT_EQ(LineOf(JOB_DEMON_SLAYER_II), JOB_DEMON_SLAYER);
+  EXPECT_EQ(OriginOf(JOB_DEMON_SLAYER_II), JobOrigin::kDemon);
+  EXPECT_TRUE(UsesFury(JOB_DEMON_SLAYER_II));
+}
+
+// A line with unwritten books names JOB_UNSPECIFIED for them, which must not
+// make a job out of it.
+TEST(JobBranchTest, AnUnfinishedLineLeavesNoJobBehindIt) {
+  EXPECT_EQ(LineOf(JOB_UNSPECIFIED), JOB_UNSPECIFIED);
+  EXPECT_EQ(FirstJobOf(JOB_UNSPECIFIED), JOB_UNSPECIFIED);
+  EXPECT_EQ(StageForAdvancement(JOB_ADVANCEMENT_UNSPECIFIED), 0);
 }
 
 }  // namespace

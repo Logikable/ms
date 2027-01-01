@@ -1,0 +1,14 @@
+# GMS's 20 ATT and 20% over 20 levels instead of 18.
+name: "Outrage"
+description: "Permanently increases ATT and Critical Rate."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_II skill_order: 5 }
+max_level: 20
+base {
+  attack: 1
+  crit_rate: 0.01
+}
+per_level {
+  attack: 1
+  crit_rate: 0.01
+}

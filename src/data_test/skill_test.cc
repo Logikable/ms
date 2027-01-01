@@ -1478,6 +1478,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
   return {
       {JOB_ADVANCEMENT_SWORDMAN, {every_warrior}},
       {JOB_ADVANCEMENT_DEMON_SLAYER, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
+      {JOB_ADVANCEMENT_DEMON_SLAYER_II, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       // The Hero's V book has both: Worldreaver is the Hero's own, and Blitz
       // Shield is used by every warrior whatever weapon their line masters.
       {JOB_ADVANCEMENT_HERO_V, {kSwordAxe, every_warrior}},
@@ -1645,7 +1646,8 @@ TEST(SkillDataTest, AWeaponDemandCoversBothHands) {
       {EQUIP_TYPE_ONE_HANDED_BLUNT, EQUIP_TYPE_TWO_HANDED_BLUNT},
   };
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
-    if (BookOf(entry.second) == JOB_ADVANCEMENT_DEMON_SLAYER) {
+    const Job owner = JobForAdvancement(BookOf(entry.second));
+    if (LineOf(owner) == JOB_DEMON_SLAYER) {
       continue;
     }
     std::set<EquipType> demanded = WeaponLists(entry.second).front();

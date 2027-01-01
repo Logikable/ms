@@ -442,6 +442,7 @@ cc_test(
     data = ["//data/equip:all"],
     deps = [
         ":job_advancement",
+        ":job_name",
         "//src/protos:character_proto_cc",
         "//src/protos:equip_proto_cc",
         "//src/testing:data_files",

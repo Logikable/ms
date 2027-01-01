@@ -27,10 +27,13 @@ constexpr std::array<JobEntry, Job_ARRAYSIZE> BuildJobTable() {
   }
   for (const JobLine& line : kJobLines) {
     for (Job job : {line.second, line.third, line.fourth}) {
-      table[job] = {line.branch, table[line.first].origin, line.first,
-                    line.second};
+      const JobEntry& first = table[line.first];
+      table[job] = {line.branch, first.origin, line.first,
+                    first.line != JOB_UNSPECIFIED ? first.line : line.second};
     }
   }
+  // Written by the lines that stop early.
+  table[JOB_UNSPECIFIED] = JobEntry{};
   return table;
 }
 
@@ -54,6 +57,7 @@ BuildAdvancementTable() {
     table[line.adv5] = {line.fourth, 5};
     table[line.adv6] = {line.fourth, 6};
   }
+  table[JOB_ADVANCEMENT_UNSPECIFIED] = AdvancementEntry{};
   return table;
 }
 

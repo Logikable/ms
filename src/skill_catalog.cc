@@ -60,6 +60,8 @@ BuildLineageTable() {
     table[line.fourth] = {adv1,      line.adv2, line.adv3,
                           line.adv4, line.adv5, line.adv6};
   }
+  // Written by the lines that stop early.
+  table[JOB_UNSPECIFIED] = {};
   return table;
 }
 

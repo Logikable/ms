@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/character/job_name.h"
 #include "src/game_state.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/equip.pb.h"
@@ -92,6 +93,17 @@ TEST_F(JobAdvancementTest, TheFirstAdvancementSetsJobStageAndStats) {
 
 // The 2nd advancement picks a branch using the same stat, so a reset would only
 // make the player put every point back.
+// One name at every stage, so only the advancement says which book it opens,
+// and the line stops at its last written one.
+TEST_F(JobAdvancementTest, ADemonSlayersSecondJobKeepsTheNameAndEndsThere) {
+  EXPECT_EQ(JobChoicesForStage(JOB_DEMON_SLAYER, 2),
+            std::vector<Job>{JOB_DEMON_SLAYER_II});
+  EXPECT_TRUE(JobChoicesForStage(JOB_DEMON_SLAYER_II, 3).empty());
+  EXPECT_EQ(JobName(JOB_DEMON_SLAYER_II), JobName(JOB_DEMON_SLAYER));
+  EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER, 1), "Demon Slayer");
+  EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_II, 2), "Demon Slayer II");
+}
+
 TEST_F(JobAdvancementTest, TheSecondAdvancementLeavesTheStatsAlone) {
   PerformJobAdvancement(state_, JOB_SWORDMAN);
   for (int i = 0; i < 5; ++i) {

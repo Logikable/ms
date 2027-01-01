@@ -79,6 +79,7 @@ const JobWeaponConstantRow kJobWeaponConstants[] = {
     {JOB_HERO, EQUIP_TYPE_TWO_HANDED_SWORD, 1.44},
     {JOB_DEMON, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
     {JOB_DEMON_SLAYER, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
+    {JOB_DEMON_SLAYER_II, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
 };
 
 // Level multiplier: 1.1 at equal level, +0.02 per level above, up to +5.

@@ -23,8 +23,9 @@ std::string JobName(Job job);
 std::string ShortJobName(Job job);
 
 // The name of the advancement into `job` at `stage`: the job's name, except
-// that the 5th adds " V". It doesn't change the job, and "Advance to Night
-// Lord?" asked of a Night Lord would say nothing.
+// that the 5th adds " V" and a Demon Slayer's 2nd adds " II". It doesn't change
+// the job, and "Advance to Night Lord?" asked of a Night Lord would say
+// nothing.
 std::string AdvancementName(Job job, int stage);
 
 // The same, shortened the way ShortJobName shortens a job.

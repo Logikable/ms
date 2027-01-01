@@ -61,7 +61,7 @@ namespace {
 // missing job, since Clang can't check the switch (-Wswitch over a proto enum
 // also demands the two DO_NOT_USE sentinels).
 std::vector<std::string> WorkbenchGearFor(Job job) {
-  static_assert(Job_ARRAYSIZE == 38, "a new job needs a row in this table");
+  static_assert(Job_ARRAYSIZE == 39, "a new job needs a row in this table");
   switch (job) {
     // The 1st jobs, at level 30.
     case JOB_SWORDMAN:
@@ -98,6 +98,8 @@ std::vector<std::string> WorkbenchGearFor(Job job) {
       return {"steely_throwing_knives", "dark_gigantic", "evil_ender_charm"};
     case JOB_BANDIT:
       return {"deadly_fin", "vanishing_shadow"};
+    case JOB_DEMON_SLAYER_II:
+      return {"hawkhead", "force_shield_of_authority"};
     // The 3rd jobs, at level 100: the best gear meso alone can buy, since the
     // Frozen tier below costs tokens. Each takes the better of its line's two
     // weapons on //analysis/sims:bench_sim and keeps its 2nd job secondary,
@@ -1137,7 +1139,9 @@ std::vector<Job> EveryFourthJob() {
   std::vector<Job> jobs;
   jobs.reserve(kJobLines.size());
   for (const JobLine& line : kJobLines) {
-    jobs.push_back(line.fourth);
+    if (line.fourth != JOB_UNSPECIFIED) {
+      jobs.push_back(line.fourth);
+    }
   }
   return jobs;
 }

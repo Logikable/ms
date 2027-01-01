@@ -30,16 +30,15 @@ constexpr int kOriginWidth = 25;
 constexpr int kJobsWidth = 29;
 // The Explorers' ten jobs under the header and its divider, so neither window
 // resizes as the cursor moves.
-constexpr int kBodyRows = 2 + static_cast<int>(kJobLines.size());
+constexpr int kBodyRows = 2 + 10;
 
 std::vector<std::string> JobOptions(JobOrigin origin) {
-  if (origin == JobOrigin::kDemon) {
-    // Not in kJobLines until its books are written.
-    return {JobName(JOB_DEMON_SLAYER)};
-  }
   std::vector<std::string> names;
   for (const JobLine& line : kJobLines) {
-    names.push_back(JobName(line.fourth));
+    if (OriginOf(line.second) == origin) {
+      names.push_back(
+          JobName(line.fourth != JOB_UNSPECIFIED ? line.fourth : line.second));
+    }
   }
   return names;
 }

@@ -1,0 +1,11 @@
+# GMS's +80% points at level 1, spread over 25.
+name: "Barbed Lash"
+description: "Increases the damage of Demon Lash."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_II skill_order: 1 }
+max_level: 25
+boost {
+  skill_name: "Demon Lash"
+  effect { skill_pct: 0.08 }
+  effect_per_level { skill_pct: 0.03 }
+}

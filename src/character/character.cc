@@ -266,6 +266,8 @@ BuildJobStageTable() {
                           line.adv5,
                           line.adv6};
   }
+  // Written by the lines that stop early.
+  table[JOB_UNSPECIFIED] = {};
   return table;
 }
 
@@ -345,7 +347,6 @@ std::vector<std::string> StarterEquipsFor(Job job) {
 std::vector<EquipType> ExpectedWeapons(Job job) {
   switch (job) {
     case JOB_DEMON:
-    case JOB_DEMON_SLAYER:
       return {EQUIP_TYPE_ONE_HANDED_AXE};
     case JOB_SWORDMAN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD};
@@ -359,6 +360,8 @@ std::vector<EquipType> ExpectedWeapons(Job job) {
       break;
   }
   switch (LineOf(job)) {
+    case JOB_DEMON_SLAYER:
+      return {EQUIP_TYPE_ONE_HANDED_AXE};
     case JOB_FIGHTER:
       // Not the 1H axe GMS also gives them: see CanHoldWeapon.
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD,
@@ -441,8 +444,12 @@ std::vector<Job> JobChoicesForStage(Job job, int stage) {
     }
     return choices;
   }
+  // An unfinished line's unwritten jobs would match it below.
+  if (job == JOB_UNSPECIFIED) {
+    return {};
+  }
   for (const JobLine& line : kJobLines) {
-    if (stage == 3 && line.second == job) {
+    if (stage == 3 && line.second == job && line.third != JOB_UNSPECIFIED) {
       return {line.third};
     }
     if (stage == 4 && line.third == job) {

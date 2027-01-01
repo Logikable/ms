@@ -1,0 +1,15 @@
+# Twenty levels instead of ten, as the Page's: this book drops three skills.
+name: "Weapon Mastery"
+description: "Increases Axe Mastery and Final Damage."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_II skill_order: 3 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base {
+  mastery: 0.12
+  final_dmg_pct: 0.005
+}
+per_level {
+  mastery: 0.02
+  final_dmg_pct: 0.005
+}

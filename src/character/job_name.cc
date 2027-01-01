@@ -8,8 +8,12 @@
 namespace ms {
 namespace {
 
-// The 5th and 6th advancements keep the job's name, so the stage says which.
-std::string StageSuffix(int stage) {
+// The 5th and 6th advancements keep the job's name, and every one of a Demon
+// Slayer's does, so the stage says which.
+std::string StageSuffix(Job job, int stage) {
+  if (job == JOB_DEMON_SLAYER_II) {
+    return " II";
+  }
   if (stage == kSixthJobStage) {
     return " VI";
   }
@@ -23,6 +27,7 @@ std::string JobName(Job job) {
     case JOB_DEMON:
       return "Demon";
     case JOB_DEMON_SLAYER:
+    case JOB_DEMON_SLAYER_II:
       return "Demon Slayer";
     case JOB_BEGINNER:
       return "Beginner";
@@ -119,11 +124,11 @@ std::string ShortJobName(Job job) {
 }
 
 std::string AdvancementName(Job job, int stage) {
-  return JobName(job) + StageSuffix(stage);
+  return JobName(job) + StageSuffix(job, stage);
 }
 
 std::string ShortAdvancementName(Job job, int stage) {
-  return ShortJobName(job) + StageSuffix(stage);
+  return ShortJobName(job) + StageSuffix(job, stage);
 }
 
 }  // namespace ms

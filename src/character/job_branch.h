@@ -60,8 +60,9 @@ inline constexpr std::array<FirstJob, 5> kFirstJobs = {{
      JOB_ADVANCEMENT_DEMON_SLAYER},
 }};
 
-// The ten Explorer job lines in display order.
-inline constexpr std::array<JobLine, 10> kJobLines = {{
+// The ten Explorer job lines in display order, then the Demons'. A line whose
+// later books aren't written leaves those jobs and advancements UNSPECIFIED.
+inline constexpr std::array<JobLine, 11> kJobLines = {{
     {JobBranch::kWarrior, JOB_SWORDMAN, JOB_FIGHTER, JOB_CRUSADER, JOB_HERO,
      JOB_ADVANCEMENT_FIGHTER, JOB_ADVANCEMENT_CRUSADER, JOB_ADVANCEMENT_HERO,
      JOB_ADVANCEMENT_HERO_V, JOB_ADVANCEMENT_HERO_VI},
@@ -103,10 +104,14 @@ inline constexpr std::array<JobLine, 10> kJobLines = {{
      JOB_ADVANCEMENT_BANDIT, JOB_ADVANCEMENT_CHIEF_BANDIT,
      JOB_ADVANCEMENT_SHADOWER, JOB_ADVANCEMENT_SHADOWER_V,
      JOB_ADVANCEMENT_SHADOWER_VI},
+    {JobBranch::kWarrior, JOB_DEMON_SLAYER, JOB_DEMON_SLAYER_II,
+     JOB_UNSPECIFIED, JOB_UNSPECIFIED, JOB_ADVANCEMENT_DEMON_SLAYER_II,
+     JOB_ADVANCEMENT_UNSPECIFIED, JOB_ADVANCEMENT_UNSPECIFIED,
+     JOB_ADVANCEMENT_UNSPECIFIED, JOB_ADVANCEMENT_UNSPECIFIED},
 }};
 
-static_assert(Job_ARRAYSIZE == 38, "a new job needs an entry in kJobLines");
-static_assert(JobAdvancement_ARRAYSIZE == 59,
+static_assert(Job_ARRAYSIZE == 39, "a new job needs an entry in kJobLines");
+static_assert(JobAdvancement_ARRAYSIZE == 60,
               "a new advancement needs an entry in kJobLines");
 
 // The branch `job` belongs to, at any stage of its line.

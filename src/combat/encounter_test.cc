@@ -7306,6 +7306,53 @@ TEST(ComputeCombatParamsTest, AHandedHitClimbsTheGrantingSkillsLadder) {
               1e-9);
 }
 
+// Barbed Lash names Demon Lash alone, and all four of its strikes must hear it.
+TEST(ComputeCombatParamsTest, BarbedLashReachesEveryStrikeOfDemonLash) {
+  const std::map<std::string, Skill> skills = LoadTestData<Skill>("skills");
+  GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                  {{"field", TwoSnailMap()}}, skills);
+  Character demon = state.character.proto();
+  demon.set_job(JOB_DEMON_SLAYER_II);
+  demon.set_job_stage(2);
+  demon.set_level(60);
+  (*demon.mutable_skill_levels())["Demon Lash"] = 10;
+  (*demon.mutable_skill_levels())["Soul Eater"] = 20;
+  state.current_map = "field";
+  EquipPrototype axe;
+  axe.set_name("Axe");
+  axe.set_equip_type(EQUIP_TYPE_ONE_HANDED_AXE);
+  axe.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  axe.set_attack_speed(ATTACK_SPEED_AVERAGE);
+  axe.mutable_base_stats()->set_attack(50);
+  axe.mutable_base_stats()->set_max_fury(50);
+  std::vector<double> bare;
+  for (const int barbed : {0, 25}) {
+    (*demon.mutable_skill_levels())["Barbed Lash"] = barbed;
+    state.character.RestoreFrom(demon, {}, {});
+    state.character.PickUp(std::make_unique<EquipInstance>(axe));
+    ASSERT_TRUE(state.character.Equip(0));
+    const CombatParams params = ComputeCombatParams(state);
+    const AttackOption* lash = FindAttack(params, "Demon Lash");
+    ASSERT_NE(lash, nullptr);
+    std::vector<double> strikes = {lash->damage_per_hit[0]};
+    for (const auto& strike : lash->combo) {
+      strikes.push_back(strike->damage_per_hit[0]);
+    }
+    ASSERT_EQ(strikes.size(), 4u);
+    if (barbed == 0) {
+      bare = strikes;
+      continue;
+    }
+    EXPECT_NEAR(strikes[0] / bare[0], 190.0 / 110.0, 1e-9);
+    EXPECT_NEAR(strikes[1] / bare[1], 190.0 / 110.0, 1e-9);
+    EXPECT_NEAR(strikes[2] / bare[2], 180.0 / 100.0, 1e-9);
+    EXPECT_NEAR(strikes[3] / bare[3], 180.0 / 100.0, 1e-9);
+    const AttackOption* eater = FindAttack(params, "Soul Eater");
+    ASSERT_NE(eater, nullptr);
+    EXPECT_EQ(eater->channel.pulses, 20) << "60 Fury at 3 a pulse";
+  }
+}
+
 // The shipped 1st job on the shield every Demon Slayer starts with.
 TEST(ComputeCombatParamsTest, TheDemonSlayersBookRunsOnTheShieldsFury) {
   GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},

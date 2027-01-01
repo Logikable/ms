@@ -138,7 +138,12 @@ TEST_F(RosterTest, ADemonsOnlyFirstJobIsDemonSlayer) {
   EXPECT_EQ(JobChoicesForStage(JOB_DEMON, 1),
             std::vector<Job>{JOB_DEMON_SLAYER});
   state_->character.AdvanceJob(JOB_DEMON_SLAYER);
-  EXPECT_FALSE(state_->character.CanAdvanceJob()) << "no 2nd job yet";
+  EXPECT_TRUE(state_->character.CanAdvanceJob());
+  while (state_->character.proto().level() < 60) {
+    state_->character.LevelUp();
+  }
+  state_->character.AdvanceJob(JOB_DEMON_SLAYER_II);
+  EXPECT_FALSE(state_->character.CanAdvanceJob()) << "no 3rd job yet";
 }
 
 // New characters' unlocks are checked against the account, and only a switch
