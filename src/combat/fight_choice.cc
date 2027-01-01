@@ -276,10 +276,131 @@ bool CombatSim::SilentNow(const AttackOption& cast) const {
 // the chooser would always pick lightning. See FreezeCredit and FrozenCredit.
 double CombatSim::SwingRate(const CombatParams& params,
                             const AttackOption& attack, int index) const {
+  // A begun combo is worth the strikes it has left: another attack would start
+  // it over, and its last strikes are its best.
+  if (index >= 0 && attack_clocks_[index].combo_at > 0) {
+    double worth = 0.0;
+    double seconds = 0.0;
+    for (std::size_t i = attack_clocks_[index].combo_at - 1;
+         i < attack.combo.size(); ++i) {
+      const AttackOption& strike = *attack.combo[i];
+      const double lasts = SwingSecondsAgainst(strike);
+      worth += SwingRate(params, strike, -1) * lasts;
+      seconds += lasts;
+    }
+    if (seconds > 0.0) {
+      return worth / seconds;
+    }
+  }
   return (SwingDamage(attack, index) * StateBoost(attack, FrontMob()) +
           FreezeCredit(params, attack) + FrozenCredit(params, attack) +
-          BurnStateCredit(params, attack)) /
+          BurnStateCredit(params, attack) + FuryCredit(params, attack)) /
          SwingSecondsAgainst(attack);
+}
+
+double CombatSim::MeanFuryEarned(const CombatParams& params,
+                                 const AttackOption& attack) const {
+  double earned = FuryEarned(params, attack);
+  for (const std::shared_ptr<const AttackOption>& strike : attack.combo) {
+    earned += FuryEarned(params, *strike);
+  }
+  return earned / static_cast<double>(attack.combo.size() + 1);
+}
+
+// Swapping time on the earner for time on a spender gains the difference in
+// their damage and uses up what the spender costs plus what the earner would
+// have earned. The best such swap sets the price; with none worth making, Fury
+// is worth nothing. Burns and stuns are left out, since they pay once each and
+// can't be bought again with more Fury.
+CombatSim::FuryMarket CombatSim::PriceFury(const CombatParams& params) const {
+  const std::vector<AttackOption>& options = Attacks(params);
+  auto rate = [&](const AttackOption& attack, int index) {
+    return (SwingDamage(attack, index) - BurnDamage(attack, Reached(attack))) *
+           StateBoost(attack, FrontMob()) / SwingSecondsAgainst(attack);
+  };
+  FuryMarket market;
+  double earned = 0.0;
+  for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+    if (options[i].fury_cost > 0 || options[i].held) {
+      continue;
+    }
+    const double damage = rate(options[i], i);
+    if (damage > market.damage_per_second) {
+      market.damage_per_second = damage;
+      market.reach = Reached(options[i]);
+      earned =
+          MeanFuryEarned(params, options[i]) / SwingSecondsAgainst(options[i]);
+    }
+  }
+  const double base = market.damage_per_second;
+  for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+    const AttackOption& spender = options[i];
+    // One on a cooldown can't be bought with more Fury either.
+    if (spender.fury_cost <= 0 || spender.cooldown_seconds > 0.0) {
+      continue;
+    }
+    const double seconds = SwingSecondsAgainst(spender);
+    const int uses = std::max(1, ChannelPulses(spender, Reached(spender)));
+    const double spent = spender.fury_cost * uses / seconds;
+    const double price = (rate(spender, i) - base) / (spent + earned);
+    if (price > market.price) {
+      market.price = price;
+      market.reach = Reached(spender);
+    }
+  }
+  market.damage_per_second += market.price * earned;
+  double standing = 0.0;
+  for (const QueuedMob& mob : queue_) {
+    standing += mob.hp;
+  }
+  market.seconds_left = params.measuring || market.damage_per_second <= 0.0
+                            ? std::numeric_limits<double>::infinity()
+                            : standing / market.damage_per_second;
+  return market;
+}
+
+double CombatSim::FuryCredit(const CombatParams& params,
+                             const AttackOption& attack) const {
+  if (params.max_fury <= 0) {
+    return 0.0;
+  }
+  const FuryMarket market = PriceFury(params);
+  const int hit = Reached(attack);
+  // A full gauge has no room for more.
+  double credit = market.price * std::min(MeanFuryEarned(params, attack),
+                                          params.max_fury - fury_);
+  if (attack.fury_cost > 0) {
+    credit -= market.price * attack.fury_cost *
+              std::max(1, ChannelPulses(attack, hit));
+    // BurnDamage counts a burn until the attack could be used again, which for
+    // one with no cooldown is its own swing. This one is paid for, so it is
+    // used to last: count the rest of the burn.
+    for (const DotApplication& burn : attack.dots) {
+      const double lasts = std::min(burn.duration_seconds, market.seconds_left);
+      for (int j = 0; j < hit; ++j) {
+        credit += (BurnCredit(burn, queue_[j], lasts) -
+                   BurnCredit(burn, queue_[j], attack.swing_seconds)) *
+                  StateBoost(attack, FrontMob());
+      }
+    }
+  }
+  // A stun raises everything that follows by fd_when_controlled, on as many of
+  // the stunned as the best attack reaches.
+  if (attack.stun_seconds > 0.0 && attack.fd_when_controlled > 0.0 && hit > 0) {
+    const double lasts = std::min(attack.stun_seconds, market.seconds_left);
+    double gained = 0.0;
+    for (int j = 0; j < hit; ++j) {
+      // One with time left after this press can be stunned again later for the
+      // same price and more gained.
+      const double left = queue_[j].stunned_left_seconds;
+      if (!queue_[j].boss && left <= attack.swing_seconds) {
+        gained += std::max(0.0, lasts - left);
+      }
+    }
+    credit += market.damage_per_second * attack.fd_when_controlled *
+              attack.stun_chance * gained / std::max(hit, market.reach);
+  }
+  return credit;
 }
 
 // Only attacks that can actually be used now: a skill two minutes from its next
@@ -345,6 +466,10 @@ int CombatSim::TopAttack(const CombatParams& params,
       continue;
     }
     double rate = SwingRate(params, attack, i);
+    // At the going price, earning and spending tie by construction.
+    if (attack.fury_cost > 0) {
+      rate *= 1.0 + kFuryEpsilon;
+    }
     if (attack.held) {
       if (rate > best_ascent_rate) {
         best_ascent_rate = rate;
@@ -600,6 +725,9 @@ int CombatSim::HealToCast(const CombatParams& params) const {
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     if (options[i].heal_fraction > 0.0 &&
         attack_clocks_[i].cooldown_left <= 0.0) {
+      return i;
+    }
+    if (options[i].pressed_when_hurt && OnOffer(params, i)) {
       return i;
     }
   }

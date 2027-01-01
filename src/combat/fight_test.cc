@@ -6351,4 +6351,155 @@ TEST(CombatSimTest, FuryOutlivesTheMapAndFillsWhenCooldownsReset) {
   EXPECT_EQ(sim.fury(), 30);
 }
 
+// How many of `seconds` one-second attacks dealt `damage`, give or take a
+// controlled target's bonus.
+int Landed(const CombatParams& params, int seconds, double damage) {
+  CombatSim sim;
+  int landed = 0;
+  for (int i = 0; i < seconds; ++i) {
+    sim.Advance(params, 1.0);
+    const double dealt = sim.view().damage_this_step;
+    landed += dealt > damage * 0.99 && dealt < damage * 1.16 ? 1 : 0;
+  }
+  return landed;
+}
+
+// Judgment's and Carrion Breath's shape: the cheap spender beats the earner too
+// and could always be paid for, so pressing it would keep the gauge empty.
+TEST(CombatSimTest, ACheapSpenderDoesNotStarveAnExpensiveOne) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 1);
+  params.attacks[0].damage_per_hit = {100.0};
+  AttackOption dear = MakeSkill("Dear", 1000.0, /*cooldown=*/0.0);
+  dear.fury_cost = 20;
+  AttackOption cheap = MakeSkill("Cheap", 120.0, /*cooldown=*/0.0);
+  cheap.fury_cost = 5;
+  params.attacks.push_back(dear);
+  params.attacks.push_back(cheap);
+  EXPECT_EQ(Landed(params, 100, 120.0), 0);
+  EXPECT_NEAR(Landed(params, 100, 1000.0), 21, 2)
+      << "one for every four earners";
+}
+
+TEST(CombatSimTest, ASpenderNoBetterThanTheEarnerIsLeftAlone) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 1);
+  params.attacks[0].damage_per_hit = {100.0};
+  AttackOption weak = MakeSkill("Weak", 80.0, /*cooldown=*/0.0);
+  weak.fury_cost = 5;
+  params.attacks.push_back(weak);
+  EXPECT_EQ(Landed(params, 20, 80.0), 0);
+}
+
+// Vortex of Doom's shape: weaker than the earner, and worth a press only for
+// the stun, so once each time it lapses and never on a boss.
+TEST(CombatSimTest, AStunIsReappliedForTheDamageItAdds) {
+  for (const bool boss : {false, true}) {
+    Mob mob = MakeMob("Target", 2000000000);
+    mob.set_boss(boss);
+    CombatParams params = FuryFight(mob, 1);
+    params.attacks[0].damage_per_hit = {100.0};
+    AttackOption vortex = MakeSkill("Vortex", 60.0, /*cooldown=*/0.0);
+    vortex.fury_cost = 10;
+    vortex.stun_seconds = 10.0;
+    params.attacks.push_back(vortex);
+    for (AttackOption& attack : params.attacks) {
+      attack.fd_when_controlled = 0.15;
+    }
+    const int pressed = Landed(params, 40, 60.0);
+    if (boss) {
+      EXPECT_EQ(pressed, 0);
+    } else {
+      EXPECT_GE(pressed, 3);
+      EXPECT_LE(pressed, 5);
+    }
+  }
+}
+
+TEST(CombatSimTest, AControlBonusNeedsAStunOrFreezeNotABurn) {
+  Mob mob = MakeMob("Target", 2000000000);
+  auto second_hit = [&](AttackOption opener) {
+    CombatParams opening = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 1)});
+    opening.attacks.push_back(std::move(opener));
+    CombatParams params = MakeParams(1.0, 1e9, {MakeType(&mob, 0.0, 1)});
+    AttackOption lash = MakeSkill("Lash", 100.0, /*cooldown=*/0.0);
+    lash.fd_when_controlled = 0.15;
+    params.attacks.push_back(lash);
+    CombatSim sim;
+    sim.Advance(opening, 1.0);
+    sim.Advance(params, 1.0);
+    return sim.view().damage_this_step;
+  };
+  AttackOption opener = MakeSkill("Opener", 1.0, /*cooldown=*/0.0);
+  AttackOption stun = opener;
+  stun.stun_seconds = 5.0;
+  AttackOption freeze = opener;
+  freeze.freeze_seconds = 5.0;
+  AttackOption burn = opener;
+  DotApplication fire;
+  fire.slot = 0;
+  fire.damage = {0.0};
+  fire.interval_seconds = 1.0;
+  fire.duration_seconds = 5.0;
+  burn.dots.push_back(fire);
+  EXPECT_NEAR(second_hit(opener), 100.0, 1e-9);
+  EXPECT_NEAR(second_hit(stun), 115.0, 1e-9);
+  EXPECT_NEAR(second_hit(freeze), 115.0, 1e-9);
+  EXPECT_NEAR(second_hit(burn), 100.0, 1e-9);
+}
+
+// Raven Storm's shape: too weak to be chosen for damage, pressed when hurt, and
+// it deals its damage as well as healing.
+TEST(CombatSimTest, AnAttackPressedWhenHurtHealsAndStillHits) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 1);
+  params.attacks[0].damage_per_hit = {100.0};
+  params.max_player_hp = 100;
+  params.hit_seconds = 1.0;
+  params.types[0].damage_to_player = 16.0;
+  AttackOption ravens = MakeSkill("Ravens", 10.0, /*cooldown=*/30.0);
+  ravens.fury_cost = 10;
+  ravens.hp_recover_pct = 0.5;
+  ravens.pressed_when_hurt = true;
+  params.attacks.push_back(ravens);
+  CombatSim sim;
+  // Hit for 16 a second, so the fifth leaves under a quarter.
+  for (int i = 0; i < 4; ++i) {
+    sim.Advance(params, 1.0);
+    EXPECT_NEAR(sim.view().damage_this_step, 100.0, 1e-9);
+  }
+  ASSERT_EQ(sim.view().player_hp, 36);
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().damage_this_step, 10.0, 1e-9);
+  EXPECT_EQ(sim.view().player_hp, 70) << "down to 20, then half restored";
+}
+
+TEST(CombatSimTest, FuryComesBackOnItsOwnClockAndFromGuardedHits) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 1);
+  params.attacks[0].fury_per_hit = 0.0;
+  params.max_player_hp = 1000;
+  AttackOption slam = MakeSkill("Slam", 1000.0, /*cooldown=*/1000.0);
+  slam.fury_cost = 30;
+  params.attacks.push_back(slam);
+  params.fury_regen = 10.0;
+  params.fury_regen_seconds = 4.0;
+  CombatSim sim;
+  sim.Advance(params, 1.0);
+  ASSERT_EQ(sim.fury(), 0.0);
+  for (int i = 0; i < 4; ++i) {
+    sim.Advance(params, 1.0);
+  }
+  EXPECT_NEAR(sim.fury(), 10.0, 1e-9);
+  params.fury_regen = 0.0;
+  params.hit_seconds = 1.0;
+  params.types[0].damage_to_player = 50.0;
+  params.guard_hp_pct = 0.01;
+  params.guard_fury = 1.5;
+  const double hp = sim.view().player_hp;
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.fury(), 11.5, 1e-9);
+  EXPECT_NEAR(sim.view().player_hp, hp - 40.0, 1e-9);
+}
+
 }  // namespace ms

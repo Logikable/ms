@@ -209,6 +209,7 @@ cc_library(
         "//src/character:character_stats",
         "//src/character/account:familiar",
         "//src/character/matrix:v_matrix",
+        "//src/combat:constants",
         "//src/combat:damage",
         "//src/frontend/widgets:chrome",
         "//src/frontend/widgets/lists:scroll_card",

@@ -92,6 +92,7 @@ struct MarkLift {
 
 struct EnemyCondition {
   double final_dmg_pct_when_afflicted = 0.0;
+  double final_dmg_pct_when_controlled = 0.0;
   double final_dmg_pct_per_dot = 0.0;
   int dot_count_cap = 0;
 };
@@ -127,6 +128,12 @@ struct DerivedStats {
   int max_fury = 0;
   // Fury an earning strike gains on top for hitting a boss.
   int fury_on_boss = 0;
+  // The same for each enemy hit, and what the gauge gains on its own clock.
+  double fury_per_enemy_hit = 0.0;
+  double fury_regen = 0.0;
+  // What a mob's hit restores on average, over whether it was guarded.
+  double guard_hp_pct = 0.0;
+  double guard_fury = 0.0;
   // DEF from stats alone (1.5/STR, 0.4/DEX and LUK).
   int base_def = 0;
   int def = 0;

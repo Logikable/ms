@@ -105,13 +105,13 @@ inline constexpr std::array<JobLine, 11> kJobLines = {{
      JOB_ADVANCEMENT_SHADOWER, JOB_ADVANCEMENT_SHADOWER_V,
      JOB_ADVANCEMENT_SHADOWER_VI},
     {JobBranch::kWarrior, JOB_DEMON_SLAYER, JOB_DEMON_SLAYER_II,
-     JOB_UNSPECIFIED, JOB_UNSPECIFIED, JOB_ADVANCEMENT_DEMON_SLAYER_II,
-     JOB_ADVANCEMENT_UNSPECIFIED, JOB_ADVANCEMENT_UNSPECIFIED,
+     JOB_DEMON_SLAYER_III, JOB_UNSPECIFIED, JOB_ADVANCEMENT_DEMON_SLAYER_II,
+     JOB_ADVANCEMENT_DEMON_SLAYER_III, JOB_ADVANCEMENT_UNSPECIFIED,
      JOB_ADVANCEMENT_UNSPECIFIED, JOB_ADVANCEMENT_UNSPECIFIED},
 }};
 
-static_assert(Job_ARRAYSIZE == 39, "a new job needs an entry in kJobLines");
-static_assert(JobAdvancement_ARRAYSIZE == 60,
+static_assert(Job_ARRAYSIZE == 40, "a new job needs an entry in kJobLines");
+static_assert(JobAdvancement_ARRAYSIZE == 61,
               "a new advancement needs an entry in kJobLines");
 
 // The branch `job` belongs to, at any stage of its line.

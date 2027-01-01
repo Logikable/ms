@@ -411,10 +411,12 @@ void AddSwingClocks(const Skill* skill, int level, const DerivedStats& derived,
   // the mob's status doesn't depend on what hits it.
   attack.scar_fd = derived.scar.final_dmg_pct;
   attack.fd_when_afflicted = derived.condition.final_dmg_pct_when_afflicted;
+  attack.fd_when_controlled = derived.condition.final_dmg_pct_when_controlled;
   attack.fd_per_dot = derived.condition.final_dmg_pct_per_dot;
   attack.dot_count_cap = derived.condition.dot_count_cap;
   SkillEffect granted = EffectAt(skill->base(), skill->per_level(), level);
   attack.heal_fraction = granted.heal_pct();
+  attack.pressed_when_hurt = skill->pressed_when_hurt();
   if (skill->kind() != SKILL_KIND_ATTACK) {
     return;
   }
@@ -741,6 +743,7 @@ void AddFury(const Skill& skill, const DerivedStats& derived,
   attack.fury_cost = skill.fury().cost();
   attack.fury_per_hit = skill.fury().per_enemy_hit();
   if (attack.fury_per_hit > 0) {
+    attack.fury_per_hit += derived.fury_per_enemy_hit;
     attack.fury_on_boss = derived.fury_on_boss;
   }
 }
@@ -2313,6 +2316,10 @@ void AddPacing(const CharacterInstance& character, const DerivedStats& derived,
                double speed_factor, CombatParams& params) {
   params.max_player_hp = derived.max_hp;
   params.max_fury = derived.max_fury;
+  params.fury_regen = derived.fury_regen;
+  params.fury_regen_seconds = kFuryRegenSeconds * speed_factor;
+  params.guard_hp_pct = derived.guard_hp_pct;
+  params.guard_fury = derived.guard_fury;
   params.player_level = character.proto().level();
   params.beat_heal_fraction = kBeatHealFraction;
   params.damage_reflect_pct = derived.damage_reflect_pct;

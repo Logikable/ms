@@ -94,7 +94,7 @@ class CombatSim {
   int freeze_stacks() const {
     return freeze_stacks_;
   }
-  int fury() const {
+  double fury() const {
     return fury_;
   }
   // Seconds before the attack at `index` can be chosen again; 0 when ready.
@@ -262,6 +262,8 @@ class CombatSim {
   // Whether the mob has any status the fight tracks: frozen, burning or
   // stunned.
   bool Afflicted(const QueuedMob& mob) const;
+  // Whether it is frozen or stunned, which a boss can't be.
+  static bool Controlled(const QueuedMob& mob);
   // The bonus from the enemy's condition: whether it has a status, and how many
   // burns are on the group.
   double ConditionBoost(const AttackOption& attack, const QueuedMob& mob) const;
@@ -296,7 +298,8 @@ class CombatSim {
   double StateBoost(const AttackOption& attack, const QueuedMob& mob) const {
     if (freeze_stacks_ <= 0 && attack.scar_fd <= 0.0 &&
         (!attack.collects_stun_lift || mob.stunned_left_seconds <= 0.0) &&
-        attack.fd_when_afflicted == 0.0 && attack.fd_per_dot <= 0.0) {
+        attack.fd_when_afflicted == 0.0 && attack.fd_when_controlled == 0.0 &&
+        attack.fd_per_dot <= 0.0) {
       return 1.0;
     }
     return StateBoostSlow(attack, mob);
@@ -485,11 +488,30 @@ class CombatSim {
                                        const AttackOption& attack);
   // Demon Fury one strike of `landed` on the current queue earns. Read before
   // it lands, since the dead are cleared away.
-  int FuryEarned(const CombatParams& params, const AttackOption& landed) const;
+  double FuryEarned(const CombatParams& params,
+                    const AttackOption& landed) const;
   // Uses of `attack` (pulses, for a hold) the gauge can pay for.
   int FuryUses(const AttackOption& attack) const {
-    return fury_ / attack.fury_cost;
+    return static_cast<int>((fury_ + kFuryEpsilon) / attack.fury_cost);
   }
+  // What Fury is worth on the current queue, which is what weighs a cheap
+  // spender against an expensive one. See fight_choice.cc.
+  struct FuryMarket {
+    // Damage one Fury buys.
+    double price = 0.0;
+    // Damage per second of earning and spending at that price.
+    double damage_per_second = 0.0;
+    // Enemies the best attack reaches, and how long the group will last.
+    int reach = 0;
+    double seconds_left = 0.0;
+  };
+  FuryMarket PriceFury(const CombatParams& params) const;
+  // Fury a use of `attack` earns, averaged over its combo.
+  double MeanFuryEarned(const CombatParams& params,
+                        const AttackOption& attack) const;
+  // What `attack`'s Fury, burn and stun are worth beyond the damage it deals.
+  double FuryCredit(const CombatParams& params,
+                    const AttackOption& attack) const;
   // Whether the next swing of `attack` with `clock` lands as its form.
   bool FormDue(const AttackOption& attack, const AttackClock& clock) const;
   // Damage `attack` deals to the mob at `index`: its rolled damage, plus its
@@ -518,6 +540,8 @@ class CombatSim {
   // whenever it helps would leave no time to attack; waiting for the last
   // sliver would be too late.
   static constexpr double kHealBelowFraction = 0.25;
+  // Fury is fractional, so sums that should reach a cost can fall just short.
+  static constexpr double kFuryEpsilon = 1e-6;
   // The healing skill to use for this attack, or -1: HP isn't low enough,
   // there's nothing to fight, or there's no such skill. An empty map heals for
   // free on respawn.
@@ -690,6 +714,7 @@ class CombatSim {
   bool PulseAutoCast(const CombatParams& params, int i);
   // Heals `share` of max HP, capped at full.
   void RecoverHp(const CombatParams& params, double share);
+  void GainFury(const CombatParams& params, double amount);
   // Credits a landed attack to skills triggered by attacks, and fires any that
   // are due. `weight` is the attack's value: a seventh for one that lands seven
   // times as often. Remainders carry over, or a rapid attack would never
@@ -916,7 +941,8 @@ class CombatSim {
   int freeze_stacks_ = 0;
   // Demon Fury held, the character's like the stacks above. -1 until the first
   // step, which fills it.
-  int fury_ = -1;
+  double fury_ = -1.0;
+  double fury_regen_phase_ = 0.0;
   // The single active wound. It belongs to a mob (a dying mob takes its wound
   // with it), but is stored here because only one exists at a time.
   WoundState wound_;

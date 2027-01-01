@@ -38,6 +38,11 @@ double CombatSim::BoostForStacks(const AttackOption& attack, int stacks,
 // nothing here causes the other two; if one is added, it goes in this check.
 // See SkillEffect::final_dmg_pct_when_afflicted. In GMS bosses are never
 // stunned; they only carry the stun for its bonus.
+bool CombatSim::Controlled(const QueuedMob& mob) {
+  return !mob.boss &&
+         (mob.frozen_left_seconds > 0.0 || mob.stunned_left_seconds > 0.0);
+}
+
 bool CombatSim::Afflicted(const QueuedMob& mob) const {
   if (mob.frozen_left_seconds > 0.0 ||
       (mob.stunned_left_seconds > 0.0 && !mob.boss)) {
@@ -149,6 +154,9 @@ double CombatSim::StateBoostSlow(const AttackOption& attack,
   }
   if (attack.collects_stun_lift && mob.stunned_left_seconds > 0.0) {
     boost *= 1.0 + mob.stun_lift_pct;
+  }
+  if (attack.fd_when_controlled != 0.0 && Controlled(mob)) {
+    boost *= 1.0 + attack.fd_when_controlled;
   }
   if (attack.fd_when_afflicted != 0.0 || attack.fd_per_dot > 0.0) {
     boost *= ConditionBoost(attack, mob);

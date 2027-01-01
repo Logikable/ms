@@ -56,6 +56,9 @@ constexpr double kFinishHorizonSeconds = 1.0;
 // still be chosen for a shorter cooldown, as a share of the soonest.
 constexpr double kFinishSlack = 0.10;
 
+// How often SkillEffect.fury_regen lands, from GMS.
+inline constexpr double kFuryRegenSeconds = 4.0;
+
 }  // namespace ms
 
 #endif  // MS_SRC_COMBAT_CONSTANTS_H_

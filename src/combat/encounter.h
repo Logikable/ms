@@ -254,6 +254,8 @@ struct AttackOption {
   // damage, and the fight picks it when HP is low rather than by damage; see
   // CombatSim::HealToCast.
   double heal_fraction = 0.0;
+  // See Skill.pressed_when_hurt.
+  bool pressed_when_hurt = false;
   // Fraction of max HP restored per landed hit, on top of passive recovery.
   // Unlike heal_fraction, the attack still deals its damage.
   double hp_recover_pct = 0.0;
@@ -344,6 +346,8 @@ struct AttackOption {
   // to a monster with any status the fight tracks, with no extra for a second.
   // The rest is final damage per burn on the group, up to `dot_count_cap`.
   double fd_when_afflicted = 0.0;
+  // The same for a stun or freeze only.
+  double fd_when_controlled = 0.0;
   double fd_per_dot = 0.0;
   int dot_count_cap = 0;
   // Which buff must be active for this to fire, or -1 if it runs on its own.
@@ -396,7 +400,7 @@ struct AttackOption {
   // Demon Fury a use spends (each pulse, for a hold), and what a strike earns:
   // per enemy hit, and once more if one of them is a boss.
   int fury_cost = 0;
-  int fury_per_hit = 0;
+  double fury_per_hit = 0.0;
   int fury_on_boss = 0;
   // Hold details if this is a held attack. damage_per_hit above is a full hold,
   // so code comparing attacks assumes the hold runs to the end.
@@ -568,6 +572,12 @@ struct CombatParams {
   double hit_seconds = 0.0;
   int max_player_hp = 0;  // max HP, which a full heal restores
   int max_fury = 0;       // 0 for a job without the gauge
+  // Fury gained every fury_regen_seconds.
+  double fury_regen = 0.0;
+  double fury_regen_seconds = 0.0;
+  // What each mob hit restores on average; see DerivedStats::guard_hp_pct.
+  double guard_hp_pct = 0.0;
+  double guard_fury = 0.0;
   // Watched to refill HP on level up. max_player_hp can't be used for that,
   // since skill points, scrolls or gear changes also raise it.
   int player_level = 0;

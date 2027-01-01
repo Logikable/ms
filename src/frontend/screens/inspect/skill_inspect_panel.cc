@@ -14,6 +14,7 @@
 #include "src/character/account/familiar.h"
 #include "src/character/character_stats.h"
 #include "src/character/matrix/v_matrix.h"
+#include "src/combat/constants.h"
 #include "src/combat/damage.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/lists/scroll_card.h"
@@ -89,6 +90,8 @@ const PercentLever kPercentLevers[] = {
      " per Freeze Stack"},
     {"Final Damage", &SkillEffect::final_dmg_pct_when_afflicted, kPlus,
      " on Frozen or Burning enemies"},
+    {"Final Damage", &SkillEffect::final_dmg_pct_when_controlled, kPlus,
+     " on Stunned or Frozen enemies"},
     {"Final Damage", &SkillEffect::final_dmg_pct_per_dot, kPlus,
      " per burn nearby"},
     {"Final Damage", &SkillEffect::final_dmg_pct_when_scarred, kPlus,
@@ -747,7 +750,7 @@ std::vector<Row> ComboRows(const Skill& skill, int level) {
 }
 
 // What an attack does to the gauge.
-std::vector<Row> FuryRows(const Skill& skill) {
+std::vector<Row> FuryRows(const Skill& skill, int level) {
   std::vector<Row> rows;
   if (skill.fury().cost() > 0) {
     std::string cost = std::to_string(skill.fury().cost());
@@ -760,6 +763,26 @@ std::vector<Row> FuryRows(const Skill& skill) {
     rows.push_back(EffectRow(
         "DF Gained",
         std::to_string(skill.fury().per_enemy_hit()) + " per Enemy Hit"));
+  }
+  const double more = PercentAt(skill, &SkillEffect::fury_per_enemy_hit, level);
+  if (more > 0.0) {
+    rows.push_back(
+        EffectRow("DF Gained", "+" + FormatNumber(more) + " per Enemy Hit"));
+  }
+  const double regen = PercentAt(skill, &SkillEffect::fury_regen, level);
+  if (regen > 0.0) {
+    rows.push_back(EffectRow("DF Regen", FormatNumber(regen) + " every " +
+                                             FormatNumber(kFuryRegenSeconds) +
+                                             "s"));
+  }
+  const double guard_hp = PercentAt(skill, &SkillEffect::guard_hp_pct, level);
+  if (guard_hp > 0.0) {
+    rows.push_back(
+        EffectRow("HP on Dodge", FormatPercent(guard_hp) + " of Max HP"));
+  }
+  const double guard_fury = PercentAt(skill, &SkillEffect::guard_fury, level);
+  if (guard_fury > 0.0) {
+    rows.push_back(EffectRow("DF on Dodge", FormatNumber(guard_fury)));
   }
   return rows;
 }
@@ -1222,7 +1245,7 @@ std::vector<Row> OwnEffectRows(const Skill& skill, int level) {
   if (held) {
     Append(ChannelRows(skill, level), rows);
   }
-  Append(FuryRows(skill), rows);
+  Append(FuryRows(skill, level), rows);
   Append(RegenRows(skill, level), rows);
   Append(EmergencyHealRows(skill, level), rows);
   // What one meso is worth thrown back, shown like every other attack here: per

@@ -80,6 +80,7 @@ const JobWeaponConstantRow kJobWeaponConstants[] = {
     {JOB_DEMON, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
     {JOB_DEMON_SLAYER, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
     {JOB_DEMON_SLAYER_II, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
+    {JOB_DEMON_SLAYER_III, EQUIP_TYPE_ONE_HANDED_AXE, 1.20},
 };
 
 // Level multiplier: 1.1 at equal level, +0.02 per level above, up to +5.
@@ -366,6 +367,11 @@ void AddEffectScaledExtra(const SkillEffect& delta, double steps,
   MS_ADD_SKILL_EFFECT_FIELD(max_hp_damage_pct);
   MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_per_dot);
   MS_ADD_SKILL_EFFECT_FIELD(fury_on_boss);
+  MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_when_controlled);
+  MS_ADD_SKILL_EFFECT_FIELD(fury_per_enemy_hit);
+  MS_ADD_SKILL_EFFECT_FIELD(fury_regen);
+  MS_ADD_SKILL_EFFECT_FIELD(guard_hp_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(guard_fury);
   MS_ADD_SKILL_EFFECT_FIELD(combo_orb_gain_pct);
   MS_ADD_SKILL_EFFECT_FIELD(final_dmg_combo_orbs);
   MS_ADD_SKILL_EFFECT_FIELD(stat_pct);

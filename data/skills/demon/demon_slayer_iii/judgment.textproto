@@ -1,0 +1,15 @@
+# Reach cut from GMS's 10 to 9 by its hitbox.
+name: "Judgment"
+description:
+  "Judge your enemies...harshly. This attack hits multiple nearby enemies, "
+  "dealing critical damage with a chance for additional critical hits."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 2 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 990
+max_enemies: 9
+lines: 5
+base { skill_pct: 1.62 crit_rate: 0.02 }
+per_level { skill_pct: 0.02 crit_rate: 0.02 }
+fury { cost: 20 }

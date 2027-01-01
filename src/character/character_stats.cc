@@ -134,6 +134,10 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.magic_attack += WholeValue(granted.magic_attack());
   totals.damage_reflect_pct += granted.damage_reflect_pct();
   totals.fury_on_boss += WholeValue(granted.fury_on_boss());
+  totals.fury_per_enemy_hit += granted.fury_per_enemy_hit();
+  totals.fury_regen += granted.fury_regen();
+  totals.guard_hp_pct += granted.dodge_chance() * granted.guard_hp_pct();
+  totals.guard_fury += granted.dodge_chance() * granted.guard_fury();
   totals.crit_rate += granted.crit_rate();
   totals.crit_dmg_per_crit_rate += granted.crit_dmg_per_crit_rate();
   totals.crit_dmg += granted.crit_dmg();
@@ -210,6 +214,9 @@ void AddEffect(const SkillEffect& granted, PassiveTotals& totals) {
   totals.condition.final_dmg_pct_when_afflicted =
       std::max(totals.condition.final_dmg_pct_when_afflicted,
                granted.final_dmg_pct_when_afflicted());
+  totals.condition.final_dmg_pct_when_controlled =
+      std::max(totals.condition.final_dmg_pct_when_controlled,
+               granted.final_dmg_pct_when_controlled());
   totals.condition.final_dmg_pct_per_dot = std::max(
       totals.condition.final_dmg_pct_per_dot, granted.final_dmg_pct_per_dot());
   totals.final_dmg_pct =

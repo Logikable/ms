@@ -452,7 +452,7 @@ std::vector<Job> JobChoicesForStage(Job job, int stage) {
     if (stage == 3 && line.second == job && line.third != JOB_UNSPECIFIED) {
       return {line.third};
     }
-    if (stage == 4 && line.third == job) {
+    if (stage == 4 && line.third == job && line.fourth != JOB_UNSPECIFIED) {
       return {line.fourth};
     }
     if (stage == 5 && line.fourth == job) {

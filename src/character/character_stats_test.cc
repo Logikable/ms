@@ -859,6 +859,24 @@ TEST_F(DerivedStatsTest, DodgeClimbsWithItsLevelAndLeavesReductionAlone) {
   EXPECT_DOUBLE_EQ(stats.damage_taken_pct, 0.0);
 }
 
+// Possessed Aegis restores only what its own guards earn, not another skill's
+// dodges.
+TEST_F(DerivedStatsTest, AGuardsRecoveryIsAveragedOverItsOwnChance) {
+  CharacterInstance c = MakeCharacter(rng_, 15, 100);
+  Skill aegis = EvasionBoost();
+  aegis.mutable_base()->set_guard_hp_pct(0.03);
+  aegis.mutable_base()->set_guard_fury(5);
+  Skill plain = EvasionBoost();
+  plain.set_name("Nimble Feet");
+  const SkillCatalog skills =
+      SkillCatalog::Build({{"evasion_boost", aegis}, {"nimble_feet", plain}});
+  ASSERT_TRUE(c.LearnSkill(aegis, 10));
+  ASSERT_TRUE(c.LearnSkill(plain, 10));
+  DerivedStats stats = DerivedStatsFor(c, skills);
+  EXPECT_NEAR(stats.guard_hp_pct, 0.30 * 0.03, 1e-9);
+  EXPECT_NEAR(stats.guard_fury, 0.30 * 5, 1e-9);
+}
+
 TEST_F(DerivedStatsTest, TwoDodgesLeaveTheProductStanding) {
   CharacterInstance c = MakeCharacter(rng_, 15, 100);
   Skill first = EvasionBoost();

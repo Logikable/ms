@@ -1479,6 +1479,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
       {JOB_ADVANCEMENT_SWORDMAN, {every_warrior}},
       {JOB_ADVANCEMENT_DEMON_SLAYER, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       {JOB_ADVANCEMENT_DEMON_SLAYER_II, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
+      {JOB_ADVANCEMENT_DEMON_SLAYER_III, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       // The Hero's V book has both: Worldreaver is the Hero's own, and Blitz
       // Shield is used by every warrior whatever weapon their line masters.
       {JOB_ADVANCEMENT_HERO_V, {kSwordAxe, every_warrior}},
@@ -1703,13 +1704,15 @@ TEST(SkillDataTest, FreezeStacksHaveBothHalvesAndBothElements) {
 TEST(SkillDataTest, AConditionIsBothInflictedAndRead) {
   const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
-  auto afflicts = [](const Skill& skill) {
-    return skill.freeze_seconds() > 0.0 || skill.has_dot();
+  auto controls = [](const Skill& skill) {
+    return skill.freeze_seconds() > 0.0 || skill.has_stun();
   };
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;
     bool counts = skill.base().final_dmg_pct_per_dot() > 0.0;
-    if (skill.base().final_dmg_pct_when_afflicted() <= 0.0 && !counts) {
+    bool control_only = skill.base().final_dmg_pct_when_controlled() > 0.0;
+    if (skill.base().final_dmg_pct_when_afflicted() <= 0.0 && !counts &&
+        !control_only) {
       continue;
     }
     bool inflicted = false;
@@ -1723,7 +1726,8 @@ TEST(SkillDataTest, AConditionIsBothInflictedAndRead) {
         if (!ReachedBy(books, other.second)) {
           continue;
         }
-        inflicted = inflicted || afflicts(other.second);
+        inflicted = inflicted || controls(other.second) ||
+                    (!control_only && other.second.has_dot());
         counted = counted || other.second.dot_count_cap() > 0;
       }
     }

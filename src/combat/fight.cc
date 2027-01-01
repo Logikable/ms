@@ -599,6 +599,13 @@ void CombatSim::RunRegen(const CombatParams& params, double dt) {
                    player_hp_ + pulse.hp + pulse.pct * params.max_player_hp);
     }
   }
+  if (params.fury_regen > 0.0 && params.fury_regen_seconds > 0.0) {
+    fury_regen_phase_ += dt;
+    while (fury_regen_phase_ >= params.fury_regen_seconds) {
+      fury_regen_phase_ -= params.fury_regen_seconds;
+      GainFury(params, params.fury_regen);
+    }
+  }
 }
 
 void CombatSim::RunEmergencyHeal(const CombatParams& params, double dt) {
@@ -759,13 +766,13 @@ const AttackOption& CombatSim::DueStrike(const AttackClock& clock,
   return *attack.combo[clock.combo_at - 1];
 }
 
-int CombatSim::FuryEarned(const CombatParams& params,
-                          const AttackOption& landed) const {
+double CombatSim::FuryEarned(const CombatParams& params,
+                             const AttackOption& landed) const {
   if (landed.fury_per_hit <= 0) {
-    return 0;
+    return 0.0;
   }
   const int hit = Reached(landed);
-  int earned = hit * landed.fury_per_hit;
+  const double earned = hit * landed.fury_per_hit;
   for (int i = 0; i < hit; ++i) {
     if (params.types[queue_[i].type].mob->boss()) {
       return earned + landed.fury_on_boss;
@@ -808,7 +815,8 @@ void CombatSim::GoIdle() {
   hit_phase_ = 0.0;
   auto_clocks_.clear();
   attack_clocks_.clear();
-  fury_ = -1;
+  fury_ = -1.0;
+  fury_regen_phase_ = 0.0;
   regen_phase_.clear();
   owed_casts_.clear();
   damage_dealt_ = 0.0;
@@ -977,6 +985,10 @@ void CombatSim::TakeMobHit(const CombatParams& params, double dt) {
                   type.damage_to_player_scarred * odds) *
                  BuffDamageTakenFactor(params);
   player_hp_ = std::max(0.0, player_hp_ - taken);
+  if (player_hp_ > 0.0) {
+    RecoverHp(params, params.guard_hp_pct);
+  }
+  GainFury(params, params.guard_fury);
   view_.died_this_step = player_hp_ <= 0.0 && !Revive(params);
   Reflect(params, taken);
 }
@@ -1028,6 +1040,10 @@ const std::vector<AttackOption>& CombatSim::AutoAttacks(
 const std::vector<AttackOption>& CombatSim::TriggeredAttacks(
     const CombatParams& params) const {
   return params.TriggeredAttacks(lever_mask_);
+}
+
+void CombatSim::GainFury(const CombatParams& params, double amount) {
+  fury_ = std::min<double>(params.max_fury, std::max(0.0, fury_) + amount);
 }
 
 void CombatSim::RecoverHp(const CombatParams& params, double share) {
@@ -1364,14 +1380,15 @@ void CombatSim::LandSwing(const CombatParams& params,
       cast = &Attacks(params)[swung];
     }
     const AttackOption& landed = SwungForm(attack_clocks_[swung], *cast);
-    const int earned = FuryEarned(params, landed);
+    const double earned = FuryEarned(params, landed);
     // A barrage of bolts strikes once per bolt, so dead mobs are cleared
     // between them and a bolt whose targets are dead hits the next ones.
     double proc_recovered =
         struck ? 0.0 : Strike(landed, {DamageOrigin::kSwing, 0}, held_pulses_);
     const int spent =
         attack.fury_cost * (attack.channel.pulses > 0 ? held_pulses_ : 1);
-    fury_ = std::clamp(fury_ - spent + earned, 0, params.max_fury);
+    fury_ = std::clamp(fury_ - spent + earned, 0.0,
+                       static_cast<double>(params.max_fury));
     // Per strike, not per attack: each shock spends its own stacks, so they
     // drain across the barrage rather than all at the start.
     if (!struck) {
@@ -1598,7 +1615,8 @@ void CombatSim::GrowForAttacks(const CombatParams& params) {
   }
   by_attack_.resize(fresh.size());
   // Gear sets the maximum, so a swapped shield can lower it.
-  fury_ = fury_ < 0 ? params.max_fury : std::min(fury_, params.max_fury);
+  const double most = params.max_fury;
+  fury_ = fury_ < 0.0 ? most : std::min(fury_, most);
 }
 
 void CombatSim::ResetCooldowns(const CombatParams& params) {

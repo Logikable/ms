@@ -1,0 +1,19 @@
+# Reach cut from GMS's 8 to 5 by its hitbox. GMS heals "up to" this much; here
+# it is always the full amount. The invincibility while casting is dropped.
+name: "Raven Storm"
+description:
+  "Summons a flock of really angry ravens that peck the faces off of any "
+  "enemies in front of you. The ravens then return the enemies' HP to you as "
+  "thanks for letting them take out their aggression."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 4 }
+max_level: 10
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 1200
+cooldown_seconds: 30.0
+max_enemies: 5
+lines: 5
+base { skill_pct: 1.34 hp_recover_pct: 0.23 }
+per_level { skill_pct: 0.04 hp_recover_pct: 0.03 }
+fury { cost: 10 }
+pressed_when_hurt: true

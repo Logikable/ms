@@ -1,0 +1,10 @@
+# GMS's 15% a level to gain 2 more, as its average.
+name: "Max Fury"
+description:
+  "Allows you to gain additional Fury when using Demon Lash, and recovers a "
+  "fixed amount of Fury regularly."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 10 }
+max_level: 5
+base { fury_per_enemy_hit: 0.3 fury_regen: 2 }
+per_level { fury_per_enemy_hit: 0.3 fury_regen: 2 }

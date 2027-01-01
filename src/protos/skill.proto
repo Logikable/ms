@@ -160,8 +160,8 @@ message SkillEffect {
   double meso_pct = 44;
   // Additive drop chance bonus (clamped at 1.0 per drop; see MesoDropChance).
   double item_drop_pct = 45;
-  // Applied to total DEF. Grants no practical value today because stats exceed
-  // the DEF mitigation cap before skills grant this.
+  // Applied to total DEF. Worth something only below the mitigation cap (80% of
+  // the mob's attack), which bosses and mobs well above the player's level are.
   double def_pct = 46;
   // Kept for stat-sheet display; nothing inflicts statuses or elements today.
   double status_resistance = 47;
@@ -172,7 +172,7 @@ message SkillEffect {
   double attack_per_combo_orb = 100;
   // The Crusader line's.
   double final_dmg_pct_per_combo_orb = 101;
-  // The Hero's. def_per_combo_orb has no practical effect today (past DEF cap).
+  // The Hero's. def_per_combo_orb is capped like def_pct.
   double boss_pct_per_combo_orb = 112;
   double def_per_combo_orb = 113;
   // The Hero's. Additive multiplier across all four per-orb levers above.
@@ -228,6 +228,17 @@ message SkillEffect {
   // The Demon Slayer's. Fury a strike that earns any earns on top, once, if it
   // hit a boss.
   double fury_on_boss = 128;
+  // The Demon Slayer's. Final damage against stunned or frozen enemies. Unlike
+  // final_dmg_pct_when_afflicted, a burn doesn't count.
+  double final_dmg_pct_when_controlled = 129;
+  // The Demon Slayer's. Fury an earning strike gains on top per enemy hit.
+  double fury_per_enemy_hit = 130;
+  // The Demon Slayer's. Fury gained every kFuryRegenSeconds (constants.h).
+  double fury_regen = 131;
+  // The Demon Slayer's. What this skill's own dodge_chance restores each time
+  // it blocks a hit: a share of max HP, and Fury.
+  double guard_hp_pct = 132;
+  double guard_fury = 133;
 }
 
 // Secondary attack a skill makes on its own timer alongside its primary swing.
@@ -933,4 +944,7 @@ message Skill {
   repeated ComboStrike combo_strike = 114;
   // The Demon Slayer's.
   Fury fury = 115;
+  // The Demon Slayer's. An attack that restores HP (hp_recover_pct) is also
+  // pressed when HP is low, like a heal; see CombatSim::HealToCast.
+  bool pressed_when_hurt = 116;
 }

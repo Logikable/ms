@@ -1,0 +1,26 @@
+# Reach cut from GMS's 10 to 8 by its hitbox. GMS's is a hold; here it is always
+# released after one pulse, since the burn is most of it. 1800ms is the client's
+# 480 to start, 720 for the pulse and 600 to end.
+name: "Carrion Breath"
+description:
+  "Summons the power of the Poison Demon's horrible breath to attack multiple "
+  "enemies at once. Targets take continual damage over a short time and are "
+  "unable to eat lunch for a week afterwards."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 5 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 1800
+fixed_delay: true
+max_enemies: 8
+lines: 5
+base { skill_pct: 1.17 }
+per_level { skill_pct: 0.02 }
+dot {
+  base { skill_pct: 0.97 }
+  per_level { skill_pct: 0.02 }
+  interval_seconds: 1.0
+  duration_seconds: 4.2
+  duration_seconds_per_level: 0.2
+}
+fury { cost: 6 }

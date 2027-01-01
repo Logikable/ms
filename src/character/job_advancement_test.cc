@@ -95,13 +95,16 @@ TEST_F(JobAdvancementTest, TheFirstAdvancementSetsJobStageAndStats) {
 // make the player put every point back.
 // One name at every stage, so only the advancement says which book it opens,
 // and the line stops at its last written one.
-TEST_F(JobAdvancementTest, ADemonSlayersSecondJobKeepsTheNameAndEndsThere) {
+TEST_F(JobAdvancementTest, ADemonSlayerKeepsTheNameToTheLinesEnd) {
   EXPECT_EQ(JobChoicesForStage(JOB_DEMON_SLAYER, 2),
             std::vector<Job>{JOB_DEMON_SLAYER_II});
-  EXPECT_TRUE(JobChoicesForStage(JOB_DEMON_SLAYER_II, 3).empty());
+  EXPECT_EQ(JobChoicesForStage(JOB_DEMON_SLAYER_II, 3),
+            std::vector<Job>{JOB_DEMON_SLAYER_III});
+  EXPECT_TRUE(JobChoicesForStage(JOB_DEMON_SLAYER_III, 4).empty());
   EXPECT_EQ(JobName(JOB_DEMON_SLAYER_II), JobName(JOB_DEMON_SLAYER));
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER, 1), "Demon Slayer");
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_II, 2), "Demon Slayer II");
+  EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_III, 3), "Demon Slayer III");
 }
 
 TEST_F(JobAdvancementTest, TheSecondAdvancementLeavesTheStatsAlone) {

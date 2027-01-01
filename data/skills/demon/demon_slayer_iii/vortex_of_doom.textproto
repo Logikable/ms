@@ -1,0 +1,16 @@
+# The stun is GMS's max value: stuns have no ladder.
+name: "Vortex of Doom"
+description:
+  "Creates a vortex of dark energy inside you that draws nearby enemies into "
+  "your attack and stuns them."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 3 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 900
+max_enemies: 10
+lines: 3
+base { skill_pct: 1.52 }
+per_level { skill_pct: 0.02 }
+stun { duration_seconds: 5.0 chance: 0.9 }
+fury { cost: 10 }

@@ -143,7 +143,11 @@ TEST_F(RosterTest, ADemonsOnlyFirstJobIsDemonSlayer) {
     state_->character.LevelUp();
   }
   state_->character.AdvanceJob(JOB_DEMON_SLAYER_II);
-  EXPECT_FALSE(state_->character.CanAdvanceJob()) << "no 3rd job yet";
+  while (state_->character.proto().level() < 100) {
+    state_->character.LevelUp();
+  }
+  state_->character.AdvanceJob(JOB_DEMON_SLAYER_III);
+  EXPECT_FALSE(state_->character.CanAdvanceJob()) << "no 4th job yet";
 }
 
 // New characters' unlocks are checked against the account, and only a switch

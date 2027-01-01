@@ -1,5 +1,5 @@
 # The avoidability is left out: GMS's is the avoid stat, not the flat roll
-# dodge_chance models. The DEF is worth nothing (see SkillEffect.def_pct).
+# dodge_chance models. The DEF is left out too.
 name: "Shield Mastery"
 description:
   "Increases DEF and Attack Power when a secondary weapon is equipped, and "
