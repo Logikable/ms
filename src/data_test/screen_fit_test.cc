@@ -26,6 +26,7 @@
 #include "src/frontend/placement.h"
 #include "src/frontend/screens/account/character_select_panel.h"
 #include "src/frontend/screens/account/link_skill_panel.h"
+#include "src/frontend/screens/account/new_character_panel.h"
 #include "src/frontend/screens/boss/boss_analysis_panel.h"
 #include "src/frontend/screens/boss/boss_fight_panel.h"
 #include "src/frontend/screens/boss/boss_select_panel.h"
@@ -172,6 +173,13 @@ TEST_F(ScreenFitTest, CharacterSelect) {
   ExpectFits(panel.Render(), "the character select");
   panel.OpenMenu();
   ExpectFits(panel.Render(), "the character menu");
+}
+
+TEST_F(ScreenFitTest, NewCharacter) {
+  NewCharacterPanel panel;
+  ExpectFits(panel.Render(), "the Explorer's jobs");
+  panel.MoveCursor(1);
+  ExpectFits(panel.Render(), "the Demon's jobs");
 }
 
 TEST_F(ScreenFitTest, Shop) {

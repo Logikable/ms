@@ -288,6 +288,7 @@ cc_test(
         "//src/frontend/screens:map_select_panel",
         "//src/frontend/screens/account:character_select_panel",
         "//src/frontend/screens/account:link_skill_panel",
+        "//src/frontend/screens/account:new_character_panel",
         "//src/frontend/screens/boss:boss_analysis_panel",
         "//src/frontend/screens/boss:boss_fight_panel",
         "//src/frontend/screens/boss:boss_select_panel",

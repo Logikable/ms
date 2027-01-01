@@ -211,6 +211,9 @@ enum Screen : int {
   // the card of the one under the cursor. Farming stops while it is open, and
   // the only way back into the game is to play one of them.
   kCharacterSelect,
+  // Create on that screen, and the first launch of a new save: which origin the
+  // new character has.
+  kNewCharacter,
   // Enter on one of them: play them, give them the offline rewards, delete
   // them, or close.
   kCharacterMenu,

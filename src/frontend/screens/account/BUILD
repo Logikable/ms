@@ -174,6 +174,20 @@ cc_test(
 )
 
 cc_library(
+    name = "new_character_panel",
+    srcs = ["new_character_panel.cc"],
+    hdrs = ["new_character_panel.h"],
+    deps = [
+        "//src/character:job_branch",
+        "//src/character:job_name",
+        "//src/frontend:placement",
+        "//src/frontend/widgets:chrome",
+        "//src/frontend/widgets/text:keys",
+        "@ftxui//:dom",
+    ],
+)
+
+cc_library(
     name = "character_select_panel",
     srcs = ["character_select_panel.cc"],
     hdrs = ["character_select_panel.h"],

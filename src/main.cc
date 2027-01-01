@@ -158,13 +158,16 @@ ms::ReloadNote ReadReloadNote() {
 }
 
 // Loads the save and pays out the absence, or says why the game won't start.
-// `note` is cleared unless the game opened where it says.
+// `note` is cleared unless the game opened where it says, and `new_save` is set
+// when there was no save to load.
 bool LoadSave(ms::GameState& state, const std::string& save_path,
-              ms::ReloadNote& note, ms::OfflineReport& offline) {
+              ms::ReloadNote& note, ms::OfflineReport& offline,
+              bool& new_save) {
   ms::LoadResult load = ms::LoadGameFromFile(state, save_path, note);
   if (!load.resumed) {
     note.Clear();
   }
+  new_save = load.status == ms::LoadStatus::kMissing;
   if (load.status == ms::LoadStatus::kUnreadable ||
       load.status == ms::LoadStatus::kFromTheFuture) {
     // Refused instead of starting over. An unreadable save might still be
@@ -211,12 +214,13 @@ int main(int argc, char** argv) {
   // state every run, and must never overwrite a real character.
   std::string save_path;
   ms::OfflineReport offline;
+  bool new_save = false;
   ms::ReloadNote note = ReadReloadNote();
   if (mode == ms::GameMode::kPlay) {
     // The browser build's save is in the page's storage, and the page lets one
     // tab at a time start the game.
     save_path = ms::kWebBuild ? ms::kWebSavePath : ms::SavePathFor(argv[0]);
-    if (!LoadSave(state, save_path, note, offline)) {
+    if (!LoadSave(state, save_path, note, offline, new_save)) {
       return 1;
     }
   }
@@ -231,6 +235,9 @@ int main(int argc, char** argv) {
   ms::Tui tui(state, save_path, server, absl::GetFlag(FLAGS_bgm));
   tui.ShowOfflineReport(offline);
   tui.ResumeAnalysis(note.analysis());
+  if (new_save) {
+    tui.OpenFirstCharacter();
+  }
   tui.Run();
   return 0;
 }

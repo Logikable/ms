@@ -56,9 +56,13 @@ class Tui {
   // Carries on the Battle Analysis an automatic reload interrupted. Only for
   // the character it was measuring.
   void ResumeAnalysis(const AnalysisProgress& progress);
+  // Opens a new save on the New Character screen.
+  void OpenFirstCharacter();
   void Run();
 
  private:
+  // Writes the save, unless the first character is still being chosen.
+  void SaveGame(std::chrono::steady_clock::time_point now);
   void BuildComponents();
   ftxui::Component MakeRoot(ftxui::ScreenInteractive& screen);
   ftxui::Element RenderFrame();

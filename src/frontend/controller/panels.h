@@ -19,6 +19,7 @@
 #include "src/frontend/screens/account/familiar_switch_panel.h"
 #include "src/frontend/screens/account/legion_panel.h"
 #include "src/frontend/screens/account/link_skill_panel.h"
+#include "src/frontend/screens/account/new_character_panel.h"
 #include "src/frontend/screens/analysis_panel.h"
 #include "src/frontend/screens/boss/boss_analysis_panel.h"
 #include "src/frontend/screens/boss/boss_select_panel.h"
@@ -118,6 +119,7 @@ struct Panels {
   PartySelectPanel party_select;
   PlayerListPanel player_list;
   CharacterSelectPanel character_select;
+  NewCharacterPanel new_character;
   LegionPanel legion;
   LinkSkillPanel link_skill;
   AchievementsPanel achievements;

@@ -231,7 +231,8 @@ class TuiController {
   // character who may be about to be swapped out.
   bool OnCharacterSelect() const {
     return screen_ == kCharacterSelect || screen_ == kCharacterMenu ||
-           screen_ == kCharacterDelete || screen_ == kCharacterOffline;
+           screen_ == kNewCharacter || screen_ == kCharacterDelete ||
+           screen_ == kCharacterOffline;
   }
   // Whether a character has just been put into play. Reading it clears it. Tui
   // owns the fight and the watcher, and both belong to the character being
@@ -245,6 +246,14 @@ class TuiController {
   // Shows that card at launch, before the player does anything, so they see
   // what they earned before the game. A report not worth a card shows nothing.
   void OpenOfflineReport(OfflineReport report);
+
+  // Asks a new save's player for their first character's origin, at launch.
+  // The seeded Explorer stands in until they answer and must not be saved, or
+  // quitting here would settle it.
+  void OpenFirstCharacter();
+  bool choosing_first_character() const {
+    return choosing_first_character_;
+  }
 
   // Advances the fight, records a clear, and returns to the previous screen
   // once the ending pause is over. Does nothing while the leave prompt is up,
@@ -426,6 +435,7 @@ class TuiController {
   // Returns to the game with whoever is now in play. The game saves either way.
   // If `switched`, it also resets the panels as at session start and has Tui
   // rebuild the fight, which resuming must not do.
+  void OnNewCharacterEvent(ftxui::Event event);
   void LeaveCharacterSelect(bool switched);
   // Another character is now in play: Tui is told, and any party is left.
   void SwitchedCharacter();
@@ -725,6 +735,7 @@ class TuiController {
   // twice.
   int64_t trade_paid_seen_ = 0;
   bool save_wanted_ = false;
+  bool choosing_first_character_ = false;
   bool sign_out_wanted_ = false;
   // The clear and timeout cards share their buttons, and [Analysis] returns to
   // whichever opened it.

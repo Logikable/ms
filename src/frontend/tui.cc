@@ -286,11 +286,21 @@ ftxui::Component Tui::MakeRoot(ftxui::ScreenInteractive& screen) {
       });
 }
 
+void Tui::OpenFirstCharacter() {
+  controller_.OpenFirstCharacter();
+}
+
+void Tui::SaveGame(std::chrono::steady_clock::time_point now) {
+  if (!controller_.choosing_first_character()) {
+    save_policy_.Save(state_, now);
+  }
+}
+
 void Tui::Run() {
   BuildComponents();
   // The absence has just paid out: saved at once, so a reload before the first
   // autosave can't pay it again.
-  save_policy_.Save(state_, std::chrono::steady_clock::now());
+  SaveGame(std::chrono::steady_clock::now());
   if (multiplayer_ != nullptr) {
     multiplayer_->Start(state_);
   }
@@ -321,13 +331,13 @@ void Tui::Run() {
             std::chrono::steady_clock::now();
         if (controller_.TakeSignOutRequest()) {
           // Saved first: the page sends the save on before it signs out.
-          save_policy_.Save(state_, now);
+          SaveGame(now);
           ms::SignOut();
         } else if (ms::TakePageReloadRequest()) {
           PrepareReload(now);
         } else if (controller_.TakeSaveRequest() || ms::TakePageSaveRequest()) {
-          save_policy_.Save(state_, now);
-        } else {
+          SaveGame(now);
+        } else if (!controller_.choosing_first_character()) {
           save_policy_.AutosaveIfDue(state_, now);
         }
         // Handled here rather than in the signal handler: this runs on the loop
@@ -351,7 +361,7 @@ void Tui::Run() {
   }
   // Every way out of the loop ends here (the quit dialog, Ctrl+C, a closed
   // window), so this is the one place the final save needs to happen.
-  save_policy_.Save(state_, std::chrono::steady_clock::now());
+  SaveGame(std::chrono::steady_clock::now());
 }
 
 ftxui::Element Tui::RenderFrame() {
@@ -680,7 +690,7 @@ void Tui::PrepareReload(std::chrono::steady_clock::time_point now) {
   if (multiplayer_ != nullptr && !multiplayer_->Snapshot().party.id().empty()) {
     multiplayer_->client().HoldSeat();
   }
-  save_policy_.Save(state_, now);
+  SaveGame(now);
   ms::ReadyToReload();
 }
 
@@ -1177,6 +1187,8 @@ ftxui::Element Tui::RenderScreen() {
     case kCharacterSelect:
     case kCharacterMenu:
       return Centred(panels_.character_select.Render());
+    case kNewCharacter:
+      return panels_.new_character.Render();
     case kCharacterDelete:
     case kCharacterOffline:
       return Overlay(Centred(panels_.character_select.Render()),

@@ -1457,6 +1457,8 @@ void TuiController::OnModalEvent(ftxui::Event event) {
       return;
     case kCharacterSelect:
       return OnCharacterSelectEvent(event);
+    case kNewCharacter:
+      return OnNewCharacterEvent(event);
     case kCharacterMenu:
       return OnCharacterMenuEvent(event);
     case kKeybinds:
@@ -1888,8 +1890,8 @@ void TuiController::OnCharacterSelectEvent(ftxui::Event event) {
         screen_ = kCharacterMenu;
         return;
       case CharacterAction::kCreate:
-        CreateCharacter(state_);
-        LeaveCharacterSelect(/*switched=*/true);
+        panels_.new_character.Reset();
+        screen_ = kNewCharacter;
         return;
       case CharacterAction::kQuit:
         OpenQuit();
@@ -1904,6 +1906,28 @@ void TuiController::OnCharacterSelectEvent(ftxui::Event event) {
     return;
   }
   // Swallow everything else, since this is a modal screen.
+}
+
+void TuiController::OnNewCharacterEvent(ftxui::Event event) {
+  if (const int step = UpDownStep(event); step != 0) {
+    panels_.new_character.MoveCursor(step);
+    return;
+  }
+  if (IsForward(event)) {
+    const JobOrigin origin = panels_.new_character.origin();
+    if (choosing_first_character_) {
+      choosing_first_character_ = false;
+      SeedNewCharacter(state_, origin);
+    } else {
+      CreateCharacter(state_, origin);
+    }
+    LeaveCharacterSelect(/*switched=*/true);
+    return;
+  }
+  // The first character has no list to go back to.
+  if (IsBack(event) && !choosing_first_character_) {
+    screen_ = kCharacterSelect;
+  }
 }
 
 void TuiController::OnCharacterMenuEvent(ftxui::Event event) {
@@ -3732,6 +3756,12 @@ void TuiController::OpenOfflineReport(OfflineReport report) {
   view_.offline_report = std::move(report);
   view_.offline_prompt.Open();
   screen_ = kOffline;
+}
+
+void TuiController::OpenFirstCharacter() {
+  choosing_first_character_ = true;
+  panels_.new_character.Reset();
+  screen_ = kNewCharacter;
 }
 
 // The clear and timeout cards. Escape works from either button: backing out of

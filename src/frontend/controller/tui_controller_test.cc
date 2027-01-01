@@ -3603,13 +3603,39 @@ TEST_F(TuiControllerTest, CreateMakesACharacterAndPlaysThem) {
   // Down from the only character onto the buttons, where Create is first.
   controller_->OnEvent(ftxui::Event::ArrowDown);
   controller_->OnEvent(ftxui::Event::Return);
+  ASSERT_EQ(controller_->screen(), kNewCharacter);
+  EXPECT_TRUE(controller_->OnCharacterSelect());
+  controller_->OnEvent(ftxui::Event::Escape);
+  ASSERT_EQ(controller_->screen(), kCharacterSelect);
+  EXPECT_TRUE(state_->inactive_characters.empty()) << "backing out makes none";
+
+  controller_->OnEvent(ftxui::Event::Return);
+  controller_->OnEvent(ftxui::Event::ArrowDown);  // -> Demon
+  controller_->OnEvent(ftxui::Event::Return);
 
   EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_EQ(state_->character.proto().job(), JOB_DEMON);
   EXPECT_EQ(state_->character.username(), kDefaultUsername);
   EXPECT_EQ(state_->character.proto().level(), 1);
   EXPECT_EQ(state_->played_slot, 1);
   EXPECT_EQ(state_->offline_slot, 0) << "the check does not follow";
   EXPECT_TRUE(controller_->TakeCharacterSwitch());
+  EXPECT_TRUE(controller_->TakeSaveRequest());
+}
+
+// The stand-in character must not be saved, and there is no list to go back to.
+TEST_F(TuiControllerTest, ANewSaveChoosesItsFirstCharacterInPlace) {
+  controller_->OpenFirstCharacter();
+  controller_->OnEvent(ftxui::Event::Escape);
+  ASSERT_EQ(controller_->screen(), kNewCharacter);
+  EXPECT_TRUE(controller_->choosing_first_character());
+
+  controller_->OnEvent(ftxui::Event::ArrowDown);
+  controller_->OnEvent(ftxui::Event::Return);
+  EXPECT_EQ(controller_->screen(), kMain);
+  EXPECT_FALSE(controller_->choosing_first_character());
+  EXPECT_EQ(state_->character.proto().job(), JOB_DEMON);
+  EXPECT_TRUE(state_->inactive_characters.empty());
   EXPECT_TRUE(controller_->TakeSaveRequest());
 }
 
