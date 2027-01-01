@@ -313,6 +313,8 @@ std::string FormatEquipType(EquipType type) {
       return "Charm";
     case EQUIP_TYPE_DAGGER_SCABBARD:
       return "Dagger Scabbard";
+    case EQUIP_TYPE_DEMON_AEGIS:
+      return "Demon Aegis";
     default:
       return "";  // other types have no name
   }
@@ -1366,6 +1368,9 @@ std::string LegionJobEffectText(const LegionJobEffects& effects) {
   }
   if (effects.crit_rate > 0) {
     return "Critical Rate " + PercentText(effects.crit_rate);
+  }
+  if (effects.status_resistance > 0) {
+    return "Status Resist " + PercentText(effects.status_resistance);
   }
   return "";
 }

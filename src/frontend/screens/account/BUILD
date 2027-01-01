@@ -197,6 +197,7 @@ cc_library(
         "//src:roster",
         "//src/character",
         "//src/character:character_stats",
+        "//src/character:job_branch",
         "//src/character:job_name",
         "//src/frontend:panel_widths",
         "//src/frontend/widgets:chrome",

@@ -6236,4 +6236,119 @@ TEST(CombatSimTest, AFinisherDoesNotTreatAnAscentAsAFreeFiller) {
   }
 }
 
+// Demon Lash: each use lands the next strike, and another attack starts the
+// four again.
+TEST(CombatSimTest, AComboTakesTurnsUntilAnotherAttackLands) {
+  Mob snail = MakeMob("Snail", 1000);
+  CombatSim sim;
+  CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&snail, 1.0, 1)});
+  AttackOption second = params.attacks[0];
+  second.damage_per_hit = {10.0};
+  second.swing_seconds = 0.5;
+  params.attacks[0].combo.push_back(std::make_shared<AttackOption>(second));
+  AttackOption slam = MakeSkill("Slam", 100.0, /*cooldown=*/1000.0);
+
+  double hp = 1.0;
+  auto lost = [&sim, &hp, &params](double seconds) {
+    sim.Advance(params, seconds);
+    const double before = hp;
+    hp = sim.view().target_hp_fraction;
+    return std::round((before - hp) * 1000.0);
+  };
+  EXPECT_EQ(lost(1.0), 1);
+  EXPECT_EQ(lost(0.5), 10) << "the second strike, in its own time";
+  EXPECT_EQ(lost(1.0), 1);
+  params.attacks.push_back(slam);
+  EXPECT_EQ(lost(1.0), 100);
+  EXPECT_EQ(lost(1.0), 1) << "the first again, though the second was due";
+}
+
+// A Lash-like earner and a Scythe-like hold that spends 10 a pulse.
+CombatParams FuryFight(const Mob& mob, int count) {
+  CombatParams params =
+      MakeParams(1.0, 1000.0, {MakeType(&mob, 1.0, count)}, /*reach=*/3);
+  params.max_fury = 30;
+  params.attacks[0].fury_per_hit = 5;
+  params.attacks[0].fury_on_boss = 10;
+  return params;
+}
+
+AttackOption FuryHold() {
+  AttackOption hold = MakeSkill("Hold", 300.0, /*cooldown=*/0.0);
+  hold.fury_cost = 10;
+  HitGroup pulse;
+  pulse.damage = {100.0};
+  hold.groups.push_back(pulse);
+  hold.channel.pulses = 3;
+  hold.channel.min_pulses = 1;
+  hold.channel.pulse_seconds = 1.0;
+  hold.channel.min_seconds = 1.0;
+  return hold;
+}
+
+TEST(CombatSimTest, FuryIsEarnedPerEnemyAndOncePerStrikeForABoss) {
+  for (const bool boss : {false, true}) {
+    Mob mob = MakeMob("Target", 100000);
+    mob.set_boss(boss);
+    CombatParams params = FuryFight(mob, 2);
+    AttackOption slam = MakeSkill("Slam", 1000.0, /*cooldown=*/1000.0);
+    slam.fury_cost = 30;
+    params.attacks.push_back(slam);
+    CombatSim sim;
+    sim.Advance(params, 1.0);
+    EXPECT_EQ(sim.fury(), 0) << "full from the start, and all of it spent";
+    sim.Advance(params, 1.0);
+    EXPECT_EQ(sim.fury(), boss ? 20 : 10);
+    sim.Advance(params, 1.0);
+    sim.Advance(params, 1.0);
+    sim.Advance(params, 1.0);
+    EXPECT_EQ(sim.fury(), 30) << "never past the maximum";
+  }
+}
+
+TEST(CombatSimTest, AHoldRunsTheGaugeOutThenWaitsForItToFill) {
+  Mob boss = MakeMob("Target", 1000000);
+  boss.set_boss(true);
+  CombatParams params = FuryFight(boss, 1);
+  params.attacks.push_back(FuryHold());
+  CombatSim sim;
+  for (int i = 0; i < 3; ++i) {
+    sim.Advance(params, 1.0);
+  }
+  EXPECT_EQ(sim.fury(), 0) << "three pulses at ten each";
+  EXPECT_EQ(sim.view().attack_name, "Attack");
+  sim.Advance(params, 1.0);
+  EXPECT_EQ(sim.fury(), 15);
+  EXPECT_EQ(sim.view().attack_name, "Attack") << "half a gauge is no hold";
+  sim.Advance(params, 1.0);
+  EXPECT_EQ(sim.fury(), 30);
+  EXPECT_EQ(sim.view().attack_name, "Hold");
+}
+
+TEST(CombatSimTest, AHoldThatNeedsLessThanTheGaugeSpendsLess) {
+  Mob snail = MakeMob("Snail", 150);
+  CombatParams params = FuryFight(snail, 1);
+  params.attacks.push_back(FuryHold());
+  CombatSim sim;
+  sim.Advance(params, 1.0);
+  sim.Advance(params, 1.0);
+  EXPECT_EQ(sim.fury(), 10) << "two pulses kill it";
+}
+
+TEST(CombatSimTest, FuryOutlivesTheMapAndFillsWhenCooldownsReset) {
+  Mob boss = MakeMob("Target", 1000000);
+  CombatParams params = FuryFight(boss, 1);
+  params.attacks.push_back(FuryHold());
+  CombatSim sim;
+  for (int i = 0; i < 3; ++i) {
+    sim.Advance(params, 1.0);
+  }
+  ASSERT_EQ(sim.fury(), 0);
+  params.encounter = "another field";
+  sim.Advance(params, 0.1);
+  EXPECT_EQ(sim.fury(), 0);
+  sim.ResetCooldowns(params);
+  EXPECT_EQ(sim.fury(), 30);
+}
+
 }  // namespace ms

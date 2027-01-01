@@ -1,0 +1,14 @@
+# The extra Fury is the Demon Slayer's alone, and the same at every level.
+name: "Fury Unleashed"
+description:
+  "Channel the rage within you to deal even greater damage to bosses."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_LINK skill_order: 5 }
+link_line: JOB_DEMON_SLAYER
+max_level: 3
+base { boss_pct: 0.10 }
+per_level { boss_pct: 0.05 }
+line_overrides {
+  line: JOB_DEMON_SLAYER
+  skill { base { fury_on_boss: 10 } }
+}

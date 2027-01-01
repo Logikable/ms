@@ -564,7 +564,7 @@ class CharacterPanel {
   // tightest budgets, where only the View All Stats row follows it.
   bool ShowsExtrasRule() const;
   // The MP row, with unspent AP right-aligned as "N AP".
-  ftxui::Element MpRow(int mp, int ap) const;
+  ftxui::Element MpRow(const DerivedStats& derived, int ap) const;
   // One stat row: label and value on the left, [+] on the right. The [+] dims
   // with no AP to spend. Under the cursor the name or the [+] inverts, the one
   // Enter acts on.

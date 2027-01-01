@@ -7306,5 +7306,52 @@ TEST(ComputeCombatParamsTest, AHandedHitClimbsTheGrantingSkillsLadder) {
               1e-9);
 }
 
+// The shipped 1st job on the shield every Demon Slayer starts with.
+TEST(ComputeCombatParamsTest, TheDemonSlayersBookRunsOnTheShieldsFury) {
+  GameState state({}, {}, {}, {{"snail", MakeMob("Snail", 15)}},
+                  {{"field", TwoSnailMap()}}, LoadTestData<Skill>("skills"));
+  Character demon = state.character.proto();
+  demon.set_job(JOB_DEMON);
+  state.character.RestoreFrom(demon, {}, {});
+  state.current_map = "field";
+  EquipPrototype axe;
+  axe.set_name("Axe");
+  axe.set_equip_type(EQUIP_TYPE_ONE_HANDED_AXE);
+  axe.set_equip_slot(EQUIP_SLOT_PRIMARY_WEAPON);
+  axe.set_attack_speed(ATTACK_SPEED_AVERAGE);
+  axe.mutable_base_stats()->set_attack(50);
+  state.character.PickUp(std::make_unique<EquipInstance>(axe));
+  GrantFirstJobSp(state, 40, JOB_DEMON_SLAYER);
+  state.character.Equip(0);
+  EquipPrototype shield;
+  shield.set_name("Shield");
+  shield.set_equip_type(EQUIP_TYPE_DEMON_AEGIS);
+  shield.set_equip_slot(EQUIP_SLOT_SECONDARY);
+  shield.mutable_base_stats()->set_max_fury(21);
+  state.character.PickUp(std::make_unique<EquipInstance>(shield));
+  state.character.Equip(0);
+  const std::map<std::string, Skill>& skills = state.catalogs.skills();
+  ASSERT_TRUE(state.character.LearnSkill(skills.at("demon_lash"), 10));
+  ASSERT_TRUE(state.character.LearnSkill(skills.at("grim_scythe"), 15));
+
+  CombatParams params = ComputeCombatParams(state);
+  EXPECT_EQ(params.max_fury, 31);
+  const AttackOption* lash = FindAttack(params, "Demon Lash");
+  ASSERT_NE(lash, nullptr);
+  ASSERT_EQ(lash->combo.size(), 3u);
+  EXPECT_EQ(lash->fury_per_hit, 5);
+  EXPECT_EQ(lash->fury_on_boss, 10) << "from Fury Unleashed, held for free";
+  EXPECT_EQ(lash->combo[2]->max_enemies, 4);
+  EXPECT_EQ(lash->combo[2]->fury_on_boss, 10);
+  // 100% x4 against 110% x2.
+  EXPECT_NEAR(lash->combo[2]->damage_per_hit[0] / lash->damage_per_hit[0],
+              400.0 / 220.0, 1e-9);
+  const AttackOption* scythe = FindAttack(params, "Grim Scythe");
+  ASSERT_NE(scythe, nullptr);
+  EXPECT_EQ(scythe->fury_cost, 2);
+  EXPECT_EQ(scythe->channel.pulses, 15) << "the odd point buys no pulse";
+  EXPECT_EQ(scythe->channel.min_pulses, 1);
+}
+
 }  // namespace
 }  // namespace ms

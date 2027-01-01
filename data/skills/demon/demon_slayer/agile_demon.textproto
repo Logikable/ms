@@ -1,0 +1,14 @@
+name: "Agile Demon"
+description: "Increases Attack Speed and Strength."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER skill_order: 3 }
+max_level: 20
+required_skill {
+  skill_name: "Demon Lash"
+  level: 5
+}
+base {
+  str: 1
+  attack_speed: 2
+}
+per_level { str: 1 }

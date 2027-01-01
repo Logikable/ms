@@ -65,6 +65,7 @@ VAGUE = {'x', 'y', 'z', 'u', 'v', 'w', 'q', 's', 'c'}
 JOB_PREFIX = {
     'JOB_ADVANCEMENT_COMMON': '000',
     'JOB_ADVANCEMENT_SWORDMAN': '100',
+    'JOB_ADVANCEMENT_DEMON_SLAYER': '3100',
     'JOB_ADVANCEMENT_FIGHTER': '110',
     'JOB_ADVANCEMENT_CRUSADER': '111',
     'JOB_ADVANCEMENT_HERO': '112',
@@ -161,7 +162,7 @@ def our_skills():
 
 
 def gms_skills(cache):
-    """Named GMS skills: name -> [(id, entry)], Explorer ids only.
+    """Named GMS skills: name -> [(id, entry)], our classes' ids only.
 
     Every id is kept, not just the richest. The caller decides which one a
     shipped skill means, from the job its placement names.
@@ -170,8 +171,10 @@ def gms_skills(cache):
     for sid, entry in cache['Skill.img'].items():
         if not isinstance(entry, dict) or not isinstance(entry.get('name'), str):
             continue
-        if not sid.isdigit() or len(sid) not in (7, 9):
-            continue                          # 8 digits is another class's
+        if not sid.isdigit() or len(sid) not in (7, 8, 9):
+            continue
+        if len(sid) == 8 and sid[:4] not in JOB_PREFIX.values():
+            continue                          # a class we don't have
         if len(sid) == 9 and not sid.startswith(('400', '500')):
             continue                          # 9 digits not 5th or 6th job
         out[entry['name']].append((sid, entry))
@@ -186,7 +189,7 @@ def candidates(entries, prefixes):
         return []
     out = []
     for sid, entry in sorted(entries):
-        key = sid[:5] if len(sid) == 9 else sid.zfill(7)[:3]
+        key = {9: sid[:5], 8: sid[:4]}.get(len(sid), sid.zfill(7)[:3])
         if key in prefixes:
             out.append((sid, entry))
     return out

@@ -29,7 +29,6 @@ enum EquipType {
   EQUIP_TYPE_POLEARM = 9;
   EQUIP_TYPE_TWO_HANDED_BLUNT = 10;
   EQUIP_TYPE_TWO_HANDED_SWORD = 11;
-  // No items use these types today; kept so skills can name all axes/blunts.
   EQUIP_TYPE_ONE_HANDED_AXE = 12;
   EQUIP_TYPE_ONE_HANDED_BLUNT = 13;
   EQUIP_TYPE_CROSSBOW = 14;
@@ -46,6 +45,8 @@ enum EquipType {
   EQUIP_TYPE_DAGGER_SCABBARD = 24;
   EQUIP_TYPE_ARROW_FOR_BOW = 25;
   EQUIP_TYPE_ARROW_FOR_CROSSBOW = 26;
+  // The Demons' force shields.
+  EQUIP_TYPE_DEMON_AEGIS = 27;
 }
 
 // Saved on disk by tag number: never renumber. Display order is kSlotOrder in
@@ -276,6 +277,8 @@ message EquipStats {
   int32 max_mp_pct = 14;  // whole percent
   // Whole percent, subject to kEquipMesoSoftCap. No item sets this today.
   int32 meso_rate = 15;
+  // Max Demon Fury; only a job that UsesFury reads it.
+  int32 max_fury = 16;
 }
 
 message ArcaneSymbolInfo {

@@ -22,6 +22,8 @@ std::string JobName(Job job) {
   switch (job) {
     case JOB_DEMON:
       return "Demon";
+    case JOB_DEMON_SLAYER:
+      return "Demon Slayer";
     case JOB_BEGINNER:
       return "Beginner";
     case JOB_SWORDMAN:

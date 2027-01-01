@@ -1018,8 +1018,8 @@ TEST(SkillDataTest, EveryHeldSwingSaysHowItPulsesAndWhatItEndsOn) {
         << entry.first << " is held but is not a swing";
     EXPECT_GT(channel.pulse_interval_ms(), 0)
         << entry.first << " would pulse on no clock at all";
-    EXPECT_GT(channel.max_pulses(), 0)
-        << entry.first << "'s hold is worth no pulses";
+    EXPECT_NE(channel.max_pulses() > 0, skill.fury().cost() > 0)
+        << entry.first << "'s hold ends on a pulse count or an empty gauge";
     EXPECT_GT(skill.base().skill_pct(), 0.0)
         << entry.first << " would pulse for nothing";
     EXPECT_GT(skill.base_delay_ms(), channel.finish_delay_ms())
@@ -1477,6 +1477,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
   every_warrior.insert(kSpears.begin(), kSpears.end());
   return {
       {JOB_ADVANCEMENT_SWORDMAN, {every_warrior}},
+      {JOB_ADVANCEMENT_DEMON_SLAYER, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       // The Hero's V book has both: Worldreaver is the Hero's own, and Blitz
       // Shield is used by every warrior whatever weapon their line masters.
       {JOB_ADVANCEMENT_HERO_V, {kSwordAxe, every_warrior}},
@@ -1634,7 +1635,8 @@ TEST(SkillDataTest, NoShippedCardOutgrowsTheJobInspectScreen) {
 }
 
 // A sword requirement must name both hands, or the skill breaks when the other
-// half gets items. A weapon bonus may reward one hand only, as High Paladin's
+// half gets items. The Demons' skills are the exception, since they hold no
+// other axe. A weapon bonus may reward one hand only, as High Paladin's
 // ignored defence does blunt weapons.
 TEST(SkillDataTest, AWeaponDemandCoversBothHands) {
   const std::pair<EquipType, EquipType> kPairs[] = {
@@ -1643,6 +1645,9 @@ TEST(SkillDataTest, AWeaponDemandCoversBothHands) {
       {EQUIP_TYPE_ONE_HANDED_BLUNT, EQUIP_TYPE_TWO_HANDED_BLUNT},
   };
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
+    if (BookOf(entry.second) == JOB_ADVANCEMENT_DEMON_SLAYER) {
+      continue;
+    }
     std::set<EquipType> demanded = WeaponLists(entry.second).front();
     for (const std::pair<EquipType, EquipType>& pair : kPairs) {
       EXPECT_EQ(demanded.count(pair.first), demanded.count(pair.second))

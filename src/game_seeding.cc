@@ -61,7 +61,7 @@ namespace {
 // missing job, since Clang can't check the switch (-Wswitch over a proto enum
 // also demands the two DO_NOT_USE sentinels).
 std::vector<std::string> WorkbenchGearFor(Job job) {
-  static_assert(Job_ARRAYSIZE == 37, "a new job needs a row in this table");
+  static_assert(Job_ARRAYSIZE == 38, "a new job needs a row in this table");
   switch (job) {
     // The 1st jobs, at level 30.
     case JOB_SWORDMAN:
@@ -72,6 +72,8 @@ std::vector<std::string> WorkbenchGearFor(Job job) {
       return {"circle_winded_staff"};
     case JOB_ROGUE:
       return {"kumbi_throwing_stars", "reef_claw", "steel_guards"};
+    case JOB_DEMON_SLAYER:
+      return {"firemans_axe", "force_shield_of_will"};
     // The 2nd jobs, at level 60, each with its secondary weapon. Secondaries
     // belong to branches, so the 1st jobs above have none. The three magician
     // branches use the same staff but different books.

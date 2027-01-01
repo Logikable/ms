@@ -129,6 +129,7 @@ sim_binary(
         "//src:proto_loader",
         "//src/character",
         "//src/character:character_stats",
+        "//src/character:job_branch",
         "//src/character:progression",
         "//src/character:stat_preset",
         "//src/character/matrix:hyper_plan",

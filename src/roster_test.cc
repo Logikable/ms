@@ -128,14 +128,17 @@ TEST_F(RosterTest, CreateMakesAnArmedBeginnerAndPlaysThem) {
   EXPECT_EQ(state_->inactive_characters[0].character().name(), "First");
 }
 
-TEST_F(RosterTest, ADemonStartsAsADemonWithNoFirstJobToTake) {
+TEST_F(RosterTest, ADemonsOnlyFirstJobIsDemonSlayer) {
   CreateCharacter(*state_, JobOrigin::kDemon);
   EXPECT_EQ(state_->character.proto().job(), JOB_DEMON);
   EXPECT_EQ(state_->played_slot, 1);
   while (state_->character.proto().level() < 30) {
     state_->character.LevelUp();
   }
-  EXPECT_FALSE(state_->character.CanAdvanceJob());
+  EXPECT_EQ(JobChoicesForStage(JOB_DEMON, 1),
+            std::vector<Job>{JOB_DEMON_SLAYER});
+  state_->character.AdvanceJob(JOB_DEMON_SLAYER);
+  EXPECT_FALSE(state_->character.CanAdvanceJob()) << "no 2nd job yet";
 }
 
 // New characters' unlocks are checked against the account, and only a switch

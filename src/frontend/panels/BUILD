@@ -11,6 +11,7 @@ cc_library(
         "//src/character",
         "//src/character:character_stats",
         "//src/character:consumables",
+        "//src/character:job_branch",
         "//src/character:job_name",
         "//src/character:progression",
         "//src/character/matrix:hexa_stat",

@@ -1,0 +1,25 @@
+# Reach cut to 4 by its hitbox. 750ms is 480 of starting the hold and 270 of
+# ending it, from the client; base_delay_ms is those and one pulse.
+name: "Grim Scythe"
+description:
+  "Summon a demonic scythe that tears through multiple enemies in front of "
+  "you."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER skill_order: 2 }
+max_level: 15
+required_skill {
+  skill_name: "Demon Lash"
+  level: 1
+}
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 1110
+fixed_delay: true
+max_enemies: 4
+lines: 3
+base { skill_pct: 0.72 }
+per_level { skill_pct: 0.02 }
+channel {
+  pulse_interval_ms: 360
+  finish_delay_ms: 750
+}
+fury { cost: 2 }

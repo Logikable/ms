@@ -151,6 +151,7 @@ cc_test(
         "//src:game_state",
         "//src/character",
         "//src/character:exp_table",
+        "//src/character:job_branch",
         "//src/character:max_character",
         "//src/character:set_pieces",
         "//src/item",

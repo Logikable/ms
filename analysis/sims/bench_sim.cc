@@ -45,6 +45,7 @@
 #include "analysis/sim_world.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
+#include "src/character/job_branch.h"
 #include "src/character/matrix/hyper_plan.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/matrix/v_matrix.h"
@@ -799,6 +800,12 @@ bool Outfit(const Catalogs& catalogs, int level, const Build& build,
                                 /*below_absolab=*/false))) {
       return false;
     }
+    // Nobody's off-hand is worn here but a Demon Slayer's, which is most of
+    // their gauge.
+    if (UsesFury(build.job)) {
+      Wear(state, BestOfType(catalogs, EQUIP_TYPE_DEMON_AEGIS, level,
+                             /*below_absolab=*/false));
+    }
   }
   state.current_map = kDummyMap;
   if (!max && !endowed && absl::GetFlag(FLAGS_upgraded)) {
@@ -997,6 +1004,13 @@ void PrintDetail(const Build& build, const Result& result) {
 // branch masters two, so the comparison that decides its weapon stays on the
 // table.
 const Build kBuilds[] = {
+    // The 1st jobs, which only --branch asks for.
+    {JOB_SWORDMAN, EQUIP_TYPE_TWO_HANDED_SWORD},
+    {JOB_ARCHER, EQUIP_TYPE_BOW},
+    {JOB_MAGICIAN, EQUIP_TYPE_STAFF},
+    {JOB_ROGUE, EQUIP_TYPE_CLAW},
+    {JOB_ROGUE, EQUIP_TYPE_DAGGER},
+    {JOB_DEMON_SLAYER, EQUIP_TYPE_ONE_HANDED_AXE},
     {JOB_FIGHTER, EQUIP_TYPE_TWO_HANDED_SWORD},
     {JOB_FIGHTER, EQUIP_TYPE_TWO_HANDED_AXE},
     {JOB_PAGE, EQUIP_TYPE_TWO_HANDED_SWORD},
@@ -1187,7 +1201,8 @@ void Run(int level) {
   const std::string& only = absl::GetFlag(FLAGS_branch);
   std::vector<Build> builds;
   for (const Build& build : kBuilds) {
-    if (only.empty() || build.job == ParseBranch(only)) {
+    if (only.empty() ? StageOf(build.job) > 1
+                     : build.job == ParseBranch(only)) {
       builds.push_back(build);
     }
   }

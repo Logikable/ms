@@ -304,6 +304,9 @@ TEST(EquipDataTest, EverySecondJobHasEveryTier) {
     JobAdvancement owner = AdvancementForSecondary(proto.equip_type());
     ASSERT_NE(owner, JOB_ADVANCEMENT_UNSPECIFIED)
         << entry.first << " is an off-hand nobody can hold";
+    if (entry.first == "force_shield_of_patience") {
+      continue;  // given at the Demons' 1st job, before the other tiers
+    }
     ASSERT_TRUE(proto.has_shop_price() || !proto.token_prices().empty())
         << entry.first << " is an off-hand nothing buys";
     if (proto.has_shop_price()) {
@@ -312,8 +315,11 @@ TEST(EquipDataTest, EverySecondJobHasEveryTier) {
       token[owner].push_back(proto.required_level());
     }
   }
+  std::vector<JobAdvancement> owners = {JOB_ADVANCEMENT_DEMON_SLAYER};
   for (int i = JOB_ADVANCEMENT_FIGHTER; i <= JOB_ADVANCEMENT_BANDIT; ++i) {
-    JobAdvancement advancement = static_cast<JobAdvancement>(i);
+    owners.push_back(static_cast<JobAdvancement>(i));
+  }
+  for (JobAdvancement advancement : owners) {
     std::vector<int>& own = meso[advancement];
     std::sort(own.begin(), own.end());
     EXPECT_EQ(own, kMesoTiers)

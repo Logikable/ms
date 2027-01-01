@@ -225,6 +225,9 @@ message SkillEffect {
   // The F/P Magician's. Final damage per active burn across enemies in front,
   // up to Skill.dot_count_cap.
   double final_dmg_pct_per_dot = 123;
+  // The Demon Slayer's. Fury a strike that earns any earns on top, once, if it
+  // hit a boss.
+  double fury_on_boss = 128;
 }
 
 // Secondary attack a skill makes on its own timer alongside its primary swing.
@@ -520,6 +523,7 @@ message Mark {
 // once all targets die.
 message Channel {
   int32 pulse_interval_ms = 1;
+  // 0 on a hold that costs Fury, which lasts as long as the gauge.
   int32 max_pulses = 2;
   SwingHit finish = 3;
   int32 finish_delay_ms = 4;
@@ -533,6 +537,23 @@ message Channel {
   double charge_seconds = 8;
   int32 max_charges = 9;
   int32 pulses_per_charge = 10;
+}
+
+// One strike of a combo, which the button's presses take turns with. Strikes
+// have no name of their own, so every boost to the skill reaches them all.
+message ComboStrike {
+  SkillEffect base = 1;
+  SkillEffect per_level = 2;
+  int32 lines = 3;
+  int32 max_enemies = 4;
+  int32 base_delay_ms = 5;
+}
+
+// The Demon Slayer's gauge: what an attack spends and earns.
+message Fury {
+  // Per use, or per pulse of a hold.
+  int32 cost = 1;
+  int32 per_enemy_hit = 2;
 }
 
 // Secondary attack triggered by a swing on its own real-time cooldown (no Final
@@ -908,4 +929,8 @@ message Skill {
   int32 dot_count_cap = 103;
   // The Shadower's. Target wound stacks and full-depth WoundForm.
   Wound wound = 106;
+  // The Demon Slayer's. The strikes after this skill's own, in order.
+  repeated ComboStrike combo_strike = 114;
+  // The Demon Slayer's.
+  Fury fury = 115;
 }

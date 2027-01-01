@@ -292,11 +292,15 @@ void AddSwingHit(const SwingHit& hit, const OffenseStats& offense, int level,
 // total sums both; the grown pulse is stored on the hold, not in the groups,
 // which are always read as "first is a pulse, the rest are the finish". Attack
 // speed doesn't change the pulse rate, since it belongs to the skill.
-void AddChannel(const Skill& skill, const OffenseStats& offense, int level,
+void AddChannel(const Skill& skill, const DerivedStats& derived,
+                const OffenseStats& offense, int level,
                 const std::vector<CombatType>& types, double speed_factor,
                 double finish_bonus, AttackOption& attack) {
   const Channel& channel = skill.channel();
-  if (channel.max_pulses() <= 0 || channel.pulse_interval_ms() <= 0) {
+  const int pulses = skill.fury().cost() > 0
+                         ? derived.max_fury / skill.fury().cost()
+                         : channel.max_pulses();
+  if (pulses <= 0 || channel.pulse_interval_ms() <= 0) {
     return;
   }
   std::vector<double> pulse = attack.damage_per_hit;
@@ -314,7 +318,7 @@ void AddChannel(const Skill& skill, const OffenseStats& offense, int level,
   }
   ChannelHold& hold = attack.channel;
   hold.hp_recover_pct = pulse_recover;
-  hold.pulses = channel.max_pulses();
+  hold.pulses = pulses;
   hold.pulse_seconds = channel.pulse_interval_ms() / 1000.0 * speed_factor;
   hold.finish_seconds = channel.finish_delay_ms() / 1000.0 * speed_factor;
   hold.min_seconds = attack.swing_seconds;
@@ -732,6 +736,29 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
   }
 }
 
+void AddFury(const Skill& skill, const DerivedStats& derived,
+             AttackOption& attack) {
+  attack.fury_cost = skill.fury().cost();
+  attack.fury_per_hit = skill.fury().per_enemy_hit();
+  if (attack.fury_per_hit > 0) {
+    attack.fury_on_boss = derived.fury_on_boss;
+  }
+}
+
+// A combo's strike as the whole skill with its own numbers, so it keeps the
+// name every boost looks for.
+Skill ComboStrikeSkill(const Skill& skill, const ComboStrike& strike) {
+  Skill built = skill;
+  built.clear_combo_strike();
+  *built.mutable_base() = strike.base();
+  *built.mutable_per_level() = strike.per_level();
+  built.set_lines(strike.lines());
+  built.clear_lines_per_level();
+  built.set_max_enemies(strike.max_enemies());
+  built.set_base_delay_ms(strike.base_delay_ms());
+  return built;
+}
+
 // One attack's damage against every mob type. `skill` is null for the basic
 // attack, a plain 100% hit on one target. `ctx.equipped` is the character's
 // gear plus what passives grant; the formula can't tell them apart.
@@ -796,7 +823,7 @@ AttackOption AttackFor(const AttackBuildContext& ctx, const Skill* skill,
       attack.wound_max_stacks = aimed_bonus->wound_max_stacks;
       attack.wound_seconds = aimed_bonus->wound_seconds * ctx.speed_factor;
     }
-    AddChannel(*skill, offense, level, ctx.types, ctx.speed_factor,
+    AddChannel(*skill, ctx.derived, offense, level, ctx.types, ctx.speed_factor,
                finish_bonus, attack);
     AddStrikeTimes(*skill, ctx.speed_factor, attack);
   }
@@ -817,6 +844,14 @@ AttackOption AttackFor(const AttackBuildContext& ctx, const Skill* skill,
   if (skill != nullptr) {
     AddFollowUps(*skill, ctx.derived, offense, follow, level, ctx.types,
                  mode.off_clock, attack);
+  }
+  if (skill != nullptr) {
+    AddFury(*skill, ctx.derived, attack);
+    for (const ComboStrike& strike : skill->combo_strike()) {
+      const Skill built = ComboStrikeSkill(*skill, strike);
+      attack.combo.push_back(
+          std::make_shared<AttackOption>(AttackFor(ctx, &built, level, mode)));
+    }
   }
   if (skill != nullptr && skill->has_side_strike()) {
     AddSideStrike(ctx, *skill, level, aimed_bonus, base_passives, attack);
@@ -1314,6 +1349,11 @@ const Skill& Boosted(const Skill& skill, int level,
       hit.set_lines(std::max(1, hit.lines()) + it->second.extra_hit_lines);
     }
   }
+  for (ComboStrike& strike : *scratch.mutable_combo_strike()) {
+    strike.set_lines(std::max(1, strike.lines()) + it->second.lines);
+    strike.set_max_enemies(std::max(1, strike.max_enemies()) +
+                           it->second.max_enemies);
+  }
   if (it->second.attacks_per_cast > 0) {
     scratch.set_attacks_per_cast(it->second.attacks_per_cast);
   }
@@ -1691,6 +1731,13 @@ void NumberDots(AttackSet& set, int shared) {
           *form = std::make_shared<AttackOption>(std::move(copy));
         }
       }
+    }
+  }
+  for (AttackOption& attack : set.attacks) {
+    for (std::shared_ptr<const AttackOption>& strike : attack.combo) {
+      AttackOption copy = *strike;
+      number(copy);
+      strike = std::make_shared<AttackOption>(std::move(copy));
     }
   }
   // An attack that fires a load holds its own copy of it, made before this.
@@ -2136,6 +2183,11 @@ void AddBuffedSets(const GameState& state, const CharacterInstance& character,
 void HalveReach(std::vector<AttackOption>& attacks) {
   for (AttackOption& attack : attacks) {
     attack.max_enemies = (std::max(1, attack.max_enemies) + 1) / 2;
+    for (std::shared_ptr<const AttackOption>& strike : attack.combo) {
+      AttackOption copy = *strike;
+      copy.max_enemies = (std::max(1, copy.max_enemies) + 1) / 2;
+      strike = std::make_shared<AttackOption>(std::move(copy));
+    }
   }
 }
 
@@ -2260,6 +2312,7 @@ DefenseStats DefenseFor(const CharacterInstance& character,
 void AddPacing(const CharacterInstance& character, const DerivedStats& derived,
                double speed_factor, CombatParams& params) {
   params.max_player_hp = derived.max_hp;
+  params.max_fury = derived.max_fury;
   params.player_level = character.proto().level();
   params.beat_heal_fraction = kBeatHealFraction;
   params.damage_reflect_pct = derived.damage_reflect_pct;

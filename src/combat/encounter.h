@@ -389,6 +389,15 @@ struct AttackOption {
   // The finishing strike this timer ends with, with its own shape; its
   // `strikes_per_pulse` is how many land together. See BuffPulse.
   std::shared_ptr<const AttackOption> final_strike;
+  // The strikes after this one in its combo, which its uses take turns with.
+  // Everything else about the attack (cooldown, cost) is read from this one.
+  // Shared for the same reason as `empowered`.
+  std::vector<std::shared_ptr<const AttackOption>> combo;
+  // Demon Fury a use spends (each pulse, for a hold), and what a strike earns:
+  // per enemy hit, and once more if one of them is a boss.
+  int fury_cost = 0;
+  int fury_per_hit = 0;
+  int fury_on_boss = 0;
   // Hold details if this is a held attack. damage_per_hit above is a full hold,
   // so code comparing attacks assumes the hold runs to the end.
   ChannelHold channel;
@@ -558,6 +567,7 @@ struct CombatParams {
   // Time between mob hits on the player; 0 if nothing hits back.
   double hit_seconds = 0.0;
   int max_player_hp = 0;  // max HP, which a full heal restores
+  int max_fury = 0;       // 0 for a job without the gauge
   // Watched to refill HP on level up. max_player_hp can't be used for that,
   // since skill points, scrolls or gear changes also raise it.
   int player_level = 0;

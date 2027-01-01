@@ -1,6 +1,6 @@
 /* Link skills: each job line past level 70 contributes up to 3 rungs, summed
- * across lines in the same branch. LinkTally stores inactive characters; the
- * active character's current level is folded in on read.
+ * across lines under the same 1st job. LinkTally stores inactive characters;
+ * the active character's current level is folded in on read.
  */
 #ifndef MS_SRC_CHARACTER_LINK_H_
 #define MS_SRC_CHARACTER_LINK_H_
@@ -24,12 +24,12 @@ int LinkRungsFor(int level);
 const LinkPreset& PresetOf(const LinkSkills& link, StatPreset slot);
 LinkPreset& PresetOf(LinkSkills& link, StatPreset slot);
 
-// Best level reached per job line (keyed by 2nd job; lines without 2nd job are
+// Best level reached per job line (keyed by LineOf; a job with no line yet is
 // ignored).
 class LinkTally {
  public:
   void Record(Job job, int level);
-  // Summed rungs for branch `line` (Skill.link_line, the branch's 1st job).
+  // Summed rungs for the 1st job `line` (Skill.link_line).
   int LevelFor(Job line) const;
   // Same, folding in one extra character without mutating the tally.
   int LevelFor(Job line, Job also, int also_level) const;

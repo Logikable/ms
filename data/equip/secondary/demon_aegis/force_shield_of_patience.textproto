@@ -1,0 +1,13 @@
+# Given at the 1st job and sold nowhere.
+name: "Force Shield of Patience"
+required_level: 10
+base_stats {
+  def: 10
+  max_fury: 20
+}
+equip_type: EQUIP_TYPE_DEMON_AEGIS
+equip_job_categories: EQUIP_JOB_CATEGORY_WARRIOR
+equip_slot: EQUIP_SLOT_SECONDARY
+unsupported_upgrades: UPGRADE_SCROLL
+unsupported_upgrades: UPGRADE_STAR_FORCE
+sell_price: 0

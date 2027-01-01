@@ -181,6 +181,7 @@ const FlatLever kFlatLevers[] = {
     // the character's own per-orb bonus.
     {"Final Damage", &SkillEffect::final_dmg_combo_orbs, " Combo Orbs' worth",
      false},
+    {"DF Gained", &SkillEffect::fury_on_boss, " on Boss Hits", false},
     {"STR", &SkillEffect::str, "", false},
     {"DEX", &SkillEffect::dex, "", false},
     {"INT", &SkillEffect::int_, "", false},
@@ -517,6 +518,15 @@ std::vector<Row> ReachRows(const Skill& skill) {
     // An arrow that gains damage as it travels shows the gain beside its reach,
     // since the two are one fact: the reach is how far the gain compounds.
     std::string reach = std::to_string(skill.max_enemies());
+    // A combo lists every strike's when they differ.
+    if (std::any_of(skill.combo_strike().begin(), skill.combo_strike().end(),
+                    [&skill](const ComboStrike& strike) {
+                      return strike.max_enemies() != skill.max_enemies();
+                    })) {
+      for (const ComboStrike& strike : skill.combo_strike()) {
+        reach += " / " + std::to_string(strike.max_enemies());
+      }
+    }
     if (skill.pierce_gain_pct() > 0.0) {
       reach += ", +" + FormatPercent(skill.pierce_gain_pct()) + " each";
     }
@@ -715,6 +725,39 @@ std::string SwingText(double per_hit, int lines, int casts = 1) {
 std::string DamageText(const Skill& skill, int level) {
   return SwingText(PercentAt(skill, &SkillEffect::skill_pct, level),
                    SkillLinesAt(skill, level), SkillCasts(skill));
+}
+
+// A combo's strikes, a row each, since each has damage of its own.
+std::vector<Row> ComboRows(const Skill& skill, int level) {
+  std::vector<Row> rows = {EffectRow("1st Strike", DamageText(skill, level))};
+  static constexpr const char* kLabels[] = {"2nd Strike", "3rd Strike",
+                                            "4th Strike"};
+  for (int i = 0; i < skill.combo_strike_size() && i < 3; ++i) {
+    const ComboStrike& strike = skill.combo_strike(i);
+    rows.push_back(EffectRow(
+        kLabels[i], SwingText(strike.base().skill_pct() +
+                                  strike.per_level().skill_pct() * (level - 1),
+                              std::max(1, strike.lines()), 1)));
+  }
+  return rows;
+}
+
+// What an attack does to the gauge.
+std::vector<Row> FuryRows(const Skill& skill) {
+  std::vector<Row> rows;
+  if (skill.fury().cost() > 0) {
+    std::string cost = std::to_string(skill.fury().cost());
+    if (skill.has_channel()) {
+      cost += " per Pulse";
+    }
+    rows.push_back(EffectRow("DF Cost", cost));
+  }
+  if (skill.fury().per_enemy_hit() > 0) {
+    rows.push_back(EffectRow(
+        "DF Gained",
+        std::to_string(skill.fury().per_enemy_hit()) + " per Enemy Hit"));
+  }
+  return rows;
 }
 
 // What the same attack deals to anything that isn't a boss. Shown as the whole
@@ -1139,6 +1182,10 @@ std::vector<Row> ChannelRows(const Skill& skill, int level) {
   }
   // A count rather than a timer, and a maximum rather than a guarantee: the
   // player lets go when it stops paying off.
+  if (skill.fury().cost() > 0) {
+    rows.push_back(EffectRow("Duration", "While DF Lasts"));
+    return rows;
+  }
   std::string pulses = "Up to " + std::to_string(skill.channel().max_pulses());
   if (skill.channel().pulses_per_charge() > 0) {
     pulses += ", " + std::to_string(skill.channel().pulses_per_charge()) +
@@ -1158,8 +1205,11 @@ std::vector<Row> ChannelRows(const Skill& skill, int level) {
 // effects a plain field row can't express.
 std::vector<Row> OwnEffectRows(const Skill& skill, int level) {
   std::vector<Row> rows;
-  bool held = skill.channel().max_pulses() > 0;
-  if (IsActive(skill) && PercentAt(skill, &SkillEffect::skill_pct, level) > 0) {
+  bool held = skill.has_channel();
+  if (!skill.combo_strike().empty()) {
+    Append(ComboRows(skill, level), rows);
+  } else if (IsActive(skill) &&
+             PercentAt(skill, &SkillEffect::skill_pct, level) > 0) {
     // A hold's damage row is one pulse, so it says so; read as the whole hold,
     // it would be off by the pulse count.
     rows.push_back(EffectRow(held ? "Damage per Pulse" : "Damage",
@@ -1168,6 +1218,7 @@ std::vector<Row> OwnEffectRows(const Skill& skill, int level) {
   if (held) {
     Append(ChannelRows(skill, level), rows);
   }
+  Append(FuryRows(skill), rows);
   Append(RegenRows(skill, level), rows);
   Append(EmergencyHealRows(skill, level), rows);
   // What one meso is worth thrown back, shown like every other attack here: per

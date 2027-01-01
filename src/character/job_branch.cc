@@ -9,6 +9,8 @@ namespace {
 
 struct JobEntry {
   JobBranch branch = JobBranch::kNone;
+  JobOrigin origin = JobOrigin::kExplorer;
+  Job first = JOB_UNSPECIFIED;
   Job line = JOB_UNSPECIFIED;
 };
 
@@ -16,12 +18,17 @@ constexpr std::array<JobEntry, Job_ARRAYSIZE> BuildJobTable() {
   std::array<JobEntry, Job_ARRAYSIZE> table{};
   table[JOB_BEGINNER].branch = JobBranch::kBeginner;
   table[JOB_DEMON].branch = JobBranch::kBeginner;
+  table[JOB_DEMON].origin = JobOrigin::kDemon;
   for (const FirstJob& first : kFirstJobs) {
-    table[first.job].branch = first.branch;
+    table[first.job] = {first.branch, first.origin, first.job, JOB_UNSPECIFIED};
+    if (first.origin == JobOrigin::kDemon) {
+      table[first.job].line = first.job;
+    }
   }
   for (const JobLine& line : kJobLines) {
     for (Job job : {line.second, line.third, line.fourth}) {
-      table[job] = {line.branch, line.second};
+      table[job] = {line.branch, table[line.first].origin, line.first,
+                    line.second};
     }
   }
   return table;
@@ -64,7 +71,19 @@ JobBranch BranchOf(Job job) {
 }
 
 JobOrigin OriginOf(Job job) {
-  return job == JOB_DEMON ? JobOrigin::kDemon : JobOrigin::kExplorer;
+  const int index = static_cast<int>(job);
+  if (index < 0 || index >= Job_ARRAYSIZE) {
+    return JobOrigin::kExplorer;
+  }
+  return kJobTable[index].origin;
+}
+
+Job FirstJobOf(Job job) {
+  const int index = static_cast<int>(job);
+  if (index < 0 || index >= Job_ARRAYSIZE) {
+    return JOB_UNSPECIFIED;
+  }
+  return kJobTable[index].first;
 }
 
 Job BeginnerOf(JobOrigin origin) {
@@ -73,6 +92,10 @@ Job BeginnerOf(JobOrigin origin) {
 
 bool IsBeginner(Job job) {
   return BranchOf(job) == JobBranch::kBeginner;
+}
+
+bool UsesFury(Job job) {
+  return FirstJobOf(job) == JOB_DEMON_SLAYER;
 }
 
 Job LineOf(Job job) {

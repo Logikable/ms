@@ -92,6 +92,7 @@ cc_test(
     srcs = ["legion_test.cc"],
     deps = [
         ":legion",
+        "//src/character:job_branch",
         "@googletest//:gtest_main",
     ],
 )

@@ -8,6 +8,7 @@ cc_library(
     hdrs = ["inspect_panel.h"],
     deps = [
         "//src/character",
+        "//src/character:job_branch",
         "//src/character:stat_preset",
         "//src/character/force:symbol",
         "//src/combat:damage",

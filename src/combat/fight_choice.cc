@@ -214,6 +214,14 @@ double CombatSim::SwingDamage(const AttackOption& attack, int index) const {
   if (!attack.dots.empty()) {
     total += BurnDamage(attack, hit);
   }
+  // Averaged over a full combo; a strike has no combo of its own, so this
+  // recurses once.
+  if (!attack.combo.empty()) {
+    for (const std::shared_ptr<const AttackOption>& strike : attack.combo) {
+      total += SwingDamage(*strike, -1);
+    }
+    total /= static_cast<double>(attack.combo.size() + 1);
+  }
   // Kept separate because these apply whichever form is used, and the averaging
   // below is between the two forms.
   double side = SideStrikeDamage(attack, index) + LoadedDamage(attack);
@@ -293,6 +301,12 @@ bool CombatSim::OnOffer(const CombatParams& params, int index) const {
   // one charge rates the same as a full set and the chooser uses it as soon as
   // a charge is ready.
   const AttackClock& clock = attack_clocks_[index];
+  // A hold waits until the gauge pays for all of it: one cut short by an empty
+  // gauge spreads its start and end over fewer pulses.
+  if (attack.fury_cost > 0 &&
+      FuryUses(attack) < std::max(1, ChannelPulses(attack, Reached(attack)))) {
+    return false;
+  }
   return clock.cooldown_left <= 0.0 &&
          (attack.charges <= 0 || clock.charges_left > 0) &&
          (attack.channel.charge_seconds <= 0.0 || clock.hold_charges >= 1.0);
@@ -755,6 +769,13 @@ double CombatSim::SwingSecondsAgainst(const AttackOption& attack) const {
              (attack.empowered->swing_seconds - attack.swing_seconds) *
                  FormShare(attack);
     }
+    if (!attack.combo.empty()) {
+      double seconds = attack.swing_seconds;
+      for (const std::shared_ptr<const AttackOption>& strike : attack.combo) {
+        seconds += strike->swing_seconds;
+      }
+      return seconds / static_cast<double>(attack.combo.size() + 1);
+    }
     return attack.swing_seconds;
   }
   int hit = Reached(attack);
@@ -768,7 +789,7 @@ double CombatSim::HeldSeconds(const AttackOption& attack) const {
     if (ReplacingForm(attack) && FormDue(attack, attack_clocks_[aimed_])) {
       return attack.empowered->swing_seconds;
     }
-    return attack.swing_seconds;
+    return DueStrike(attack_clocks_[aimed_], attack).swing_seconds;
   }
   return HoldSeconds(attack.channel, held_pulses_);
 }

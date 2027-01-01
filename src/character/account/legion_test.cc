@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "src/character/job_branch.h"
 #include "src/protos/character.pb.h"
 #include "src/protos/legion.pb.h"
 
@@ -31,6 +32,21 @@ TEST(LegionTest, ExpandedCapsOpenWithRank) {
 TEST(LegionTest, EveryStatIsWorthSomething) {
   for (int i = LegionStat_MIN + 1; i <= LegionStat_MAX; ++i) {
     EXPECT_GT(LegionPerPoint(static_cast<LegionStat>(i)), 0.0) << i;
+  }
+}
+
+// Every line past its branch's choice pays something, or its card reads blank.
+TEST(LegionTest, EveryLineHasAJobEffect) {
+  for (int i = 0; i < Job_ARRAYSIZE; ++i) {
+    const Job job = static_cast<Job>(i);
+    if (LineOf(job) == JOB_UNSPECIFIED) {
+      continue;
+    }
+    const LegionJobEffects one = LegionJobEffectFor(job, CharacterRank::kB);
+    EXPECT_GT(one.str + one.dex + one.int_ + one.luk + one.max_hp_pct +
+                  one.crit_rate + one.status_resistance,
+              0.0)
+        << Job_Name(job);
   }
 }
 

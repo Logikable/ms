@@ -1,0 +1,20 @@
+name: "Frozen Force Shield"
+required_level: 120
+base_stats {
+  str: 10
+  dex: 10
+  max_hp: 560
+  def: 81
+  max_fury: 100
+}
+equip_type: EQUIP_TYPE_DEMON_AEGIS
+equip_job_categories: EQUIP_JOB_CATEGORY_WARRIOR
+equip_slot: EQUIP_SLOT_SECONDARY
+unsupported_upgrades: UPGRADE_SCROLL
+unsupported_upgrades: UPGRADE_STAR_FORCE
+set_family: "Frozen Secondary"
+token_prices {
+  token_item: "frozen_secondary_token"
+  count: 1
+}
+sell_price: 0

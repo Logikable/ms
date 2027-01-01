@@ -46,6 +46,7 @@ enum Job {
   JOB_SHADOWER = 35;
   // The Demons' beginner, shared by both of their lines.
   JOB_DEMON = 36;
+  JOB_DEMON_SLAYER = 37;
 }
 
 // Skill-book stage identifier (includes V, VI, Common, Beginner, and Link
@@ -111,6 +112,7 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_BISHOP_VI = 55;
   JOB_ADVANCEMENT_NIGHT_LORD_VI = 56;
   JOB_ADVANCEMENT_SHADOWER_VI = 57;
+  JOB_ADVANCEMENT_DEMON_SLAYER = 58;
 }
 
 enum StatField {

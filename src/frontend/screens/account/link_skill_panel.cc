@@ -87,7 +87,8 @@ void LinkSkillPanel::Reset() {
 
 const Skill* LinkSkillPanel::MineSkill() const {
   for (const Skill* skill : books_.Page(JOB_ADVANCEMENT_LINK)) {
-    if (BranchOf(skill->link_line()) == BranchOf(character_.proto().job())) {
+    if (FirstJobOf(skill->link_line()) ==
+        FirstJobOf(character_.proto().job())) {
       return skill;
     }
   }

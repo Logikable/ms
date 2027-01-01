@@ -53,12 +53,14 @@ DEPARTURES = {
     ('Brandish', 'max_enemies'): 'reach rule: 4 off a 300x220 hitbox',
     ('Creeping Toxin', 'skill_pct'): 'the client states the detonation, ours the pool',
     ('Cruel Stab', 'max_enemies'): 'reach rule: 6 off its hitbox',
+    ('Demon Lash', 'max_enemies'): 'reach rule: 3 off its hitbox',
     ('Divine Charge', 'max_enemies'): 'reach rule: 5 off a 415x200 hitbox',
     ('Divine Mark', 'lines'): 'the brand it leaves is priced apart, 7 + 5',
     ('Double Stab', 'max_enemies'): 'reach rule: 4 off its hitbox',
     ('Flame Sweep', 'max_enemies'): 'reach rule: 7 off its hitbox',
     ('Frozen Orb', 'lines'): 'the orb pulses 19 times in one throw',
     ('Jupiter Thunder', 'lines'): 'the current arcing off each shock is priced apart',
+    ('Grim Scythe', 'max_enemies'): 'reach rule: 4 off its hitbox',
     ('La Mancha Spear', 'max_enemies'): 'reach rule: 5 off its hitbox',
     ('Last Resort', 'duration_seconds'): 'only GMS\'s second stage is built',
     ('Lightning Orb', 'max_enemies'): 'reach rule: 14 off a 500x400 sphere',
@@ -194,7 +196,7 @@ def client_commons(wanted):
     by_image = collections.defaultdict(list)
     for path, ids in wanted.items():
         for sid in ids:
-            key = (sid[:5] if len(sid) == 9 else sid[:3]) + '.img'
+            key = {9: sid[:5], 8: sid[:4]}.get(len(sid), sid[:3]) + '.img'
             by_image[key].append((path, sid))
     out = collections.defaultdict(list)
     for image, rows in sorted(by_image.items()):

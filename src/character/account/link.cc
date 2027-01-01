@@ -39,15 +39,15 @@ int LinkTally::LevelFor(Job line) const {
 }
 
 int LinkTally::LevelFor(Job line, Job also, int also_level) const {
-  JobBranch branch = BranchOf(line);
-  if (branch == JobBranch::kNone || branch == JobBranch::kBeginner) {
+  const Job first = FirstJobOf(line);
+  if (first == JOB_UNSPECIFIED) {
     return 0;
   }
   const Job also_line = LineOf(also);
   bool counted = false;
   int level = 0;
   for (const std::pair<const Job, int>& entry : best_) {
-    if (BranchOf(entry.first) != branch) {
+    if (FirstJobOf(entry.first) != first) {
       continue;
     }
     int best = entry.second;
@@ -58,7 +58,7 @@ int LinkTally::LevelFor(Job line, Job also, int also_level) const {
     level += LinkRungsFor(best);
   }
   if (!counted && also_line != JOB_UNSPECIFIED &&
-      BranchOf(also_line) == branch) {
+      FirstJobOf(also_line) == first) {
     level += LinkRungsFor(also_level);
   }
   return level;

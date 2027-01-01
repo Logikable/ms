@@ -27,6 +27,7 @@ enum class JobBranch { kNone, kBeginner, kWarrior, kMagician, kArcher, kRogue };
 enum class JobOrigin { kExplorer, kDemon };
 
 struct FirstJob {
+  JobOrigin origin;
   JobBranch branch;
   Job job;
   JobAdvancement advancement;
@@ -45,12 +46,18 @@ struct JobLine {
   JobAdvancement adv6;
 };
 
-// The four Explorer 1st jobs in STR/DEX/INT/LUK display order.
-inline constexpr std::array<FirstJob, 4> kFirstJobs = {{
-    {JobBranch::kWarrior, JOB_SWORDMAN, JOB_ADVANCEMENT_SWORDMAN},
-    {JobBranch::kArcher, JOB_ARCHER, JOB_ADVANCEMENT_ARCHER},
-    {JobBranch::kMagician, JOB_MAGICIAN, JOB_ADVANCEMENT_MAGICIAN},
-    {JobBranch::kRogue, JOB_ROGUE, JOB_ADVANCEMENT_ROGUE},
+// Every 1st job: the Explorers' in STR/DEX/INT/LUK display order, then the
+// Demons'.
+inline constexpr std::array<FirstJob, 5> kFirstJobs = {{
+    {JobOrigin::kExplorer, JobBranch::kWarrior, JOB_SWORDMAN,
+     JOB_ADVANCEMENT_SWORDMAN},
+    {JobOrigin::kExplorer, JobBranch::kArcher, JOB_ARCHER,
+     JOB_ADVANCEMENT_ARCHER},
+    {JobOrigin::kExplorer, JobBranch::kMagician, JOB_MAGICIAN,
+     JOB_ADVANCEMENT_MAGICIAN},
+    {JobOrigin::kExplorer, JobBranch::kRogue, JOB_ROGUE, JOB_ADVANCEMENT_ROGUE},
+    {JobOrigin::kDemon, JobBranch::kWarrior, JOB_DEMON_SLAYER,
+     JOB_ADVANCEMENT_DEMON_SLAYER},
 }};
 
 // The ten Explorer job lines in display order.
@@ -98,8 +105,8 @@ inline constexpr std::array<JobLine, 10> kJobLines = {{
      JOB_ADVANCEMENT_SHADOWER_VI},
 }};
 
-static_assert(Job_ARRAYSIZE == 37, "a new job needs an entry in kJobLines");
-static_assert(JobAdvancement_ARRAYSIZE == 58,
+static_assert(Job_ARRAYSIZE == 38, "a new job needs an entry in kJobLines");
+static_assert(JobAdvancement_ARRAYSIZE == 59,
               "a new advancement needs an entry in kJobLines");
 
 // The branch `job` belongs to, at any stage of its line.
@@ -107,17 +114,26 @@ JobBranch BranchOf(Job job);
 
 JobOrigin OriginOf(Job job);
 
+// The 1st job `job` came through, or JOB_UNSPECIFIED for a beginner. Link
+// skills are grouped by it: one skill for every line under a 1st job.
+Job FirstJobOf(Job job);
+
 // The job a character of `origin` starts as.
 Job BeginnerOf(JobOrigin origin);
 
 // Whether `job` has not taken a 1st job yet, whatever its origin.
 bool IsBeginner(Job job);
 
+// Whether `job` spends Demon Fury: a Demon Slayer at any stage. A Demon Avenger
+// shares the shields but not the gauge.
+bool UsesFury(Job job);
+
 // The line within that branch, named by its 2nd job: JOB_FIGHTER for a Fighter,
 // a Crusader and a Hero alike. The 3rd and 4th advancements continue a line
 // instead of branching, so the 2nd job determines the rest.
 //
-// JOB_UNSPECIFIED for a character who hasn't taken a 2nd advancement yet. Link
+// JOB_UNSPECIFIED for a character who hasn't taken a 2nd advancement yet,
+// except a Demon, whose 1st job already decides the line and names it. Link
 // skills are counted per line; see //src/character/account:link.
 Job LineOf(Job job);
 

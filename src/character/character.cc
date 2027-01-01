@@ -315,6 +315,8 @@ std::vector<std::string> StarterEquipsFor(Job job) {
       return {"war_bow", "bronze_arrow_for_bow"};
     case JOB_ROGUE:
       return {"subi_throwing_stars", "fruit_knife", "garnier"};
+    case JOB_DEMON_SLAYER:
+      return {"force_shield_of_patience"};
     case JOB_FIGHTER:
       return {"powers_medallion"};
     case JOB_PAGE:
@@ -343,6 +345,7 @@ std::vector<std::string> StarterEquipsFor(Job job) {
 std::vector<EquipType> ExpectedWeapons(Job job) {
   switch (job) {
     case JOB_DEMON:
+    case JOB_DEMON_SLAYER:
       return {EQUIP_TYPE_ONE_HANDED_AXE};
     case JOB_SWORDMAN:
       return {EQUIP_TYPE_ONE_HANDED_SWORD, EQUIP_TYPE_TWO_HANDED_SWORD};
@@ -384,6 +387,8 @@ std::vector<EquipType> ExpectedWeapons(Job job) {
 
 JobAdvancement AdvancementForSecondary(EquipType type) {
   switch (type) {
+    case EQUIP_TYPE_DEMON_AEGIS:
+      return JOB_ADVANCEMENT_DEMON_SLAYER;
     case EQUIP_TYPE_MEDALLION:
       return JOB_ADVANCEMENT_FIGHTER;
     case EQUIP_TYPE_ROSARY:
@@ -420,12 +425,10 @@ StatField SecondaryStatField(Job job) {
 std::vector<Job> JobChoicesForStage(Job job, int stage) {
   if (stage == 1) {
     std::vector<Job> choices;
-    // No Demon 1st job exists yet, so a Demon is offered none.
-    if (OriginOf(job) != JobOrigin::kExplorer) {
-      return choices;
-    }
     for (const FirstJob& first : kFirstJobs) {
-      choices.push_back(first.job);
+      if (first.origin == OriginOf(job)) {
+        choices.push_back(first.job);
+      }
     }
     return choices;
   }
@@ -1343,7 +1346,7 @@ bool CharacterInstance::HoldsLinkSkill(const Skill& skill,
   }
   // The character's own line's link skill is always active and doesn't use one
   // of the twelve slots. That is GMS's rule, and why no preset lists it.
-  if (BranchOf(skill.link_line()) == BranchOf(character_.job())) {
+  if (FirstJobOf(skill.link_line()) == FirstJobOf(character_.job())) {
     return true;
   }
   return absl::c_linear_search(
@@ -1361,7 +1364,7 @@ int CharacterInstance::LinkSkillLevelOffered(const Skill& skill) const {
   }
   int level = link_tally_.LevelFor(skill.link_line(), character_.job(),
                                    character_.level());
-  if (BranchOf(skill.link_line()) == BranchOf(character_.job())) {
+  if (FirstJobOf(skill.link_line()) == FirstJobOf(character_.job())) {
     level = std::max(level, 1);
   }
   return std::min(SkillMaxLevel(skill), level);
@@ -1458,7 +1461,7 @@ int CharacterInstance::ReconcileLinkSkills(
     for (const std::pair<const std::string, Skill>& entry : skills) {
       const Skill& skill = entry.second;
       if (skill.name() == name && skill.link_line() != JOB_UNSPECIFIED &&
-          BranchOf(skill.link_line()) != BranchOf(character_.job())) {
+          FirstJobOf(skill.link_line()) != FirstJobOf(character_.job())) {
         return true;
       }
     }
@@ -1477,7 +1480,7 @@ int CharacterInstance::ReconcileLinkSkills(
     for (const std::pair<const std::string, Skill>& entry : skills) {
       const Skill& skill = entry.second;
       if (skill.link_line() == JOB_UNSPECIFIED ||
-          BranchOf(skill.link_line()) == BranchOf(character_.job())) {
+          FirstJobOf(skill.link_line()) == FirstJobOf(character_.job())) {
         continue;
       }
       moved += EquipLinkSkill(skill.name(), slot) ? 1 : 0;

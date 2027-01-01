@@ -751,8 +751,36 @@ bool CombatSim::FormDue(const AttackOption& attack,
   return clock.empowered_ready_in <= 0.0;
 }
 
+const AttackOption& CombatSim::DueStrike(const AttackClock& clock,
+                                         const AttackOption& attack) {
+  if (clock.combo_at == 0 || clock.combo_at > attack.combo.size()) {
+    return attack;
+  }
+  return *attack.combo[clock.combo_at - 1];
+}
+
+int CombatSim::FuryEarned(const CombatParams& params,
+                          const AttackOption& landed) const {
+  if (landed.fury_per_hit <= 0) {
+    return 0;
+  }
+  const int hit = Reached(landed);
+  int earned = hit * landed.fury_per_hit;
+  for (int i = 0; i < hit; ++i) {
+    if (params.types[queue_[i].type].mob->boss()) {
+      return earned + landed.fury_on_boss;
+    }
+  }
+  return earned;
+}
+
 const AttackOption& CombatSim::SwungForm(AttackClock& clock,
                                          const AttackOption& attack) {
+  if (!attack.combo.empty()) {
+    const AttackOption& due = DueStrike(clock, attack);
+    clock.combo_at = (clock.combo_at + 1) % (attack.combo.size() + 1);
+    return due;
+  }
   if (attack.empowered_every > 0 || !ReplacingForm(attack)) {
     return FormToLand(clock.empowered_count, attack);
   }
@@ -780,6 +808,7 @@ void CombatSim::GoIdle() {
   hit_phase_ = 0.0;
   auto_clocks_.clear();
   attack_clocks_.clear();
+  fury_ = -1;
   regen_phase_.clear();
   owed_casts_.clear();
   damage_dealt_ = 0.0;
@@ -1163,7 +1192,8 @@ const AttackOption* CombatSim::AimSwing(const CombatParams& params) {
     // A cast hits nobody, so the engaged window keeps the last attack's width
     // and the mob bars don't collapse during a cast.
     if (attack->heal_fraction <= 0.0) {
-      reach_ = std::max(1, attack->max_enemies);
+      reach_ =
+          std::max(1, DueStrike(attack_clocks_[aimed_], *attack).max_enemies);
     }
     // Cached because the charge bar is drawn after aiming and has no attack to
     // query. If the choice changes mid-charge, the timer changes with it, which
@@ -1334,10 +1364,14 @@ void CombatSim::LandSwing(const CombatParams& params,
       cast = &Attacks(params)[swung];
     }
     const AttackOption& landed = SwungForm(attack_clocks_[swung], *cast);
+    const int earned = FuryEarned(params, landed);
     // A barrage of bolts strikes once per bolt, so dead mobs are cleared
     // between them and a bolt whose targets are dead hits the next ones.
     double proc_recovered =
         struck ? 0.0 : Strike(landed, {DamageOrigin::kSwing, 0}, held_pulses_);
+    const int spent =
+        attack.fury_cost * (attack.channel.pulses > 0 ? held_pulses_ : 1);
+    fury_ = std::clamp(fury_ - spent + earned, 0, params.max_fury);
     // Per strike, not per attack: each shock spends its own stacks, so they
     // drain across the barrage rather than all at the start.
     if (!struck) {
@@ -1432,6 +1466,12 @@ void CombatSim::SpendSwingClocks(const AttackOption& attack, int swung) {
                                   : attack.cooldown_seconds;
   if (wait > 0.0) {
     attack_clocks_[swung].cooldown_left = wait;
+  }
+  // Any other attack breaks a combo.
+  for (int i = 0; i < static_cast<int>(attack_clocks_.size()); ++i) {
+    if (i != swung) {
+      attack_clocks_[i].combo_at = 0;
+    }
   }
   if (attack.charges > 0 && attack_clocks_[swung].charges_left > 0) {
     --attack_clocks_[swung].charges_left;
@@ -1557,6 +1597,8 @@ void CombatSim::GrowForAttacks(const CombatParams& params) {
     attack_clocks_[i].charges_left = fresh[i].recharge_max;
   }
   by_attack_.resize(fresh.size());
+  // Gear sets the maximum, so a swapped shield can lower it.
+  fury_ = fury_ < 0 ? params.max_fury : std::min(fury_, params.max_fury);
 }
 
 void CombatSim::ResetCooldowns(const CombatParams& params) {
@@ -1571,6 +1613,7 @@ void CombatSim::ResetCooldowns(const CombatParams& params) {
   for (BuffClock& buff : buffs_) {
     buff.cooldown_left = 0.0;
   }
+  fury_ = params.max_fury;
 }
 
 void CombatSim::Begin(const CombatParams& params) {

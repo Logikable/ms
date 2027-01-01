@@ -94,6 +94,9 @@ class CombatSim {
   int freeze_stacks() const {
     return freeze_stacks_;
   }
+  int fury() const {
+    return fury_;
+  }
   // Seconds before the attack at `index` can be chosen again; 0 when ready.
   double cooldown_left(int index) const {
     return index >= 0 && index < static_cast<int>(attack_clocks_.size())
@@ -476,6 +479,17 @@ class CombatSim {
   // FormToLand for a swing, which may also run on a clock. Starts that clock
   // when the form lands, so call it exactly once per landed swing.
   const AttackOption& SwungForm(AttackClock& clock, const AttackOption& attack);
+  // The strike of `attack`'s combo its next use lands, or `attack` itself
+  // without one.
+  static const AttackOption& DueStrike(const AttackClock& clock,
+                                       const AttackOption& attack);
+  // Demon Fury one strike of `landed` on the current queue earns. Read before
+  // it lands, since the dead are cleared away.
+  int FuryEarned(const CombatParams& params, const AttackOption& landed) const;
+  // Uses of `attack` (pulses, for a hold) the gauge can pay for.
+  int FuryUses(const AttackOption& attack) const {
+    return fury_ / attack.fury_cost;
+  }
   // Whether the next swing of `attack` with `clock` lands as its form.
   bool FormDue(const AttackOption& attack, const AttackClock& clock) const;
   // Damage `attack` deals to the mob at `index`: its rolled damage, plus its
@@ -867,6 +881,8 @@ class CombatSim {
     double side_cooldown_left = 0.0;
     // Attacks landed since its last empowered one.
     int empowered_count = 0;
+    // The combo strike its next use lands. See AttackOption::combo.
+    std::size_t combo_at = 0;
     // Seconds until a timed empowered form is ready again.
     double empowered_ready_in = 0.0;
     // Uses left from the loading buff. 0 once the buff ends, which removes the
@@ -898,6 +914,9 @@ class CombatSim {
   // Freeze Stacks held. Belongs to the character like the buff timers, so it
   // survives changing maps.
   int freeze_stacks_ = 0;
+  // Demon Fury held, the character's like the stacks above. -1 until the first
+  // step, which fills it.
+  int fury_ = -1;
   // The single active wound. It belongs to a mob (a dying mob takes its wound
   // with it), but is stored here because only one exists at a time.
   WoundState wound_;

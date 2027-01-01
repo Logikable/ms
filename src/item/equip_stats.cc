@@ -24,6 +24,7 @@ EquipStats SumEquipStats(absl::Span<const EquipStats> sources) {
     defense_left *= 1.0 - s.ignore_enemy_defense() / 100.0;
     result.set_item_drop_rate(result.item_drop_rate() + s.item_drop_rate());
     result.set_meso_rate(result.meso_rate() + s.meso_rate());
+    result.set_max_fury(result.max_fury() + s.max_fury());
     result.set_max_hp_pct(result.max_hp_pct() + s.max_hp_pct());
     result.set_max_mp_pct(result.max_mp_pct() + s.max_mp_pct());
   }

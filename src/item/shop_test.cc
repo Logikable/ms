@@ -179,8 +179,9 @@ TEST(ShopTest, TheTokenShelvesHoldWhatATokenBuys) {
   std::vector<std::string> worn = ShopEquipStock(equips, kPaidInTokens);
   EXPECT_EQ(weapons.size(), 44u) << "a weapon per type at each of the four "
                                     "token tiers";
-  EXPECT_EQ(worn.size(), 120u)
-      << "ten Frozen and ten Princess No off-hands, four Cygnus shoulders, "
+  EXPECT_EQ(worn.size(), 122u)
+      << "eleven Frozen and eleven Princess No off-hands, four Cygnus "
+         "shoulders, "
          "and three pieces of Root Abyss, seven each of AbsoLab, Arcane "
          "Umbra and Eternal armour per branch";
   for (const std::vector<std::string>& shelf : {weapons, worn}) {

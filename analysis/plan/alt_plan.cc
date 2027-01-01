@@ -7,7 +7,7 @@ namespace ms {
 std::vector<AltStep> AltSteps(const AltLadders& ladders, const AltLevels& alts,
                               Job main_job) {
   const Job own = LineOf(main_job);
-  std::map<JobBranch, AltStep> cheapest;
+  std::map<Job, AltStep> cheapest;
   for (const std::pair<const Job, AltLadder>& entry : ladders) {
     const Job line = entry.first;
     if (line == own) {
@@ -27,14 +27,14 @@ std::vector<AltStep> AltSteps(const AltLadders& ladders, const AltLevels& alts,
       step.seconds -= entry.second.seconds[held - 1];
       step.meso -= entry.second.meso[held - 1];
     }
-    const JobBranch branch = BranchOf(line);
-    std::map<JobBranch, AltStep>::iterator best = cheapest.find(branch);
+    const Job first = FirstJobOf(line);
+    std::map<Job, AltStep>::iterator best = cheapest.find(first);
     if (best == cheapest.end() || step.seconds < best->second.seconds) {
-      cheapest[branch] = step;
+      cheapest[first] = step;
     }
   }
   std::vector<AltStep> steps;
-  for (const std::pair<const JobBranch, AltStep>& entry : cheapest) {
+  for (const std::pair<const Job, AltStep>& entry : cheapest) {
     steps.push_back(entry.second);
   }
   return steps;

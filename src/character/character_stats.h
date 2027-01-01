@@ -123,6 +123,10 @@ struct DerivedStats {
   StatPreset gear = StatPreset::kFirst;
   int max_hp = 0;
   int max_mp = 0;
+  // Demon Fury the gauge holds. 0 for a job that doesn't use it.
+  int max_fury = 0;
+  // Fury an earning strike gains on top for hitting a boss.
+  int fury_on_boss = 0;
   // DEF from stats alone (1.5/STR, 0.4/DEX and LUK).
   int base_def = 0;
   int def = 0;
@@ -190,6 +194,9 @@ struct DerivedStats {
   // stat_base excluding worn potentials' own flat lines.
   std::array<int, 4> stat_pile{};
 };
+
+// Max Demon Fury before the shield's.
+inline constexpr int kBaseMaxFury = 10;
 
 inline constexpr double kEquipMesoSoftCap = 1.00;
 inline constexpr double kMesoHardCap = 3.00;

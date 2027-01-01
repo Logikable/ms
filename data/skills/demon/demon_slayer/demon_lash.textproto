@@ -1,0 +1,38 @@
+# GMS splits the four strikes across 31000004, 31001006, 31001007 and 31001008:
+# 100+x% x2, 100+x% x2, 90+x% x3 and 90+x% x4. Reach follows each strike's own
+# hitbox.
+name: "Demon Lash"
+description:
+  "Mash the attack key to whip enemies in front of you 4 times with dark "
+  "power. Hits return some Fury to you."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER skill_order: 1 }
+max_level: 10
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 330
+max_enemies: 3
+lines: 2
+base { skill_pct: 1.01 }
+per_level { skill_pct: 0.01 }
+combo_strike {
+  base { skill_pct: 1.01 }
+  per_level { skill_pct: 0.01 }
+  lines: 2
+  max_enemies: 3
+  base_delay_ms: 330
+}
+combo_strike {
+  base { skill_pct: 0.91 }
+  per_level { skill_pct: 0.01 }
+  lines: 3
+  max_enemies: 3
+  base_delay_ms: 450
+}
+combo_strike {
+  base { skill_pct: 0.91 }
+  per_level { skill_pct: 0.01 }
+  lines: 4
+  max_enemies: 4
+  base_delay_ms: 450
+}
+fury { per_enemy_hit: 5 }

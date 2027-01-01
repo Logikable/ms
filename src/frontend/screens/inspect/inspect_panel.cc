@@ -11,6 +11,7 @@
 
 #include "ftxui/dom/elements.hpp"
 #include "src/character/force/symbol.h"
+#include "src/character/job_branch.h"
 #include "src/combat/damage.h"
 #include "src/frontend/widgets/chrome.h"
 #include "src/frontend/widgets/lists/scroll_card.h"
@@ -803,6 +804,13 @@ std::vector<CardRow> InspectPanel::StatRows(const EquipTabItem& item) const {
       continue;
     }
     rows.push_back(TextRow(std::move(row)));
+    any_stat = true;
+  }
+  // Only for a reader with a gauge to fill: a Demon Avenger wears the same
+  // shield and has none.
+  if (base.max_fury() > 0 && character_ != nullptr &&
+      UsesFury(character_->proto().job())) {
+    rows.push_back(TextRow(StatLine("Max DF", base.max_fury(), 0)));
     any_stat = true;
   }
   // Below the flat stats, since a percentage is read against the totals the

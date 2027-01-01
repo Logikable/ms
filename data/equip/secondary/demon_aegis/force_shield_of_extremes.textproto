@@ -1,0 +1,17 @@
+# GMS has a version for each Demon job. Both wear this one, which takes the
+# higher of each stat (the user's call).
+name: "Force Shield of Extremes"
+required_level: 100
+base_stats {
+  str: 12
+  dex: 12
+  max_hp: 700
+  def: 85
+  max_fury: 110
+}
+equip_type: EQUIP_TYPE_DEMON_AEGIS
+equip_job_categories: EQUIP_JOB_CATEGORY_WARRIOR
+equip_slot: EQUIP_SLOT_SECONDARY
+unsupported_upgrades: UPGRADE_SCROLL
+unsupported_upgrades: UPGRADE_STAR_FORCE
+shop_price: 1000000

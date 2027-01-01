@@ -47,6 +47,7 @@ struct LegionJobEffects {
   int luk = 0;
   double max_hp_pct = 0.0;
   double crit_rate = 0.0;
+  double status_resistance = 0.0;
 };
 
 struct LegionSummary {

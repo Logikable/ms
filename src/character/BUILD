@@ -265,6 +265,7 @@ cc_library(
         ":consumables",
         ":exp_table",
         ":inner_ability",
+        ":job_branch",
         ":skill_placement",
         "//src:skill_catalog",
         "//src/character/account:familiar",

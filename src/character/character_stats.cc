@@ -19,6 +19,7 @@
 #include "src/character/exp_table.h"
 #include "src/character/force/symbol.h"
 #include "src/character/inner_ability.h"
+#include "src/character/job_branch.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/matrix/hyper_stats.h"
 #include "src/character/skill_placement.h"
@@ -132,6 +133,7 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.attack += WholeValue(granted.attack());
   totals.magic_attack += WholeValue(granted.magic_attack());
   totals.damage_reflect_pct += granted.damage_reflect_pct();
+  totals.fury_on_boss += WholeValue(granted.fury_on_boss());
   totals.crit_rate += granted.crit_rate();
   totals.crit_dmg_per_crit_rate += granted.crit_dmg_per_crit_rate();
   totals.crit_dmg += granted.crit_dmg();
@@ -1085,6 +1087,7 @@ void AddLegionJobEffects(const LegionSummary& summary, PassiveTotals& totals) {
   totals.luk += effects.luk;
   totals.max_hp_pct += effects.max_hp_pct;
   totals.crit_rate += effects.crit_rate;
+  totals.status_resistance += effects.status_resistance;
 }
 
 // The flat stats `potential` gives a character at `level` whose four stats
@@ -1587,6 +1590,9 @@ DerivedStats FoldDerived(const CharacterInstance& character, Activity preset,
   passives.activity = preset;
   passives.gear = worn;
   AddPools(proto.level(), allocated, equipped, passives, passives);
+  if (UsesFury(proto.job())) {
+    passives.max_fury = kBaseMaxFury + equipped.max_fury();
+  }
   passives.skill_stats.set_def(passives.def_grant);
   passives.skill_stats.set_str(passives.str);
   passives.skill_stats.set_dex(passives.dex);

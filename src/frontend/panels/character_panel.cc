@@ -12,6 +12,7 @@
 #include "ftxui/component/event.hpp"
 #include "ftxui/dom/elements.hpp"
 #include "src/character/character_stats.h"
+#include "src/character/job_branch.h"
 #include "src/character/job_name.h"
 #include "src/character/matrix/hexa_stat.h"
 #include "src/character/progression.h"
@@ -766,11 +767,16 @@ ftxui::Element CharacterPanel::RenderTabBar(bool row_selected) const {
                       ftxui::filler()});
 }
 
-// The MP row, with the character's unspent AP right-aligned so the player can
-// see how much there is to spend on the [+] rows below.
-ftxui::Element CharacterPanel::MpRow(int mp, int ap) const {
+// The MP row (a Demon Slayer's DF instead), with the character's unspent AP
+// right-aligned so the player can see how much there is to spend on the [+]
+// rows below.
+ftxui::Element CharacterPanel::MpRow(const DerivedStats& derived,
+                                     int ap) const {
+  const std::string pool = UsesFury(character_.proto().job())
+                               ? " DF: " + std::to_string(derived.max_fury)
+                               : " MP: " + std::to_string(derived.max_mp);
   return StatsAligned(ftxui::hbox({
-      ftxui::text(" MP: " + std::to_string(mp)),
+      ftxui::text(pool),
       ftxui::filler(),
       ftxui::text(std::to_string(ap) + " AP "),
   }));
@@ -835,7 +841,7 @@ ftxui::Element CharacterPanel::RenderStatsTab(bool bar_focused,
   }
   rows.push_back(StatsAligned(ftxui::text(
       PadRight(" HP: " + std::to_string(derived.max_hp), kStatsWidth))));
-  rows.push_back(MpRow(derived.max_mp, p.ap()));
+  rows.push_back(MpRow(derived, p.ap()));
   for (int i = 0; i < kNumAllocStats; ++i) {
     std::pair<int, int> v = AllocStatValues(kAllocStats[i].field, a, e);
     rows.push_back(

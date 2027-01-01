@@ -11,6 +11,7 @@
 
 #include "src/character/character.h"
 #include "src/character/exp_table.h"
+#include "src/character/job_branch.h"
 #include "src/character/max_character.h"
 #include "src/character/set_pieces.h"
 #include "src/game_state.h"
@@ -156,9 +157,10 @@ void ExpectTopOfEveryLadder(
 // This checks that the slot is filled.
 void ExpectOffHand(const CharacterInstance& character,
                    JobAdvancement advancement) {
-  bool branched = StageForAdvancement(advancement) >= 2;
+  bool branched = StageForAdvancement(advancement) >= 2 ||
+                  OriginOf(JobForAdvancement(advancement)) == JobOrigin::kDemon;
   EXPECT_EQ(character.equipped().count(EQUIP_SLOT_SECONDARY) == 1, branched)
-      << "a secondary belongs to a branch, and a 1st job is not in one";
+      << "a secondary belongs to a line, which only a Demon's 1st job has";
 }
 
 // The Frozen set drops and isn't sold, so the workbench is where it's seen. A

@@ -9,6 +9,7 @@
 #include "src/build_config.h"
 #include "src/character/character.h"
 #include "src/character/character_stats.h"
+#include "src/character/job_branch.h"
 #include "src/character/job_name.h"
 #include "src/character/progression.h"
 #include "src/frontend/panel_widths.h"
@@ -280,7 +281,11 @@ ftxui::Element CharacterSelectPanel::RenderCard() const {
       DerivedStatsFor(preview_, state_.catalogs.skill_catalog(),
                       /*buffs_up=*/{}, /*allies=*/{}, doing);
   rows.push_back(CardRow("HP", FormatWithCommas(derived.max_hp)));
-  rows.push_back(CardRow("MP", FormatWithCommas(derived.max_mp)));
+  if (UsesFury(preview_.proto().job())) {
+    rows.push_back(CardRow("DF", FormatWithCommas(derived.max_fury)));
+  } else {
+    rows.push_back(CardRow("MP", FormatWithCommas(derived.max_mp)));
+  }
   for (const StatLine& line :
        MainStatLines(preview_, state_.catalogs.skill_catalog(), doing)) {
     rows.push_back(CardRow(line.label, line.value));

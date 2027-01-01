@@ -34,5 +34,16 @@ TEST(JobBranchTest, TheBeginnerIsItsOwnBranchAndNothingElseIsNone) {
   }
 }
 
+// An Explorer picks a line at the 2nd job; a Demon's 1st job is one already.
+TEST(JobBranchTest, ADemonSlayersLineStartsAtTheFirstJob) {
+  EXPECT_EQ(LineOf(JOB_SWORDMAN), JOB_UNSPECIFIED);
+  EXPECT_EQ(LineOf(JOB_DEMON_SLAYER), JOB_DEMON_SLAYER);
+  EXPECT_EQ(BranchOf(JOB_DEMON_SLAYER), JobBranch::kWarrior);
+  EXPECT_EQ(OriginOf(JOB_DEMON_SLAYER), JobOrigin::kDemon);
+  EXPECT_EQ(OriginOf(JOB_HERO), JobOrigin::kExplorer);
+  EXPECT_EQ(FirstJobOf(JOB_HERO), JOB_SWORDMAN);
+  EXPECT_EQ(FirstJobOf(JOB_DEMON), JOB_UNSPECIFIED);
+}
+
 }  // namespace
 }  // namespace ms

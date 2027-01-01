@@ -1,0 +1,13 @@
+# GMS's 10 levels end at +20%. The five more take the points of Shadow
+# Swiftness, which has no place here.
+name: "HP Boost"
+description: "Permanently increases Max HP."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER skill_order: 4 }
+max_level: 15
+required_skill {
+  skill_name: "Demon Lash"
+  level: 1
+}
+base { max_hp_pct: 0.02 }
+per_level { max_hp_pct: 0.02 }

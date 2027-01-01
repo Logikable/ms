@@ -35,7 +35,7 @@ constexpr int kBodyRows = 2 + static_cast<int>(kJobLines.size());
 std::vector<std::string> JobOptions(JobOrigin origin) {
   if (origin == JobOrigin::kDemon) {
     // Not in kJobLines until its books are written.
-    return {"Demon Slayer"};
+    return {JobName(JOB_DEMON_SLAYER)};
   }
   std::vector<std::string> names;
   for (const JobLine& line : kJobLines) {

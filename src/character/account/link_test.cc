@@ -22,6 +22,15 @@ TEST(LinkTest, OneLinePaysOnceAndTheBranchSums) {
   EXPECT_EQ(tally.LevelFor(JOB_ROGUE), 0);
 }
 
+// Both are warriors, but the links are each origin's own.
+TEST(LinkTest, ADemonSlayerDoesNotRaiseTheWarriorsLink) {
+  LinkTally tally;
+  tally.Record(JOB_DEMON_SLAYER, 120);
+  tally.Record(JOB_HERO, 70);
+  EXPECT_EQ(tally.LevelFor(JOB_DEMON_SLAYER), 2);
+  EXPECT_EQ(tally.LevelFor(JOB_SWORDMAN), 1);
+}
+
 // A line is identified by its 2nd job, so every advancement along it counts as
 // the same character would.
 TEST(LinkTest, EveryAdvancementOfALineIsThatLine) {
