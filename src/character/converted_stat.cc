@@ -62,13 +62,13 @@ struct JobFit {
 constexpr JobFit kJobFits[] = {
     {JOB_FIGHTER, 1.100, 0.408, 2.2486},
     {JOB_PAGE, 1.168, 0.346, 0.7717},
-    {JOB_SPEARMAN, 1.063, 0.406, 1.8009},
+    {JOB_SPEARMAN, 1.063, 0.406, 1.6770},
     {JOB_HUNTER, 1.000, 0.430, 0.6123},
     {JOB_CROSSBOWMAN, 1.017, 0.491, 0.7868},
-    {JOB_ASSASSIN, 1.144, 0.409, 0.7807},
+    {JOB_ASSASSIN, 1.144, 0.409, 0.7657},
     {JOB_BANDIT, 1.013, 0.428, 0.6712},
     {JOB_FIRE_POISON_WIZARD, 1.021, 0.467, 1.8879},
-    {JOB_ICE_LIGHTNING_WIZARD, 0.983, 0.429, 2.0035},
+    {JOB_ICE_LIGHTNING_WIZARD, 0.983, 0.429, 1.9746},
     {JOB_CLERIC, 1.016, 0.348, 2.3038},
 };
 // For a character with no 2nd job, whose score is next to nothing.
