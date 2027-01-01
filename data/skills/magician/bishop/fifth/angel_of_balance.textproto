@@ -50,7 +50,7 @@ buff {
     label: "Avenging Angel"
     cast_interval_seconds: 4.02
     lines: 10
-    max_enemies: 12
+    max_enemies: 9
     base { skill_pct: 5.20 }
     per_level { skill_pct: 0.20 }
   }

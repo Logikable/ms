@@ -22,7 +22,7 @@ buff {
       label: "Mobile Sword"
       cast_interval_seconds: 0.81
       lines: 12
-      max_enemies: 8
+      max_enemies: 6
       base {
         skill_pct: 2.09
         crit_rate: 0.50

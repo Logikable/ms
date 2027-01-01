@@ -1,6 +1,7 @@
 # GMS (2241000/1): 242+2x% x10 on 7, +30% crit. A current zone (80+2x% x2 on
-# 6, four times) comes from 20+x/2% of casts and once every 7s; the chance is
-# averaged per cast (the user's call); the timed one is its own skill.
+# the 4 its box reaches, four times) comes from 20+x/2% of casts and once every
+# 7s; the chance is averaged per cast (the user's call); the timed one is its
+# own skill.
 name: "HEXA Chain Lightning"
 description:
   "Attack the target with a high-voltage lightning-attribute attack that "
@@ -31,7 +32,7 @@ base {
 per_level { skill_pct: 0.02 }
 side_strike {
   label: "Current Zone"
-  max_enemies: 6
+  max_enemies: 4
   lines: 2
   casts: 4
   chance: 0.205
