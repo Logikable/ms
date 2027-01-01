@@ -1370,7 +1370,7 @@ std::string LegionJobEffectText(const LegionJobEffects& effects) {
     return "Critical Rate " + PercentText(effects.crit_rate);
   }
   if (effects.status_resistance > 0) {
-    return "Status Resist " + PercentText(effects.status_resistance);
+    return "Status Resist +" + std::to_string(effects.status_resistance);
   }
   return "";
 }

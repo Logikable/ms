@@ -25,7 +25,7 @@ constexpr struct {
 constexpr int kStatEffect[] = {10, 20, 40, 80, 100};
 constexpr double kMaxHpEffect[] = {0.02, 0.03, 0.04, 0.05, 0.06};
 constexpr double kCritRateEffect[] = {0.01, 0.02, 0.03, 0.04, 0.05};
-constexpr double kStatusResistEffect[] = {0.01, 0.02, 0.03, 0.04, 0.05};
+constexpr int kStatusResistEffect[] = {1, 2, 3, 4, 5};
 
 int LegionRankFor(int legion_level) {
   return std::clamp(legion_level / kLegionLevelPerRank, 0, kLegionRanks);
