@@ -174,5 +174,33 @@ TEST(FuryTest, TheSerpentBitesForAsLongAsItStands) {
   EXPECT_EQ(serpent->final_strike->lines, 15);
 }
 
+TEST(FuryTest, BothOfOrthrusReturnFuryOnTheirOwnClocks) {
+  std::unique_ptr<GameState> state = DemonSlayerAt(260);
+  const CombatParams params =
+      ComputeCombatParams(*state, Dummies(1), Dummy(260, false), "dummies");
+  std::vector<double> fury;
+  std::vector<double> clocks;
+  for (const AttackOption& attack : params.auto_attacks) {
+    if (attack.name == "Orthrus") {
+      EXPECT_GE(attack.needs_buff, 0);
+      fury.push_back(attack.fury_per_use);
+      clocks.push_back(attack.interval_seconds / GameSpeedFactor(260));
+    }
+  }
+  EXPECT_EQ(fury, (std::vector<double>{8.0, 12.0}));
+  EXPECT_EQ(clocks, (std::vector<double>{2.0, 3.0}));
+}
+
+TEST(FuryTest, RavenStormAndDemonBaneAreCastUntouched) {
+  std::unique_ptr<GameState> state = DemonSlayerAt(260);
+  const CombatParams params =
+      ComputeBossParams(*state, Dummy(260, true), "dummy");
+  for (const char* name : {"Raven Storm", "Demon Bane"}) {
+    const AttackOption* attack = Named(params.attacks, name);
+    ASSERT_NE(attack, nullptr) << name;
+    EXPECT_EQ(attack->channel.damage_taken_pct, 1.0) << name;
+  }
+}
+
 }  // namespace
 }  // namespace ms

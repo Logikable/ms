@@ -520,9 +520,8 @@ std::vector<Row> ReachRows(const Skill& skill) {
   if (clock <= 0.0 && skill.fixed_delay() && skill.base_delay_ms() > 0) {
     clock = skill.base_delay_ms() / 1000.0;
   }
-  // A hold on the gauge has no press to time, only its pulse.
-  if (skill.has_channel() && skill.channel().max_pulses() <= 0 &&
-      skill.fury().cost() > 0) {
+  // A hold's press says less than its pulse, which is what hits that often.
+  if (skill.has_channel() && skill.fixed_delay()) {
     clock = skill.channel().pulse_interval_ms() / 1000.0;
   }
   if (clock > 0.0) {

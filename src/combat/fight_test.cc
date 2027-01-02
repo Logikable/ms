@@ -6643,6 +6643,26 @@ TEST(CombatSimTest, FreeFuryGoesUpFirstAndOnlyWhenWanted) {
   }
 }
 
+// Nothing here spends Fury but the buffs, so only their own price can call for
+// the free Fury.
+TEST(CombatSimTest, FreeFuryPaysForTheBuffsDueWithIt) {
+  for (const double due : {10.0, 20.0}) {
+    SCOPED_TRACE(due);
+    Mob mob = MakeMob("Target", 2000000000);
+    CombatParams params = FuryFight(mob, 1);
+    params.attacks[0].damage_per_hit = {100.0};
+    params.buffs.push_back(FuryBuff(20.0, 20.0, due));
+    params.buffs.push_back(FuryBuff(10.0, 100.0, 15.0));
+    params.buffs.back().frees_fury = true;
+    CombatSim sim;
+    for (int i = 0; i < 3; ++i) {
+      sim.Advance(params, 0.1);
+    }
+    EXPECT_EQ(sim.buff_mask(), due > 15.0 ? 3 : 1);
+    EXPECT_NEAR(sim.fury(), due > 15.0 ? 15.0 : 20.0, 1e-9);
+  }
+}
+
 // Cerberus Chomp's shape: it pays back more than it costs, once however many it
 // hits, so it is used for that though the earner hits harder.
 TEST(CombatSimTest, AnAttackCanPayItsFuryBack) {
