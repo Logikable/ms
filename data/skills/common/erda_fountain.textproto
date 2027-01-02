@@ -6,7 +6,7 @@
 name: "Erda Fountain"
 description: "Summons an object that releases pure Erda to attack enemies."
 kind: SKILL_KIND_AUTO_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_COMMON skill_order: 2 }
+placement { job_advancement: JOB_ADVANCEMENT_COMMON skill_order: 1 }
 v_node: V_NODE_KIND_COMMON
 max_level: 30
 max_enemies: 10
@@ -58,4 +58,8 @@ line_overrides {
 line_overrides {
   line: JOB_BANDIT
   skill { base { skill_pct: 10.795 } per_level { skill_pct: 0.34 } }
+}
+line_overrides {
+  line: JOB_DEMON_SLAYER
+  skill { base { skill_pct: 6.1 } per_level { skill_pct: 0.19 } }
 }

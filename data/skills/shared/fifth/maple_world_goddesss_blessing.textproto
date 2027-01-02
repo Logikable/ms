@@ -1,0 +1,35 @@
+# Every Explorer's, and no Demon's: GMS gives those the Otherworld Goddess's.
+#
+# GMS's "increases stat bonuses as Maple Warrior by 400%" counts the base
+# hundred, so 15% of pure stat becomes 60%, not 75%; this value is what is added
+# to the hundred.
+name: "Maple World Goddess's Blessing"
+description:
+  "The Maple World Goddess's Blessing increases all stats and damage. Can "
+  "only be used when you have Maple Warrior."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_HERO_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_PALADIN_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_DARK_KNIGHT_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_BOW_MASTER_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_MARKSMAN_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_ICE_LIGHTNING_ARCH_MAGE_V skill_order: 13 }
+placement { job_advancement: JOB_ADVANCEMENT_FIRE_POISON_ARCH_MAGE_V skill_order: 13 }
+placement { job_advancement: JOB_ADVANCEMENT_BISHOP_V skill_order: 13 }
+placement { job_advancement: JOB_ADVANCEMENT_NIGHT_LORD_V skill_order: 14 }
+placement { job_advancement: JOB_ADVANCEMENT_SHADOWER_V skill_order: 14 }
+v_node: V_NODE_KIND_COMMON
+max_level: 30
+base_delay_ms: 120
+cooldown_seconds: 120.0
+buff {
+  duration_seconds: 60.0
+  base {
+    ap_stat_bonus_pct: 0.10
+    damage_pct: 0.055
+  }
+  per_level {
+    ap_stat_bonus_pct: 0.10
+    damage_pct: 0.005
+  }
+}

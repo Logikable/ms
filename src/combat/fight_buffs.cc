@@ -132,6 +132,7 @@ void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   clock.charge_left = buff.charge_lines;
   clock.triggers_left = buff.final_attack_triggers;
   clock.blocks_left = buff.shield_hits;
+  clock.guard = {};
   clock.duty_phase = 0.0;
   FillMagazine(params, buff);
   // Raising it costs its cast time, taken from the attack being charged: a
@@ -143,6 +144,26 @@ void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   attack_phase_ -= buff.cast_seconds;
   player_hp_ = std::min(static_cast<double>(params.max_player_hp),
                         player_hp_ + buff.heal_fraction * params.max_player_hp);
+}
+
+void CombatSim::RunGuard(const CombatParams& params, int i, double dt) {
+  const GuardOption& option = params.buffs[i].guard;
+  BuffClock::Guard& guard = buffs_[i].guard;
+  guard.left = std::max(0.0, guard.left - dt);
+  if (option.hits <= 0) {
+    return;
+  }
+  if (guard.next <= 0.0) {
+    guard.next += option.interval_seconds;
+    guard.damage_taken_pct = option.damage_taken_pct;
+    guard.hits = option.hits;
+    guard.left = option.seconds;
+  }
+  guard.next -= dt;
+}
+
+bool CombatSim::Guarded(int i) const {
+  return BuffOn(i) && buffs_[i].guard.hits > 0 && buffs_[i].guard.left > 0.0;
 }
 
 void CombatSim::RunBuffs(const CombatParams& params, double dt) {
@@ -222,6 +243,7 @@ void CombatSim::RunBuffs(const CombatParams& params, double dt) {
       }
     }
     if (clock.left > 0.0) {
+      RunGuard(params, i, dt);
       buff_mask_ |= 1 << i;
       if (Granting(buff, clock.duty_phase) &&
           (buff.final_attack_triggers <= 0 || clock.triggers_left > 0)) {

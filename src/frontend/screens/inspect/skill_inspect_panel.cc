@@ -1653,6 +1653,38 @@ std::vector<Row> FinalStrikeRows(const BuffPulse& pulse, int level) {
   return rows;
 }
 
+std::string GuardText(const HitGuard& guard, int level) {
+  const double cut = guard.damage_taken_pct() +
+                     guard.damage_taken_pct_per_level() * (level - 1);
+  std::string text = guard.hits() == 1
+                         ? "Next hit"
+                         : "Next " + std::to_string(guard.hits()) + " hits";
+  text += " -" + FormatPercent(cut);
+  if (guard.interval_seconds() > 0.0) {
+    text += " every " + FormatNumber(guard.interval_seconds(), 2) + "s";
+  }
+  return text;
+}
+
+// What a tick may draw instead of its strike, whose rows come just before.
+std::vector<Row> DrawRows(const PulseDraw& draw, int level) {
+  std::vector<Row> rows;
+  const double recover =
+      draw.recover_pct() + draw.recover_pct_per_level() * (level - 1);
+  if (recover > 0.0) {
+    rows.push_back(EffectRow(draw.recover_label(),
+                             "+" + FormatPercent(recover) + " HP and Fury"));
+  }
+  if (draw.guard().hits() > 0) {
+    rows.push_back(
+        EffectRow(draw.guard().label(), GuardText(draw.guard(), level)));
+  }
+  if (!draw.blank_label().empty()) {
+    rows.push_back(EffectRow(draw.blank_label(), "No effect"));
+  }
+  return rows;
+}
+
 // What the buff deals over time. A pulse using the attack's reach shows its
 // damage and interval on one row, since they are one fact; one with its own
 // targets shows them in an Attacks row and keeps the damage row for damage.
@@ -1681,7 +1713,13 @@ std::vector<Row> PulseRows(const BuffPulse& pulse, int level) {
   per.clear_skill_pct();
   std::vector<Row> levers = LeverRows(base, per, level, "");
   std::vector<Row> rows;
-  if (pulse.max_enemies() == 0) {
+  if (pulse.has_draw()) {
+    rows.push_back(
+        EffectRow("At Random", "One of these" + PulseClockText(pulse)));
+    rows.push_back(EffectRow(pulse.label(), damage));
+    rows.push_back(EffectRow("Attacks", ReachText(pulse.max_enemies())));
+    Append(DrawRows(pulse.draw(), level), rows);
+  } else if (pulse.max_enemies() == 0) {
     rows.push_back(EffectRow(pulse.label(), damage + PulseClockText(pulse)));
   } else {
     rows.push_back(EffectRow(pulse.label(), damage));
@@ -2029,6 +2067,10 @@ std::vector<Row> BuffRows(const Skill& skill, int level) {
   // Above the buff's own pulse, which starts once the opening is spent.
   Append(PulseRows(buff.opening_pulse(), level), rows);
   Append(PulseRows(buff.pulse(), level), rows);
+  if (buff.guard().hits() > 0) {
+    rows.push_back(
+        EffectRow(buff.guard().label(), GuardText(buff.guard(), level)));
+  }
   Append(StanceRows(buff, level), rows);
   Append(MagazineRows(buff.magazine(), level), rows);
   Append(AllyBuffRows(buff, level), rows);

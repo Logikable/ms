@@ -107,6 +107,7 @@ TEST_F(JobAdvancementTest, ADemonSlayerKeepsTheNameToTheLinesEnd) {
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_II, 2), "Demon Slayer II");
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_III, 3), "Demon Slayer III");
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_IV, 4), "Demon Slayer IV");
+  EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_IV, 5), "Demon Slayer V");
 }
 
 TEST_F(JobAdvancementTest, TheSecondAdvancementLeavesTheStatsAlone) {

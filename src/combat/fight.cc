@@ -946,6 +946,9 @@ double CombatSim::BuffDamageTakenFactor(const CombatParams& params) const {
         factor *= 1.0 - params.buffs[i].boss_damage_taken_pct;
       }
     }
+    if (Guarded(i)) {
+      factor *= 1.0 - buffs_[i].guard.damage_taken_pct;
+    }
   }
   // A hold's damage reduction lasts exactly as long as the hold.
   if (aimed_ >= 0) {
@@ -1008,6 +1011,11 @@ void CombatSim::TakeMobHit(const CombatParams& params, double dt) {
   double taken = (type.damage_to_player * (1.0 - odds) +
                   type.damage_to_player_scarred * odds) *
                  BuffDamageTakenFactor(params);
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
+    if (Guarded(i)) {
+      --buffs_[i].guard.hits;
+    }
+  }
   player_hp_ = std::max(0.0, player_hp_ - taken);
   view_.died_this_step = player_hp_ <= 0.0 && !Revive(params);
   Reflect(params, taken);
@@ -1106,9 +1114,41 @@ bool CombatSim::AutoCastHeld(const CombatParams& params, int i) {
   return false;
 }
 
+bool CombatSim::DrawsStrike(const CombatParams& params, int i) {
+  const AttackOption& cast = AutoAttacks(params)[i];
+  const DrawOption& draw = *cast.draw;
+  BuffClock::Guard* guard =
+      cast.needs_buff >= 0 ? &buffs_[cast.needs_buff].guard : nullptr;
+  if (guard != nullptr) {
+    *guard = {};
+  }
+  const bool recovers = draw.recover_pct > 0.0;
+  const bool guards = draw.guard.hits > 0;
+  const int outcomes = 1 + (recovers ? 1 : 0) + (guards ? 1 : 0) + draw.blanks;
+  // A measurement takes each in turn: the even odds without the luck.
+  int drawn = measuring_
+                  ? auto_clocks_[i].draws++ % outcomes
+                  : std::uniform_int_distribution<int>(0, outcomes - 1)(rng_);
+  if (drawn-- == 0) {
+    return true;
+  }
+  if (recovers && drawn-- == 0) {
+    RecoverHp(params, draw.recover_pct);
+    GainFury(params, draw.recover_pct * params.max_fury);
+    return false;
+  }
+  if (guards && drawn == 0 && guard != nullptr) {
+    *guard = {draw.guard.damage_taken_pct, draw.guard.hits, draw.guard.seconds};
+  }
+  return false;
+}
+
 bool CombatSim::PulseAutoCast(const CombatParams& params, int i) {
   const AttackOption& cast = AutoAttacks(params)[i];
   AutoClock& clock = auto_clocks_[i];
+  if (cast.draw != nullptr && !DrawsStrike(params, i)) {
+    return false;
+  }
   const AttackOption& landed =
       RepeatForm(FormToLand(clock.empowered_count, cast), clock.pulses);
   // Every strike lands in full: three sword strikes 60ms apart happen at

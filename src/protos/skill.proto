@@ -278,6 +278,30 @@ message AutoMode {
 }
 
 // Periodic damage dealt while a Buff is active. Read at the skill's level.
+// Damage taken cut from the next `hits` hits, for `seconds`.
+message HitGuard {
+  string label = 1;
+  double damage_taken_pct = 2;
+  double damage_taken_pct_per_level = 3;
+  int32 hits = 4;
+  double seconds = 5;
+  // Seconds between casts while the buff stands, the first as it goes up.
+  // Unused in a PulseDraw.
+  double interval_seconds = 6;
+}
+
+// What a pulse's tick may do instead of striking: one outcome is drawn per
+// tick, each as likely as the strike. A new draw ends the last one's guard.
+message PulseDraw {
+  string recover_label = 1;
+  // Share of max HP and of max Fury.
+  double recover_pct = 2;
+  double recover_pct_per_level = 3;
+  HitGuard guard = 4;
+  // An outcome that does nothing here, listed so the odds stay true.
+  string blank_label = 5;
+}
+
 message BuffPulse {
   SkillEffect base = 1;
   SkillEffect per_level = 2;
@@ -320,6 +344,7 @@ message BuffPulse {
   bool fires_on_raise = 20;
   // Copied by Shadow Partner.
   bool mirrored = 21;
+  PulseDraw draw = 22;
 }
 
 // Hit-counting shield that blocks non-boss hits and reduces boss hits by
@@ -440,6 +465,7 @@ message Buff {
   BuffOpening opening = 34;
   // Runs its max_pulses first on activation; `pulse` starts afterward.
   BuffPulse opening_pulse = 35;
+  HitGuard guard = 36;
 }
 
 // Replacement levers for the first `seconds` of a buff (unscaled by Buff

@@ -1058,6 +1058,13 @@ Skill FinalStrikeSkill(const Skill& bleed, const SwingHit& burst) {
   return goes_out;
 }
 
+GuardOption GuardFor(const HitGuard& guard, int level, double speed_factor) {
+  return {guard.damage_taken_pct() +
+              guard.damage_taken_pct_per_level() * (level - 1),
+          guard.hits(), guard.seconds() * speed_factor,
+          guard.interval_seconds() * speed_factor};
+}
+
 // The damage-dealing part of a buff, or of one of its forms: an attack on the
 // buff's timer that fires only while that buff (and form) is active.
 void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
@@ -1108,6 +1115,15 @@ void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
         std::make_shared<const AttackOption>(own_clock(stronger)));
   }
   wound.final_repeat_strike = pulse.final_repeat_strike();
+  if (pulse.has_draw()) {
+    const PulseDraw& draw = pulse.draw();
+    DrawOption drawn;
+    drawn.recover_pct =
+        draw.recover_pct() + draw.recover_pct_per_level() * (level - 1);
+    drawn.guard = GuardFor(draw.guard(), level, ctx.speed_factor);
+    drawn.blanks = draw.blank_label().empty() ? 0 : 1;
+    wound.draw = std::make_shared<const DrawOption>(drawn);
+  }
   if (pulse.lone_skill_pct() > 0.0) {
     Skill lone = bleed;
     lone.mutable_base()->set_skill_pct(pulse.lone_skill_pct());
@@ -1369,6 +1385,12 @@ const Skill& Boosted(const Skill& skill, int level,
   scratch.clear_lines_per_level();
   scratch.set_max_enemies(std::max(1, skill.max_enemies()) +
                           it->second.max_enemies);
+  // A buff nobody swings reaches only through its pulse.
+  if (skill.kind() == SKILL_KIND_ACTIVE &&
+      skill.buff().pulse().max_enemies() > 0) {
+    scratch.mutable_buff()->mutable_pulse()->set_max_enemies(
+        skill.buff().pulse().max_enemies() + it->second.max_enemies);
+  }
   // Additional hits each gain the extra lines too. The opening hit only counts
   // if the skill has one, since lead_lines means nothing without it.
   if (it->second.extra_hit_lines > 0) {
@@ -1888,6 +1910,7 @@ BuffOption BuffClockFor(const Buff& buff, int level, const SkillBoosts& boost,
     option.boss_damage_taken_pct = buff.shield().boss_damage_taken_pct() +
                                    boost.shield_boss_damage_taken_pct;
   }
+  option.guard = GuardFor(buff.guard(), level, speed_factor);
   return option;
 }
 

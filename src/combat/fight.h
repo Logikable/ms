@@ -688,6 +688,10 @@ class CombatSim {
   void TakeMobHit(const CombatParams& params, double dt);
   // The fraction of a hit left after active buffs reduce it.
   double BuffDamageTakenFactor(const CombatParams& params) const;
+  // Runs buff `i`'s own guard, cast again at its interval while the buff is up.
+  void RunGuard(const CombatParams& params, int i, double dt);
+  // Whether buff `i` has a guard up that the next hit will meet.
+  bool Guarded(int i) const;
   // Uses one of the active shield's blocks, removing the shield when the last
   // is used. Returns true if the hit was fully blocked.
   bool BlockHit(const CombatParams& params);
@@ -734,6 +738,9 @@ class CombatSim {
   // Whether auto cast `i`'s timer stands still this step, resetting what a
   // pause resets.
   bool AutoCastHeld(const CombatParams& params, int i);
+  // Draws what pulse `i` does and does it, unless it is the strike, for which
+  // it returns true. See PulseDraw.
+  bool DrawsStrike(const CombatParams& params, int i);
   // Lands one pulse of auto cast `i`; true when it was the raise's last.
   bool PulseAutoCast(const CombatParams& params, int i);
   // Heals `share` of max HP, capped at full.
@@ -857,6 +864,15 @@ class CombatSim {
     // Hits the shield has left. An empty shield ends immediately, whatever time
     // is left. 0 for buffs that aren't shields.
     int blocks_left = 0;
+    // The guard it has up: what the next `hits` hits lose, for `left` seconds,
+    // and the wait until it is cast again. See HitGuard.
+    struct Guard {
+      double damage_taken_pct = 0.0;
+      int hits = 0;
+      double left = 0.0;
+      double next = 0.0;
+    };
+    Guard guard;
     // Which form was raised, or -1 for single-form buffs. Chosen at cast and
     // never changed: GMS removed the key that swapped forms.
     int stance = -1;
@@ -914,6 +930,8 @@ class CombatSim {
     // Ticks used of what one raise of its required buff allows. Reset while
     // that buff is down, so the count is per raise.
     int pulses = 0;
+    // Draws made, which a measurement deals out in turn. See PulseDraw.
+    int draws = 0;
     // Pulses since its last empowered one.
     int empowered_count = 0;
   };

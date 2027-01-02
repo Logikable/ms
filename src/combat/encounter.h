@@ -149,6 +149,21 @@ struct ProcRoll {
   double hp_recover_pct = 0.0;
 };
 
+// See HitGuard. `hits` is 0 for none; the seconds are game-scaled.
+struct GuardOption {
+  double damage_taken_pct = 0.0;
+  int hits = 0;
+  double seconds = 0.0;
+  double interval_seconds = 0.0;
+};
+
+// See PulseDraw. `blanks` is how many outcomes do nothing.
+struct DrawOption {
+  double recover_pct = 0.0;
+  GuardOption guard;
+  int blanks = 0;
+};
+
 // One thing the character could spend an attack on: a basic attack, an attack
 // skill, or a cast that does something else entirely. Which is best depends on
 // how many mobs are in range, so the fight chooses each time: a wide skill that
@@ -392,6 +407,9 @@ struct AttackOption {
   // its second firing, and the last is used from then on. Shared for the same
   // reason as `empowered`. See BuffPulse.skill_pct_per_repeat.
   std::vector<std::shared_ptr<const AttackOption>> repeats;
+  // What each firing may do instead of striking, or null. Shared for the same
+  // reason as `empowered`. See PulseDraw.
+  std::shared_ptr<const DrawOption> draw;
   // One more hit at the last form when `max_pulses` runs out.
   bool final_repeat_strike = false;
   // The finishing strike this timer ends with, with its own shape; its
@@ -525,6 +543,8 @@ struct BuffOption {
   // Damage reduction against hits the shield can't block (boss hits), used
   // instead of blocking. Only used when shield_hits is set.
   double boss_damage_taken_pct = 0.0;
+  // Cut from the next few hits, recast while the buff is up. See HitGuard.
+  GuardOption guard;
   // Cast time, taken from the attack being charged. Not affected by attack
   // speed: boosters speed up attacks, not casting.
   double cast_seconds = 0.0;

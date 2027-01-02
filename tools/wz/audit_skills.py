@@ -109,7 +109,8 @@ JOB_PREFIX = {
 # job_advancement (it belongs to a whole line, or to everyone), so the folder
 # its file is in says which pool to search.
 V_PREFIX = {'common': '40000', 'shared': '40000', 'warrior': '40001',
-            'magician': '40002', 'bowman': '40003', 'thief': '40004'}
+            'magician': '40002', 'bowman': '40003', 'thief': '40004',
+            'demon': '40001'}
 
 # Skills whose GMS name this repo deliberately doesn't use. Each is a design
 # decision recorded where it was made, not a name to fix.

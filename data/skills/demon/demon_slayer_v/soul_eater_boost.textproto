@@ -1,0 +1,23 @@
+# GMS's node also boosts Chaos Lock and Dark Thrust, neither of them built.
+name: "Soul Eater Boost"
+description:
+  "Strengthens Soul Eater."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 9 }
+v_node: V_NODE_KIND_BOOST
+max_level: 60
+boost {
+  skill_name: "Soul Eater"
+  effect { final_dmg_pct: 0.05 }
+  effect_per_level { final_dmg_pct: 0.05 }
+}
+boost {
+  skill_name: "Soul Eater"
+  min_level: 20
+  max_enemies: 1
+}
+boost {
+  skill_name: "Soul Eater"
+  min_level: 40
+  effect { ied_pct: 0.20 }
+}

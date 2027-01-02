@@ -1,0 +1,32 @@
+# The client's own numbers (400001013): Mastema's Claw every 5s, where the wiki
+# says 4. Nothing costs HP here. The Mark goes up with her and every 10s after.
+name: "Defender of the Demon"
+description:
+  "Summons loyal Mastema to fight by your side. Unaffected by attack "
+  "reflection."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 1 }
+v_node: V_NODE_KIND_ARCHETYPE
+max_level: 30
+base_delay_ms: 120
+cooldown_seconds: 120.0
+buff {
+  duration_seconds: 24.8
+  duration_seconds_per_level: 0.8
+  pulse {
+    label: "Mastema's Claw"
+    cast_interval_seconds: 5.0
+    lines: 8
+    max_enemies: 8
+    base { skill_pct: 5.20 }
+    per_level { skill_pct: 0.20 }
+  }
+  guard {
+    label: "Mastema's Mark"
+    damage_taken_pct: 0.105
+    damage_taken_pct_per_level: 0.005
+    hits: 2
+    seconds: 6.0
+    interval_seconds: 10.0
+  }
+}

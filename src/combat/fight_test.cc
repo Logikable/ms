@@ -3985,6 +3985,54 @@ TEST(CombatSimTest, OneHitSpendsOneBlockHoweverManyShellsStand) {
   EXPECT_EQ(sim.view().player_hp, 0);
 }
 
+// Mastema's Mark: the next two hits are softened, a third within the same cast
+// isn't, and the guard comes back at its interval while the buff stands.
+TEST(CombatSimTest, AGuardSoftensItsHitsThenWaitsForTheNextCast) {
+  Mob snail = MakeMob("Snail", 1e9);
+  CombatSim sim;
+  CombatParams params = MakeParams(10.0, 1000.0, {MakeType(&snail, 1.0, 1)});
+  GivePlayerHp(params, 1000, /*interval=*/1.0, /*damage=*/40.0);
+  BuffOption mark;
+  mark.name = "Defender of the Demon";
+  mark.duration_seconds = 100.0;
+  mark.cooldown_seconds = 1000.0;
+  mark.guard = {0.25, 2, 4.0, 5.0};
+  params.buffs.push_back(std::move(mark));
+
+  std::vector<double> lost;
+  double before = 1000.0;
+  for (int second = 0; second < 7; ++second) {
+    sim.Advance(params, 1.0);
+    lost.push_back(before - sim.view().player_hp);
+    before = sim.view().player_hp;
+  }
+  // The buff goes up behind the first hit, and its guard again five later.
+  EXPECT_EQ(lost, (std::vector<double>{40, 30, 30, 40, 40, 40, 30}));
+}
+
+// The Goddess's shape: each tick strikes, recovers, guards or does nothing,
+// one time in four each.
+TEST(CombatSimTest, APulseThatDrawsStrikesOneTickInFour) {
+  Mob snail = MakeMob("Snail", 1e6);
+  CombatSim sim;
+  CombatParams params = MakeParams(1e6, 1e6, {MakeType(&snail, 10.0, 1)});
+  AddAutoAttack(params, /*interval=*/1.0, /*damage=*/100.0);
+  params.auto_attacks[0].name = "Otherworld Goddess's Blessing";
+  DrawOption draw;
+  draw.recover_pct = 0.3;
+  draw.guard = {0.75, 1, 5.0, 0.0};
+  draw.blanks = 1;
+  params.auto_attacks[0].draw = std::make_shared<const DrawOption>(draw);
+  GiveBuff(params, /*duration=*/1e5, /*cooldown=*/1e6, /*factor=*/1.0);
+  params.auto_attacks[0].needs_buff = 0;
+  params.buffed[1].auto_attacks = params.auto_attacks;
+
+  for (int step = 0; step < 4000; ++step) {
+    sim.Advance(params, 1.0);
+  }
+  EXPECT_NEAR((1.0 - sim.view().target_hp_fraction) * 1e4, 1000.0, 150.0);
+}
+
 // Puncture's shape: a weaker attack applies the buff instead of a cooldown
 // casting it, and while it's up every attack hits `factor` times as hard.
 void GiveWound(CombatParams& params, double duration, double factor) {

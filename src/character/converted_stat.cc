@@ -71,7 +71,7 @@ constexpr JobFit kJobFits[] = {
     {JOB_ICE_LIGHTNING_WIZARD, 0.983, 0.429, 1.9746},
     {JOB_CLERIC, 1.016, 0.348, 2.3038},
     // Not read yet: only the final damage is its own.
-    {JOB_DEMON_SLAYER, 1.000, 0.420, 0.4520},
+    {JOB_DEMON_SLAYER, 1.000, 0.420, 0.5391},
 };
 // For a character with no 2nd job, whose score is next to nothing.
 constexpr JobFit kNoLine = {JOB_UNSPECIFIED, 1.0, 0.42, 0.0};

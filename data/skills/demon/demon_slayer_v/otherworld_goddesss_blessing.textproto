@@ -1,0 +1,39 @@
+# The Demons' in place of Maple World Goddess's Blessing. A blessing every 4s is
+# the client's (400001050), but neither it nor the wiki gives the odds, so they
+# are even. GMS's promise of three Voids a cast is left out, a user call.
+name: "Otherworld Goddess's Blessing"
+description:
+  "The goddess of the otherworld does whatever she wants and periodically gives "
+  "a blessing of a different type."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 10 }
+v_node: V_NODE_KIND_COMMON
+max_level: 30
+base_delay_ms: 120
+cooldown_seconds: 120.0
+buff {
+  duration_seconds: 40.0
+  base { final_dmg_pct: 0.052 }
+  per_level { final_dmg_pct: 0.002 }
+  pulse {
+    label: "Otherworldly Void"
+    cast_interval_seconds: 4.0
+    lines: 12
+    max_enemies: 12
+    base { skill_pct: 12.48 }
+    per_level { skill_pct: 0.48 }
+    draw {
+      recover_label: "Blessing of Recovery"
+      recover_pct: 0.155
+      recover_pct_per_level: 0.005
+      guard {
+        label: "Aegis Blessing"
+        damage_taken_pct: 0.46
+        damage_taken_pct_per_level: 0.01
+        hits: 1
+        seconds: 5.0
+      }
+      blank_label: "Blessing of Fortitude"
+    }
+  }
+}

@@ -655,17 +655,22 @@ TEST(SkillDataTest, EveryVNodeMatchesItsKind) {
         << skill.name() << " grants nothing at its first level";
     if (skill.v_node() == V_NODE_KIND_COMMON) {
       ++commons;
-      EXPECT_TRUE(common_home)
+      // One GMS keeps from some origin names every book it does go in.
+      EXPECT_TRUE(common_home || StageForAdvancement(BookOf(skill)) == 5)
           << skill.name() << " is common and belongs under COMMON";
       continue;
     }
     EXPECT_EQ(StageForAdvancement(BookOf(skill)), 5)
         << skill.name() << " is not everybody's and belongs to a 5th job";
     // An archetype node has no book of its own, so it names every 5th job of
-    // its line. It must name more than one, or it is that job's own node.
+    // its line. It must name more than one, or it is that job's own node. The
+    // Demons' own waits for the Demon Avenger.
     if (skill.v_node() == V_NODE_KIND_ARCHETYPE) {
       ++archetypes;
-      EXPECT_GT(skill.placement_size(), 1)
+      EXPECT_GT(
+          skill.placement_size() +
+              (LineOf(JobForAdvancement(BookOf(skill))) == JOB_DEMON_SLAYER),
+          1)
           << skill.name() << " is a line's and names one job";
       EXPECT_FALSE(common_home)
           << skill.name() << " is one line's, not everybody's";
@@ -729,17 +734,19 @@ TEST(SkillDataTest, EveryHexaNodeMatchesItsKind) {
 
 // An archetype node belongs to a job line, so every 5th job on that line lists
 // it, including any added later. Checked in both directions: whatever one job's
-// book lists, its siblings' books must list too.
+// book lists, its siblings' books must list too. Siblings share a branch and an
+// origin: Blitz Shield is the Explorer warriors' alone.
 TEST(SkillDataTest, EveryFifthJobListsItsLinesArchetypeNodes) {
-  std::map<JobAdvancement, JobBranch> line_of;
-  std::map<JobBranch, std::set<JobAdvancement>> books_on;
+  using Line = std::pair<JobOrigin, JobBranch>;
+  std::map<JobAdvancement, Line> line_of;
+  std::map<Line, std::set<JobAdvancement>> books_on;
   for (Job job : EveryValueOf<Job>(Job_descriptor())) {
     JobAdvancement fifth = AdvancementForJobStage(job, 5);
     if (fifth == JOB_ADVANCEMENT_UNSPECIFIED) {
       continue;
     }
-    line_of[fifth] = BranchOf(job);
-    books_on[BranchOf(job)].insert(fifth);
+    line_of[fifth] = {OriginOf(job), BranchOf(job)};
+    books_on[line_of[fifth]].insert(fifth);
   }
   for (const std::pair<const std::string, Skill>& entry : LoadSkills()) {
     const Skill& skill = entry.second;
@@ -751,10 +758,12 @@ TEST(SkillDataTest, EveryFifthJobListsItsLinesArchetypeNodes) {
       named.insert(placement.job_advancement());
     }
     ASSERT_FALSE(named.empty()) << skill.name() << " names no book";
-    for (JobAdvancement book : books_on[line_of[*named.begin()]]) {
-      EXPECT_GT(named.count(book), 0u)
-          << skill.name() << " is its line's and " << JobAdvancement_Name(book)
-          << " does not list it";
+    for (JobAdvancement placed : named) {
+      for (JobAdvancement book : books_on[line_of[placed]]) {
+        EXPECT_GT(named.count(book), 0u)
+            << skill.name() << " is its line's and "
+            << JobAdvancement_Name(book) << " does not list it";
+      }
     }
   }
 }

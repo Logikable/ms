@@ -11,19 +11,19 @@ namespace {
 // The 5th and 6th advancements keep the job's name, and every one of a Demon
 // Slayer's does, so the stage says which.
 std::string StageSuffix(Job job, int stage) {
+  if (stage == kSixthJobStage) {
+    return " VI";
+  }
+  if (stage == kFifthJobStage) {
+    return " V";
+  }
   if (job == JOB_DEMON_SLAYER_II) {
     return " II";
   }
   if (job == JOB_DEMON_SLAYER_III) {
     return " III";
   }
-  if (job == JOB_DEMON_SLAYER_IV) {
-    return " IV";
-  }
-  if (stage == kSixthJobStage) {
-    return " VI";
-  }
-  return stage == kFifthJobStage ? " V" : "";
+  return job == JOB_DEMON_SLAYER_IV ? " IV" : "";
 }
 
 }  // namespace

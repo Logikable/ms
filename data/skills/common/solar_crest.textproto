@@ -9,7 +9,7 @@ description:
   "Mitra's power manifests the searing heat of the sun as a blazing inferno. "
   "The flame emblem is unaffected by attack reflection."
 kind: SKILL_KIND_ATTACK
-placement { job_advancement: JOB_ADVANCEMENT_COMMON skill_order: 4 }
+placement { job_advancement: JOB_ADVANCEMENT_COMMON skill_order: 3 }
 v_node: V_NODE_KIND_COMMON
 unlock_boss: "seren"
 max_level: 30
@@ -136,6 +136,21 @@ line_overrides {
         per_level { skill_pct: 0.17 }
         lone_skill_pct: 5.91
         lone_skill_pct_per_level: 0.23
+      }
+    }
+  }
+}
+line_overrides {
+  line: JOB_DEMON_SLAYER
+  skill {
+    base { skill_pct: 21.28 }
+    per_level { skill_pct: 0.81 }
+    buff {
+      pulse {
+        base { skill_pct: 5.56 }
+        per_level { skill_pct: 0.22 }
+        lone_skill_pct: 7.72
+        lone_skill_pct_per_level: 0.3
       }
     }
   }
