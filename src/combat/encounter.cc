@@ -301,8 +301,9 @@ void AddChannel(const Skill& skill, const DerivedStats& derived,
   const double cost =
       skill.fury().cost() *
       (derived.fury_cost_mult > 0.0 ? derived.fury_cost_mult : 1.0);
-  const int pulses = cost > 0.0 ? static_cast<int>(derived.max_fury / cost)
-                                : channel.max_pulses();
+  const bool gauge_fed = cost > 0.0 && channel.max_pulses() <= 0;
+  const int pulses = gauge_fed ? static_cast<int>(derived.max_fury / cost)
+                               : channel.max_pulses();
   if (pulses <= 0 || channel.pulse_interval_ms() <= 0) {
     return;
   }
@@ -321,6 +322,7 @@ void AddChannel(const Skill& skill, const DerivedStats& derived,
   }
   ChannelHold& hold = attack.channel;
   hold.hp_recover_pct = pulse_recover;
+  hold.pays_per_pulse = gauge_fed;
   hold.pulses = pulses;
   hold.pulse_seconds = channel.pulse_interval_ms() / 1000.0 * speed_factor;
   hold.finish_seconds = channel.finish_delay_ms() / 1000.0 * speed_factor;
@@ -875,6 +877,9 @@ AttackOption AttackFor(const AttackBuildContext& ctx, const Skill* skill,
   }
   if (skill != nullptr) {
     AddFury(*skill, ctx.derived, attack);
+    if (skill->invincible_cast()) {
+      attack.channel.damage_taken_pct = 1.0;
+    }
     for (const ComboStrike& strike : skill->combo_strike()) {
       const Skill built = ComboStrikeSkill(*skill, strike);
       attack.combo.push_back(
@@ -1083,6 +1088,8 @@ void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
                                    /*unscaled_speed=*/true};
   if (pulse.fires_on_raise()) {
     start_delay -= interval;
+  } else if (pulse.first_tick_seconds() > 0.0) {
+    start_delay += pulse.first_tick_seconds() * ctx.speed_factor - interval;
   }
   // Everything here fires on the buff's timer rather than being an attack, so
   // nothing that triggers on attacks applies.
@@ -1101,6 +1108,17 @@ void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
                          pulse.per_level().hp_recover_pct() * (level - 1);
   wound.strikes_per_pulse = std::max(1, pulse.casts());
   wound.max_pulses = pulse.max_pulses();
+  wound.fury_per_use = pulse.fury();
+  if (pulse.has_final_strike() && wound.max_pulses <= 0) {
+    constexpr double kTickEpsilon = 1e-9;
+    const double first = pulse.first_tick_seconds() > 0.0
+                             ? pulse.first_tick_seconds()
+                             : pulse.cast_interval_seconds();
+    wound.max_pulses =
+        1 + static_cast<int>((BuffSecondsAt(skill.buff(), level) - first) /
+                                 pulse.cast_interval_seconds() +
+                             kTickEpsilon);
+  }
   wound.needs_buff_stance = stance;
   wound.start_delay_seconds = start_delay;
   // The escalating forms of a stacking poison: one per stack, each the full
@@ -1204,6 +1222,9 @@ void AddAutoModes(const AttackBuildContext& ctx, const Skill& skill, int level,
                                                          ctx.speed_factor);
   }
   AddBuffPulse(ctx, skill, skill.buff().pulse(), -1, level, opened, set);
+  for (const BuffPulse& extra : skill.buff().extra_pulse()) {
+    AddBuffPulse(ctx, skill, extra, -1, level, 0.0, set);
+  }
   // A buff with forms has one pulse per form. All are listed, and only the form
   // the cast raised fires, which needs_buff_stance controls.
   for (int i = 0; i < skill.buff().stance_size(); ++i) {
@@ -1449,6 +1470,11 @@ void CreditTo(const std::string& skill, AttackOption& attack) {
       dot.credit = skill;
     }
   }
+  for (std::shared_ptr<const AttackOption>& strike : attack.combo) {
+    AttackOption credited = *strike;
+    CreditTo(skill, credited);
+    strike = std::make_shared<const AttackOption>(std::move(credited));
+  }
 }
 
 // An empowered form as a skill of its own. Unlike an auto-firing part, it gets
@@ -1605,6 +1631,10 @@ Skill MagazineSkill(const Skill& skill, const Magazine& magazine) {
   // press of the same button, so the same things trigger Final Attacks.
   *loaded.mutable_required_equip_type() = skill.required_equip_type();
   *loaded.mutable_tags() = skill.tags();
+  *loaded.mutable_combo_strike() = magazine.combo_strike();
+  if (magazine.has_fury()) {
+    *loaded.mutable_fury() = magazine.fury();
+  }
   return loaded;
 }
 

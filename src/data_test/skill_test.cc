@@ -1027,7 +1027,7 @@ TEST(SkillDataTest, EveryHeldSwingSaysHowItPulsesAndWhatItEndsOn) {
         << entry.first << " is held but is not a swing";
     EXPECT_GT(channel.pulse_interval_ms(), 0)
         << entry.first << " would pulse on no clock at all";
-    EXPECT_NE(channel.max_pulses() > 0, skill.fury().cost() > 0)
+    EXPECT_TRUE(channel.max_pulses() > 0 || skill.fury().cost() > 0)
         << entry.first << "'s hold ends on a pulse count or an empty gauge";
     EXPECT_GT(skill.base().skill_pct(), 0.0)
         << entry.first << " would pulse for nothing";
@@ -1314,10 +1314,12 @@ TEST(SkillDataTest, EverySwingSaysHowLongItTakes) {
     // job action runs 7980ms.
     if (entry.second.fixed_delay()) {
       const HexaNodeKind node = entry.second.hexa_node();
-      const bool cutscene =
-          node == HEXA_NODE_KIND_ORIGIN || node == HEXA_NODE_KIND_ASCENT;
+      // A hold never released early states all of itself.
+      const bool whole = node == HEXA_NODE_KIND_ORIGIN ||
+                         node == HEXA_NODE_KIND_ASCENT ||
+                         entry.second.has_channel();
       EXPECT_GE(entry.second.base_delay_ms(), kTickMs) << entry.first;
-      EXPECT_LE(entry.second.base_delay_ms(), cutscene ? 8000 : 2500)
+      EXPECT_LE(entry.second.base_delay_ms(), whole ? 8000 : 2500)
           << entry.first;
       continue;
     }
@@ -1494,6 +1496,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
       {JOB_ADVANCEMENT_DEMON_SLAYER_II, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       {JOB_ADVANCEMENT_DEMON_SLAYER_III, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       {JOB_ADVANCEMENT_DEMON_SLAYER_IV, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
+      {JOB_ADVANCEMENT_DEMON_SLAYER_V, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       // The Hero's V book has both: Worldreaver is the Hero's own, and Blitz
       // Shield is used by every warrior whatever weapon their line masters.
       {JOB_ADVANCEMENT_HERO_V, {kSwordAxe, every_warrior}},
@@ -1934,11 +1937,9 @@ TEST(SkillDataTest, EveryBuffPulseStatesTheClockItTicksOn) {
         EXPECT_GT(pulse.max_repeats(), 0)
             << entry.first << " goes out at the top of no ramp";
       }
-      // The final strike lands when the count runs out, so it needs a count,
-      // and it states its label and damage like the pulse does.
+      // The final strike lands with the last tick, and states its label and
+      // damage like the pulse does.
       if (pulse.has_final_strike()) {
-        EXPECT_GT(pulse.max_pulses(), 0)
-            << entry.first << " bursts on a count it never keeps";
         EXPECT_GT(pulse.final_strike().base().skill_pct(), 0.0)
             << entry.first << " bursts for nothing";
         EXPECT_FALSE(pulse.final_strike().label().empty())

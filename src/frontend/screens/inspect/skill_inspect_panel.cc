@@ -521,7 +521,8 @@ std::vector<Row> ReachRows(const Skill& skill) {
     clock = skill.base_delay_ms() / 1000.0;
   }
   // A hold on the gauge has no press to time, only its pulse.
-  if (skill.has_channel() && skill.fury().cost() > 0) {
+  if (skill.has_channel() && skill.channel().max_pulses() <= 0 &&
+      skill.fury().cost() > 0) {
     clock = skill.channel().pulse_interval_ms() / 1000.0;
   }
   if (clock > 0.0) {
@@ -754,12 +755,18 @@ std::vector<Row> ComboRows(const Skill& skill, int level) {
   return rows;
 }
 
+// Whether a hold pays Fury for each pulse, and so lasts as the gauge does.
+bool GaugeFed(const Skill& skill) {
+  return skill.has_channel() && skill.channel().max_pulses() <= 0 &&
+         skill.fury().cost() > 0;
+}
+
 // What an attack does to the gauge.
 std::vector<Row> FuryRows(const Skill& skill, int level) {
   std::vector<Row> rows;
   if (skill.fury().cost() > 0) {
     std::string cost = FormatNumber(skill.fury().cost());
-    if (skill.has_channel()) {
+    if (GaugeFed(skill)) {
       cost += " per Pulse";
     }
     rows.push_back(EffectRow("DF Cost", cost));
@@ -1224,7 +1231,7 @@ std::vector<Row> ChannelRows(const Skill& skill, int level) {
   }
   // A count rather than a timer, and a maximum rather than a guarantee: the
   // player lets go when it stops paying off.
-  if (skill.fury().cost() > 0) {
+  if (GaugeFed(skill)) {
     rows.push_back(EffectRow("Duration", "While DF Lasts"));
     return rows;
   }
@@ -1259,6 +1266,9 @@ std::vector<Row> OwnEffectRows(const Skill& skill, int level) {
   }
   if (held) {
     Append(ChannelRows(skill, level), rows);
+  }
+  if (skill.invincible_cast()) {
+    rows.push_back(EffectRow("Damage Taken", "-100% while casting"));
   }
   Append(FuryRows(skill, level), rows);
   Append(RegenRows(skill, level), rows);
@@ -1726,6 +1736,9 @@ std::vector<Row> PulseRows(const BuffPulse& pulse, int level) {
     rows.push_back(EffectRow(
         "Attacks", ReachText(pulse.max_enemies()) + PulseClockText(pulse)));
   }
+  if (pulse.fury() > 0) {
+    rows.push_back(EffectRow("DF Gained", std::to_string(pulse.fury())));
+  }
   // What each pulse that lands adds to the next. Shown as the damage it builds
   // up to, since the top of the ramp is what a boss takes for most of a cast.
   double step = pulse.skill_pct_per_repeat() +
@@ -1920,12 +1933,27 @@ std::vector<Row> MagazineRows(const Magazine& magazine, int level) {
   rows.push_back(SectionRow(magazine.label() + ", " + spent, kGold));
   double per_hit = magazine.base().skill_pct() +
                    magazine.per_level().skill_pct() * (level - 1);
-  rows.push_back(EffectRow("Damage", SwingText(per_hit, magazine.lines(),
-                                               std::max(1, magazine.casts()))));
+  if (magazine.combo_strike().empty()) {
+    rows.push_back(EffectRow(
+        "Damage",
+        SwingText(per_hit, magazine.lines(), std::max(1, magazine.casts()))));
+  } else {
+    Skill combo;
+    *combo.mutable_base() = magazine.base();
+    *combo.mutable_per_level() = magazine.per_level();
+    combo.set_lines(magazine.lines());
+    *combo.mutable_combo_strike() = magazine.combo_strike();
+    Append(ComboRows(combo, level), rows);
+  }
   rows.push_back(
       EffectRow("Attacks", ReachText(std::max(1, magazine.max_enemies()))));
   if (magazine.scatter().hits() > 0) {
     rows.push_back(EffectRow("Scattered", ScatterText(magazine.scatter())));
+  }
+  if (magazine.fury().per_enemy_hit() > 0) {
+    rows.push_back(EffectRow(
+        "DF Gained",
+        std::to_string(magazine.fury().per_enemy_hit()) + " per Enemy Hit"));
   }
   if (magazine.charges_per_swing() > 1) {
     rows.push_back(EffectRow(
@@ -2067,6 +2095,9 @@ std::vector<Row> BuffRows(const Skill& skill, int level) {
   // Above the buff's own pulse, which starts once the opening is spent.
   Append(PulseRows(buff.opening_pulse(), level), rows);
   Append(PulseRows(buff.pulse(), level), rows);
+  for (const BuffPulse& extra : buff.extra_pulse()) {
+    Append(PulseRows(extra, level), rows);
+  }
   if (buff.guard().hits() > 0) {
     rows.push_back(
         EffectRow(buff.guard().label(), GuardText(buff.guard(), level)));

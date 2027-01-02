@@ -526,8 +526,15 @@ class CombatSim {
   }
   // Whether a buff that makes Fury free is up.
   bool FuryIsFree(const CombatParams& params) const;
+  // Whether `free`, a buff that makes Fury free, has something to pay for: an
+  // attack worth the Fury, or buffs due now that cost as much as it does.
+  bool FreeFuryPays(const CombatParams& params, const BuffOption& free) const;
+  // Times a use of `attack` held for `pulses` pays its cost.
+  static int FuryPayments(const AttackOption& attack, int pulses) {
+    return attack.channel.pays_per_pulse ? std::max(1, pulses) : 1;
+  }
   // Whether the gauge pays for buff `i`. One that makes Fury free also waits
-  // until some attack would spend it.
+  // until FreeFuryPays.
   bool FuryAllows(const CombatParams& params, int i) const;
   // Fury attacks must leave for a buff due within fury_hold_seconds. `index`
   // is the attack asking, which is never held back for its own buff.

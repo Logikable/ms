@@ -1,0 +1,37 @@
+# The client's clocks: 240ms to start, 2.7s of pulses 240ms apart, 600ms to
+# turn, the finish, and 510ms to end. The finish lands every 120ms for 1.05s,
+# doubled by a full hold: 17 times. That fills GMS's six invincible seconds.
+#
+# Always held in full, since a shorter hold shortens the finish too.
+name: "Demon Bane"
+description:
+  "Erupt with overwhelming destructive force and become invincible. When used "
+  "while Demon Awakening is active, the awakened force is unleashed and "
+  "increases its power."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 4 }
+v_node: V_NODE_KIND_JOB
+max_level: 30
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 6150
+fixed_delay: true
+cooldown_seconds: 120.0
+max_enemies: 5
+lines: 6
+base { skill_pct: 3.53 crit_rate: 0.50 ied_pct: 0.30 }
+per_level { skill_pct: 0.13 }
+channel {
+  pulse_interval_ms: 240
+  max_pulses: 11
+  finish_delay_ms: 3510
+  damage_taken_pct: 1.00
+  finish {
+    label: "Finish"
+    lines: 7
+    casts: 17
+    max_enemies: 12
+    base { skill_pct: 8.11 }
+    per_level { skill_pct: 0.31 }
+  }
+}
+fury { cost: 60 }

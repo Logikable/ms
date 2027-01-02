@@ -311,7 +311,8 @@ message BuffPulse {
   int32 max_enemies = 6;
   // Attacks per tick; 0 means 1.
   int32 casts = 7;
-  // Maximum ticks per buff cast; 0 ticks for the whole buff duration.
+  // Maximum ticks per buff cast; 0 ticks for the whole buff duration, whose
+  // last tick then carries any final_strike.
   int32 max_pulses = 8;
   oneof pace {
     // Seconds between ticks (unscaled by attack speed).
@@ -345,6 +346,12 @@ message BuffPulse {
   // Copied by Shadow Partner.
   bool mirrored = 21;
   PulseDraw draw = 22;
+  // Seconds from the buff going up to the first tick; 0 waits one interval.
+  double first_tick_seconds = 23;
+  // Demon Fury each tick that hits anything returns.
+  int32 fury = 24;
+  // The pulse also takes every boost that names this skill.
+  string inherits_boosts_of = 25;
 }
 
 // Hit-counting shield that blocks non-boss hits and reduces boss hits by
@@ -388,6 +395,12 @@ message Magazine {
   // neither).
   double recharge_seconds = 13;
   int32 recharge_max = 14;
+  // The strikes after the first when a press steps through a combo, each
+  // spending a charge, and the Fury a strike earns.
+  repeated ComboStrike combo_strike = 15;
+  Fury fury = 16;
+  // The loaded attack also takes every boost that names this skill.
+  string inherits_boosts_of = 17;
 }
 
 // Party buff lever scaling with the caster's total INT (+effect per int_step).
@@ -466,6 +479,8 @@ message Buff {
   // Runs its max_pulses first on activation; `pulse` starts afterward.
   BuffPulse opening_pulse = 35;
   HitGuard guard = 36;
+  // Further pulses on clocks of their own, beside `pulse`.
+  repeated BuffPulse extra_pulse = 37;
 }
 
 // Replacement levers for the first `seconds` of a buff (unscaled by Buff
@@ -576,7 +591,8 @@ message Mark {
 // once all targets die.
 message Channel {
   int32 pulse_interval_ms = 1;
-  // 0 on a hold that costs Fury, which lasts as long as the gauge.
+  // 0 on a hold that pays Fury for each pulse and lasts as long as the gauge;
+  // any other pays its cost once.
   int32 max_pulses = 2;
   SwingHit finish = 3;
   int32 finish_delay_ms = 4;
@@ -604,7 +620,8 @@ message ComboStrike {
 
 // The Demon Slayer's gauge: what an attack spends and earns.
 message Fury {
-  // Per use, or per pulse of a hold. On an active skill, what its buff costs.
+  // Per use, or per pulse of a hold with no max_pulses. On an active skill,
+  // what its buff costs.
   double cost = 1;
   int32 per_enemy_hit = 2;
   // Once per use that hits anything.
@@ -996,4 +1013,7 @@ message Skill {
   // The Demon Slayer's. Seconds an attack slows what it hits, bosses too. Only
   // final_dmg_pct_when_controlled reads it.
   double slow_seconds = 117;
+  // The character takes no damage while swinging it. A hold says so in
+  // Channel.damage_taken_pct.
+  bool invincible_cast = 118;
 }

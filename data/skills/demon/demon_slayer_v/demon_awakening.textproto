@@ -1,0 +1,64 @@
+# GMS spends one of 15 charges every fourth strike: 60 strikes, timed as the
+# plain Lash's (5thDemonSlah1Aw to 4Aw). Every passive that names Demon Lash
+# reaches them in the client, and Cerberus Chomp Boost reaches the Cerberus.
+# That one is said only to attack, so it returns no Fury (the user's call).
+# Chaos Lock isn't built.
+name: "Demon Awakening"
+description:
+  "Awakens your true power. The Cerberus portion is unaffected by attack "
+  "reflection."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 1 }
+v_node: V_NODE_KIND_JOB
+max_level: 30
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 870
+cooldown_seconds: 120.0
+required_skill { skill_name: "Demon Thrash" level: 1 }
+buff {
+  duration_seconds: 31.0
+  duration_seconds_per_level: 1.0
+  base { crit_rate: 0.505 }
+  per_level { crit_rate: 0.005 }
+  magazine {
+    label: "Enhanced Demon Lash"
+    inherits_boosts_of: "Demon Lash"
+    charges: 60
+    base_delay_ms: 330
+    max_enemies: 6
+    lines: 3
+    base { skill_pct: 8.30 ied_pct: 0.50 boss_pct: 0.50 }
+    combo_strike {
+      base { skill_pct: 8.30 ied_pct: 0.50 boss_pct: 0.50 }
+      lines: 3
+      max_enemies: 6
+      base_delay_ms: 330
+    }
+    combo_strike {
+      base { skill_pct: 9.30 ied_pct: 0.50 boss_pct: 0.50 }
+      lines: 3
+      max_enemies: 6
+      base_delay_ms: 450
+    }
+    combo_strike {
+      base { skill_pct: 10.65 ied_pct: 0.50 boss_pct: 0.50 }
+      lines: 3
+      max_enemies: 6
+      base_delay_ms: 450
+    }
+    fury { per_enemy_hit: 5 }
+  }
+  boost {
+    skill_name: "Demon Bane"
+    effect { final_dmg_pct: 0.90 }
+  }
+  pulse {
+    label: "Cerberus"
+    inherits_boosts_of: "Cerberus Chomp"
+    cast_interval_seconds: 8.0
+    lines: 6
+    max_enemies: 8
+    base { skill_pct: 4.50 ied_pct: 0.50 boss_pct: 0.50 }
+  }
+}
+fury { cost: 100 }

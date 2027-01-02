@@ -2,7 +2,7 @@ name: "Dark Metamorphosis Boost"
 description:
   "Strengthens Dark Metamorphosis and Demon Cry."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 6 }
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 10 }
 v_node: V_NODE_KIND_BOOST
 max_level: 60
 boost {

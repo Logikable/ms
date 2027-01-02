@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "src/character/character.h"
 #include "src/character/progression.h"
@@ -132,6 +133,45 @@ TEST(FuryTest, NoBuffWaitsWhileFarming) {
       }
     }
   }
+}
+
+const AttackOption* Named(const std::vector<AttackOption>& attacks,
+                          const std::string& name) {
+  for (const AttackOption& attack : attacks) {
+    if (attack.name == name) {
+      return &attack;
+    }
+  }
+  return nullptr;
+}
+
+// Demon Awakening's Lash isn't Demon Lash by name, but takes what names it.
+TEST(FuryTest, TheEnhancedLashTakesDemonLashsBoosts) {
+  std::unique_ptr<GameState> state = DemonSlayerAt(260);
+  const CombatParams params =
+      ComputeCombatParams(*state, Dummies(1), Dummy(260, false), "dummies");
+  const AttackOption* lash = Named(params.attacks, "Enhanced Demon Lash");
+  const AttackOption* plain = Named(params.attacks, "Demon Lash");
+  ASSERT_NE(lash, nullptr);
+  ASSERT_NE(plain, nullptr);
+  EXPECT_EQ(lash->charges, 60);
+  ASSERT_EQ(lash->combo.size(), 3u);
+  // GMS's 6, and one each from Spread and the Boost.
+  EXPECT_EQ(lash->max_enemies, 8);
+  EXPECT_EQ(lash->combo[2]->max_enemies, 8);
+  EXPECT_EQ(lash->fury_per_hit, plain->fury_per_hit);
+}
+
+// Spirit of Rage bites at 1.98s and every 1.08s until its 16 seconds are out.
+TEST(FuryTest, TheSerpentBitesForAsLongAsItStands) {
+  std::unique_ptr<GameState> state = DemonSlayerAt(260);
+  const CombatParams params =
+      ComputeCombatParams(*state, Dummies(1), Dummy(260, false), "dummies");
+  const AttackOption* serpent = Named(params.auto_attacks, "Spirit of Rage");
+  ASSERT_NE(serpent, nullptr);
+  EXPECT_EQ(serpent->max_pulses, 13);
+  ASSERT_NE(serpent->final_strike, nullptr);
+  EXPECT_EQ(serpent->final_strike->lines, 15);
 }
 
 }  // namespace

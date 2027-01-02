@@ -91,6 +91,8 @@ struct ChannelHold {
   double charge_seconds = 0.0;
   int max_charges = 0;
   int pulses_per_charge = 0;
+  // Whether each pulse pays the attack's Fury cost rather than the press once.
+  bool pays_per_pulse = false;
 };
 
 // One burn (damage over time) an attack applies: damage per tick for each type,

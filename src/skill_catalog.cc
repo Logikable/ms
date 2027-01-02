@@ -181,6 +181,16 @@ SkillCatalog SkillCatalog::Build(std::map<std::string, Skill> skills) {
     if (skill.inherits_boosts() && !skill.supersedes_skill_name().empty()) {
       data->boost_heirs[skill.supersedes_skill_name()].push_back(skill.name());
     }
+    // A pulse goes by its skill's name, a loaded attack by its own.
+    const std::string& pulse_of = skill.buff().pulse().inherits_boosts_of();
+    if (!pulse_of.empty()) {
+      data->boost_heirs[pulse_of].push_back(skill.name());
+    }
+    const Magazine& magazine = skill.buff().magazine();
+    if (!magazine.inherits_boosts_of().empty()) {
+      data->boost_heirs[magazine.inherits_boosts_of()].push_back(
+          magazine.label());
+    }
     if (!skill.replaces_skill_name().empty()) {
       data->replaces_skills.push_back(&skill);
     }

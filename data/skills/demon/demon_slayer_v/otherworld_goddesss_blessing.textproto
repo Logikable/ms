@@ -6,7 +6,7 @@ description:
   "The goddess of the otherworld does whatever she wants and periodically gives "
   "a blessing of a different type."
 kind: SKILL_KIND_ACTIVE
-placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 10 }
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 14 }
 v_node: V_NODE_KIND_COMMON
 max_level: 30
 base_delay_ms: 120

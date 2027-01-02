@@ -2,7 +2,7 @@ name: "Cerberus Chomp Boost"
 description:
   "Strengthens Cerberus Chomp and Binding Darkness."
 kind: SKILL_KIND_PASSIVE
-placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 7 }
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 11 }
 v_node: V_NODE_KIND_BOOST
 max_level: 60
 boost {

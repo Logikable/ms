@@ -1153,6 +1153,9 @@ bool CombatSim::PulseAutoCast(const CombatParams& params, int i) {
       RepeatForm(FormToLand(clock.empowered_count, cast), clock.pulses);
   // Every strike lands in full: three sword strikes 60ms apart happen at
   // one moment here, each hitting its own enemies.
+  if (cast.fury_per_use > 0.0 && Reached(landed) > 0) {
+    GainFury(params, cast.fury_per_use);
+  }
   for (int strike = 0; strike < cast.strikes_per_pulse; ++strike) {
     Strike(landed, {DamageOrigin::kOwnClock, i});
     // Per strike, like the damage: Darkness Aura heals for every attack the
@@ -1446,8 +1449,7 @@ void CombatSim::LandSwing(const CombatParams& params,
     // between them and a bolt whose targets are dead hits the next ones.
     double proc_recovered =
         struck ? 0.0 : Strike(landed, {DamageOrigin::kSwing, 0}, held_pulses_);
-    const double spent =
-        attack.fury_cost * (attack.channel.pulses > 0 ? held_pulses_ : 1);
+    const double spent = attack.fury_cost * FuryPayments(attack, held_pulses_);
     fury_ = std::clamp(fury_ - spent + earned, 0.0,
                        static_cast<double>(params.max_fury));
     // Per strike, not per attack: each shock spends its own stacks, so they

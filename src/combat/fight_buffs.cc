@@ -86,7 +86,19 @@ bool CombatSim::FuryAllows(const CombatParams& params, int i) const {
     return true;
   }
   return buff.fury_cost <= fury_ + kFuryEpsilon &&
-         (!buff.frees_fury || FuryIsWanted(params));
+         (!buff.frees_fury || FreeFuryPays(params, buff));
+}
+
+bool CombatSim::FreeFuryPays(const CombatParams& params,
+                             const BuffOption& free) const {
+  double due = 0.0;
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
+    if (!params.buffs[i].frees_fury && buffs_[i].left <= 0.0 &&
+        buffs_[i].cooldown_left <= 0.0) {
+      due += params.buffs[i].fury_cost;
+    }
+  }
+  return due >= free.fury_cost || FuryIsWanted(params);
 }
 
 double CombatSim::HeldFury(const CombatParams& params, int index) const {
@@ -109,7 +121,7 @@ double CombatSim::HeldFury(const CombatParams& params, int index) const {
     const double ready = layer >= 0 ? attack_clocks_[layer].cooldown_left
                                     : buffs_[i].cooldown_left;
     if (std::max(buffs_[i].left, ready) > params.fury_hold_seconds ||
-        (buff.frees_fury && !FuryIsWanted(params))) {
+        (buff.frees_fury && !FreeFuryPays(params, buff))) {
       continue;
     }
     held = cost;

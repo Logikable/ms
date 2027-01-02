@@ -6331,6 +6331,7 @@ AttackOption FuryHold() {
   hold.channel.min_pulses = 1;
   hold.channel.pulse_seconds = 1.0;
   hold.channel.min_seconds = 1.0;
+  hold.channel.pays_per_pulse = true;
   return hold;
 }
 
@@ -6381,6 +6382,20 @@ TEST(CombatSimTest, AHoldThatNeedsLessThanTheGaugeSpendsLess) {
   sim.Advance(params, 1.0);
   sim.Advance(params, 1.0);
   EXPECT_EQ(sim.fury(), 10) << "two pulses kill it";
+}
+
+TEST(CombatSimTest, AHoldWithItsOwnLengthPaysOnce) {
+  Mob snail = MakeMob("Snail", 1e6);
+  CombatParams params = FuryFight(snail, 1);
+  AttackOption bane = FuryHold();
+  bane.channel.pays_per_pulse = false;
+  bane.cooldown_seconds = 1000.0;
+  params.attacks.push_back(bane);
+  CombatSim sim;
+  for (int second = 0; second < 3; ++second) {
+    sim.Advance(params, 1.0);
+  }
+  EXPECT_EQ(sim.fury(), 20) << "ten for all three pulses";
 }
 
 TEST(CombatSimTest, FuryOutlivesTheMapAndFillsWhenCooldownsReset) {

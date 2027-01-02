@@ -1,5 +1,5 @@
 # Reach cut from GMS's 8 to 5 by its hitbox. GMS heals "up to" this much; here
-# it is always the full amount. The invincibility while casting is dropped.
+# it is always the full amount.
 name: "Raven Storm"
 description:
   "Summons a flock of really angry ravens that peck the faces off of any "
@@ -17,3 +17,4 @@ base { skill_pct: 1.34 hp_recover_pct: 0.23 }
 per_level { skill_pct: 0.04 hp_recover_pct: 0.03 }
 fury { cost: 10 }
 pressed_when_hurt: true
+invincible_cast: true

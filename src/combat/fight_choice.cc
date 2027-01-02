@@ -323,8 +323,10 @@ CombatSim::FuryMarket CombatSim::PriceFury(const CombatParams& params) const {
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
     // One on a cooldown isn't what Fury is earned with: a big one would make
     // every spender look worthless.
+    // Nor one loaded only now and then, once its charges are gone.
     if (options[i].fury_cost > 0 || options[i].held ||
-        options[i].cooldown_seconds > 0.0) {
+        options[i].cooldown_seconds > 0.0 ||
+        (options[i].charges > 0 && attack_clocks_[i].charges_left <= 0)) {
       continue;
     }
     const double damage = rate(options[i], i);
@@ -343,7 +345,8 @@ CombatSim::FuryMarket CombatSim::PriceFury(const CombatParams& params) const {
       continue;
     }
     const double seconds = SwingSecondsAgainst(spender);
-    const int uses = std::max(1, ChannelPulses(spender, Reached(spender)));
+    const int uses =
+        FuryPayments(spender, ChannelPulses(spender, Reached(spender)));
     const double spent = spender.fury_cost * uses / seconds;
     const double price = (rate(spender, i) - base) / (spent + earned);
     if (price > market.price) {
@@ -375,7 +378,7 @@ double CombatSim::FuryCredit(const CombatParams& params,
                               params.max_fury - fury_ + attack.fury_cost);
   if (attack.fury_cost > 0) {
     credit -= market.price * attack.fury_cost *
-              std::max(1, ChannelPulses(attack, hit));
+              FuryPayments(attack, ChannelPulses(attack, hit));
     // BurnDamage counts a burn until the attack could be used again, which for
     // one with no cooldown is its own swing. This one is paid for, so it is
     // used to last: count the rest of the burn.
@@ -436,7 +439,8 @@ bool CombatSim::OnOffer(const CombatParams& params, int index,
   // A hold waits until the gauge pays for all of it: one cut short by an empty
   // gauge spreads its start and end over fewer pulses.
   if (attack.fury_cost > 0.0) {
-    const int uses = std::max(1, ChannelPulses(attack, Reached(attack)));
+    const int uses =
+        FuryPayments(attack, ChannelPulses(attack, Reached(attack)));
     if (FuryUses(attack) < uses) {
       return false;
     }

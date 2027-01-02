@@ -1,0 +1,33 @@
+# The client's clock: the first bite at 1.98s (activeDelay), then every 1.08s.
+# The parting blow lands with the last bite.
+name: "Spirit of Rage"
+description:
+  "Sacrifice your Fury to conjure a malevolent serpent of pure rage. Attacks "
+  "again before vanishing. Unaffected by attack reflection."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_V skill_order: 2 }
+v_node: V_NODE_KIND_JOB
+max_level: 30
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 120
+cooldown_seconds: 120.0
+buff {
+  duration_seconds: 10.2
+  duration_seconds_per_level: 0.2
+  pulse {
+    label: "Serpent"
+    first_tick_seconds: 1.98
+    cast_interval_seconds: 1.08
+    lines: 12
+    max_enemies: 12
+    base { skill_pct: 10.14 crit_rate: 1.00 ied_pct: 0.50 }
+    per_level { skill_pct: 0.39 }
+    final_strike {
+      label: "On Disappearance"
+      lines: 15
+      base { skill_pct: 10.92 }
+      per_level { skill_pct: 0.42 }
+    }
+  }
+}
+fury { cost: 60 }
