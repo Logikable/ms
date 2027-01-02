@@ -1,6 +1,6 @@
 # The client's clocks: 240ms to start, 2.7s of pulses 240ms apart, 600ms to
-# turn, the finish, and 510ms to end. The finish lands every 120ms for 1.05s,
-# doubled by a full hold: 17 times. That fills GMS's six invincible seconds.
+# turn, the finish, and 510ms to end, in all GMS's six invincible seconds. The
+# finish's 13 strikes are from KMS battle analyses, which show 24 uses a cast.
 #
 # Always held in full, since a shorter hold shortens the finish too.
 name: "Demon Bane"
@@ -28,7 +28,7 @@ channel {
   finish {
     label: "Finish"
     lines: 7
-    casts: 17
+    casts: 13
     max_enemies: 12
     base { skill_pct: 8.11 }
     per_level { skill_pct: 0.31 }

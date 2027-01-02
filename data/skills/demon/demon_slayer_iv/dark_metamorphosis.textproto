@@ -20,6 +20,7 @@ buff {
   per_level { damage_pct: 0.015 }
   pulse {
     label: "Shadows"
+    takes_attack_final_dmg: true
     cast_interval_seconds: 0.5
     lines: 1
     max_enemies: 4

@@ -25,6 +25,7 @@ per_level {
 }
 auto_mode {
   label: "Aura Wave"
+  takes_attack_final_dmg: true
   cast_interval_seconds: 5.0
   max_enemies: 10
   lines: 6

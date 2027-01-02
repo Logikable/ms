@@ -116,6 +116,7 @@ struct AttackBuildMode {
   bool mirrored = false;
   bool skip_swing_fd = false;
   bool unscaled_speed = false;
+  bool attack_final_dmg = false;
 };
 
 // Invariant character and encounter inputs shared across every helper inside
@@ -776,7 +777,7 @@ Skill ComboStrikeSkill(const Skill& skill, const ComboStrike& strike) {
 // attack.
 bool TakesAttackFinalDamage(const Skill* skill, const AttackBuildMode& mode) {
   if (mode.off_clock) {
-    return false;
+    return mode.attack_final_dmg;
   }
   return skill == nullptr || (skill->v_node() != V_NODE_KIND_COMMON &&
                               skill->v_node() != V_NODE_KIND_ARCHETYPE &&
@@ -1085,7 +1086,8 @@ void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
   const AttackBuildMode pulse_mode{/*off_clock=*/true,
                                    /*mirrored=*/pulse.mirrored(),
                                    /*skip_swing_fd=*/true,
-                                   /*unscaled_speed=*/true};
+                                   /*unscaled_speed=*/true,
+                                   pulse.takes_attack_final_dmg()};
   if (pulse.fires_on_raise()) {
     start_delay -= interval;
   } else if (pulse.first_tick_seconds() > 0.0) {
@@ -1186,13 +1188,14 @@ void AddBuffPulse(const AttackBuildContext& ctx, const Skill& skill,
 // skills have none.
 void AddAutoModes(const AttackBuildContext& ctx, const Skill& skill, int level,
                   AttackSet& set) {
-  const AttackBuildMode off_clock_mode{/*off_clock=*/true, /*mirrored=*/false,
-                                       /*skip_swing_fd=*/false,
-                                       /*unscaled_speed=*/true};
   for (const AutoMode& mode : skill.auto_mode()) {
     if (mode.cast_interval_seconds() <= 0.0 && mode.attacks_per_cast() <= 0) {
       continue;
     }
+    const AttackBuildMode off_clock_mode{/*off_clock=*/true, /*mirrored=*/false,
+                                         /*skip_swing_fd=*/false,
+                                         /*unscaled_speed=*/true,
+                                         mode.takes_attack_final_dmg()};
     Skill built = AutoModeSkill(skill, mode);
     // Attack speed doesn't apply: this fires on its own interval, which weapon
     // speed doesn't affect.

@@ -832,6 +832,16 @@ TEST(ComputeCombatParamsTest, AttackFinalDamageSkipsWhatIsNotSwung) {
   boost->set_skill_name("Slash");
   boost->set_fury_cost_cut(0.50);
 
+  Skill wave;
+  wave.set_name("Wave");
+  wave.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(wave, JOB_ADVANCEMENT_SWORDMAN);
+  wave.set_max_level(20);
+  AutoMode* mode = wave.add_auto_mode();
+  mode->set_cast_interval_seconds(1.0);
+  mode->mutable_base()->set_skill_pct(1.00);
+  mode->set_takes_attack_final_dmg(true);
+
   CombatParams seen[2];
   for (int pass = 0; pass < 2; ++pass) {
     std::unique_ptr<GameState> owned = std::make_unique<GameState>(
@@ -839,25 +849,32 @@ TEST(ComputeCombatParamsTest, AttackFinalDamageSkipsWhatIsNotSwung) {
         std::map<std::string, Scroll>{}, std::map<std::string, ItemPrototype>{},
         std::map<std::string, Mob>{{"snail", MakeMob("Snail", 15)}},
         std::map<std::string, MapData>{{"field", TwoSnailMap()}},
-        std::map<std::string, Skill>{
-            {"slash", slash}, {"aura", aura}, {"blood", blood}});
+        std::map<std::string, Skill>{{"slash", slash},
+                                     {"aura", aura},
+                                     {"blood", blood},
+                                     {"wave", wave}});
     owned->current_map = "field";
     EquipSword(*owned);
-    GrantFirstJobSp(*owned, 3);
+    GrantFirstJobSp(*owned, 4);
     ASSERT_TRUE(owned->character.LearnSkill(slash, 1));
     ASSERT_TRUE(owned->character.LearnSkill(aura, 1));
+    ASSERT_TRUE(owned->character.LearnSkill(wave, 1));
     if (pass == 1) {
       ASSERT_TRUE(owned->character.LearnSkill(blood, 1));
     }
     seen[pass] = ComputeCombatParams(*owned);
     ASSERT_EQ(seen[pass].attacks.size(), 2u);
-    ASSERT_EQ(seen[pass].auto_attacks.size(), 1u);
+    ASSERT_EQ(seen[pass].auto_attacks.size(), 2u);
   }
   EXPECT_NEAR(seen[1].attacks[1].damage_per_hit[0] /
                   seen[0].attacks[1].damage_per_hit[0],
               1.90, 1e-9);
   EXPECT_NEAR(seen[1].auto_attacks[0].damage_per_hit[0],
               seen[0].auto_attacks[0].damage_per_hit[0], 1e-9);
+  EXPECT_NEAR(seen[1].auto_attacks[1].damage_per_hit[0] /
+                  seen[0].auto_attacks[1].damage_per_hit[0],
+              1.90, 1e-9)
+      << "an own-clock hit that asks for it";
   EXPECT_NEAR(seen[1].attacks[1].fury_cost, 4.0, 1e-9);
 }
 

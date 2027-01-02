@@ -1,6 +1,7 @@
 # GMS's active half costs 30 Fury and states no effect, so this is a passive.
-# GMS doesn't list the "certain other skills"; Dark Metamorphosis's shadows are
-# taken to be one.
+# GMS doesn't list the "certain other skills". What it does reach shows in KMS
+# battle analyses as twice the skill's lines: Cerberus in Demon Awakening, Dark
+# Metamorphosis's shadows and Weapon Aura, but not Orthrus or Spirit of Rage.
 name: "Blue Blood"
 description:
   "Awaken your latent royal blood. Not applied to Summon, 5th Job Common, or "

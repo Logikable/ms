@@ -250,7 +250,8 @@ message SkillEffect {
   // max HP once every kLeechSeconds (constants.h).
   double leech_pct = 137;
   // The Demon Slayer's. Final damage on attacks the character swings, and the
-  // burns they leave. Not summons, other own-clock hits or common V nodes.
+  // burns they leave. Not common V nodes, nor an own-clock hit that doesn't ask
+  // for it (takes_attack_final_dmg).
   double attack_final_dmg_pct = 138;
   // The Demon Slayer's. Raises all Fury earned per enemy hit, its boss and
   // rolled bonuses included.
@@ -275,6 +276,8 @@ message AutoMode {
   int32 casts = 8;
   // Suppresses this mode while the owning skill's buff is active.
   bool silent_while_buff_stands = 9;
+  // See SkillEffect.attack_final_dmg_pct.
+  bool takes_attack_final_dmg = 10;
 }
 
 // Periodic damage dealt while a Buff is active. Read at the skill's level.
@@ -352,6 +355,8 @@ message BuffPulse {
   int32 fury = 24;
   // The pulse also takes every boost that names this skill.
   string inherits_boosts_of = 25;
+  // See SkillEffect.attack_final_dmg_pct.
+  bool takes_attack_final_dmg = 26;
 }
 
 // Hit-counting shield that blocks non-boss hits and reduces boss hits by

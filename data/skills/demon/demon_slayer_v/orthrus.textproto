@@ -1,3 +1,5 @@
+# The first bites land an interval after the summoning (840ms), 990ms into the
+# bite, as the client times them. KMS battle analyses show the same 26 and 17.
 name: "Orthrus"
 description:
   "Sacrifice your Fury to summon malevolent twin gods of pure rage. The twin "
@@ -14,6 +16,7 @@ buff {
   duration_seconds_per_level: 0.5
   pulse {
     label: "Nemea"
+    first_tick_seconds: 3.83
     cast_interval_seconds: 2.0
     lines: 12
     max_enemies: 10
@@ -23,6 +26,7 @@ buff {
   }
   extra_pulse {
     label: "Geryon"
+    first_tick_seconds: 4.83
     cast_interval_seconds: 3.0
     lines: 10
     max_enemies: 10

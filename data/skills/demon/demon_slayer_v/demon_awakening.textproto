@@ -55,6 +55,7 @@ buff {
   pulse {
     label: "Cerberus"
     inherits_boosts_of: "Cerberus Chomp"
+    takes_attack_final_dmg: true
     cast_interval_seconds: 8.0
     lines: 6
     max_enemies: 8
