@@ -6477,7 +6477,7 @@ TEST(CombatSimTest, AnAttackPressedWhenHurtHealsAndStillHits) {
 TEST(CombatSimTest, FuryComesBackOnItsOwnClockAndFromGuardedHits) {
   Mob mob = MakeMob("Target", 2000000000);
   CombatParams params = FuryFight(mob, 1);
-  params.attacks[0].fury_per_hit = 0.0;
+  params.attacks[0].fury_per_hit = 0;
   params.max_player_hp = 1000;
   AttackOption slam = MakeSkill("Slam", 1000.0, /*cooldown=*/1000.0);
   slam.fury_cost = 30;
@@ -6494,12 +6494,36 @@ TEST(CombatSimTest, FuryComesBackOnItsOwnClockAndFromGuardedHits) {
   params.fury_regen = 0.0;
   params.hit_seconds = 1.0;
   params.types[0].damage_to_player = 50.0;
+  params.guard_chance = 1.0;
   params.guard_hp_pct = 0.01;
-  params.guard_fury = 1.5;
-  const double hp = sim.view().player_hp;
+  params.guard_fury = 5;
   sim.Advance(params, 1.0);
-  EXPECT_NEAR(sim.fury(), 11.5, 1e-9);
-  EXPECT_NEAR(sim.view().player_hp, hp - 40.0, 1e-9);
+  EXPECT_NEAR(sim.fury(), 15.0, 1e-9);
+  EXPECT_EQ(sim.view().player_hp, 1000) << "the whole hit is blocked";
+}
+
+// Each enemy hit wins all of the bonus or none of it.
+TEST(CombatSimTest, BonusFuryIsRolledForEachEnemy) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 2);
+  params.max_fury = 1000000;
+  params.attacks[0].bonus_fury = 2;
+  params.attacks[0].bonus_fury_chance = 0.75;
+  CombatSim sim;
+  AttackOption slam = MakeSkill("Slam", 1000.0, /*cooldown=*/1e9);
+  slam.fury_cost = 1000000;
+  params.attacks.push_back(slam);
+  sim.Advance(params, 1.0);
+  ASSERT_EQ(sim.fury(), 0.0);
+  std::set<double> gains;
+  double before = 0.0;
+  for (int i = 0; i < 2000; ++i) {
+    sim.Advance(params, 1.0);
+    gains.insert(sim.fury() - before);
+    before = sim.fury();
+  }
+  EXPECT_EQ(gains, (std::set<double>{10.0, 12.0, 14.0}));
+  EXPECT_NEAR(before / 2000, 13.0, 0.15);
 }
 
 }  // namespace ms

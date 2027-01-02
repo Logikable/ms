@@ -300,9 +300,9 @@ double CombatSim::SwingRate(const CombatParams& params,
 
 double CombatSim::MeanFuryEarned(const CombatParams& params,
                                  const AttackOption& attack) const {
-  double earned = FuryEarned(params, attack);
+  double earned = FuryEarned(params, attack, attack.bonus_fury_chance);
   for (const std::shared_ptr<const AttackOption>& strike : attack.combo) {
-    earned += FuryEarned(params, *strike);
+    earned += FuryEarned(params, *strike, strike->bonus_fury_chance);
   }
   return earned / static_cast<double>(attack.combo.size() + 1);
 }

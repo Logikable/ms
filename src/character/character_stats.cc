@@ -134,10 +134,12 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.magic_attack += WholeValue(granted.magic_attack());
   totals.damage_reflect_pct += granted.damage_reflect_pct();
   totals.fury_on_boss += WholeValue(granted.fury_on_boss());
-  totals.fury_per_enemy_hit += granted.fury_per_enemy_hit();
+  totals.bonus_fury += WholeValue(granted.bonus_fury());
+  totals.bonus_fury_chance += granted.bonus_fury_chance();
   totals.fury_regen += granted.fury_regen();
-  totals.guard_hp_pct += granted.dodge_chance() * granted.guard_hp_pct();
-  totals.guard_fury += granted.dodge_chance() * granted.guard_fury();
+  totals.guard_chance += granted.guard_chance();
+  totals.guard_hp_pct += granted.guard_hp_pct();
+  totals.guard_fury += WholeValue(granted.guard_fury());
   totals.crit_rate += granted.crit_rate();
   totals.crit_dmg_per_crit_rate += granted.crit_dmg_per_crit_rate();
   totals.crit_dmg += granted.crit_dmg();

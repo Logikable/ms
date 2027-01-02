@@ -767,18 +767,32 @@ const AttackOption& CombatSim::DueStrike(const AttackClock& clock,
 }
 
 double CombatSim::FuryEarned(const CombatParams& params,
-                             const AttackOption& landed) const {
+                             const AttackOption& landed,
+                             double bonus_share) const {
   if (landed.fury_per_hit <= 0) {
     return 0.0;
   }
   const int hit = Reached(landed);
-  const double earned = hit * landed.fury_per_hit;
+  const double earned =
+      hit * (landed.fury_per_hit + landed.bonus_fury * bonus_share);
   for (int i = 0; i < hit; ++i) {
     if (params.types[queue_[i].type].mob->boss()) {
       return earned + landed.fury_on_boss;
     }
   }
   return earned;
+}
+
+double CombatSim::RollBonusFury(const AttackOption& landed) {
+  const int hit = Reached(landed);
+  if (landed.bonus_fury <= 0 || hit <= 0) {
+    return 0.0;
+  }
+  double won = 0.0;
+  for (int i = 0; i < hit; ++i) {
+    won += Chance(landed.bonus_fury_chance);
+  }
+  return won / hit;
 }
 
 const AttackOption& CombatSim::SwungForm(AttackClock& clock,
@@ -974,6 +988,11 @@ void CombatSim::TakeMobHit(const CombatParams& params, double dt) {
   if (queue_.front().frozen_left_seconds > 0.0) {
     return;
   }
+  if (params.guard_chance > 0.0 && Chance(params.guard_chance) >= 1.0) {
+    RecoverHp(params, params.guard_hp_pct);
+    GainFury(params, params.guard_fury);
+    return;
+  }
   if (BlockHit(params)) {
     return;  // fully blocked: no damage taken, nothing to reflect
   }
@@ -985,10 +1004,6 @@ void CombatSim::TakeMobHit(const CombatParams& params, double dt) {
                   type.damage_to_player_scarred * odds) *
                  BuffDamageTakenFactor(params);
   player_hp_ = std::max(0.0, player_hp_ - taken);
-  if (player_hp_ > 0.0) {
-    RecoverHp(params, params.guard_hp_pct);
-  }
-  GainFury(params, params.guard_fury);
   view_.died_this_step = player_hp_ <= 0.0 && !Revive(params);
   Reflect(params, taken);
 }
@@ -1380,7 +1395,7 @@ void CombatSim::LandSwing(const CombatParams& params,
       cast = &Attacks(params)[swung];
     }
     const AttackOption& landed = SwungForm(attack_clocks_[swung], *cast);
-    const double earned = FuryEarned(params, landed);
+    const double earned = FuryEarned(params, landed, RollBonusFury(landed));
     // A barrage of bolts strikes once per bolt, so dead mobs are cleared
     // between them and a bolt whose targets are dead hits the next ones.
     double proc_recovered =

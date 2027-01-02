@@ -128,12 +128,15 @@ struct DerivedStats {
   int max_fury = 0;
   // Fury an earning strike gains on top for hitting a boss.
   int fury_on_boss = 0;
-  // The same for each enemy hit, and what the gauge gains on its own clock.
-  double fury_per_enemy_hit = 0.0;
+  // The same for each enemy hit, at a chance, and what the gauge gains on its
+  // own clock.
+  int bonus_fury = 0;
+  double bonus_fury_chance = 0.0;
   double fury_regen = 0.0;
-  // What a mob's hit restores on average, over whether it was guarded.
+  // See SkillEffect.guard_chance.
+  double guard_chance = 0.0;
   double guard_hp_pct = 0.0;
-  double guard_fury = 0.0;
+  int guard_fury = 0;
   // DEF from stats alone (1.5/STR, 0.4/DEX and LUK).
   int base_def = 0;
   int def = 0;

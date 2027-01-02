@@ -231,12 +231,16 @@ message SkillEffect {
   // The Demon Slayer's. Final damage against stunned or frozen enemies. Unlike
   // final_dmg_pct_when_afflicted, a burn doesn't count.
   double final_dmg_pct_when_controlled = 129;
-  // The Demon Slayer's. Fury an earning strike gains on top per enemy hit.
-  double fury_per_enemy_hit = 130;
+  // The Demon Slayer's. Fury an earning strike may gain on top, rolled at
+  // bonus_fury_chance for each enemy hit.
+  double bonus_fury = 130;
+  double bonus_fury_chance = 134;
   // The Demon Slayer's. Fury gained every kFuryRegenSeconds (constants.h).
   double fury_regen = 131;
-  // The Demon Slayer's. What this skill's own dodge_chance restores each time
-  // it blocks a hit: a share of max HP, and Fury.
+  // The Demon Slayer's. Chance to block a whole hit, rolled for each one where
+  // dodge_chance is averaged into all of them, and what a block restores: a
+  // share of max HP, and Fury.
+  double guard_chance = 135;
   double guard_hp_pct = 132;
   double guard_fury = 133;
 }

@@ -368,8 +368,10 @@ void AddEffectScaledExtra(const SkillEffect& delta, double steps,
   MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_per_dot);
   MS_ADD_SKILL_EFFECT_FIELD(fury_on_boss);
   MS_ADD_SKILL_EFFECT_FIELD(final_dmg_pct_when_controlled);
-  MS_ADD_SKILL_EFFECT_FIELD(fury_per_enemy_hit);
+  MS_ADD_SKILL_EFFECT_FIELD(bonus_fury);
+  MS_ADD_SKILL_EFFECT_FIELD(bonus_fury_chance);
   MS_ADD_SKILL_EFFECT_FIELD(fury_regen);
+  MS_ADD_SKILL_EFFECT_FIELD(guard_chance);
   MS_ADD_SKILL_EFFECT_FIELD(guard_hp_pct);
   MS_ADD_SKILL_EFFECT_FIELD(guard_fury);
   MS_ADD_SKILL_EFFECT_FIELD(combo_orb_gain_pct);

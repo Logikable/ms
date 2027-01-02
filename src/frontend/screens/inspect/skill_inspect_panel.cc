@@ -764,10 +764,13 @@ std::vector<Row> FuryRows(const Skill& skill, int level) {
         "DF Gained",
         std::to_string(skill.fury().per_enemy_hit()) + " per Enemy Hit"));
   }
-  const double more = PercentAt(skill, &SkillEffect::fury_per_enemy_hit, level);
-  if (more > 0.0) {
-    rows.push_back(
-        EffectRow("DF Gained", "+" + FormatNumber(more) + " per Enemy Hit"));
+  const double chance =
+      PercentAt(skill, &SkillEffect::bonus_fury_chance, level);
+  if (chance > 0.0) {
+    const double more = PercentAt(skill, &SkillEffect::bonus_fury, level);
+    rows.push_back(EffectRow("DF Gained", FormatPercent(chance) + " for +" +
+                                              FormatNumber(more) +
+                                              " per Enemy Hit"));
   }
   const double regen = PercentAt(skill, &SkillEffect::fury_regen, level);
   if (regen > 0.0) {
@@ -775,14 +778,14 @@ std::vector<Row> FuryRows(const Skill& skill, int level) {
                                              FormatNumber(kFuryRegenSeconds) +
                                              "s"));
   }
-  const double guard_hp = PercentAt(skill, &SkillEffect::guard_hp_pct, level);
-  if (guard_hp > 0.0) {
-    rows.push_back(
-        EffectRow("HP on Dodge", FormatPercent(guard_hp) + " of Max HP"));
-  }
-  const double guard_fury = PercentAt(skill, &SkillEffect::guard_fury, level);
-  if (guard_fury > 0.0) {
-    rows.push_back(EffectRow("DF on Dodge", FormatNumber(guard_fury)));
+  const double guard = PercentAt(skill, &SkillEffect::guard_chance, level);
+  if (guard > 0.0) {
+    rows.push_back(EffectRow("Guard Chance", FormatPercent(guard)));
+    const double hp = PercentAt(skill, &SkillEffect::guard_hp_pct, level);
+    rows.push_back(EffectRow("HP on Guard", FormatPercent(hp) + " of Max HP"));
+    const double fury =
+        std::floor(PercentAt(skill, &SkillEffect::guard_fury, level) + 1e-9);
+    rows.push_back(EffectRow("DF on Guard", FormatNumber(fury)));
   }
   return rows;
 }

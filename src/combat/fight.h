@@ -486,10 +486,13 @@ class CombatSim {
   // without one.
   static const AttackOption& DueStrike(const AttackClock& clock,
                                        const AttackOption& attack);
-  // Demon Fury one strike of `landed` on the current queue earns. Read before
-  // it lands, since the dead are cleared away.
-  double FuryEarned(const CombatParams& params,
-                    const AttackOption& landed) const;
+  // Demon Fury one strike of `landed` on the current queue earns, with
+  // `bonus_share` of the enemies hit paying its bonus_fury. Read before it
+  // lands, since the dead are cleared away.
+  double FuryEarned(const CombatParams& params, const AttackOption& landed,
+                    double bonus_share) const;
+  // Rolls that share.
+  double RollBonusFury(const AttackOption& landed);
   // Uses of `attack` (pulses, for a hold) the gauge can pay for.
   int FuryUses(const AttackOption& attack) const {
     return static_cast<int>((fury_ + kFuryEpsilon) / attack.fury_cost);

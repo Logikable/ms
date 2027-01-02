@@ -743,7 +743,8 @@ void AddFury(const Skill& skill, const DerivedStats& derived,
   attack.fury_cost = skill.fury().cost();
   attack.fury_per_hit = skill.fury().per_enemy_hit();
   if (attack.fury_per_hit > 0) {
-    attack.fury_per_hit += derived.fury_per_enemy_hit;
+    attack.bonus_fury = derived.bonus_fury;
+    attack.bonus_fury_chance = derived.bonus_fury_chance;
     attack.fury_on_boss = derived.fury_on_boss;
   }
 }
@@ -2318,6 +2319,7 @@ void AddPacing(const CharacterInstance& character, const DerivedStats& derived,
   params.max_fury = derived.max_fury;
   params.fury_regen = derived.fury_regen;
   params.fury_regen_seconds = kFuryRegenSeconds * speed_factor;
+  params.guard_chance = derived.guard_chance;
   params.guard_hp_pct = derived.guard_hp_pct;
   params.guard_fury = derived.guard_fury;
   params.player_level = character.proto().level();

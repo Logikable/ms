@@ -1,5 +1,4 @@
-# A guard blocks the whole hit, which is what dodge_chance is. GMS steps what it
-# restores; straightened to the same top.
+# GMS steps the HP restored every 4 levels; straightened to the same top.
 name: "Possessed Aegis"
 description:
   "Grants the Demon Aegis a chance to guard against enemy attacks. If it "
@@ -8,5 +7,5 @@ kind: SKILL_KIND_PASSIVE
 placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_III skill_order: 9 }
 max_level: 10
 requires_secondary: true
-base { dodge_chance: 0.03 guard_hp_pct: 0.003 guard_fury: 0.5 }
-per_level { dodge_chance: 0.03 guard_hp_pct: 0.003 guard_fury: 0.5 }
+base { guard_chance: 0.03 guard_hp_pct: 0.003 guard_fury: 0.5 }
+per_level { guard_chance: 0.03 guard_hp_pct: 0.003 guard_fury: 0.5 }

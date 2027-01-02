@@ -400,7 +400,10 @@ struct AttackOption {
   // Demon Fury a use spends (each pulse, for a hold), and what a strike earns:
   // per enemy hit, and once more if one of them is a boss.
   int fury_cost = 0;
-  double fury_per_hit = 0.0;
+  int fury_per_hit = 0;
+  // Extra per enemy hit, rolled for each.
+  int bonus_fury = 0;
+  double bonus_fury_chance = 0.0;
   int fury_on_boss = 0;
   // Hold details if this is a held attack. damage_per_hit above is a full hold,
   // so code comparing attacks assumes the hold runs to the end.
@@ -575,9 +578,10 @@ struct CombatParams {
   // Fury gained every fury_regen_seconds.
   double fury_regen = 0.0;
   double fury_regen_seconds = 0.0;
-  // What each mob hit restores on average; see DerivedStats::guard_hp_pct.
+  // See SkillEffect.guard_chance.
+  double guard_chance = 0.0;
   double guard_hp_pct = 0.0;
-  double guard_fury = 0.0;
+  int guard_fury = 0;
   // Watched to refill HP on level up. max_player_hp can't be used for that,
   // since skill points, scrolls or gear changes also raise it.
   int player_level = 0;
