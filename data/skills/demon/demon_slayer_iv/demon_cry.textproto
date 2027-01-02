@@ -1,0 +1,28 @@
+# GMS's 30 levels in 20, ending where GMS's do. Its DEF cut is the buff, recast
+# when it lapses, and is worth what the same Ignore DEF is. The rest is given
+# permanently, as Showdown's is: EXP, drops and damage taken don't read buffs.
+# Blind and Accuracy are dropped.
+name: "Demon Cry"
+description:
+  "Releases your inner demons to intimidate and deal damage on multiple nearby "
+  "enemies. Inflicts a decrease to DEF and ATT to enemies while increasing "
+  "your EXP and item drop rate."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 4 }
+max_level: 20
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+exceeds_master_level: true
+base_delay_ms: 720
+cooldown_seconds: 6.0
+max_enemies: 15
+lines: 7
+base { skill_pct: 3.725 }
+per_level { skill_pct: 0.075 }
+passive { enemy_attack_pct: 0.055 exp_pct: 0.0575 item_drop_pct: 0.0575 }
+passive_per_level { enemy_attack_pct: 0.005 exp_pct: 0.0075 item_drop_pct: 0.0075 }
+buff {
+  duration_seconds: 60.0
+  base { ied_pct: 0.055 }
+  per_level { ied_pct: 0.005 }
+}
+fury { cost: 30 }

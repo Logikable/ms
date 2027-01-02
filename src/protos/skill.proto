@@ -228,7 +228,7 @@ message SkillEffect {
   // The Demon Slayer's. Fury a strike that earns any earns on top, once, if it
   // hit a boss.
   double fury_on_boss = 128;
-  // The Demon Slayer's. Final damage against stunned or frozen enemies. Unlike
+  // The Demon Slayer's. Final damage against stunned, slowed or frozen enemies. Unlike
   // final_dmg_pct_when_afflicted, a burn doesn't count.
   double final_dmg_pct_when_controlled = 129;
   // The Demon Slayer's. Fury an earning strike may gain on top, rolled at
@@ -243,6 +243,12 @@ message SkillEffect {
   double guard_chance = 135;
   double guard_hp_pct = 132;
   double guard_fury = 133;
+  // The Demon Slayer's. Share taken off every Fury cost; several multiply. 1
+  // makes everything free.
+  double fury_cost_cut = 136;
+  // The Demon Slayer's. Share of an attack's damage healed, up to kLeechCap of
+  // max HP once every kLeechSeconds (constants.h).
+  double leech_pct = 137;
 }
 
 // Secondary attack a skill makes on its own timer alongside its primary swing.
@@ -566,7 +572,7 @@ message ComboStrike {
 
 // The Demon Slayer's gauge: what an attack spends and earns.
 message Fury {
-  // Per use, or per pulse of a hold.
+  // Per use, or per pulse of a hold. On an active skill, what its buff costs.
   int32 cost = 1;
   int32 per_enemy_hit = 2;
 }
@@ -951,4 +957,7 @@ message Skill {
   // The Demon Slayer's. An attack that restores HP (hp_recover_pct) is also
   // pressed when HP is low, like a heal; see CombatSim::HealToCast.
   bool pressed_when_hurt = 116;
+  // The Demon Slayer's. Seconds an attack slows what it hits, bosses too. Only
+  // final_dmg_pct_when_controlled reads it.
+  double slow_seconds = 117;
 }

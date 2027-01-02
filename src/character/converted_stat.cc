@@ -45,8 +45,8 @@ constexpr std::array<CurvePoint, 8> kCurve = {{
 }};
 constexpr double kReferenceDamage = 6.5758e+10;
 
-// What the readings gave each job. All ten were read on the reference stat
-// line, once each, with no nodes.
+// What the readings gave each job. The Explorers were all read on the reference
+// stat line, once each, with no nodes.
 struct JobFit {
   // The line's 2nd job; see LineOf.
   Job line;
@@ -70,6 +70,8 @@ constexpr JobFit kJobFits[] = {
     {JOB_FIRE_POISON_WIZARD, 1.021, 0.467, 1.8879},
     {JOB_ICE_LIGHTNING_WIZARD, 0.983, 0.429, 1.9746},
     {JOB_CLERIC, 1.016, 0.348, 2.3038},
+    // Not read yet: only the final damage is its own.
+    {JOB_DEMON_SLAYER, 1.000, 0.420, 0.4520},
 };
 // For a character with no 2nd job, whose score is next to nothing.
 constexpr JobFit kNoLine = {JOB_UNSPECIFIED, 1.0, 0.42, 0.0};

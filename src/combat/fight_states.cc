@@ -38,9 +38,12 @@ double CombatSim::BoostForStacks(const AttackOption& attack, int stacks,
 // nothing here causes the other two; if one is added, it goes in this check.
 // See SkillEffect::final_dmg_pct_when_afflicted. In GMS bosses are never
 // stunned; they only carry the stun for its bonus.
-bool CombatSim::Controlled(const QueuedMob& mob) {
-  return !mob.boss &&
-         (mob.frozen_left_seconds > 0.0 || mob.stunned_left_seconds > 0.0);
+double CombatSim::ControlledSeconds(const QueuedMob& mob) {
+  if (mob.boss) {
+    return mob.slowed_left_seconds;
+  }
+  return std::max({mob.slowed_left_seconds, mob.frozen_left_seconds,
+                   mob.stunned_left_seconds});
 }
 
 bool CombatSim::Afflicted(const QueuedMob& mob) const {
@@ -155,7 +158,7 @@ double CombatSim::StateBoostSlow(const AttackOption& attack,
   if (attack.collects_stun_lift && mob.stunned_left_seconds > 0.0) {
     boost *= 1.0 + mob.stun_lift_pct;
   }
-  if (attack.fd_when_controlled != 0.0 && Controlled(mob)) {
+  if (attack.fd_when_controlled != 0.0 && ControlledSeconds(mob) > 0.0) {
     boost *= 1.0 + attack.fd_when_controlled;
   }
   if (attack.fd_when_afflicted != 0.0 || attack.fd_per_dot > 0.0) {
@@ -445,6 +448,17 @@ void CombatSim::ApplyStun(const AttackOption& attack, int hit) {
   }
 }
 
+void CombatSim::ApplySlow(const AttackOption& attack, int hit) {
+  if (attack.slow_seconds <= 0.0) {
+    return;
+  }
+  for (int j = 0; j < hit; ++j) {
+    queue_[j].slowed_left_seconds =
+        std::max(queue_[j].slowed_left_seconds, attack.slow_seconds);
+    has_stun_ = true;
+  }
+}
+
 void CombatSim::RunStun(double dt) {
   if (!has_stun_) {
     return;
@@ -452,7 +466,8 @@ void CombatSim::RunStun(double dt) {
   bool any = false;
   for (QueuedMob& mob : queue_) {
     mob.stunned_left_seconds = std::max(0.0, mob.stunned_left_seconds - dt);
-    if (mob.stunned_left_seconds > 0.0) {
+    mob.slowed_left_seconds = std::max(0.0, mob.slowed_left_seconds - dt);
+    if (mob.stunned_left_seconds > 0.0 || mob.slowed_left_seconds > 0.0) {
       any = true;
     }
   }

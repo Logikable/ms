@@ -1189,6 +1189,10 @@ TEST(SkillDataTest, EveryBuffStandsForAWhileAndWaitsForTheNextOne) {
         skill.buff().shield().hits_per_level() > 0.0) {
       continue;
     }
+    // One that costs Fury may stand for good: paying for it is the wait.
+    if (skill.fury().cost() > 0) {
+      continue;
+    }
     // The longest it can last, including extra time from burns: a window the
     // burns lengthen is still a window only if the cooldown is longer.
     double longest =
@@ -1480,6 +1484,7 @@ std::vector<BookWeapons> ExpectedBookWeapons() {
       {JOB_ADVANCEMENT_DEMON_SLAYER, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       {JOB_ADVANCEMENT_DEMON_SLAYER_II, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       {JOB_ADVANCEMENT_DEMON_SLAYER_III, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
+      {JOB_ADVANCEMENT_DEMON_SLAYER_IV, {{EQUIP_TYPE_ONE_HANDED_AXE}}},
       // The Hero's V book has both: Worldreaver is the Hero's own, and Blitz
       // Shield is used by every warrior whatever weapon their line masters.
       {JOB_ADVANCEMENT_HERO_V, {kSwordAxe, every_warrior}},
@@ -1705,7 +1710,8 @@ TEST(SkillDataTest, AConditionIsBothInflictedAndRead) {
   const std::map<std::string, Skill>& skills = LoadSkills();
   std::vector<Job> jobs = EveryValueOf<Job>(Job_descriptor());
   auto controls = [](const Skill& skill) {
-    return skill.freeze_seconds() > 0.0 || skill.has_stun();
+    return skill.freeze_seconds() > 0.0 || skill.has_stun() ||
+           skill.slow_seconds() > 0.0;
   };
   for (const std::pair<const std::string, Skill>& entry : skills) {
     const Skill& skill = entry.second;

@@ -1,0 +1,22 @@
+# The explosion is GMS's second skill (31121010), cast by this one.
+name: "Infernal Concussion"
+description:
+  "Draws up dark energy to deal deadly damage to enemies from the explosion. "
+  "Explosion damage will be applied as 100% critical attack."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 2 }
+max_level: 30
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+exceeds_master_level: true
+base_delay_ms: 420
+max_enemies: 10
+lines: 1
+base { skill_pct: 2.55 normal_skill_pct: 2.26 }
+per_level { skill_pct: 0.05 normal_skill_pct: 0.06 }
+extra_hit {
+  label: "Explosion"
+  lines: 5
+  base { skill_pct: 2.04 crit_rate: 1.00 }
+  per_level { skill_pct: 0.04 }
+}
+fury { cost: 15 }

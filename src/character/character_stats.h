@@ -137,6 +137,9 @@ struct DerivedStats {
   double guard_chance = 0.0;
   double guard_hp_pct = 0.0;
   int guard_fury = 0;
+  // What every Fury cost is multiplied by.
+  double fury_cost_mult = 1.0;
+  double leech_pct = 0.0;
   // DEF from stats alone (1.5/STR, 0.4/DEX and LUK).
   int base_def = 0;
   int def = 0;

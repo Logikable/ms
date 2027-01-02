@@ -297,9 +297,12 @@ void AddChannel(const Skill& skill, const DerivedStats& derived,
                 const std::vector<CombatType>& types, double speed_factor,
                 double finish_bonus, AttackOption& attack) {
   const Channel& channel = skill.channel();
-  const int pulses = skill.fury().cost() > 0
-                         ? derived.max_fury / skill.fury().cost()
-                         : channel.max_pulses();
+  // While Fury is free a hold lasts as long as it would have anyway.
+  const double cost =
+      skill.fury().cost() *
+      (derived.fury_cost_mult > 0.0 ? derived.fury_cost_mult : 1.0);
+  const int pulses = cost > 0.0 ? static_cast<int>(derived.max_fury / cost)
+                                : channel.max_pulses();
   if (pulses <= 0 || channel.pulse_interval_ms() <= 0) {
     return;
   }
@@ -391,6 +394,8 @@ void AddSwingClocks(const Skill* skill, int level, const DerivedStats& derived,
   // Game-scaled like freeze, for the same reason.
   attack.stun_seconds = skill->stun().duration_seconds() * speed_factor;
   attack.stun_lift_pct = skill->stun().final_dmg_pct();
+  attack.slow_seconds = skill->slow_seconds() * speed_factor;
+  attack.leech_pct = derived.leech_pct;
   if (skill->stun().chance() > 0.0) {
     attack.stun_chance = skill->stun().chance();
   }
@@ -740,7 +745,7 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
 
 void AddFury(const Skill& skill, const DerivedStats& derived,
              AttackOption& attack) {
-  attack.fury_cost = skill.fury().cost();
+  attack.fury_cost = skill.fury().cost() * derived.fury_cost_mult;
   attack.fury_per_hit = skill.fury().per_enemy_hit();
   if (attack.fury_per_hit > 0) {
     attack.bonus_fury = derived.bonus_fury;
@@ -1983,6 +1988,10 @@ void AddBuffs(const GameState& state, const CharacterInstance& character,
     option.final_attack_triggers = buff.final_attack_triggers();
     option.heal_fraction = held.heal_pct();
     SetHowRaised(*skill, level, stage, speed_factor, params.attacks, option);
+    if (option.laid_by_attack < 0) {
+      option.fury_cost = skill->fury().cost() * derived.fury_cost_mult;
+    }
+    option.frees_fury = held.fury_cost_cut() >= 1.0;
     // The attack this buff loads, found by the magazine's label, which is the
     // name AddMagazines built it under.
     if (buff.magazine().charges() > 0) {
@@ -2319,6 +2328,8 @@ void AddPacing(const CharacterInstance& character, const DerivedStats& derived,
   params.max_fury = derived.max_fury;
   params.fury_regen = derived.fury_regen;
   params.fury_regen_seconds = kFuryRegenSeconds * speed_factor;
+  params.fury_hold_seconds = kFuryHoldSeconds * speed_factor;
+  params.leech_seconds = kLeechSeconds * speed_factor;
   params.guard_chance = derived.guard_chance;
   params.guard_hp_pct = derived.guard_hp_pct;
   params.guard_fury = derived.guard_fury;

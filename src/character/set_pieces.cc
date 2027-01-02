@@ -42,6 +42,8 @@ constexpr JobSetItems kJobItems[] = {
      "absolab_revenge_guard", "arcane_umbra_guards"},
     {JOB_SHADOWER, "fafnir_damascus", "princess_nos_purple_shadow",
      "absolab_blade_lord", "arcane_umbra_dagger"},
+    {JOB_DEMON_SLAYER_IV, "fafnir_twin_cleaver", "princess_nos_accursed_shield",
+     "absolab_axe", "arcane_umbra_axe"},
 };
 
 struct BranchSetItems {

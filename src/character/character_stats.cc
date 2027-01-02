@@ -140,6 +140,8 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.guard_chance += granted.guard_chance();
   totals.guard_hp_pct += granted.guard_hp_pct();
   totals.guard_fury += WholeValue(granted.guard_fury());
+  totals.fury_cost_mult *= 1.0 - granted.fury_cost_cut();
+  totals.leech_pct += granted.leech_pct();
   totals.crit_rate += granted.crit_rate();
   totals.crit_dmg_per_crit_rate += granted.crit_dmg_per_crit_rate();
   totals.crit_dmg += granted.crit_dmg();

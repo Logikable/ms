@@ -17,6 +17,9 @@ std::string StageSuffix(Job job, int stage) {
   if (job == JOB_DEMON_SLAYER_III) {
     return " III";
   }
+  if (job == JOB_DEMON_SLAYER_IV) {
+    return " IV";
+  }
   if (stage == kSixthJobStage) {
     return " VI";
   }
@@ -32,6 +35,7 @@ std::string JobName(Job job) {
     case JOB_DEMON_SLAYER:
     case JOB_DEMON_SLAYER_II:
     case JOB_DEMON_SLAYER_III:
+    case JOB_DEMON_SLAYER_IV:
       return "Demon Slayer";
     case JOB_BEGINNER:
       return "Beginner";

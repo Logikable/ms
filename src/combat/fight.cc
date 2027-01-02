@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/combat/constants.h"
 #include "src/combat/encounter.h"
 #include "src/protos/mob.pb.h"
 
@@ -354,6 +355,7 @@ void CombatSim::ApplyStates(const AttackOption& attack, int hit) {
   ApplyDots(attack, hit);
   ApplyFreeze(attack, hit);
   ApplyStun(attack, hit);
+  ApplySlow(attack, hit);
   ApplyMark(attack, hit);
   ApplyWound(attack, hit);
   ApplyScar(attack, hit);
@@ -599,6 +601,7 @@ void CombatSim::RunRegen(const CombatParams& params, double dt) {
                    player_hp_ + pulse.hp + pulse.pct * params.max_player_hp);
     }
   }
+  leech_wait_ = std::max(0.0, leech_wait_ - dt);
   if (params.fury_regen > 0.0 && params.fury_regen_seconds > 0.0) {
     fury_regen_phase_ += dt;
     while (fury_regen_phase_ >= params.fury_regen_seconds) {
@@ -831,6 +834,7 @@ void CombatSim::GoIdle() {
   attack_clocks_.clear();
   fury_ = -1.0;
   fury_regen_phase_ = 0.0;
+  leech_wait_ = 0.0;
   regen_phase_.clear();
   owed_casts_.clear();
   damage_dealt_ = 0.0;
@@ -1396,11 +1400,12 @@ void CombatSim::LandSwing(const CombatParams& params,
     }
     const AttackOption& landed = SwungForm(attack_clocks_[swung], *cast);
     const double earned = FuryEarned(params, landed, RollBonusFury(landed));
+    const double dealt_before = damage_dealt_;
     // A barrage of bolts strikes once per bolt, so dead mobs are cleared
     // between them and a bolt whose targets are dead hits the next ones.
     double proc_recovered =
         struck ? 0.0 : Strike(landed, {DamageOrigin::kSwing, 0}, held_pulses_);
-    const int spent =
+    const double spent =
         attack.fury_cost * (attack.channel.pulses > 0 ? held_pulses_ : 1);
     fury_ = std::clamp(fury_ - spent + earned, 0.0,
                        static_cast<double>(params.max_fury));
@@ -1419,6 +1424,13 @@ void CombatSim::LandSwing(const CombatParams& params,
     LandFollowUps(landed, *cast);
     SpendTriggers(params, landed);
     RecoverHp(params, SwingRecovery(params, landed, proc_recovered));
+    if (landed.leech_pct > 0.0 && leech_wait_ <= 0.0) {
+      const double drained = landed.leech_pct * (damage_dealt_ - dealt_before);
+      player_hp_ = std::min<double>(
+          params.max_player_hp,
+          player_hp_ + std::min(drained, kLeechCap * params.max_player_hp));
+      leech_wait_ = params.leech_seconds;
+    }
     // The attack is over; anything it triggers runs on its own timer.
     attributing_ = -1;
     if (attack.held) {

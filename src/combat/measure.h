@@ -43,6 +43,9 @@ struct Sequence {
   std::vector<std::pair<std::string, double>> own_clock_by_source;
   // Fraction of the run each buff was active, parallel to CombatParams::buffs.
   std::vector<double> buff_uptime;
+  // The longest each buff that costs Fury was ready without going up, parallel
+  // to the same.
+  std::vector<double> buff_longest_wait;
 };
 
 // Runs `params` for `horizon` seconds against `enemies` monsters of its first

@@ -54,6 +54,25 @@ cc_test(
 )
 
 cc_test(
+    name = "fury_test",
+    size = "small",
+    srcs = ["fury_test.cc"],
+    deps = [
+        "//src:embedded_data",
+        "//src:game_state",
+        "//src:proto_loader",
+        "//src/character",
+        "//src/character:progression",
+        "//src/combat:encounter",
+        "//src/combat:fight",
+        "//src/combat:measure",
+        "//src/protos:map_proto_cc",
+        "//src/protos:mob_proto_cc",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "bis_slow_test",
     size = "medium",
     srcs = ["bis_test.cc"],

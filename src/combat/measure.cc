@@ -156,6 +156,9 @@ Sequence RunMeasuredFight(const CombatParams& params, double horizon,
       }
     }
   }
+  for (int i = 0; i < static_cast<int>(params.buffs.size()); ++i) {
+    played.buff_longest_wait.push_back(sim.LongestWait(i));
+  }
 
   const std::vector<AttackTally>& tallies = sim.by_attack();
   for (int i = 0; i < static_cast<int>(played.by_attack.size()) &&

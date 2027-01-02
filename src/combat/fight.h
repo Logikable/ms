@@ -94,6 +94,12 @@ class CombatSim {
   int freeze_stacks() const {
     return freeze_stacks_;
   }
+  // The longest buff `i` has been ready, with something to fight, and not gone
+  // up. Counted only for buffs that cost Fury.
+  double LongestWait(int i) const {
+    return buffs_[i].longest_wait;
+  }
+
   double fury() const {
     return fury_;
   }
@@ -192,6 +198,7 @@ class CombatSim {
     bool boss = false;
     // The stun on it, and the bonus it gives attacks that benefit.
     double stunned_left_seconds = 0.0;
+    double slowed_left_seconds = 0.0;
     double stun_lift_pct = 0.0;
     // The angel's mark on it, and the bonus for the line that consumes it.
     double marked_left_seconds = 0.0;
@@ -262,8 +269,8 @@ class CombatSim {
   // Whether the mob has any status the fight tracks: frozen, burning or
   // stunned.
   bool Afflicted(const QueuedMob& mob) const;
-  // Whether it is frozen or stunned, which a boss can't be.
-  static bool Controlled(const QueuedMob& mob);
+  // Seconds it stays frozen or stunned, which a boss can't be, or slowed.
+  static double ControlledSeconds(const QueuedMob& mob);
   // The bonus from the enemy's condition: whether it has a status, and how many
   // burns are on the group.
   double ConditionBoost(const AttackOption& attack, const QueuedMob& mob) const;
@@ -386,6 +393,7 @@ class CombatSim {
   // RunFreeze.
   void ApplyStun(const AttackOption& attack, int hit);
   void RunStun(double dt);
+  void ApplySlow(const AttackOption& attack, int hit);
   // The multiplier a mark gives, and consumes the mark: one line gets the bonus
   // and it's gone, so a ten-line attack gets a tenth of it.
   double SpendMark(const AttackOption& attack, QueuedMob& mob);
@@ -512,6 +520,18 @@ class CombatSim {
   // Fury a use of `attack` earns, averaged over its combo.
   double MeanFuryEarned(const CombatParams& params,
                         const AttackOption& attack) const;
+  // Whether any spender is worth its Fury, so that free Fury is worth having.
+  bool FuryIsWanted(const CombatParams& params) const {
+    return PriceFury(params).price > 0.0;
+  }
+  // Whether a buff that makes Fury free is up.
+  bool FuryIsFree(const CombatParams& params) const;
+  // Whether the gauge pays for buff `i`. One that makes Fury free also waits
+  // until some attack would spend it.
+  bool FuryAllows(const CombatParams& params, int i) const;
+  // Fury attacks must leave for a buff due within fury_hold_seconds. `index`
+  // is the attack asking, which is never held back for its own buff.
+  double HeldFury(const CombatParams& params, int index) const;
   // What `attack`'s Fury, burn and stun are worth beyond the damage it deals.
   double FuryCredit(const CombatParams& params,
                     const AttackOption& attack) const;
@@ -551,7 +571,8 @@ class CombatSim {
   int HealToCast(const CombatParams& params) const;
   // Whether the attack at `index` can be used now: a normal attack (not
   // auto-firing), off cooldown, loaded, and charged.
-  bool OnOffer(const CombatParams& params, int index) const;
+  bool OnOffer(const CombatParams& params, int index,
+               bool keep_fury = true) const;
   // Whether a released Ascent may land now. See Release.
   bool Releasing(const CombatParams& params) const;
   bool SilentNow(const AttackOption& cast) const;
@@ -842,6 +863,10 @@ class CombatSim {
     // Seconds into the on/off cycle of a buff that grants in bursts, from when
     // it was raised and wrapping at its interval. 0 for other buffs.
     double duty_phase = 0.0;
+    // Seconds a Fury buff has been ready without going up, and the longest it
+    // ever was.
+    double waited = 0.0;
+    double longest_wait = 0.0;
     // Presses left whose Final Attack this raise pays for. See
     // BuffOption::final_attack_triggers.
     int triggers_left = 0;
@@ -946,6 +971,7 @@ class CombatSim {
   // step, which fills it.
   double fury_ = -1.0;
   double fury_regen_phase_ = 0.0;
+  double leech_wait_ = 0.0;
   // The single active wound. It belongs to a mob (a dying mob takes its wound
   // with it), but is stored here because only one exists at a time.
   WoundState wound_;

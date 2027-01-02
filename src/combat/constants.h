@@ -58,6 +58,13 @@ constexpr double kFinishSlack = 0.10;
 
 // How often SkillEffect.fury_regen lands, from GMS.
 inline constexpr double kFuryRegenSeconds = 4.0;
+// Attacks stop spending Fury a buff due this soon will need. Long enough to
+// earn the dearest one; holding it all the time would leave a small gauge no
+// room to fight with.
+inline constexpr double kFuryHoldSeconds = 5.0;
+// Leech Aura's limits, from GMS.
+inline constexpr double kLeechCap = 0.25;
+inline constexpr double kLeechSeconds = 5.0;
 
 }  // namespace ms
 

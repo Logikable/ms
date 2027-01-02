@@ -1,0 +1,16 @@
+# GMS's 9 levels in 5, ending where GMS's do.
+name: "Leech Aura"
+description:
+  "You will receive health for every blow you inflict for a short time."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 8 }
+max_level: 5
+base_delay_ms: 120
+cooldown_seconds: 5.0
+buff {
+  duration_seconds: 100.0
+  duration_seconds_per_level: 20.0
+  base { leech_pct: 0.01 }
+  per_level { leech_pct: 0.005 }
+}
+fury { cost: 30 }

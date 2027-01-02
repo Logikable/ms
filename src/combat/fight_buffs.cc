@@ -71,9 +71,58 @@ void CombatSim::FillMagazine(const CombatParams& params,
   }
 }
 
+bool CombatSim::FuryIsFree(const CombatParams& params) const {
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
+    if (params.buffs[i].frees_fury && buffs_[i].left > 0.0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool CombatSim::FuryAllows(const CombatParams& params, int i) const {
+  const BuffOption& buff = params.buffs[i];
+  if (buff.fury_cost <= 0.0 || FuryIsFree(params)) {
+    return true;
+  }
+  return buff.fury_cost <= fury_ + kFuryEpsilon &&
+         (!buff.frees_fury || FuryIsWanted(params));
+}
+
+double CombatSim::HeldFury(const CombatParams& params, int index) const {
+  if (FuryIsFree(params)) {
+    return 0.0;
+  }
+  double held = 0.0;
+  for (std::size_t i = 0; i < buffs_.size(); ++i) {
+    const BuffOption& buff = params.buffs[i];
+    const int layer = buff.laid_by_attack;
+    if (layer >= 0 && layer == index) {
+      continue;
+    }
+    const double cost =
+        layer >= 0 ? Attacks(params)[layer].fury_cost : buff.fury_cost;
+    // One the gauge can never pay for would hold it forever.
+    if (cost <= held || cost > params.max_fury) {
+      continue;
+    }
+    const double ready = layer >= 0 ? attack_clocks_[layer].cooldown_left
+                                    : buffs_[i].cooldown_left;
+    if (std::max(buffs_[i].left, ready) > params.fury_hold_seconds ||
+        (buff.frees_fury && !FuryIsWanted(params))) {
+      continue;
+    }
+    held = cost;
+  }
+  return held;
+}
+
 void CombatSim::RaiseBuff(const CombatParams& params, int i) {
   const BuffOption& buff = params.buffs[i];
   BuffClock& clock = buffs_[i];
+  if (!FuryIsFree(params)) {
+    fury_ = std::max(0.0, fury_ - buff.fury_cost);
+  }
   // Chosen once and never revisited: a sword planted for two minutes stays
   // planted however the fight goes.
   clock.stance = StanceToRaise(params, buff);
@@ -114,6 +163,27 @@ void CombatSim::RunBuffs(const CombatParams& params, double dt) {
   // under last step's levers: the ones being built here are partial.
   std::optional<bool> finishing;
   const int last_levers = lever_mask_;
+  // Under last step's levers too, for the same reason.
+  auto fury_allows = [&](int i) {
+    const int building = lever_mask_;
+    lever_mask_ = last_levers;
+    const bool allows = FuryAllows(params, i);
+    lever_mask_ = building;
+    return allows;
+  };
+  // One that makes Fury free goes up before the others, so they cost nothing.
+  auto free_fury_first = [&](int i) {
+    if (params.buffs[i].fury_cost <= 0.0 || params.buffs[i].frees_fury) {
+      return false;
+    }
+    for (int j = 0; j < count; ++j) {
+      if (params.buffs[j].frees_fury && buffs_[j].left <= dt &&
+          buffs_[j].cooldown_left <= dt && fury_allows(j)) {
+        return true;
+      }
+    }
+    return false;
+  };
   auto phase_ending = [&]() {
     if (!finishing.has_value()) {
       const int building = lever_mask_;
@@ -143,7 +213,13 @@ void CombatSim::RunBuffs(const CombatParams& params, double dt) {
         clock.left <= 0.0 && ready && !queue_.empty() &&
         ShieldWanted(params, buff) && !phase_ending() &&
         BuffGuardWait(params, i) <= 0.0) {
-      RaiseBuff(params, i);
+      if (fury_allows(i) && !free_fury_first(i)) {
+        RaiseBuff(params, i);
+        clock.waited = 0.0;
+      } else {
+        clock.waited += dt;
+        clock.longest_wait = std::max(clock.longest_wait, clock.waited);
+      }
     }
     if (clock.left > 0.0) {
       buff_mask_ |= 1 << i;
@@ -307,6 +383,11 @@ int CombatSim::BuffToLay(const CombatParams& params) const {
     }
     // On cooldown, so it can't be applied this time.
     if (attack_clocks_[buff.laid_by_attack].cooldown_left > 0.0) {
+      continue;
+    }
+    // Attacks are already holding back for it; see HeldFury.
+    const AttackOption& layer = Attacks(params)[buff.laid_by_attack];
+    if (layer.fury_cost > 0.0 && FuryUses(layer) < 1) {
       continue;
     }
     // An Origin lays its buff; laying it must not jump the guard's hold.

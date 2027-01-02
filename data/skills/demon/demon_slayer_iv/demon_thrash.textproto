@@ -1,0 +1,12 @@
+# GMS's +30% and +30% at level 1, spread over 5.
+name: "Demon Thrash"
+description: "Increases the damage of Demon Lash."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 1 }
+max_level: 5
+required_skill { skill_name: "Demon Lash Arch" level: 1 }
+boost {
+  skill_name: "Demon Lash"
+  effect { damage_pct: 0.06 final_dmg_pct: 0.06 }
+  effect_per_level { damage_pct: 0.06 final_dmg_pct: 0.06 }
+}

@@ -61,7 +61,7 @@ namespace {
 // missing job, since Clang can't check the switch (-Wswitch over a proto enum
 // also demands the two DO_NOT_USE sentinels).
 std::vector<std::string> WorkbenchGearFor(Job job) {
-  static_assert(Job_ARRAYSIZE == 40, "a new job needs a row in this table");
+  static_assert(Job_ARRAYSIZE == 41, "a new job needs a row in this table");
   switch (job) {
     // The 1st jobs, at level 30.
     case JOB_SWORDMAN:
@@ -156,6 +156,8 @@ std::vector<std::string> WorkbenchGearFor(Job job) {
       return {"blood_dagger", "slashing_shadow"};
     case JOB_DEMON_SLAYER_III:
       return {"tomahawk", "force_shield_of_extremes"};
+    case JOB_DEMON_SLAYER_IV:
+      return {"frozen_axe", "frozen_force_shield"};
     default:
       return StarterEquipsFor(job);
   }

@@ -475,8 +475,17 @@ bool Wear(GameState& state, const std::string& key) {
 }
 
 // Result of one build.
+// A buff that costs Fury: its share of the run up, and the longest it was ready
+// without going up.
+struct FuryBuff {
+  std::string name;
+  double uptime = 0.0;
+  double longest_wait = 0.0;
+};
+
 struct Result {
   int64_t combat_power = 0;
+  std::vector<FuryBuff> fury_buffs;
   double dps = 0.0;
   std::string swing;  // the attack the fight chose against a lone mob
   double swing_seconds = 0.0;
@@ -926,6 +935,12 @@ Result Measure(const Catalogs& catalogs, int level, const Build& build,
   result.dps_low = result.dps;
   result.dps_high = result.dps;
   RecordShares(params, played, &result);
+  for (std::size_t i = 0; i < params.buffs.size(); ++i) {
+    if (params.buffs[i].fury_cost > 0.0) {
+      result.fury_buffs.push_back({params.buffs[i].name, played.buff_uptime[i],
+                                   played.buff_longest_wait[i] / speed});
+    }
+  }
   // Last of all: a clear pays the character, and every figure above describes
   // the character entering the fight.
   if (fight.real) {
@@ -980,6 +995,13 @@ void PrintDetail(const Build& build, const Result& result) {
   std::printf("\n            ");
   for (const std::pair<std::string, double>& share : result.shares) {
     std::printf("%s %.1f%%  ", share.first.c_str(), 100.0 * share.second);
+  }
+  if (!result.fury_buffs.empty()) {
+    std::printf("\n            fury buffs: ");
+    for (const FuryBuff& buff : result.fury_buffs) {
+      std::printf("%s up %.0f%%, waited %.1fs  ", buff.name.c_str(),
+                  100.0 * buff.uptime, buff.longest_wait);
+    }
   }
   if (absl::GetFlag(FLAGS_endowed)) {
     const GearSpend& spend = result.spend;
@@ -1054,6 +1076,7 @@ const Build kBuilds[] = {
     {JOB_BISHOP, EQUIP_TYPE_STAFF},
     {JOB_NIGHT_LORD, EQUIP_TYPE_CLAW},
     {JOB_SHADOWER, EQUIP_TYPE_DAGGER},
+    {JOB_DEMON_SLAYER_IV, EQUIP_TYPE_ONE_HANDED_AXE},
 };
 
 // What the table was measured against. A table read a week later is worthless

@@ -57,6 +57,7 @@ DEPARTURES = {
     ('Divine Charge', 'max_enemies'): 'reach rule: 5 off a 415x200 hitbox',
     ('Divine Mark', 'lines'): 'the brand it leaves is priced apart, 7 + 5',
     ('Double Stab', 'max_enemies'): 'reach rule: 4 off its hitbox',
+    ('Infernal Concussion', 'lines'): 'its explosion is a second skill in GMS, 1 + 5',
     ('Flame Sweep', 'max_enemies'): 'reach rule: 7 off its hitbox',
     ('Frozen Orb', 'lines'): 'the orb pulses 19 times in one throw',
     ('Jupiter Thunder', 'lines'): 'the current arcing off each shock is priced apart',

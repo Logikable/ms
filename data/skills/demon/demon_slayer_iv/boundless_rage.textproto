@@ -1,0 +1,19 @@
+# GMS's 15 levels in 10, ending where GMS's do. "All remaining Fury" is a flat
+# 100 in the client.
+name: "Boundless Rage"
+description:
+  "Consumes Fury to send yourself into a berserk rage. All Fury-based attacks "
+  "will be free for a short period, but this skill has a long cooldown."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 7 }
+max_level: 10
+exceeds_master_level: true
+base_delay_ms: 120
+cooldown_seconds: 133.5
+cooldown_seconds_per_level: -1.5
+buff {
+  duration_seconds: 30.5
+  duration_seconds_per_level: 0.5
+  base { fury_cost_cut: 1.0 }
+}
+fury { cost: 100 }

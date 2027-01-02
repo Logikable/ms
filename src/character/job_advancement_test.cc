@@ -100,11 +100,13 @@ TEST_F(JobAdvancementTest, ADemonSlayerKeepsTheNameToTheLinesEnd) {
             std::vector<Job>{JOB_DEMON_SLAYER_II});
   EXPECT_EQ(JobChoicesForStage(JOB_DEMON_SLAYER_II, 3),
             std::vector<Job>{JOB_DEMON_SLAYER_III});
-  EXPECT_TRUE(JobChoicesForStage(JOB_DEMON_SLAYER_III, 4).empty());
+  EXPECT_EQ(JobChoicesForStage(JOB_DEMON_SLAYER_III, 4),
+            std::vector<Job>{JOB_DEMON_SLAYER_IV});
   EXPECT_EQ(JobName(JOB_DEMON_SLAYER_II), JobName(JOB_DEMON_SLAYER));
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER, 1), "Demon Slayer");
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_II, 2), "Demon Slayer II");
   EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_III, 3), "Demon Slayer III");
+  EXPECT_EQ(AdvancementName(JOB_DEMON_SLAYER_IV, 4), "Demon Slayer IV");
 }
 
 TEST_F(JobAdvancementTest, TheSecondAdvancementLeavesTheStatsAlone) {

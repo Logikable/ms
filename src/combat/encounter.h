@@ -314,6 +314,10 @@ struct AttackOption {
   // Whether this attack gets the stun bonus from another skill's stun: it has
   // the tag that skill boosts, and isn't that skill.
   bool collects_stun_lift = false;
+  // See Skill.slow_seconds.
+  double slow_seconds = 0.0;
+  // See SkillEffect.leech_pct.
+  double leech_pct = 0.0;
   // The mark this attack applies, and the bonus for the line that consumes it.
   // See Skill.mark.
   double mark_seconds = 0.0;
@@ -399,7 +403,7 @@ struct AttackOption {
   std::vector<std::shared_ptr<const AttackOption>> combo;
   // Demon Fury a use spends (each pulse, for a hold), and what a strike earns:
   // per enemy hit, and once more if one of them is a boss.
-  int fury_cost = 0;
+  double fury_cost = 0.0;
   int fury_per_hit = 0;
   // Extra per enemy hit, rolled for each.
   int bonus_fury = 0;
@@ -560,6 +564,10 @@ struct BuffOption {
   // Forms it can be raised in, chosen at each cast. If set, duration_seconds is
   // the longest of them, and the actual duration is the chosen form's.
   std::vector<StanceOption> stances;
+  // Fury raising it costs. 0 when an attack applies it, since that pays.
+  double fury_cost = 0.0;
+  // Whether everything that costs Fury is free while it is up.
+  bool frees_fury = false;
 };
 
 // A snapshot of the current encounter's combat parameters.
@@ -578,6 +586,9 @@ struct CombatParams {
   // Fury gained every fury_regen_seconds.
   double fury_regen = 0.0;
   double fury_regen_seconds = 0.0;
+  // See kFuryHoldSeconds and kLeechSeconds.
+  double fury_hold_seconds = 0.0;
+  double leech_seconds = 0.0;
   // See SkillEffect.guard_chance.
   double guard_chance = 0.0;
   double guard_hp_pct = 0.0;

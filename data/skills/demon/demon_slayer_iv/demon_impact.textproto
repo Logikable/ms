@@ -1,0 +1,18 @@
+name: "Demon Impact"
+description:
+  "Call forth your inner demon to deal critical damage to multiple enemies in "
+  "front of you. Your channel to the nether gives you a chance to ignore Enemy "
+  "DEF and raises your chance for a critical and a Slow effect. Damage "
+  "increases when fighting bosses."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 3 }
+max_level: 30
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+exceeds_master_level: true
+base_delay_ms: 660
+max_enemies: 4
+lines: 6
+base { skill_pct: 3.44 crit_rate: 1.00 ied_pct: 0.20333 boss_pct: 0.11 }
+per_level { skill_pct: 0.04 ied_pct: 0.0033334 boss_pct: 0.01 }
+slow_seconds: 20.0
+fury { cost: 8 }

@@ -1,0 +1,11 @@
+# GMS's 30 levels in 10, ending at the same 20%.
+name: "Obsidian Skin"
+description:
+  "Permanently fortify your defensive abilities so that you take less damage "
+  "from enemies."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 11 }
+max_level: 10
+exceeds_master_level: true
+base { damage_taken_pct: 0.065 }
+per_level { damage_taken_pct: 0.015 }

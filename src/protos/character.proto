@@ -49,6 +49,7 @@ enum Job {
   JOB_DEMON_SLAYER = 37;
   JOB_DEMON_SLAYER_II = 38;
   JOB_DEMON_SLAYER_III = 39;
+  JOB_DEMON_SLAYER_IV = 40;
 }
 
 // Skill-book stage identifier (includes V, VI, Common, Beginner, and Link
@@ -117,6 +118,7 @@ enum JobAdvancement {
   JOB_ADVANCEMENT_DEMON_SLAYER = 58;
   JOB_ADVANCEMENT_DEMON_SLAYER_II = 59;
   JOB_ADVANCEMENT_DEMON_SLAYER_III = 60;
+  JOB_ADVANCEMENT_DEMON_SLAYER_IV = 61;
 }
 
 enum StatField {

@@ -6474,6 +6474,112 @@ TEST(CombatSimTest, AnAttackPressedWhenHurtHealsAndStillHits) {
   EXPECT_EQ(sim.view().player_hp, 70) << "down to 20, then half restored";
 }
 
+// Demon Impact's shape: a slow takes a boss too, unlike a stun.
+TEST(CombatSimTest, ASlowControlsABoss) {
+  Mob boss = MakeMob("Target", 2000000000);
+  boss.set_boss(true);
+  CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&boss, 1.0, 1)}, 1);
+  params.attacks[0].fd_when_controlled = 0.5;
+  params.attacks[0].slow_seconds = 20.0;
+  CombatSim sim;
+  sim.Advance(params, 1.0);
+  const double first = sim.view().damage_this_step;
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().damage_this_step, 1.5 * first, 0.02 * first);
+}
+
+// Leech Aura's shape.
+TEST(CombatSimTest, ALeechHealsAShareOfDamageOnceAClock) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = MakeParams(1.0, 1000.0, {MakeType(&mob, 1.0, 1)}, 1);
+  params.attacks[0].damage_per_hit = {1000.0};
+  params.max_player_hp = 1000;
+  params.leech_seconds = 5.0;
+  CombatSim sim;
+  sim.Advance(params, 1.0);
+  params.max_player_hp = 100;
+  sim.Advance(params, 1.0);
+  params.max_player_hp = 1000;
+  params.attacks[0].leech_pct = 0.1;
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().player_hp, 200, 2);
+  sim.Advance(params, 1.0);
+  EXPECT_NEAR(sim.view().player_hp, 200, 2) << "only every five seconds";
+  params.attacks[0].leech_pct = 10.0;
+  for (int i = 0; i < 4; ++i) {
+    sim.Advance(params, 1.0);
+  }
+  EXPECT_NEAR(sim.view().player_hp, 450, 2) << "a quarter of Max HP at most";
+}
+
+BuffOption FuryBuff(double duration, double cooldown, double cost) {
+  BuffOption buff;
+  buff.name = "Fury Buff";
+  buff.duration_seconds = duration;
+  buff.cooldown_seconds = cooldown;
+  buff.fury_cost = cost;
+  return buff;
+}
+
+// The spender would keep the gauge near empty, and the buff takes all of it.
+TEST(CombatSimTest, AttacksLeaveTheFuryABuffIsAboutToNeed) {
+  Mob boss = MakeMob("Target", 2000000000);
+  boss.set_boss(true);
+  auto waited = [&](double hold) {
+    CombatParams params = FuryFight(boss, 1);
+    params.attacks[0].damage_per_hit = {100.0};
+    AttackOption spender = MakeSkill("Spender", 1000.0, /*cooldown=*/0.0);
+    spender.fury_cost = 10;
+    params.attacks.push_back(spender);
+    params.buffs.push_back(FuryBuff(20.0, 20.0, 30.0));
+    params.fury_hold_seconds = hold;
+    CombatSim sim;
+    for (int i = 0; i < 200; ++i) {
+      sim.Advance(params, 1.0);
+    }
+    return sim.LongestWait(0);
+  };
+  EXPECT_EQ(waited(5.0), 0.0);
+  EXPECT_GE(waited(0.0), 2.0) << "held back only once it is due";
+}
+
+TEST(CombatSimTest, ABuffTheGaugeCannotHoldStopsNoAttack) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 1);
+  params.attacks[0].damage_per_hit = {100.0};
+  AttackOption spender = MakeSkill("Spender", 1000.0, /*cooldown=*/0.0);
+  spender.fury_cost = 30;
+  params.attacks.push_back(spender);
+  params.buffs.push_back(FuryBuff(20.0, 20.0, 40.0));
+  params.fury_hold_seconds = 5.0;
+  EXPECT_GT(Landed(params, 50, 1000.0), 5);
+}
+
+// Boundless Rage's shape: first, so the other buff is free, and only once some
+// attack is worth Fury. A big free attack on a cooldown doesn't change that.
+TEST(CombatSimTest, FreeFuryGoesUpFirstAndOnlyWhenWanted) {
+  Mob mob = MakeMob("Target", 2000000000);
+  for (const bool wanted : {true, false}) {
+    CombatParams params = FuryFight(mob, 1);
+    params.attacks[0].damage_per_hit = {100.0};
+    AttackOption spender =
+        MakeSkill("Spender", wanted ? 1000.0 : 50.0, /*cooldown=*/0.0);
+    spender.fury_cost = 10;
+    AttackOption big = MakeSkill("Big", 50000.0, /*cooldown=*/60.0);
+    params.attacks.push_back(spender);
+    params.attacks.push_back(big);
+    params.buffs.push_back(FuryBuff(20.0, 20.0, 15.0));
+    params.buffs.push_back(FuryBuff(10.0, 100.0, 20.0));
+    params.buffs.back().frees_fury = true;
+    CombatSim sim;
+    for (int i = 0; i < 3; ++i) {
+      sim.Advance(params, 0.1);
+    }
+    EXPECT_EQ(sim.buff_mask(), wanted ? 3 : 1);
+    EXPECT_NEAR(sim.fury(), wanted ? 10.0 : 15.0, 1e-9);
+  }
+}
+
 TEST(CombatSimTest, FuryComesBackOnItsOwnClockAndFromGuardedHits) {
   Mob mob = MakeMob("Target", 2000000000);
   CombatParams params = FuryFight(mob, 1);

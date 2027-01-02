@@ -321,7 +321,10 @@ CombatSim::FuryMarket CombatSim::PriceFury(const CombatParams& params) const {
   FuryMarket market;
   double earned = 0.0;
   for (int i = 0; i < static_cast<int>(options.size()); ++i) {
-    if (options[i].fury_cost > 0 || options[i].held) {
+    // One on a cooldown isn't what Fury is earned with: a big one would make
+    // every spender look worthless.
+    if (options[i].fury_cost > 0 || options[i].held ||
+        options[i].cooldown_seconds > 0.0) {
       continue;
     }
     const double damage = rate(options[i], i);
@@ -384,28 +387,35 @@ double CombatSim::FuryCredit(const CombatParams& params,
       }
     }
   }
-  // A stun raises everything that follows by fd_when_controlled, on as many of
-  // the stunned as the best attack reaches.
-  if (attack.stun_seconds > 0.0 && attack.fd_when_controlled > 0.0 && hit > 0) {
-    const double lasts = std::min(attack.stun_seconds, market.seconds_left);
+  // A stun or slow raises everything that follows by fd_when_controlled, on as
+  // many of those it takes as the best attack reaches.
+  if (attack.fd_when_controlled > 0.0 && hit > 0 &&
+      (attack.stun_seconds > 0.0 || attack.slow_seconds > 0.0)) {
     double gained = 0.0;
     for (int j = 0; j < hit; ++j) {
-      // One with time left after this press can be stunned again later for the
+      const bool slows = attack.slow_seconds > 0.0;
+      const double lasts = std::min(slows            ? attack.slow_seconds
+                                    : queue_[j].boss ? 0.0
+                                                     : attack.stun_seconds,
+                                    market.seconds_left);
+      // One with time left after this press can be taken again later for the
       // same price and more gained.
-      const double left = queue_[j].stunned_left_seconds;
-      if (!queue_[j].boss && left <= attack.swing_seconds) {
-        gained += std::max(0.0, lasts - left);
+      const double left = ControlledSeconds(queue_[j]);
+      if (left <= attack.swing_seconds) {
+        gained +=
+            std::max(0.0, lasts - left) * (slows ? 1.0 : attack.stun_chance);
       }
     }
-    credit += market.damage_per_second * attack.fd_when_controlled *
-              attack.stun_chance * gained / std::max(hit, market.reach);
+    credit += market.damage_per_second * attack.fd_when_controlled * gained /
+              std::max(hit, market.reach);
   }
   return credit;
 }
 
 // Only attacks that can actually be used now: a skill two minutes from its next
 // cast isn't what the fight will spend Freeze Stacks on.
-bool CombatSim::OnOffer(const CombatParams& params, int index) const {
+bool CombatSim::OnOffer(const CombatParams& params, int index,
+                        bool keep_fury) const {
   const AttackOption& attack = Attacks(params)[index];
   if (attack.heal_fraction > 0.0) {
     return false;  // chosen by need, not rate; see HealToCast
@@ -424,9 +434,15 @@ bool CombatSim::OnOffer(const CombatParams& params, int index) const {
   const AttackClock& clock = attack_clocks_[index];
   // A hold waits until the gauge pays for all of it: one cut short by an empty
   // gauge spreads its start and end over fewer pulses.
-  if (attack.fury_cost > 0 &&
-      FuryUses(attack) < std::max(1, ChannelPulses(attack, Reached(attack)))) {
-    return false;
+  if (attack.fury_cost > 0.0) {
+    const int uses = std::max(1, ChannelPulses(attack, Reached(attack)));
+    if (FuryUses(attack) < uses) {
+      return false;
+    }
+    if (keep_fury && fury_ - attack.fury_cost * uses + kFuryEpsilon <
+                         HeldFury(params, index)) {
+      return false;
+    }
   }
   return clock.cooldown_left <= 0.0 &&
          (attack.charges <= 0 || clock.charges_left > 0) &&
@@ -727,7 +743,8 @@ int CombatSim::HealToCast(const CombatParams& params) const {
         attack_clocks_[i].cooldown_left <= 0.0) {
       return i;
     }
-    if (options[i].pressed_when_hurt && OnOffer(params, i)) {
+    if (options[i].pressed_when_hurt &&
+        OnOffer(params, i, /*keep_fury=*/false)) {
       return i;
     }
   }
