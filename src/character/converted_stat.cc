@@ -70,7 +70,7 @@ constexpr JobFit kJobFits[] = {
     {JOB_FIRE_POISON_WIZARD, 1.021, 0.467, 1.8879},
     {JOB_ICE_LIGHTNING_WIZARD, 0.983, 0.429, 1.9746},
     {JOB_CLERIC, 1.016, 0.348, 2.3038},
-    {JOB_DEMON_SLAYER, 1.028, 0.352, 0.5391},
+    {JOB_DEMON_SLAYER, 1.029, 0.352, 0.5391},
 };
 // For a character with no 2nd job, whose score is next to nothing.
 constexpr JobFit kNoLine = {JOB_UNSPECIFIED, 1.0, 0.42, 0.0};
