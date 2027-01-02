@@ -1,0 +1,12 @@
+name: "Demon Impact - Reinforce"
+description:
+  "Increases Demon Impact's damage."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 10 }
+hyper: true
+required_level: 150
+max_level: 1
+boost {
+  skill_name: "Demon Impact"
+  effect { damage_pct: 0.20 }
+}

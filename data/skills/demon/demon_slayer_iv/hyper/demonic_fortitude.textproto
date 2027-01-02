@@ -1,0 +1,18 @@
+# Shared as Epic Adventure is, among those who hold it.
+name: "Demonic Fortitude"
+description:
+  "Calls upon demonic power to bolster your spirit. Applies to any Demon "
+  "class in the party."
+kind: SKILL_KIND_ACTIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 3 }
+hyper: true
+required_level: 190
+max_level: 1
+base_delay_ms: 120
+cooldown_seconds: 120.0
+buff {
+  duration_seconds: 60.0
+  party_shared: true
+  base { damage_pct: 0.10 }
+}
+fury { cost: 10 }

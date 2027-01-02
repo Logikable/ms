@@ -48,7 +48,10 @@ struct OffenseStats {
   double crit_rate = 0.0;      // 0..1
   double crit_dmg = 0.0;       // 0..1
   double final_dmg_pct = 0.0;  // final damage, as fraction
-  double ied = 0.0;            // ignore enemy defense, 0..1
+  // Already in final_dmg_pct for the attacks it reaches; kept apart for
+  // CombatPower, which names no attack. See SkillEffect.attack_final_dmg_pct.
+  double attack_final_dmg_pct = 0.0;
+  double ied = 0.0;  // ignore enemy defense, 0..1
   // Ignored boss elemental resistance, above the base in constants.h.
   // Resistance halves boss damage, so 1.0 means no halving at all.
   double ier = 0.0;
@@ -286,6 +289,7 @@ struct PassiveOffense {
   // by multiplying.
   double damage_pct = 0.0;
   double final_dmg_pct = 0.0;
+  double attack_final_dmg_pct = 0.0;
   // Fraction of a line a shadow copy of the attack deals, per line the attack
   // has. See DerivedStats::mirror_line_pct.
   double mirror_line_pct = 0.0;

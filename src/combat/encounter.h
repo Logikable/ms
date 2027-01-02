@@ -404,11 +404,12 @@ struct AttackOption {
   // Demon Fury a use spends (each pulse, for a hold), and what a strike earns:
   // per enemy hit, and once more if one of them is a boss.
   double fury_cost = 0.0;
-  int fury_per_hit = 0;
+  double fury_per_hit = 0.0;
+  double fury_per_use = 0.0;
   // Extra per enemy hit, rolled for each.
-  int bonus_fury = 0;
+  double bonus_fury = 0.0;
   double bonus_fury_chance = 0.0;
-  int fury_on_boss = 0;
+  double fury_on_boss = 0.0;
   // Hold details if this is a held attack. damage_per_hit above is a full hold,
   // so code comparing attacks assumes the hold runs to the end.
   ChannelHold channel;

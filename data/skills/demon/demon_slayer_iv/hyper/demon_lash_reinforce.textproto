@@ -1,0 +1,12 @@
+name: "Demon Lash - Reinforce"
+description:
+  "Increases Demon Lash's damage."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 5 }
+hyper: true
+required_level: 140
+max_level: 1
+boost {
+  skill_name: "Demon Lash"
+  effect { final_dmg_pct: 0.10 }
+}

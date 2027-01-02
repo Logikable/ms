@@ -142,6 +142,10 @@ void AddSummedLevers(const SkillEffect& granted, PassiveTotals& totals) {
   totals.guard_fury += WholeValue(granted.guard_fury());
   totals.fury_cost_mult *= 1.0 - granted.fury_cost_cut();
   totals.leech_pct += granted.leech_pct();
+  totals.attack_final_dmg_pct = (1.0 + totals.attack_final_dmg_pct) *
+                                    (1.0 + granted.attack_final_dmg_pct()) -
+                                1.0;
+  totals.fury_gain_pct += granted.fury_gain_pct();
   totals.crit_rate += granted.crit_rate();
   totals.crit_dmg_per_crit_rate += granted.crit_dmg_per_crit_rate();
   totals.crit_dmg += granted.crit_dmg();
@@ -1716,6 +1720,7 @@ PassiveOffense PassiveScalars(const DerivedStats& derived) {
   passives.mirror_line_pct = derived.mirror_line_pct;
   passives.bonus_attack_lines = derived.bonus_attack_lines;
   passives.final_dmg_pct = derived.final_dmg_pct;
+  passives.attack_final_dmg_pct = derived.attack_final_dmg_pct;
   passives.ied = derived.ied;
   passives.ier = derived.ier;
   passives.force_pct = derived.force_damage_factor;

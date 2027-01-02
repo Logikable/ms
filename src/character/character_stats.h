@@ -140,6 +140,9 @@ struct DerivedStats {
   // What every Fury cost is multiplied by.
   double fury_cost_mult = 1.0;
   double leech_pct = 0.0;
+  // See SkillEffect.attack_final_dmg_pct and fury_gain_pct.
+  double attack_final_dmg_pct = 0.0;
+  double fury_gain_pct = 0.0;
   // DEF from stats alone (1.5/STR, 0.4/DEX and LUK).
   int base_def = 0;
   int def = 0;

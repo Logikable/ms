@@ -1,0 +1,12 @@
+name: "Dark Metamorphosis - Reinforce"
+description:
+  "Increases the damage of Dark Metamorphosis."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 8 }
+hyper: true
+required_level: 165
+max_level: 1
+boost {
+  skill_name: "Dark Metamorphosis"
+  effect { damage_pct: 0.20 }
+}

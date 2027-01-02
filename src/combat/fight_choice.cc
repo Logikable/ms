@@ -369,9 +369,10 @@ double CombatSim::FuryCredit(const CombatParams& params,
   }
   const FuryMarket market = PriceFury(params);
   const int hit = Reached(attack);
-  // A full gauge has no room for more.
-  double credit = market.price * std::min(MeanFuryEarned(params, attack),
-                                          params.max_fury - fury_);
+  // A full gauge has no room for more than the attack itself spends.
+  double credit =
+      market.price * std::min(MeanFuryEarned(params, attack),
+                              params.max_fury - fury_ + attack.fury_cost);
   if (attack.fury_cost > 0) {
     credit -= market.price * attack.fury_cost *
               std::max(1, ChannelPulses(attack, hit));
@@ -439,8 +440,11 @@ bool CombatSim::OnOffer(const CombatParams& params, int index,
     if (FuryUses(attack) < uses) {
       return false;
     }
-    if (keep_fury && fury_ - attack.fury_cost * uses + kFuryEpsilon <
-                         HeldFury(params, index)) {
+    // One that gives back more than it costs takes nothing from a buff.
+    const double spent =
+        std::max(0.0, attack.fury_cost * uses - attack.fury_per_use);
+    if (keep_fury && spent > 0.0 &&
+        fury_ - spent + kFuryEpsilon < HeldFury(params, index)) {
       return false;
     }
   }

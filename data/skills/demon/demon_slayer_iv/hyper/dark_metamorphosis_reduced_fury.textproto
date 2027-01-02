@@ -1,0 +1,12 @@
+name: "Dark Metamorphosis - Reduced Fury"
+description:
+  "Reduces the Fury cost of Dark Metamorphosis."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 9 }
+hyper: true
+required_level: 180
+max_level: 1
+boost {
+  skill_name: "Dark Metamorphosis"
+  fury_cost_cut: 0.50
+}

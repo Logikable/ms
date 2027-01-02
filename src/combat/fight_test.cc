@@ -6580,6 +6580,24 @@ TEST(CombatSimTest, FreeFuryGoesUpFirstAndOnlyWhenWanted) {
   }
 }
 
+// Cerberus Chomp's shape: it pays back more than it costs, once however many it
+// hits, so it is used for that though the earner hits harder.
+TEST(CombatSimTest, AnAttackCanPayItsFuryBack) {
+  Mob mob = MakeMob("Target", 2000000000);
+  CombatParams params = FuryFight(mob, 2);
+  params.max_fury = 100;
+  params.attacks[0].damage_per_hit = {100.0};
+  AttackOption spender = MakeSkill("Spender", 1000.0, /*cooldown=*/0.0);
+  spender.fury_cost = 30;
+  AttackOption chomp = MakeSkill("Chomp", 90.0, /*cooldown=*/5.0);
+  chomp.fury_cost = 5;
+  chomp.fury_per_use = 50;
+  params.attacks.push_back(spender);
+  const int without = Landed(params, 100, 1000.0);
+  params.attacks.push_back(chomp);
+  EXPECT_GT(Landed(params, 100, 1000.0), without + 10);
+}
+
 TEST(CombatSimTest, FuryComesBackOnItsOwnClockAndFromGuardedHits) {
   Mob mob = MakeMob("Target", 2000000000);
   CombatParams params = FuryFight(mob, 1);

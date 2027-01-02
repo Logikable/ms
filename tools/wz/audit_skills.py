@@ -115,6 +115,8 @@ V_PREFIX = {'common': '40000', 'shared': '40000', 'warrior': '40001',
 # decision recorded where it was made, not a name to fix.
 KNOWN_RENAMES = {
     'Advanced Combo Attack - Barricade': 'GMS calls it Barricade Mastery',
+    'Dark Metamorphosis - Bulwark': 'GMS\'s Enhance ignores reflection, which is dead here',
+    'Demon Lash - Fury': 'GMS\'s name ends in a space',
     'Elemental Adaptation': 'GMS qualifies it "(Fire, Poison)" / "(Ice, Lightning)"',
     'Final Attack: Bow': 'GMS names bow and crossbow alike "Final Attack"',
     'Final Attack: Crossbow': 'GMS names bow and crossbow alike "Final Attack"',

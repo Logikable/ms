@@ -1,0 +1,12 @@
+name: "Demon Impact - Extra Strike"
+description:
+  "Increases the number of attacks for Demon Impact."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 11 }
+hyper: true
+required_level: 165
+max_level: 1
+boost {
+  skill_name: "Demon Impact"
+  lines: 1
+}

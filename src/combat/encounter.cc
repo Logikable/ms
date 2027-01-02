@@ -746,11 +746,13 @@ void AddFollowUps(const Skill& skill, const DerivedStats& derived,
 void AddFury(const Skill& skill, const DerivedStats& derived,
              AttackOption& attack) {
   attack.fury_cost = skill.fury().cost() * derived.fury_cost_mult;
-  attack.fury_per_hit = skill.fury().per_enemy_hit();
-  if (attack.fury_per_hit > 0) {
-    attack.bonus_fury = derived.bonus_fury;
+  attack.fury_per_use = skill.fury().per_use();
+  const double gain = 1.0 + derived.fury_gain_pct;
+  attack.fury_per_hit = skill.fury().per_enemy_hit() * gain;
+  if (attack.fury_per_hit > 0.0) {
+    attack.bonus_fury = derived.bonus_fury * gain;
     attack.bonus_fury_chance = derived.bonus_fury_chance;
-    attack.fury_on_boss = derived.fury_on_boss;
+    attack.fury_on_boss = derived.fury_on_boss * gain;
   }
 }
 
@@ -766,6 +768,18 @@ Skill ComboStrikeSkill(const Skill& skill, const ComboStrike& strike) {
   built.set_max_enemies(strike.max_enemies());
   built.set_base_delay_ms(strike.base_delay_ms());
   return built;
+}
+
+// Whether SkillEffect.attack_final_dmg_pct reaches `skill`, null for the basic
+// attack.
+bool TakesAttackFinalDamage(const Skill* skill, const AttackBuildMode& mode) {
+  if (mode.off_clock) {
+    return false;
+  }
+  return skill == nullptr || (skill->v_node() != V_NODE_KIND_COMMON &&
+                              skill->v_node() != V_NODE_KIND_ARCHETYPE &&
+                              skill->hexa_node() != HEXA_NODE_KIND_COMMON &&
+                              skill->hexa_node() != HEXA_NODE_KIND_ARCHETYPE);
 }
 
 // One attack's damage against every mob type. `skill` is null for the basic
@@ -790,6 +804,11 @@ AttackOption AttackFor(const AttackBuildContext& ctx, const Skill* skill,
   PassiveOffense base_passives = PassiveOffenseFor(ctx.derived, nullptr);
   if (mode.off_clock && !mode.mirrored) {
     base_passives.mirror_line_pct = 0.0;
+  }
+  if (TakesAttackFinalDamage(skill, mode)) {
+    base_passives.final_dmg_pct = (1.0 + base_passives.final_dmg_pct) *
+                                      (1.0 + ctx.derived.attack_final_dmg_pct) -
+                                  1.0;
   }
   OffenseStats offense = OffenseStatsFor(
       ctx.proto.job(), ctx.proto.level(), ctx.proto.allocated_stats(),
@@ -1200,6 +1219,8 @@ struct SkillBoosts {
   double buff_duration_seconds = 0.0;
   double shield_hits = 0.0;
   double shield_boss_damage_taken_pct = 0.0;
+  // What its Fury cost is multiplied by.
+  double fury_cost_left = 1.0;
   // Auto modes, by label, that another skill replaces. See
   // SkillBoost.drops_auto_mode.
   std::set<std::string> dropped_auto_modes;
@@ -1268,6 +1289,7 @@ std::map<std::string, SkillBoosts> BoostsByTarget(
         into.extra_hit_lines += boost.extra_hit_lines();
         into.max_enemies += enemies;
         into.cooldown_left *= 1.0 - boost.cooldown_pct();
+        into.fury_cost_left *= 1.0 - boost.fury_cost_cut();
         if (boost.cooldown_levels_per_second() > 0) {
           into.cooldown_cut_seconds +=
               (learned + boost.cooldown_levels_per_second() - 1) /
@@ -1362,6 +1384,10 @@ const Skill& Boosted(const Skill& skill, int level,
     strike.set_lines(std::max(1, strike.lines()) + it->second.lines);
     strike.set_max_enemies(std::max(1, strike.max_enemies()) +
                            it->second.max_enemies);
+  }
+  if (skill.fury().cost() > 0.0) {
+    scratch.mutable_fury()->set_cost(skill.fury().cost() *
+                                     it->second.fury_cost_left);
   }
   if (it->second.attacks_per_cast > 0) {
     scratch.set_attacks_per_cast(it->second.attacks_per_cast);
@@ -1989,7 +2015,8 @@ void AddBuffs(const GameState& state, const CharacterInstance& character,
     option.heal_fraction = held.heal_pct();
     SetHowRaised(*skill, level, stage, speed_factor, params.attacks, option);
     if (option.laid_by_attack < 0) {
-      option.fury_cost = skill->fury().cost() * derived.fury_cost_mult;
+      option.fury_cost =
+          skill->fury().cost() * boost.fury_cost_left * derived.fury_cost_mult;
     }
     option.frees_fury = held.fury_cost_cut() >= 1.0;
     // The attack this buff loads, found by the magazine's label, which is the

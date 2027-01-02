@@ -377,6 +377,8 @@ void AddEffectScaledExtra(const SkillEffect& delta, double steps,
   MS_ADD_SKILL_EFFECT_FIELD(guard_fury);
   MS_ADD_SKILL_EFFECT_FIELD(fury_cost_cut);
   MS_ADD_SKILL_EFFECT_FIELD(leech_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(attack_final_dmg_pct);
+  MS_ADD_SKILL_EFFECT_FIELD(fury_gain_pct);
   MS_ADD_SKILL_EFFECT_FIELD(combo_orb_gain_pct);
   MS_ADD_SKILL_EFFECT_FIELD(final_dmg_combo_orbs);
   MS_ADD_SKILL_EFFECT_FIELD(stat_pct);
@@ -831,6 +833,7 @@ OffenseStats OffenseStatsFor(Job job, int level,
   offense.crit_dmg = passives.crit_dmg;
   offense.damage_pct = passives.damage_pct;
   offense.final_dmg_pct = passives.final_dmg_pct;
+  offense.attack_final_dmg_pct = passives.attack_final_dmg_pct;
   offense.force_pct = passives.force_pct;
   offense.ier = passives.ier;
   // The job line's base mastery plus the best mastery skill's bonus.
@@ -947,6 +950,7 @@ int64_t CombatPower(const OffenseStats& offense, bool vs_boss) {
   // Line counts are left out of this number, so add back the shadow's share by
   // hand: it belongs to the character, not the attack.
   power *= 1.0 + offense.mirror_pct;
+  power *= 1.0 + offense.attack_final_dmg_pct;
   power *= 1.0 + CritFactor(offense);
   power *= 1.0 + offense.final_dmg_pct;
   return static_cast<int64_t>(std::floor(power));

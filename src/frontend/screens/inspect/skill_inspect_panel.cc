@@ -100,7 +100,9 @@ const PercentLever kPercentLevers[] = {
     {"Damage", &SkillEffect::max_hp_damage_pct, kPlus, " of Max HP per line"},
     {"Ignore DEF", &SkillEffect::ied_pct_per_freeze_stack, kPlus,
      " per Freeze Stack"},
+    {"Attack Final Damage", &SkillEffect::attack_final_dmg_pct, kPlus, ""},
     {"DF Cost", &SkillEffect::fury_cost_cut, kMinus, ""},
+    {"DF Gained", &SkillEffect::fury_gain_pct, kPlus, " from attacks"},
     {"HP Drain", &SkillEffect::leech_pct, kBare,
      " of damage, up to 25% HP every 5s"},
     {"Critical Rate", &SkillEffect::crit_rate, kPlus, ""},
@@ -756,7 +758,7 @@ std::vector<Row> ComboRows(const Skill& skill, int level) {
 std::vector<Row> FuryRows(const Skill& skill, int level) {
   std::vector<Row> rows;
   if (skill.fury().cost() > 0) {
-    std::string cost = std::to_string(skill.fury().cost());
+    std::string cost = FormatNumber(skill.fury().cost());
     if (skill.has_channel()) {
       cost += " per Pulse";
     }
@@ -766,6 +768,10 @@ std::vector<Row> FuryRows(const Skill& skill, int level) {
     rows.push_back(EffectRow(
         "DF Gained",
         std::to_string(skill.fury().per_enemy_hit()) + " per Enemy Hit"));
+  }
+  if (skill.fury().per_use() > 0) {
+    rows.push_back(
+        EffectRow("DF Gained", std::to_string(skill.fury().per_use())));
   }
   const double chance =
       PercentAt(skill, &SkillEffect::bonus_fury_chance, level);
@@ -850,6 +856,9 @@ std::string StructureBoostText(const SkillBoost& boost, int level) {
   }
   // The cooldown reduction as a percentage, as GMS states it. The seconds it
   // amounts to are on the target skill's own page, which shows its full ladder.
+  if (boost.fury_cost_cut() > 0.0) {
+    AppendGain("-" + FormatPercent(boost.fury_cost_cut()) + " DF Cost", gains);
+  }
   if (boost.cooldown_pct() > 0.0) {
     AppendGain("-" + FormatPercent(boost.cooldown_pct()) + " Cooldown", gains);
   }

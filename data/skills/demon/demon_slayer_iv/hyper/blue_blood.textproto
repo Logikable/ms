@@ -1,0 +1,13 @@
+# GMS's active half costs 30 Fury and states no effect, so this is a passive.
+# GMS doesn't list the "certain other skills"; Dark Metamorphosis's shadows are
+# taken to be one.
+name: "Blue Blood"
+description:
+  "Awaken your latent royal blood. Not applied to Summon, 5th Job Common, or "
+  "certain other skills."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 1 }
+hyper: true
+required_level: 140
+max_level: 1
+base { attack_final_dmg_pct: 0.90 fury_cost_cut: 0.20 }

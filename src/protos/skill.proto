@@ -249,6 +249,12 @@ message SkillEffect {
   // The Demon Slayer's. Share of an attack's damage healed, up to kLeechCap of
   // max HP once every kLeechSeconds (constants.h).
   double leech_pct = 137;
+  // The Demon Slayer's. Final damage on attacks the character swings, and the
+  // burns they leave. Not summons, other own-clock hits or common V nodes.
+  double attack_final_dmg_pct = 138;
+  // The Demon Slayer's. Raises all Fury earned per enemy hit, its boss and
+  // rolled bonuses included.
+  double fury_gain_pct = 139;
 }
 
 // Secondary attack a skill makes on its own timer alongside its primary swing.
@@ -573,8 +579,10 @@ message ComboStrike {
 // The Demon Slayer's gauge: what an attack spends and earns.
 message Fury {
   // Per use, or per pulse of a hold. On an active skill, what its buff costs.
-  int32 cost = 1;
+  double cost = 1;
   int32 per_enemy_hit = 2;
+  // Once per use that hits anything.
+  int32 per_use = 3;
 }
 
 // Secondary attack triggered by a swing on its own real-time cooldown (no Final
@@ -693,6 +701,8 @@ message SkillBoost {
   // Added to target Channel.finish multiplier.
   double finish_skill_pct = 29;
   double finish_skill_pct_per_level = 30;
+  // Share taken off the target's Fury cost; multiplies with others.
+  double fury_cost_cut = 31;
 }
 
 message BoostStep {

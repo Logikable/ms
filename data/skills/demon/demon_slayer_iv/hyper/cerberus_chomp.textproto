@@ -1,0 +1,16 @@
+name: "Cerberus Chomp"
+description:
+  "Utilize the power of the nether world to damage enemies and rob them of "
+  "their souls."
+kind: SKILL_KIND_ATTACK
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 2 }
+hyper: true
+required_level: 160
+max_level: 1
+required_equip_type: EQUIP_TYPE_ONE_HANDED_AXE
+base_delay_ms: 660
+cooldown_seconds: 5.0
+max_enemies: 8
+lines: 6
+base { skill_pct: 4.50 boss_pct: 0.50 ied_pct: 0.50 }
+fury { cost: 15 per_use: 50 }

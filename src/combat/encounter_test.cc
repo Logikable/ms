@@ -804,6 +804,63 @@ TEST(ComputeCombatParamsTest, TheShadowCopiesTheSwingAndItsOpeningHit) {
   EXPECT_NEAR(shadowed[2], bare[2], 1e-9);
 }
 
+// Blue Blood's and Demon Impact - Reduce Fury's shapes: Final Damage for
+// attacks alone, and two cuts to one cost that multiply.
+TEST(ComputeCombatParamsTest, AttackFinalDamageSkipsWhatIsNotSwung) {
+  Skill slash;
+  slash.set_name("Slash");
+  slash.set_kind(SKILL_KIND_ATTACK);
+  PlaceIn(slash, JOB_ADVANCEMENT_SWORDMAN);
+  slash.set_max_level(20);
+  slash.mutable_base()->set_skill_pct(2.00);
+  slash.mutable_fury()->set_cost(10);
+  Skill aura;
+  aura.set_name("Aura");
+  aura.set_kind(SKILL_KIND_AUTO_ATTACK);
+  PlaceIn(aura, JOB_ADVANCEMENT_SWORDMAN);
+  aura.set_max_level(20);
+  aura.set_cast_interval_seconds(1.0);
+  aura.mutable_base()->set_skill_pct(1.00);
+  Skill blood;
+  blood.set_name("Blood");
+  blood.set_kind(SKILL_KIND_PASSIVE);
+  PlaceIn(blood, JOB_ADVANCEMENT_SWORDMAN);
+  blood.set_max_level(20);
+  blood.mutable_base()->set_attack_final_dmg_pct(0.90);
+  blood.mutable_base()->set_fury_cost_cut(0.20);
+  SkillBoost* boost = blood.add_boost();
+  boost->set_skill_name("Slash");
+  boost->set_fury_cost_cut(0.50);
+
+  CombatParams seen[2];
+  for (int pass = 0; pass < 2; ++pass) {
+    std::unique_ptr<GameState> owned = std::make_unique<GameState>(
+        std::map<std::string, EquipPrototype>{},
+        std::map<std::string, Scroll>{}, std::map<std::string, ItemPrototype>{},
+        std::map<std::string, Mob>{{"snail", MakeMob("Snail", 15)}},
+        std::map<std::string, MapData>{{"field", TwoSnailMap()}},
+        std::map<std::string, Skill>{
+            {"slash", slash}, {"aura", aura}, {"blood", blood}});
+    owned->current_map = "field";
+    EquipSword(*owned);
+    GrantFirstJobSp(*owned, 3);
+    ASSERT_TRUE(owned->character.LearnSkill(slash, 1));
+    ASSERT_TRUE(owned->character.LearnSkill(aura, 1));
+    if (pass == 1) {
+      ASSERT_TRUE(owned->character.LearnSkill(blood, 1));
+    }
+    seen[pass] = ComputeCombatParams(*owned);
+    ASSERT_EQ(seen[pass].attacks.size(), 2u);
+    ASSERT_EQ(seen[pass].auto_attacks.size(), 1u);
+  }
+  EXPECT_NEAR(seen[1].attacks[1].damage_per_hit[0] /
+                  seen[0].attacks[1].damage_per_hit[0],
+              1.90, 1e-9);
+  EXPECT_NEAR(seen[1].auto_attacks[0].damage_per_hit[0],
+              seen[0].auto_attacks[0].damage_per_hit[0], 1e-9);
+  EXPECT_NEAR(seen[1].attacks[1].fury_cost, 4.0, 1e-9);
+}
+
 // Life and Death's shape: the shadow copies a mirrored pulse, and a boost
 // that skips pulses lifts the swing alone. See BuffPulse.mirrored and
 // SkillBoost.skips_pulse.

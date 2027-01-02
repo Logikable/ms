@@ -1,0 +1,11 @@
+# GMS's Enhance ignores damage reflection, which no monster here has, so it is
+# renamed for DEF as Frailty Curse - Bulwark is.
+name: "Dark Metamorphosis - Bulwark"
+description:
+  "Grants Dark Metamorphosis a bonus to DEF."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 7 }
+hyper: true
+required_level: 150
+max_level: 1
+base { def: 500 }

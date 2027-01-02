@@ -772,11 +772,12 @@ const AttackOption& CombatSim::DueStrike(const AttackClock& clock,
 double CombatSim::FuryEarned(const CombatParams& params,
                              const AttackOption& landed,
                              double bonus_share) const {
-  if (landed.fury_per_hit <= 0) {
+  const int hit = Reached(landed);
+  if (hit <= 0) {
     return 0.0;
   }
-  const int hit = Reached(landed);
   const double earned =
+      landed.fury_per_use +
       hit * (landed.fury_per_hit + landed.bonus_fury * bonus_share);
   for (int i = 0; i < hit; ++i) {
     if (params.types[queue_[i].type].mob->boss()) {

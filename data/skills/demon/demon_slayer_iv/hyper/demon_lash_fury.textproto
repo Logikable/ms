@@ -1,0 +1,10 @@
+# On the boss and Max Fury bonuses too, which Lash alone collects.
+name: "Demon Lash - Fury"
+description:
+  "Increases Fury absorbed by Demon Lash."
+kind: SKILL_KIND_PASSIVE
+placement { job_advancement: JOB_ADVANCEMENT_DEMON_SLAYER_IV skill_order: 4 }
+hyper: true
+required_level: 140
+max_level: 1
+base { fury_gain_pct: 0.50 }

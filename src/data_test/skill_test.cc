@@ -2185,8 +2185,9 @@ TEST(SkillDataTest, EverySkillBoostNamesAHoldableSkill) {
       EXPECT_TRUE(
           boost.lines() > 0 || boost.extra_hit_lines() > 0 ||
           boost.max_enemies() > 0 || boost.max_enemies_per_level() > 0.0 ||
-          boost.attacks_per_cast() > 0 || boost.cooldown_pct() > 0.0 ||
-          boost.dot_skill_pct() != 0.0 || boost.dot_duration_seconds() != 0.0 ||
+          boost.attacks_per_cast() > 0 || boost.fury_cost_cut() > 0.0 ||
+          boost.cooldown_pct() > 0.0 || boost.dot_skill_pct() != 0.0 ||
+          boost.dot_duration_seconds() != 0.0 ||
           boost.buff_duration_seconds() != 0.0 || boost.shield_hits() != 0.0 ||
           boost.shield_boss_damage_taken_pct() != 0.0 ||
           boost.final_attack_chance_mult() != 0.0 || boost.has_effect() ||
